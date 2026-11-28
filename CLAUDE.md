@@ -143,7 +143,7 @@ procedure o funzioni delle automazioni.
   (anche in PicoC). HMI: slot per ogni misura (enh:<id>/t|h|press|lux|co2|sound|gas|temp2), compilato dall'utente
   con ESPHome il 2026-11-28: OK. Pagina provata con l'ESP rete simulato; sensori veri da provare.
 
-### Nodo motore (NODE_MOTOR = 7, 2026-11-28, compilato, da provare con il motore)
+### Nodo motore (NODE_MOTOR = 7, 2026-11-28, provato dall'utente con 28BYJ-48 + ULN2003: abbinamento, taratura, uso OK)
 - `src/nodi/motore.h` (incluso da src/nodi/main.cpp, che ha gli agganci hwBegin/hwPoll/execCmd/buildState/printState/
   persistState/buttonShort/consoleCmd anche per il relè), ambiente `nodo_motore` (C3 Super Mini).
   28BYJ-48 + ULN2003: IN1-IN4 su GPIO4,5,6,7 (`MOTOR_PINS`), finecorsa facoltativo sullo 0 % (`-DENDSTOP_PIN=3`, verso GND).
@@ -318,15 +318,16 @@ procedure o funzioni delle automazioni.
 ## Stato (2026-11-28)
 Fatto e provato su hardware: protocollo e radio, ESP rete (registro, abbinamento), pagina web, OTA di tutte le schede
 (anche dalla pagina), HMI su due pannelli, automazioni (C++ e dalla pagina), casa/NTP/alba-tramonto, telecamera S3
-(diretta, archivio, abbinamento), Alexa in locale, accesso remoto con Tailscale, contatto reed a batteria.
+(diretta, archivio, abbinamento), Alexa in locale, accesso remoto con Tailscale, contatto reed a batteria,
+nodo motore passo-passo (Super Mini, primo caricamento via USB su /dev/ttyACM0, taratura dalla pagina).
 Prove fatte: stress 10000 comandi in 70 s senza perdite (latenza media 6,6 ms); OTA radio ~43 s, nodo C3 ~95 s.
-Fatto ma non ancora provato con l'hardware vero: nodo sensori, nodo motore, PIR, ventola, app sul telefono, movimento
+Fatto ma non ancora provato con l'hardware vero: nodo sensori, PIR, ventola, app sul telefono, movimento
 della telecamera.
 
 ## Punti aperti
 **Da provare (l'utente, quando ha l'hardware)**
 - Nodo sensori con i sensori veri (riga "Sensori: ..." del monitor seriale), anche `_batt`; PIR.
-- Nodo motore con 28BYJ-48 + ULN2003: taratura, velocità, finecorsa, Alexa "al 30 %".
+- Nodo motore: finecorsa (ENDSTOP_PIN), Alexa "al 30 %", posizione incerta dopo un blackout in movimento.
 - Ventola: verso del modulo HW-517 ("Sempre accesa"), soglie a scatola chiusa.
 - App sul telefono (iPhone / Android). Movimento della telecamera: sensibilità, raffica, automazione.
 - Automazioni: tramonto, accendi_per, avviso, protezione crash. LED RGB dell'ESP rete spento dopo un OTA.
