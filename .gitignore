@@ -22,3 +22,10 @@ CLAUDE.local.md
 
 # file di blocco di LibreOffice
 .~lock.*#
+
+# case 3D: foto delle schede e modelli di altri autori (solo sul PC)
+case/foto/
+case/modelli/*
+!case/modelli/README.md
+case/*.3mf
+case/*.stl

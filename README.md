@@ -90,10 +90,11 @@ Le schermate si rifanno con `python3 tools/screenshot.py . docs/screenshot` (ESP
 - **ESP radio** (ESP32): solo ESP-NOW, inoltra all'ESP rete via UART.
 - **ESP rete** (ESP32-S3): registro, abbinamento, pagina web (WebSocket, PIN), automazioni in C++ o scritte dalla
   pagina (interprete PicoC), alba/tramonto, Alexa in locale (emulazione Hue), aggiornamenti senza cavo (OTA) di tutte
-  le schede, ventola della scatola comandata dalla temperatura del chip. La pagina si installa sul telefono come app.
+  le schede, ventola della scatola comandata dalla temperatura del chip, LED di stato. La pagina si installa sul telefono come app.
 - **Telecamere** (ESP32-S3-CAM): diretta, foto periodiche su microSD, archivio, rilevamento del movimento confrontando
   le foto, raffiche.
 - **HMI**: componente esterno per ESPHome (cartella `hmi/`).
+- **Scatola** stampabile in 3D per ESP rete, radio, ventola e UPS 18650 (`case/`, OpenSCAD).
 
 **Come montarlo e usarlo** (collegamenti, primo avvio, automazioni): [manuale utente](docs/manuale.md).
 

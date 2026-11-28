@@ -19,11 +19,13 @@
 // L'interprete delle automazioni della pagina (PicoC) è ricorsivo: lo stack di loop() passa da 8 a 32 KB
 SET_LOOP_TASK_STACK_SIZE(32 * 1024);
 #include "protocol.h"
+#include "led.h"
 
 static const char FW_ID[] = ENH_FW_ID("rete", 0, 0);
 
 // La scheda dell'ESP rete (ESP32-S3 N16R8 CAM) ha un LED RGB sul GPIO48 e un LED sul GPIO2: dopo un riavvio via
-// software (OTA) l'RGB può restare acceso (anche bianco, sembra il flash). Si spengono all'avvio.
+// software (OTA) l'RGB può restare acceso (anche bianco, sembra il flash). Si spengono all'avvio; poi l'RGB
+// mostra lo stato del sistema (led.h).
 #define BOARD_RGB_PIN 48
 #define BOARD_LED_PIN 2
 
@@ -53,6 +55,7 @@ void loop() {
   scriptPoll();
   alexaPoll();
   fanPoll();
+  ledPoll();
   consolePoll();
   delay(1);
 }

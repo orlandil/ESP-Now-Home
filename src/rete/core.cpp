@@ -22,6 +22,10 @@ static uint32_t pairUntil = 0;   // millis di chiusura finestra, 0 = chiusa
 static char radioMacTxt[18] = "";
 
 const char* radioMac() { return radioMacTxt; }
+bool radioAlive() {
+  uint32_t a = radio.lastAckMs();
+  return a && millis() - a < 45000;
+}
 
 static struct {
   bool active;
@@ -752,6 +756,12 @@ void coreBegin() {
 
 void corePoll() {
   radio.poll();
+  // se la radio tace da 20 s le si manda un pacchetto vuoto: il suo ACK dice che è viva (vedi radioAlive)
+  static uint32_t lastPing = 0;
+  if (millis() - radio.lastAckMs() > 20000 && millis() - lastPing > 20000) {
+    lastPing = millis();
+    radio.send(U_PING);
+  }
   checkTimers();
   checkStress();
   otaPoll();

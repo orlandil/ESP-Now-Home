@@ -95,6 +95,8 @@ bool pairAccept(int k, const char* name, const char* room);
 
 // MAC della radio ("" finché non si è presentata con U_READY)
 const char* radioMac();
+// La radio ha confermato un pacchetto UART negli ultimi 45 s (corePoll la interroga con U_PING se tace)
+bool radioAlive();
 
 // Messaggio verso la radio (usato da ota.cpp). false = coda UART piena
 bool radioSend(uint8_t type, const void* data, uint8_t len);

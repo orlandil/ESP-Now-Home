@@ -346,6 +346,11 @@ procedure o funzioni delle automazioni.
   Automatica 55/47 °C (almeno 1 min accesa), sempre accesa, spenta; NVS "fan"; sensore muto → accesa. Pagina:
   Impostazioni → Ventola. WebSocket `fan`. A scheda all'aria: ~44 °C. La radio (ESP32) non ha un sensore affidabile.
 
+- **LED di stato** (`src/rete/led.*`, 2026-11-28, scelta dell'utente): RGB GPIO48 a luminosità bassa (24/255).
+  Priorità: OTA viola veloce · rete di configurazione blu lento · radio muta rosso che respira (1,5 s, luminosità piena 24/255) · automazioni disattivate giallo ·
+  abbinamento azzurro · tutto ok "respiro" verde ogni 10 s (1 s di dissolvenza, massimo 8/255: più tenue degli allarmi, richiesta dell'utente). radioAlive() = ACK UART negli ultimi 45 s; se la radio tace
+  da 20 s corePoll manda U_PING (0x18, nessuna risposta: la radio conferma ogni pacchetto prima di leggerlo, va bene
+  anche il firmware vecchio). Provato dall'utente il 2026-11-28: colori giusti.
 - **Battito** (2026-11-28): l'ESP rete manda {"evt":"hb","up"} ogni 5 s; la pagina fa lampeggiare il pallino a ogni
   messaggio e, senza messaggi per 15 s, rifà il WebSocket. L'HMI ignora "hb".
 
@@ -371,6 +376,19 @@ della telecamera.
 - Collegamento della batteria della Super Mini (manuale: + al pin 5V): confermare con il reed a batteria.
 
 **Da fare (software)**
+- **Scatola principale** (decisioni dell'utente 2026-11-28): su un ripiano; basetta millefori 70 × 90 × 1,5 mm
+  (dell'utente) con ESP rete e radio su pettini femmina (estraibili), UART/5 V/GND e HW-517 saldati sulla basetta;
+  UPS 18650 Type-C dentro (già usato dall'utente, nessun buco all'intervento); niente fori per USB, BOOT, RST;
+  guida di luce per il LED di stato dell'ESP rete; coperchio appoggiato con un bordo che lo centra, senza incastri
+  né viti per ora. Proposta: antenne agli angoli opposti verso l'esterno, cella lontana dalle antenne, ventola
+  estrattore in alto sul lato dell'ESP rete, feritoie in basso sul lato opposto, PETG (il PLA cede verso 55 °C).
+  Disegno parametrico `case/scatola_principale.scad` (OpenSCAD installato; Customizer: parte, mostra_coperchio,
+  mostra_componenti, sezione). Misure in case/misure_da_compilare.xlsx, foto in case/foto/. ESP rete = YD-ESP32-S3
+  (VCC-GND, 63,5 × 28 con l'antenna che sporge ~7 mm, 2 USB-C su un lato corto, LED RGB a ~10 mm dalle USB); radio =
+  DevKit 30 pin USB-C (53,3 × 28,5, fori 47 × 22). Antenne fuori dalla millefori (niente rame sotto). UPS = LX-2BUPS
+  (2 × 18650 in parallelo sotto il circuito, USB-C sul bordo a ~24 mm dal fondo, uscita UPS+/UPS− impostata a 5 V,
+  verificato dall'utente): tenuto da una culla di 4 angolari. Ventola 50 mm nel coperchio, dietro a sinistra.
+  Scatola ~116 × 138 × 46 mm. Da verificare: ingombro dei portabatterie (ups_base), altezza dei pettini femmina.
 - **MiCS-5524** (sensore di gas CO/VOC, uscita analogica + pin di riscaldamento): è il "mcs5524" chiesto all'inizio,
   scambiato per l'SCD40/41. Va aggiunto al nodo sensori (ADC, riconoscimento difficile: forse scelta da build_flags).
 - Case stampati in 3D: inventario ricevuto il 2026-11-28 (in CLAUDE.local.md, senza misure): servono le misure

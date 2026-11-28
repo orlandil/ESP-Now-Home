@@ -137,6 +137,27 @@ sempre accesa o spenta. Lì vedi anche la temperatura del chip: a scatola chiusa
 Prova "Sempre accesa": se invece la ventola si ferma, il modulo va al contrario (va cambiato `FAN_ACTIVE_HIGH`
 in `src/rete/ventola.h`).
 
+### LED di stato
+
+Il LED colorato dell'ESP rete (sulla scheda, visibile dal coperchio della scatola) dice come sta il sistema:
+
+| LED | Significato |
+|---|---|
+| Verde che "respira" piano ogni 10 s | Tutto a posto |
+| Azzurro che lampeggia | Finestra di abbinamento aperta ("Aggiungi dispositivo") |
+| Giallo lento | Automazioni disattivate dopo 3 riavvii per errore (vedi capitolo 14) |
+| Rosso che respira | La radio non risponde: controlla i 3 fili UART e l'alimentazione della radio |
+| Blu lento | Nessun WiFi: è accesa la rete di configurazione "ESP-NOW-Home" |
+| Viola veloce | Aggiornamento del firmware in corso |
+
+### La scatola
+
+Il disegno da stampare in 3D è in `case/scatola_principale.scad` (si apre con [OpenSCAD](https://openscad.org);
+nel pannello *Customizer* si sceglie cosa vedere o esportare). Dentro: ESP rete e radio su una millefori 90 × 70 mm
+(innestate su pettini femmina, quindi estraibili), il modulo HW-517 della ventola e un UPS LX-2BUPS con due celle
+18650, che tiene acceso il sistema per qualche ora durante un blackout. La ventola da 50 mm è nel coperchio, che è
+solo appoggiato. Le antenne delle due schede sporgono dalla millefori, ai lati opposti della scatola.
+
 ## 5. Nodo relè
 
 Scheda ESP32-C3 DevKitM-1 + un modulo relè (meglio se con optoisolatore).
