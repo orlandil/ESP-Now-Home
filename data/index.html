@@ -294,6 +294,22 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     </form>
   </section>
   <section class="sect">
+    <h4>Ventola</h4>
+    <dl class="kv" id="fanInfo"></dl>
+    <form id="fanForm" class="dlg" style="padding:0">
+      <label>Funzionamento <select id="fanMode">
+        <option value="auto">Automatica (secondo la temperatura)</option>
+        <option value="on">Sempre accesa</option>
+        <option value="off">Spenta</option>
+      </select></label>
+      <div class="row">
+        <label>Accendi sopra (°C) <input id="fanOn" type="number" inputmode="decimal" min="33" max="85" step="1"></label>
+        <label>Spegni sotto (°C) <input id="fanOff" type="number" inputmode="decimal" min="30" max="82" step="1"></label>
+      </div>
+      <button class="btn" type="submit">Salva</button>
+    </form>
+  </section>
+  <section class="sect">
     <h4>Alexa</h4>
     <label class="check"><input type="checkbox" id="alexaOn"> Usa Alexa in locale (i relè diventano luci per gli Echo di casa)</label>
     <div id="alexaBody">
@@ -340,7 +356,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-const S = { nodes: new Map(), pair: {open:false,left:0,found:[]}, wifi: {}, ota: {}, casa: {}, script: {}, alexa: {}, defaultPin: false, connected: false, authed: false };
+const S = { nodes: new Map(), pair: {open:false,left:0,found:[]}, wifi: {}, ota: {}, casa: {}, fan: {}, script: {}, alexa: {}, defaultPin: false, connected: false, authed: false };
 let ws, pairTimer, pairDeadline = 0, editId = 0, acceptN = -1, otaXhr = null;
 const pending = new Map();   // "id/ch" -> timeout
 
@@ -394,7 +410,7 @@ const handlers = {
   snapshot(m) {
     S.nodes.clear();
     m.nodes.forEach(n => { n._t = Date.now(); S.nodes.set(n.id, n); });
-    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.script = m.script || {}; S.alexa = m.alexa || {};
+    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {};
     pairDeadline = Date.now() + S.pair.left * 1000;
     renderAll();
     // primo avvio senza WiFi: impostazioni subito aperte
@@ -423,6 +439,7 @@ const handlers = {
   wifi_scan(m) { renderNets(m.nets); },
   ota(m) { S.ota = m.ota || {}; renderOta(); renderBanners(); },
   casa(m) { S.casa = m.casa || {}; renderCasa(); renderBanners(); },
+  fan(m) { S.fan = m.fan || {}; renderFan(); },
   alexa(m) { S.alexa = m.alexa || {}; alexaDeadline = Date.now() + (S.alexa.link || 0) * 1000; renderAlexa(); },
   script(m) { S.script = m.script || {}; renderBanners(); if ($("#autoDlg").open) autoShowState(); },
   msg(m) { toast(m.text, m.error); },
@@ -662,7 +679,7 @@ $("#removeBtn").onclick = () => {
 };
 
 // ---------------- Impostazioni ----------------
-function openSettings() { renderWifi(); renderAlexa(); fillCasa(); fillOtaDevices(); renderOta(); $("#netList").innerHTML = ""; $("#setDlg").showModal(); }
+function openSettings() { renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillOtaDevices(); renderOta(); $("#netList").innerHTML = ""; $("#setDlg").showModal(); }
 function renderWifi() {
   const w = S.wifi;
   if (!w) return;
@@ -737,6 +754,27 @@ $("#casaForm").onsubmit = e => {
   const lat = parseFloat($("#casaLat").value.replace(",", ".")), lon = parseFloat($("#casaLon").value.replace(",", "."));
   if (isNaN(lat) || isNaN(lon)) { toast("Scegli una provincia o scrivi latitudine e longitudine", true); return; }
   send({cmd:"casa", label: $("#casaLabel").value.trim(), lat, lon});
+};
+
+// ---------------- Ventola della scatola (ventola.h) ----------------
+const FAN_MODE = {auto: "automatica", on: "sempre accesa", off: "spenta"};
+function renderFan() {
+  const f = S.fan || {};
+  if (f.mode == null) { $("#fanInfo").innerHTML = `<dt>Stato</dt><dd>non disponibile</dd>`; return; }
+  $("#fanInfo").innerHTML = `<dt>Chip</dt><dd>${f.temp != null ? f.temp.toFixed(1) + " °C" : "lettura in corso"}</dd>
+    <dt>Ventola</dt><dd>${f.on ? "accesa" : "spenta"} · ${FAN_MODE[f.mode] || f.mode}</dd>
+    <dt>Collegamento</dt><dd>GPIO${f.pin} → modulo HW-517</dd>`;
+}
+function fillFan() {
+  const f = S.fan || {};
+  $("#fanMode").value = f.mode || "auto"; $("#fanOn").value = f.onC ?? 55; $("#fanOff").value = f.offC ?? 47;
+  renderFan();
+}
+$("#fanForm").onsubmit = e => {
+  e.preventDefault();
+  const onC = parseFloat($("#fanOn").value), offC = parseFloat($("#fanOff").value);
+  if (isNaN(onC) || isNaN(offC) || offC > onC - 3) { toast("La soglia di spegnimento deve stare almeno 3 °C sotto quella di accensione", true); return; }
+  send({cmd: "fan", mode: $("#fanMode").value, onC, offC});
 };
 
 // ---------------- Alexa ----------------

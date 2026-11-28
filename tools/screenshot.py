@@ -30,7 +30,8 @@ snapshot = dict(evt="snapshot", nodes=nodes,
   defaultPin=False, ota=dict(active=False),
   casa=dict(label="Bologna", lat=44.494, lon=11.343, timeOk=True, now=NOW, sunrise="07:22", sunset="16:41", auto=True),
   script=dict(attivo=True, salvato=True),
-  alexa=dict(on=True, echos=["192.168.1.60"]))
+  alexa=dict(on=True, echos=["192.168.1.60"]),
+  fan=dict(temp=48.3, on=False, mode="auto", onC=55, offC=47, pin=21))
 pair_open = dict(evt="pair", pair=dict(open=True, left=47, found=[
   dict(n=0, mac="24:6F:28:1A:20:A4", type="temp/umid", channels=1, rssi=-57),
   dict(n=1, mac="24:6F:28:1A:21:C9", type="rele", channels=4, rssi=-64)]))

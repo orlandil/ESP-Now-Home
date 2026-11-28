@@ -11,7 +11,7 @@
 // Poi solo variazioni: {"evt":"node",...}, {"evt":"removed","id":7}, {"evt":"pair",...},
 // {"evt":"wifi",...}, {"evt":"msg","error":true,"text":"..."}.
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
-// ota_abort, casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}
+// ota_abort, fan {"mode","onC","offC"} (ventola.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}
 // (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Aggiornamenti: {"evt":"ota","ota":{...}} (vedi otaStatusJson()).
 // {"cmd":"auth","pin":"...","session":false}: accesso senza creare un token (HMI, che ha il PIN nella sua configurazione).
 //
@@ -55,6 +55,7 @@
 #include "riavvio.h"
 #include "auto_script.h"
 #include "alexa.h"
+#include "ventola.h"
 
 #define MAX_SESSIONS     8        // token ricordati (dispositivi che restano collegati)
 #define MAX_WS_CLIENTS   8
@@ -254,6 +255,7 @@ static void sendSnapshot(uint32_t client) {
   casa["auto"] = autoEnabled();
   scriptStatusJson(d["script"].to<JsonObject>());
   alexaStatusJson(d["alexa"].to<JsonObject>());
+  fanJson(d["fan"].to<JsonObject>());
   sendTo(client, d);
 }
 
@@ -272,6 +274,14 @@ void uiAlexa() {
   JsonDocument d;
   d["evt"] = "alexa";
   alexaStatusJson(d["alexa"].to<JsonObject>());
+  broadcast(d);
+}
+
+void uiFan() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "fan";
+  fanJson(d["fan"].to<JsonObject>());
   broadcast(d);
 }
 
@@ -662,6 +672,9 @@ static void handleCmd(uint32_t client, const char* text) {
     float la = d["lat"] | NAN, lo = d["lon"] | NAN;
     if (casaSetPosizione(d["label"] | "", la, lo)) msgTo(client, false, "Posizione salvata");
     else msgTo(client, true, "Coordinate non valide");
+  } else if (!strcmp(cmd, "fan")) {
+    if (fanSet(d["mode"] | "auto", d["onC"] | NAN, d["offC"] | NAN)) msgTo(client, false, "Ventola: impostazioni salvate");
+    else msgTo(client, true, "Soglie non valide: spegni almeno 3 °C sotto accendi, tra 30 e 85 °C");
   } else if (!strcmp(cmd, "ota_abort")) {
     otaAbort("annullato");
   } else {

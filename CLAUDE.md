@@ -323,12 +323,13 @@ libreria condivisa in `lib/protocol`.
   iPhone: Safari → Condividi → Aggiungi alla schermata Home (a tutto schermo anche in HTTP). Android/Chrome in HTTP:
   solo collegamento con la barra del browser; per l'app a tutto schermo chrome://flags → "Insecure origins treated as
   secure" con l'indirizzo dell'ESP rete. Caricata sull'ESP rete, da provare dall'utente sul telefono.
-- **Ventola per la scatola di ESP radio + ESP rete** (richiesta dell'utente 2026-11-28, da fare): ventolina comandata
-  con il modulo **HW-517 v0.0.1** (modulo MOSFET di potenza; verificare schema, tensione e se regge il PWM) in base alla
-  temperatura interna del chip. Da fare sull'**ESP rete**: l'ESP32-S3 ha un sensore di temperatura interno affidabile
-  (`temperatureRead()` / driver temperature_sensor), l'ESP32 classico della radio no (sensore non documentato/assente).
-  Idea: isteresi (accesa sopra ~55 °C, spenta sotto ~45 °C, soglie da tarare) o PWM con LEDC; temperatura e stato della
-  ventola in Informazioni sulla pagina, eventualmente leggibili dalle automazioni. Pin libero da scegliere.
+- **Ventola della scatola (FATTA il 2026-11-28, da collegare)**: `src/rete/ventola.*` sull'ESP rete. GPIO21 → modulo
+  HW-517 (SIG/IN), GND in comune; ventolina 3 cm da 5 V o 12 V sull'uscita del modulo. Pin alto = accesa
+  (`FAN_ACTIVE_HIGH`; verificare con il modulo vero). Sensore interno dell'S3 (`temperatureRead()`, media mobile, ogni
+  2 s). Automatica: accesa sopra 55 °C, spenta sotto 47 °C, minimo 1 min accesa; oppure sempre accesa / spenta. NVS "fan".
+  Sensore muto in automatico → accesa. Pagina: Impostazioni → Ventola (temperatura del chip, stato, soglie).
+  WebSocket `fan` / evento `fan`. Misurato a scheda all'aria: 43,8 °C. Soglie da tarare a scatola chiusa.
+  La radio (ESP32 classico) non ha un sensore affidabile: la sua temperatura non viene letta.
 - **Case stampati in 3D per i dispositivi** (2026-11-28): contenitori per nodi, sensori, ESP radio + ESP rete,
   telecamere. Si parte **dopo che l'utente avrà dato l'inventario** di tutto l'hardware che ha in casa (schede, sensori,
   batterie, alimentatori, con le misure). Strada prevista: modelli parametrici OpenSCAD (`sudo apt install openscad`,
