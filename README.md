@@ -1,10 +1,56 @@
 # ESP-NOW Home
 
 Sistema domotico **completamente locale**, solo hardware ESP32: un'alternativa a Tuya Smart senza cloud.
+Relè, sensori e telecamere si comandano da pagina web, pannello touch e Alexa. Tutto resta in casa: niente
+account, niente server esterni, funziona anche senza internet.
+
+## Come è fatta la rete
 
 ```
-Nodi ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / HMI / Telecamere / Alexa
+   NODI (ESP32-C3)                                              CHI LI USA
+ ┌──────────────────┐                                     ┌─────────────────────┐
+ │ relè 1-N canali  │                                     │ pagina web          │
+ │ temperatura/umid.│                                     │ (PC, telefono)      │
+ │ PIR (movimento)  │                               ┌────▶│                     │
+ │ contatto porta   │                               │     └─────────────────────┘
+ │ (anche batteria) │                               │ WiFi · WebSocket
+ └────────┬─────────┘                               │     ┌─────────────────────┐
+          │                                         ├────▶│ pannello touch (HMI)│
+          │ ESP-NOW                                 │     │ ESPHome             │
+          │ (radio diretta, cifrata)                │     └─────────────────────┘
+          ▼                                         │
+ ┌──────────────────┐   UART (cavo)   ┌─────────────┴────┐  WiFi · Hue locale
+ │    ESP radio     │◀───────────────▶│     ESP rete     │◀──────────────────▶ Amazon Echo (Alexa)
+ │     (ESP32)      │  921600 baud    │    (ESP32-S3)    │
+ │ solo ESP-NOW     │                 │ registro, pagina │  WiFi · HTTP
+ └──────────────────┘                 │ automazioni, OTA │◀──────────────────▶ Telecamere
+                                      └────────▲─────────┘                    (ESP32-S3-CAM)
+                                               │
+                                               │ router di casa
+                                               │
+                              Tailscale (app di Home Assistant)
+                                               │
+                                               ▼
+                                     telefono fuori casa
 ```
+
+In breve: i **nodi** parlano solo con l'**ESP radio**, che passa tutto all'**ESP rete** con un cavo.
+L'ESP rete è l'unica scheda collegata al WiFi di casa: tiene l'elenco dei dispositivi, decide le automazioni
+e offre i comandi a pagina web, pannello e Alexa.
+
+## Tipi di connessione
+
+| Tratto | Connessione | Perché |
+|---|---|---|
+| Nodi ⇄ ESP radio | **ESP-NOW** (WiFi 2,4 GHz senza router), pacchetti binari ≤ 250 byte, cifrati AES-128-GCM con contatore anti-replay, conferma e ritrasmissione | Niente router in mezzo: risposta in pochi millisecondi, consumi bassissimi (i sensori a batteria si svegliano, inviano e tornano a dormire), funziona anche se il WiFi di casa è giù |
+| ESP radio ⇄ ESP rete | **UART** (3 fili: TX, RX, GND) a 921600 baud, pacchetti con CRC16 e conferma | ESP-NOW vuole un canale radio fisso, il WiFi di casa lo cambia quando vuole: separando le due schede ognuna tiene il suo |
+| ESP rete ⇄ pagina web e HMI | **WiFi**, HTTP + **WebSocket** con messaggi JSON (stessi messaggi per pagina e pannello), accesso con PIN | Aggiornamenti istantanei su tutti gli schermi aperti, nessuna app da installare |
+| ESP rete ⇄ Alexa | **WiFi**, l'ESP rete si presenta come un bridge Philips Hue (SSDP + HTTP) | Comandi vocali senza skill e senza cloud del produttore; solo gli Echo autorizzati |
+| ESP rete ⇄ telecamere | **WiFi**, WebSocket per abbinamento e movimento, HTTP per foto, diretta (MJPEG) e archivio | Le immagini sono troppo pesanti per ESP-NOW |
+| Fuori casa | **Tailscale** (VPN) tramite Home Assistant come subnet router | Nessuna porta aperta sul router: gli ESP restano invisibili da internet |
+| Aggiornamenti | **OTA** dalla pagina o da PlatformIO: ESP rete diretta, radio via UART, nodi via ESP-NOW | Nessun cavo dopo il primo caricamento |
+
+## Le schede
 
 - **Nodi ESP-NOW**: relè (anche multicanale, tasto locale), temperatura/umidità, PIR, contatto porta; a batteria
   con deep sleep. Messaggi cifrati AES-128-GCM con contatore anti-replay.
