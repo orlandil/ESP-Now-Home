@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="Casa">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
-:root{
+:root{color-scheme:light;
   /* colori del logo (cartella logo/): blu petrolio = marchio, arancio = acceso/attivo */
   --brand:#0e7c86;--brand-text:#fff;--logo-acc:#f28c28;
   --bg:#f4f7f7;--card:#fff;--text:#14272a;--muted:#5a6e71;--line:#dde6e7;
@@ -24,6 +24,7 @@
   --off:#d6dfe0;--radius:14px;--shadow:0 1px 2px rgba(0,0,0,.06),0 2px 8px rgba(0,0,0,.04);
 }
 @media (prefers-color-scheme:dark){:root{
+  color-scheme:dark;
   --brand:#3fb8c1;--brand-text:#0d1719;
   --bg:#0d1719;--card:#152326;--text:#e4eeef;--muted:#93a7aa;--line:#24373a;
   --accent:#f5a04a;--accent-text:#14272a;--ok:#4cc17d;--bad:#f06a6a;--warn-bg:#3a2e12;--warn-text:#f5d08a;
@@ -33,7 +34,7 @@
 /* niente barre di scorrimento: si scorre lo stesso (rotellina, dito, tastiera) */
 *::-webkit-scrollbar{display:none}
 html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-button,input,select{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
 /* al tocco: niente ritardo del doppio tocco né riquadro grigio; niente "tira per ricaricare" che chiude il WebSocket */
 button,a,label{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 html,body{overscroll-behavior-y:none}
@@ -124,7 +125,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 .editor pre,.editor textarea{margin:0;padding:10px 8px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2}
 .editor pre{color:var(--muted);text-align:right;user-select:none;overflow:hidden;min-width:3.2em;border-right:1px solid var(--line)}
 .editor pre b{color:var(--bad)}
-.editor textarea{flex:1;border:0;border-radius:0;resize:none;background:transparent;white-space:pre;overflow:auto;outline:none}
+.editor textarea{flex:1;border:0;border-radius:0;resize:none;background:transparent;color:var(--text);caret-color:var(--brand);white-space:pre;overflow:auto;outline:none}
 .autostate{font-size:14px;margin:0}.autostate.ok{color:var(--ok)}.autostate.bad{color:var(--bad)}
 .help{font-size:14px;color:var(--muted)}.help code{color:var(--text)}.help summary{cursor:pointer;color:var(--text);font-weight:600}
 .help table{border-collapse:collapse;width:100%;margin-top:6px}.help td{padding:3px 6px;vertical-align:top;border-top:1px solid var(--line)}
