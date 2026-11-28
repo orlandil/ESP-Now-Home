@@ -9,6 +9,12 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<!-- app sul telefono: "Aggiungi a schermata Home" apre la pagina a tutto schermo, con nome e icona -->
+<link rel="manifest" href="/manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Casa">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
 :root{
   /* colori del logo (cartella logo/): blu petrolio = marchio, arancio = acceso/attivo */
@@ -28,6 +34,9 @@
 *::-webkit-scrollbar{display:none}
 html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 button,input,select{font:inherit;color:inherit}
+/* al tocco: niente ritardo del doppio tocco né riquadro grigio; niente "tira per ricaricare" che chiude il WebSocket */
+button,a,label{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+html,body{overscroll-behavior-y:none}
 .hidden{display:none!important}
 
 /* ---- intestazione ---- */
@@ -335,6 +344,7 @@ const pending = new Map();   // "id/ch" -> timeout
 
 // ---------------- WebSocket ----------------
 function connect() {
+  if (ws && ws.readyState <= WebSocket.OPEN) return;  // già in collegamento (timer + ritorno in primo piano)
   ws = new WebSocket(`ws://${location.host}/ws`);
   ws.onopen = () => {
     S.connected = true;
@@ -353,6 +363,18 @@ function connect() {
     (handlers[m.evt] || (()=>{}))(m);
   };
 }
+// Telefono: quando l'app torna in primo piano il WebSocket può essere morto senza che il browser lo sappia
+// (rete cambiata, app sospesa). Dopo più di 20 s in secondo piano si ricollega subito: lo snapshot riallinea tutto.
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (!ws || ws.readyState === WebSocket.CLOSED) { connect(); return; }
+  if (Date.now() - hiddenAt > 20000) {
+    ws.onclose = null; ws.close();
+    S.connected = false; S.authed = false; renderBanners();
+    connect();
+  }
+});
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 
 const handlers = {

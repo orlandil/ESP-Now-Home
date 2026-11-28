@@ -1,0 +1,17 @@
+{
+  "name": "ESP-NOW Home",
+  "short_name": "Casa",
+  "description": "Comandi e sensori di casa, tutto in locale",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "lang": "it",
+  "background_color": "#f4f7f7",
+  "theme_color": "#0e7c86",
+  "icons": [
+    { "src": "/icona-app-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icona-app-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -311,7 +311,13 @@ libreria condivisa in `lib/protocol`.
   storico sensori, copie degli script. Solo se servirà.
 - **Idee dell'utente per dopo**: (1) app iOS/Android con logo e un po' di diagnostica per la pagina (PWA con icona
   "Aggiungi a schermata Home", oppure app WebView; iOS nativa richiede un account sviluppatore Apple);
-  (2) Alexa: FATTA in locale (vedi "Alexa in locale"). L'app (1) la facciamo per ultima.
+  (2) Alexa: FATTA in locale (vedi "Alexa in locale").
+  (1) **App = PWA (2026-11-28, scelta "senza complicazioni")**: `data/manifest.json` (nome "ESP-NOW Home", breve "Casa",
+  icone icona-app-192/512, standalone) + meta apple-mobile-web-app-*; "Aggiungi a schermata Home" dall'indirizzo IP.
+  Nessun service worker (serve HTTPS). Al ritorno in primo piano dopo > 20 s la pagina rifà il WebSocket.
+  iPhone: Safari → Condividi → Aggiungi alla schermata Home (a tutto schermo anche in HTTP). Android/Chrome in HTTP:
+  solo collegamento con la barra del browser; per l'app a tutto schermo chrome://flags → "Insecure origins treated as
+  secure" con l'indirizzo dell'ESP rete. Caricata sull'ESP rete, da provare dall'utente sul telefono.
 - **Case stampati in 3D per i dispositivi** (2026-11-28): contenitori per nodi, sensori, ESP radio + ESP rete,
   telecamere. Si parte **dopo che l'utente avrà dato l'inventario** di tutto l'hardware che ha in casa (schede, sensori,
   batterie, alimentatori, con le misure). Strada prevista: modelli parametrici OpenSCAD (`sudo apt install openscad`,
