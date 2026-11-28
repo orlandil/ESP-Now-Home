@@ -155,7 +155,8 @@ procedure o funzioni delle automazioni.
 - **Finecorsa scelti dalla pagina** (NVS "ends": 0 nessuno, 1 chiuso, 3 chiuso+aperto; CAL_ENDS): agli estremi il
   motore prosegue fino allo switch (margine 1/5 della corsa, min 400 passi; se non arriva → incerta). Accostamento:
   velocità scelta fino a 300 passi dalla fine nota, poi 200 passi/s. Ricerca lenta (250) per CAL_AUTO (chiuso poi
-  aperto, misura la corsa; max 50 giri) e per il ritorno sul chiuso all'avvio dopo un blackout. CAL_REVERSE inverte.
+  aperto, misura la corsa; max 50 giri; con il solo switch del chiuso trova solo lo 0 %, pulsante "Trova lo 0 %
+  (finecorsa)") e per il ritorno sul chiuso all'avvio dopo un blackout. CAL_REVERSE inverte.
   Flag MF_END_OPEN/MF_AT_CLOSED/MF_AT_OPEN/MF_AUTOCAL: la pagina mostra gli switch premuti anche se non in uso.
 - CMD_JOG: canale bit 0 = indietro, bit 1 = quarti di giro (fino a 64 giri per comando); pressioni ripetute si sommano.
 - Comandi: CMD_MOVE (0-100 %), CMD_STOP (frenata di ~40 passi), CMD_JOG (canale = verso, valore × 16 passi, senza

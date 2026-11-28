@@ -16,12 +16,13 @@ Come montare, collegare e usare il sistema. Per i dettagli tecnici (protocolli, 
 10. [Telecamera](#10-telecamera)
 11. [Aggiungere un dispositivo](#11-aggiungere-un-dispositivo)
 12. [La pagina web e l'app sul telefono](#12-la-pagina-web-e-lapp-sul-telefono)
-13. [Automazioni](#13-automazioni)
-14. [Alexa](#14-alexa)
-15. [Accesso da fuori casa](#15-accesso-da-fuori-casa)
-16. [Aggiornare il firmware senza cavo](#16-aggiornare-il-firmware-senza-cavo)
-17. [Riepilogo dei pin](#17-riepilogo-dei-pin)
-18. [Problemi comuni](#18-problemi-comuni)
+13. [Il pannello HMI (ESPHome)](#13-il-pannello-hmi-esphome)
+14. [Automazioni](#14-automazioni)
+15. [Alexa](#15-alexa)
+16. [Accesso da fuori casa](#16-accesso-da-fuori-casa)
+17. [Aggiornare il firmware senza cavo](#17-aggiornare-il-firmware-senza-cavo)
+18. [Riepilogo dei pin](#18-riepilogo-dei-pin)
+19. [Problemi comuni](#19-problemi-comuni)
 
 ---
 
@@ -76,7 +77,7 @@ Serve [PlatformIO](https://platformio.org/) (in VS Code). Ogni scheda ha il suo 
 pio run -e rete -t upload          # firmware
 pio run -e rete -t uploadfs        # pagina web (solo ESP rete)
 ```
-Dalla seconda volta si aggiorna senza cavo (capitolo 16).
+Dalla seconda volta si aggiorna senza cavo (capitolo 17).
 
 > Se la scheda non entra in caricamento: tieni premuto **BOOT**, premi e rilascia **RST**, rilascia BOOT.
 
@@ -359,8 +360,13 @@ Un nodo a batteria va poi resettato a mano (RESET + BOOT 5 s) per poterlo riabbi
 ## 12. La pagina web e l'app sul telefono
 
 - Indirizzo: **`http://esp-now-home.local`** oppure l'IP dell'ESP rete. Si entra con il PIN; il browser lo ricorda.
-- I dispositivi sono divisi per **stanza**. Tocca un relè per accenderlo/spegnerlo; *⋯* per nome, stanza, dettagli.
+- I dispositivi sono divisi per **stanza**; *⋯* su ognuno apre nome, stanza, dettagli (e la taratura per i motori).
+  - **Relè**: tocca l'interruttore. **Sensori**: temperatura e umidità in grande, le altre misure sotto.
+  - **Motore**: posizione in %, cursore (parte quando lo rilasci), **▼ ■ ▲** = chiudi, ferma, apri.
+  - **Telecamera**: anteprima; toccala per la diretta e l'archivio.
 - **</>** in alto: le automazioni. **⚙** : impostazioni (WiFi, casa, ventola, Alexa, PIN, aggiornamenti).
+- Il **pallino** accanto a "Casa" è verde quando la pagina è collegata all'ESP rete e **lampeggia** a ogni messaggio
+  (almeno ogni 5 secondi). Se smette di lampeggiare il collegamento è perso: la pagina si ricollega da sola.
 
 **Come app sul telefono** (icona sulla schermata Home, si apre a tutto schermo):
 - **iPhone**: apri l'indirizzo **IP** in Safari → *Condividi* → *Aggiungi alla schermata Home*.
@@ -368,9 +374,41 @@ Un nodo a batteria va poi resettato a mano (RESET + BOOT 5 s) per poterlo riabbi
   `chrome://flags` → *Insecure origins treated as secure* → scrivi `http://<IP dell'ESP rete>` → *Enabled*
   → riavvia Chrome → menu ⋮ → *Installa app*.
 
-Usa l'**IP** e non `esp-now-home.local`: così l'app funziona anche da fuori casa (capitolo 15).
+Usa l'**IP** e non `esp-now-home.local`: così l'app funziona anche da fuori casa (capitolo 16).
 
-## 13. Automazioni
+## 13. Il pannello HMI (ESPHome)
+
+I pannelli touch con ESPHome (per esempio Guition ESP32-S3 480×480 con LVGL) si collegano all'ESP rete con il
+componente in [`hmi/`](../hmi): mostrano i dispositivi negli **slot** e possono aggiungerne di nuovi dal display.
+
+Il pacchetto è pensato per i pannelli costruiti con *esphome-modular-lvgl-buttons* (servono `hmi_slots.h` e la
+pagina `main_config_page`); per altri progetti ESPHome il componente `espnow_home` si può usare da solo.
+
+**Installazione** (in Home Assistant, cartella `/config/esphome/`):
+1. Copia `hmi/components/espnow_home/` tra i componenti esterni del progetto del pannello, e `hmi/pages/`,
+   `hmi/buttons/`, `hmi/custom_components/` al loro posto.
+2. Nel file del pannello includi il pacchetto `pages/espnow_home.yaml` con le variabili:
+   ```yaml
+   packages:
+     espnow_home: !include
+       file: pages/espnow_home.yaml
+       vars:
+         enh_host: esp-now-home.local     # o l'IP dell'ESP rete
+         enh_pin: !secret espnow_home_pin
+         enh_room: Sala                   # stanza dei dispositivi aggiunti da questo pannello
+   ```
+3. In `secrets.yaml`: `espnow_home_pin: "1234"` (il PIN della pagina, tra virgolette). Compila e carica da ESPHome.
+
+**Uso**:
+- Tocco lungo su uno slot → scegli un dispositivo: quelli di ESP-NOW Home si chiamano **"ESP · nome"**.
+- **Relè**: tocco = acceso/spento. **Sensori**: uno slot per misura (temperatura, umidità, pressione, luce, CO₂, ...).
+- **Motore**: lo slot mostra la posizione sotto l'icona ("apre 35 %"); il tocco lo porta all'altro capo, o lo ferma
+  se si sta muovendo. C'è anche lo slot sensore "posizione".
+- **Telecamere**: tocco = immagine.
+- *Config → Aggiungi*: cerca e abbina un dispositivo nuovo dal pannello.
+- Facoltativo: `enh_relay` espone il relè del pannello come dispositivo di ESP-NOW Home.
+
+## 14. Automazioni
 
 Si scrivono in un C semplificato direttamente dalla pagina (**</>**), poi *Verifica* e *Salva e attiva*.
 Girano sull'ESP rete 10 volte al secondo. Ci si riferisce ai dispositivi **con il loro nome**.
@@ -415,21 +453,21 @@ if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
 L'elenco completo è nell'**aiuto** dell'editor. Un errore mostra la riga; se un'automazione blocca la scheda per
 tre volte di fila, le automazioni si disattivano da sole (avviso sulla pagina) finché non le correggi.
 
-## 14. Alexa
+## 15. Alexa
 
 Alexa vede i relè e i motori come **luci** (per un motore la luminosità è la posizione), senza skill e senza cloud.
 1. *Impostazioni → Alexa*: attiva, poi **Collega un Echo** (la finestra resta aperta 5 minuti).
 2. Nell'app Alexa: *Dispositivi → + → Aggiungi dispositivo → Luce → Altro → Cerca dispositivi*.
 3. "Alexa, accendi Luce soggiorno". Un relè si nasconde ad Alexa da *Modifica → Visibile su Alexa*.
 
-## 15. Accesso da fuori casa
+## 16. Accesso da fuori casa
 
 Nessuna porta aperta sul router: si usa una **VPN**. La strada consigliata è **Tailscale** installato su un
 computer sempre acceso di casa (per esempio come app di Home Assistant) in modalità *subnet router*
 (annuncia la rete di casa, es. `192.168.1.0/24`). Sul telefono: app Tailscale accesa → apri l'**IP** dell'ESP rete.
 I nomi `.local` da fuori non funzionano.
 
-## 16. Aggiornare il firmware senza cavo
+## 17. Aggiornare il firmware senza cavo
 
 - **Dalla pagina**: *Impostazioni → Aggiornamento del firmware* → scegli il dispositivo e il file `.bin`
   (si trova in `.pio/build/<ambiente>/firmware.bin`) → **Aggiorna**.
@@ -445,7 +483,7 @@ I nomi `.local` da fuori non funzionano.
 - L'ESP rete rifiuta un firmware del tipo sbagliato (es. quello di un relè su un sensore).
 - I nodi a batteria ricevono l'aggiornamento al risveglio successivo e restano svegli finché non finisce.
 
-## 17. Riepilogo dei pin
+## 18. Riepilogo dei pin
 
 | Scheda | Pin | Uso |
 |---|---|---|
@@ -466,10 +504,11 @@ I nomi `.local` da fuori non funzionano.
 | **PIR / contatto** (C3 Super Mini) | GPIO3 | uscita PIR / reed verso GND |
 | | GPIO4 | batteria (partitore) |
 
-## 18. Problemi comuni
+## 19. Problemi comuni
 
 | Problema | Cosa fare |
 |---|---|
+| Il pallino accanto a "Casa" è grigio o non lampeggia | collegamento con l'ESP rete perso: aspetta qualche secondo (si ricollega da solo), poi ricarica |
 | `esp-now-home.local` non si apre | usa l'IP; su Firefox con "DNS su HTTPS" i nomi `.local` non vanno |
 | La pagina non si aggiorna dopo un aggiornamento | ricaricala (su telefono: chiudi e riapri l'app) |
 | Il dispositivo nuovo non compare | ricerca aperta (60 s)? Il nodo è già abbinato? Tieni BOOT 5 s e riprova |

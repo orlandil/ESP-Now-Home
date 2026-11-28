@@ -82,14 +82,14 @@ Le schermate si rifanno con `python3 tools/screenshot.py . docs/screenshot` (ESP
 
 ## Le schede
 
-- **Nodi ESP-NOW**: relè (anche multicanale, tasto locale), PIR, contatto porta e un nodo "sensori" che riconosce da
-  solo quelli collegati (AHT10/20, SHT3x/4x, HTU21D, BMP280, BME280/680, BH1750, SCD40/41, DS18B20, DHT22, MAX4466),
-  motore passo-passo 28BYJ-48 per tende e valvole; a batteria
-  con deep sleep. Messaggi cifrati AES-128-GCM con contatore anti-replay.
+- **Nodi ESP-NOW** (ESP32-C3): relè (anche multicanale, tasto locale), PIR, contatto porta, un nodo "sensori" che
+  riconosce da solo quelli collegati (AHT10/20, SHT3x/4x, HTU21D, BMP280, BME280/680, BH1750, SCD40/41, DS18B20,
+  DHT22, MAX4466) e un nodo **motore passo-passo** (28BYJ-48) per tende e valvole, con taratura dalla pagina e
+  finecorsa facoltativi. Sensori anche a batteria con deep sleep. Messaggi cifrati AES-128-GCM con contatore anti-replay.
 - **ESP radio** (ESP32): solo ESP-NOW, inoltra all'ESP rete via UART.
 - **ESP rete** (ESP32-S3): registro, abbinamento, pagina web (WebSocket, PIN), automazioni in C++ o scritte dalla
   pagina (interprete PicoC), alba/tramonto, Alexa in locale (emulazione Hue), aggiornamenti senza cavo (OTA) di tutte
-  le schede.
+  le schede, ventola della scatola comandata dalla temperatura del chip. La pagina si installa sul telefono come app.
 - **Telecamere** (ESP32-S3-CAM): diretta, foto periodiche su microSD, archivio, rilevamento del movimento confrontando
   le foto, raffiche.
 - **HMI**: componente esterno per ESPHome (cartella `hmi/`).
