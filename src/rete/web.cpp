@@ -1,0 +1,1094 @@
+// ESP rete — WiFi, pagina web e WebSocket.
+//
+// WiFi: se non c'è una rete salvata, o se non si collega entro 30 s, l'ESP rete accende anche
+// la propria rete "ESP-NOW-Home" (password "espnowhome") con portale: dal telefono si apre la pagina
+// e si sceglie il WiFi di casa. Con la rete di configurazione accesa riprova il WiFi di casa ogni 2 min
+// (quando nessuno è collegato alla rete di configurazione), così dopo un blackout torna da sola.
+//
+// WebSocket /ws (JSON, identico per pagina web e HMI). Prima di tutto ci si autentica:
+//   {"cmd":"auth","pin":"1234"}  oppure  {"cmd":"auth","token":"..."}
+//   -> {"evt":"auth","ok":true,"token":"..."} e subito {"evt":"snapshot",...}
+// Poi solo variazioni: {"evt":"node",...}, {"evt":"removed","id":7}, {"evt":"pair",...},
+// {"evt":"wifi",...}, {"evt":"msg","error":true,"text":"..."}.
+// Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
+// ota_abort, casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}
+// (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Aggiornamenti: {"evt":"ota","ota":{...}} (vedi otaStatusJson()).
+// {"cmd":"auth","pin":"...","session":false}: accesso senza creare un token (HMI, che ha il PIN nella sua configurazione).
+//
+// Dispositivi WiFi (CAP_WIFI, es. il relè interno dell'HMI), sullo stesso WebSocket dopo l'accesso:
+//   -> {"cmd":"dev_hello","mac":"AA:BB:..","type":1,"channels":1,"key":"..."}   all'avvio e ogni pochi secondi finché
+//      non è abbinato. Accesso: con il PIN prima (HMI) oppure con "key", la chiave ricevuta all'abbinamento
+//      (telecamera). Senza nessuno dei due il dispositivo può solo comparire tra i trovati in "Aggiungi".
+//   <- {"evt":"dev_status","paired":true,"id":7,"key":"<32 hex>"}   abbinato (anche dopo "Aggiungi")
+//   <- {"evt":"dev_cmd","tag":12,"code":1,"ch":0,"val":1}           comando (CmdCode di protocol.h)
+//   -> {"cmd":"dev_result","tag":12,"result":0}                     esito (AckResult)
+//   -> {"cmd":"dev_state","mask":1,"channels":1,"powerOn":2}        stato dei relè (dopo ogni cambio)
+//   -> {"cmd":"dev_state","motion":1}                               telecamera: 1 movimento, 0 fermo, -1 rilevamento spento
+//   -> {"cmd":"dev_hb","rssi":-60}                                  ogni 60 s (offline dopo 3 mancati)
+//
+// Aggiornamento del firmware (ota.h), anche da PlatformIO (tools/ota.py):
+//   POST /ota?dev=rete|fs|radio|<id del nodo>   corpo = file .bin, intestazione X-Token o X-Pin
+//   GET  /ota/status                            avanzamento (JSON)
+//   GET  /ota/devices                           nodi registrati (X-Token o X-Pin)
+//
+// Automazioni della pagina (auto_script.h), X-Token o X-Pin:
+//   GET  /auto                                  testo dello script
+//   POST /auto?azione=verifica|salva            corpo = testo; risposta {"ok":..,"errore":"..","riga":12,"stato":{..}}
+//   {"evt":"auto","auto":{"attivo":true,"errore":"..","riga":12}} quando cambia (anche nello snapshot)
+//
+// I messaggi WebSocket arrivano nel task di AsyncTCP: si copiano in una coda e si elaborano in loop(),
+// così il nucleo (core.cpp) gira sempre in un solo task.
+#include "web.h"
+#include "core.h"
+#include <WiFi.h>
+#include <ESPmDNS.h>
+#include <DNSServer.h>
+#include <LittleFS.h>
+#include <Preferences.h>
+#include <ESPAsyncWebServer.h>
+#include <ArduinoJson.h>
+#include <esp_random.h>
+#include <Update.h>
+#include "espnow_link.h"  // macStr()
+#include "ota.h"
+#include "casa.h"
+#include "riavvio.h"
+#include "auto_script.h"
+#include "alexa.h"
+
+#define MAX_SESSIONS     8        // token ricordati (dispositivi che restano collegati)
+#define MAX_WS_CLIENTS   8
+#define WS_QUEUE_LEN     16
+#define WS_MSG_MAX       400
+#define WS_DISCONNECT    0xFFFF
+#define STA_FALLBACK_MS  30000    // senza WiFi per 30 s -> rete di configurazione
+#define AP_RETRY_MS      120000   // con la rete di configurazione accesa, riprova il WiFi di casa
+#define AP_LINGER_MS     120000   // dopo il collegamento la rete di configurazione resta 2 min
+#define LOGIN_MAX_FAIL   5
+#define LOGIN_LOCK_MS    60000
+#define MAX_WIFI_DEVS    4
+#define OTA_MAX_IMAGE    (2 * 1024 * 1024)  // firmware di radio e nodi, tenuto in PSRAM
+#define OTA_STALL_MS     15000              // trasferimento HTTP fermo: si annulla
+
+static AsyncWebServer server(80);
+static AsyncWebSocket ws("/ws");
+static DNSServer dns;
+static Preferences wprefs;
+
+static String ssid, pass, pin;
+static char tokens[MAX_SESSIONS][17];
+static uint8_t tokenNext = 0;
+static uint32_t authed[MAX_WS_CLIENTS];   // id dei client autenticati (0 = libero)
+
+static bool apOn = false, staConnected = false;
+static uint32_t staLostAt = 0, apRetryAt = 0, apStopAt = 0, restartAt = 0;
+static bool scanPending = false;
+static uint32_t scanClient = 0;
+static uint8_t loginFails = 0;
+static uint32_t lockUntil = 0;
+
+struct WsMsg {
+  uint32_t client;
+  uint16_t len;              // WS_DISCONNECT = client scollegato
+  char     text[WS_MSG_MAX];
+};
+static QueueHandle_t wsQueue;
+
+// Dispositivi WiFi collegati: client WebSocket -> nodo del registro
+static struct { uint32_t client; uint8_t mac[6]; uint16_t id; } wdev[MAX_WIFI_DEVS];
+
+static bool passed(uint32_t t) { return (int32_t)(millis() - t) >= 0; }
+
+// ============================================================
+// Sessioni
+// ============================================================
+static bool isAuthed(uint32_t c) {
+  for (uint32_t a : authed) if (a == c) return true;
+  return false;
+}
+
+static void addAuthed(uint32_t c) {
+  if (isAuthed(c)) return;
+  for (uint32_t& a : authed) if (!a) { a = c; return; }
+  authed[0] = c;  // pieno: si sostituisce il primo (cleanupClients ne limita comunque il numero)
+}
+
+static void removeAuthed(uint32_t c) {
+  for (uint32_t& a : authed) if (a == c) a = 0;
+}
+
+static const char* newToken() {
+  char* t = tokens[tokenNext];
+  snprintf(t, 17, "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
+  tokenNext = (tokenNext + 1) % MAX_SESSIONS;
+  wprefs.putBytes("tokens", tokens, sizeof(tokens));
+  wprefs.putUChar("toknext", tokenNext);
+  return t;
+}
+
+static bool validToken(const char* t) {
+  if (!t || strlen(t) != 16) return false;
+  for (auto& k : tokens) if (!strcmp(k, t)) return true;
+  return false;
+}
+
+// ============================================================
+// JSON
+// ============================================================
+static void sendTo(uint32_t client, JsonDocument& d) {
+  String s;
+  serializeJson(d, s);
+  ws.text(client, s);
+}
+
+static void broadcast(JsonDocument& d) {
+  String s;
+  for (uint32_t a : authed) {
+    if (!a) continue;
+    if (!s.length()) serializeJson(d, s);
+    ws.text(a, s);
+  }
+}
+
+static bool anyAuthed() {
+  for (uint32_t a : authed) if (a) return true;
+  return false;
+}
+
+static String keyHex(const uint8_t* k) {
+  char h[KEY_LEN * 2 + 1];
+  for (int j = 0; j < KEY_LEN; j++) sprintf(h + 2 * j, "%02x", k[j]);
+  return h;
+}
+
+static void nodeJson(JsonObject o, int i) {
+  const Node& n = nodes[i];
+  o["id"] = n.id;
+  o["name"] = n.name;
+  o["room"] = n.room;
+  o["type"] = nodeTypeName(n.type);
+  o["typeId"] = n.type;
+  o["channels"] = n.channels;
+  o["mac"] = macStr(n.mac);
+  o["status"] = nodeStatus(i);
+  if (rt[i].lastSeen) {
+    o["rssi"] = rt[i].rssi;
+    o["ago"] = (millis() - rt[i].lastSeen) / 1000;
+  }
+  if (rt[i].hasRelay) {
+    JsonArray on = o["on"].to<JsonArray>();
+    for (int c = 0; c < rt[i].relay.channels; c++) on.add((bool)((rt[i].relay.mask >> c) & 1));
+    static const char* po[] = {"off", "on", "ultimo"};
+    o["powerOn"] = rt[i].relay.powerOn <= 2 ? po[rt[i].relay.powerOn] : "?";
+  }
+  if (rt[i].hasTH) {
+    o["temp"] = rt[i].temp_c100 / 100.0;
+    o["hum"] = rt[i].hum_c100 / 100.0;
+  }
+  if (rt[i].hasBin) {
+    o["active"] = rt[i].active;
+    o["since"] = (millis() - rt[i].changedAt) / 1000;  // secondi dall'ultimo cambio
+  }
+  if (nodeOnBattery(i)) o["battery"] = true;
+  if (n.type == NODE_RELAY) o["alexa"] = !(n.opts & OPT_NO_ALEXA);
+  if (nodeOnWifi(i)) {
+    o["wifi"] = true;
+    if (rt[i].ip) o["ip"] = IPAddress(rt[i].ip).toString();
+    if (n.type == NODE_CAMERA) o["camKey"] = keyHex(n.key);  // solo a chi è entrato con il PIN
+  }
+  if (rt[i].batt_mV) {
+    o["batt"] = rt[i].batt_mV;
+    o["lowBatt"] = rt[i].batt_mV < LOW_BATT_MV;
+  }
+}
+
+static void pairJson(JsonObject o) {
+  uint32_t left = pairSecondsLeft();
+  o["open"] = left > 0;
+  o["left"] = left;
+  JsonArray f = o["found"].to<JsonArray>();
+  for (int k = 0; k < nCands; k++) {
+    JsonObject c = f.add<JsonObject>();
+    c["n"] = k;
+    c["mac"] = macStr(cands[k].mac);
+    c["type"] = nodeTypeName(cands[k].hello.nodeType);
+    c["channels"] = cands[k].hello.channels;
+    c["rssi"] = cands[k].rssi;
+    if (cands[k].known >= 0 && nodes[cands[k].known].id) c["known"] = nodes[cands[k].known].name;
+  }
+}
+
+static void wifiJson(JsonObject o) {
+  o["configured"] = ssid.length() > 0;
+  o["ssid"] = ssid;
+  o["connected"] = staConnected;
+  if (staConnected) {
+    o["ip"] = WiFi.localIP().toString();
+    o["rssi"] = WiFi.RSSI();
+  }
+  o["host"] = HOSTNAME ".local";
+  o["mac"] = WiFi.macAddress();
+  if (*radioMac()) o["radioMac"] = radioMac();
+  o["ap"] = apOn;
+  if (apOn) o["apSsid"] = AP_SSID;
+  // diagnostica: da quanto è accesa e perché è ripartita l'ultima volta
+  o["uptime"] = (uint32_t)(esp_timer_get_time() / 1000000);
+  static const char* why[] = {"sconosciuto", "accensione", "pin esterno", "software", "errore (panic)",
+                              "watchdog interrupt", "watchdog task", "watchdog", "deep sleep", "calo di tensione", "SDIO"};
+  int r = esp_reset_reason();
+  o["reset"] = r >= 0 && r < (int)(sizeof(why) / sizeof(*why)) ? why[r] : "altro";
+  o["heap"] = ESP.getFreeHeap();
+}
+
+static void sendSnapshot(uint32_t client) {
+  JsonDocument d;
+  d["evt"] = "snapshot";
+  JsonArray arr = d["nodes"].to<JsonArray>();
+  for (int i = 0; i < MAX_PEERS; i++) if (nodes[i].id) nodeJson(arr.add<JsonObject>(), i);
+  pairJson(d["pair"].to<JsonObject>());
+  wifiJson(d["wifi"].to<JsonObject>());
+  d["defaultPin"] = pin == DEFAULT_PIN;
+  otaStatusJson(d["ota"].to<JsonObject>());
+  JsonObject casa = d["casa"].to<JsonObject>();
+  casaJson(casa);
+  casa["auto"] = autoEnabled();
+  scriptStatusJson(d["script"].to<JsonObject>());
+  alexaStatusJson(d["alexa"].to<JsonObject>());
+  sendTo(client, d);
+}
+
+static void broadcastWifi() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "wifi";
+  wifiJson(d["wifi"].to<JsonObject>());
+  broadcast(d);
+}
+
+void uiWifiChanged() { broadcastWifi(); }
+
+void uiAlexa() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "alexa";
+  alexaStatusJson(d["alexa"].to<JsonObject>());
+  broadcast(d);
+}
+
+void uiAutoChanged() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "script";
+  scriptStatusJson(d["script"].to<JsonObject>());
+  broadcast(d);
+}
+
+static void msgTo(uint32_t client, bool error, const char* text) {
+  JsonDocument d;
+  d["evt"] = "msg";
+  d["error"] = error;
+  d["text"] = text;
+  sendTo(client, d);
+}
+
+// ---------------- Notifiche dal nucleo ----------------
+void uiNodeChanged(int i) {
+  if (!anyAuthed() || i < 0 || !nodes[i].id) return;
+  JsonDocument d;
+  d["evt"] = "node";
+  nodeJson(d["node"].to<JsonObject>(), i);
+  broadcast(d);
+}
+
+void uiNodeRemoved(uint16_t id) {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "removed";
+  d["id"] = id;
+  broadcast(d);
+}
+
+void uiPairChanged() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "pair";
+  pairJson(d["pair"].to<JsonObject>());
+  broadcast(d);
+}
+
+void uiCasa() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "casa";
+  JsonObject casa = d["casa"].to<JsonObject>();
+  casaJson(casa);
+  casa["auto"] = autoEnabled();
+  broadcast(d);
+}
+
+void uiOta() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "ota";
+  otaStatusJson(d["ota"].to<JsonObject>());
+  broadcast(d);
+}
+
+void uiMessage(bool error, const char* text) {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "msg";
+  d["error"] = error;
+  d["text"] = text;
+  broadcast(d);
+}
+
+// ============================================================
+// WiFi
+// ============================================================
+static void startAp() {
+  if (apOn) return;
+  WiFi.setAutoReconnect(false);
+  if (ssid.length() && !staConnected) WiFi.disconnect();  // i tentativi continui disturbano la rete AP
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.softAP(AP_SSID, AP_PASS);
+  dns.start(53, "*", WiFi.softAPIP());
+  apOn = true;
+  apRetryAt = millis() + AP_RETRY_MS;
+  Serial.printf("Rete di configurazione accesa: \"%s\", password \"%s\", poi apri http://%s\n",
+                AP_SSID, AP_PASS, WiFi.softAPIP().toString().c_str());
+  broadcastWifi();
+}
+
+static void stopAp() {
+  if (!apOn) return;
+  dns.stop();
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_STA);
+  apOn = false;
+  Serial.println("Rete di configurazione spenta");
+  broadcastWifi();
+}
+
+static void serviceWifi() {
+  bool conn = WiFi.status() == WL_CONNECTED;
+  if (conn != staConnected) {
+    staConnected = conn;
+    if (conn) {
+      WiFi.setAutoReconnect(true);
+      Serial.printf("WiFi collegato a \"%s\": http://%s.local  (IP %s)\n", ssid.c_str(), HOSTNAME,
+                    WiFi.localIP().toString().c_str());
+      if (apOn) apStopAt = millis() + AP_LINGER_MS;
+    } else {
+      staLostAt = millis();
+      Serial.println("WiFi perso, riprovo...");
+    }
+    broadcastWifi();
+  }
+
+  if (!ssid.length()) {
+    if (!apOn) startAp();
+  } else if (!conn && !apOn && millis() - staLostAt > STA_FALLBACK_MS) {
+    startAp();
+  } else if (!conn && apOn && passed(apRetryAt)) {
+    apRetryAt = millis() + AP_RETRY_MS;
+    if (WiFi.softAPgetStationNum() == 0) {
+      Serial.printf("Riprovo il WiFi \"%s\"...\n", ssid.c_str());
+      WiFi.begin(ssid.c_str(), pass.c_str());
+    }
+  }
+  if (apOn && conn && apStopAt && passed(apStopAt)) {
+    apStopAt = 0;
+    stopAp();
+  }
+  if (apOn) dns.processNextRequest();
+
+  if (scanPending) {
+    int n = WiFi.scanComplete();
+    if (n == WIFI_SCAN_FAILED) {
+      scanPending = false;
+      msgTo(scanClient, true, "Ricerca delle reti fallita");
+    } else if (n >= 0) {
+      scanPending = false;
+      JsonDocument d;
+      d["evt"] = "wifi_scan";
+      JsonArray nets = d["nets"].to<JsonArray>();
+      for (int k = 0; k < n && k < 30; k++) {
+        if (!WiFi.SSID(k).length()) continue;
+        JsonObject o = nets.add<JsonObject>();
+        o["ssid"] = WiFi.SSID(k);
+        o["rssi"] = WiFi.RSSI(k);
+        o["lock"] = WiFi.encryptionType(k) != WIFI_AUTH_OPEN;
+      }
+      WiFi.scanDelete();
+      sendTo(scanClient, d);
+    }
+  }
+
+  if (restartAt && passed(restartAt)) riavvia();  // non ESP.restart(): vedi riavvio.h
+}
+
+// ============================================================
+// Comandi dal WebSocket
+// ============================================================
+static void handleAuth(uint32_t client, JsonDocument& d) {
+  JsonDocument r;
+  r["evt"] = "auth";
+  if (lockUntil && !passed(lockUntil)) {
+    r["ok"] = false;
+    r["err"] = "Troppi tentativi: riprova tra un minuto";
+    sendTo(client, r);
+    return;
+  }
+  const char* tok = d["token"] | (const char*)nullptr;
+  const char* p = d["pin"] | (const char*)nullptr;
+  bool session = d["session"] | true;  // false: niente token (l'HMI rimanda il PIN a ogni collegamento)
+  bool ok = false;
+  if (tok && validToken(tok)) {
+    ok = true;
+    r["token"] = tok;
+  } else if (p) {
+    if (pin == p) {
+      ok = true;
+      loginFails = 0;
+      if (session) r["token"] = newToken();
+    } else {
+      r["err"] = "PIN errato";
+      if (++loginFails >= LOGIN_MAX_FAIL) {
+        loginFails = 0;
+        lockUntil = millis() + LOGIN_LOCK_MS;
+        r["err"] = "PIN errato. Troppi tentativi: riprova tra un minuto";
+      }
+    }
+  }
+  r["ok"] = ok;
+  sendTo(client, r);
+  if (ok) {
+    addAuthed(client);
+    sendSnapshot(client);
+  }
+}
+
+static int nodeFromJson(uint32_t client, JsonDocument& d) {
+  int i = findById(d["id"] | 0);
+  if (i < 0) msgTo(client, true, "Dispositivo sconosciuto");
+  return i;
+}
+
+// ============================================================
+// Dispositivi WiFi
+// ============================================================
+static int wdevByClient(uint32_t c) {
+  for (int k = 0; k < MAX_WIFI_DEVS; k++) if (wdev[k].client == c) return k;
+  return -1;
+}
+
+static bool parseMac(const char* s, uint8_t mac[6]) {
+  unsigned v[6];
+  if (!s || sscanf(s, "%x:%x:%x:%x:%x:%x", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) != 6) return false;
+  for (int k = 0; k < 6; k++) mac[k] = v[k];
+  return true;
+}
+
+// paired: id e chiave del dispositivo (la conserva e con quella si fa riconoscere senza PIN)
+static void sendDevStatus(uint32_t client, uint16_t id) {
+  JsonDocument d;
+  d["evt"] = "dev_status";
+  d["paired"] = id != 0;
+  int i = id ? findById(id) : -1;
+  if (i >= 0) {
+    d["id"] = id;
+    d["key"] = keyHex(nodes[i].key);
+  }
+  sendTo(client, d);
+}
+
+static uint32_t clientIp(uint32_t client) {
+  AsyncWebSocketClient* c = ws.client(client);
+  return c ? (uint32_t)c->remoteIP() : 0;
+}
+
+static void handleDevCmd(uint32_t client, const char* cmd, JsonDocument& d) {
+  int k = wdevByClient(client);
+  if (!strcmp(cmd, "dev_hello")) {
+    uint8_t mac[6];
+    if (!parseMac(d["mac"] | "", mac)) return;
+    if (k < 0) for (int m = 0; m < MAX_WIFI_DEVS; m++) if (!wdev[m].client) { k = m; break; }
+    if (k < 0) { msgTo(client, true, "Troppi dispositivi WiFi collegati"); return; }
+    wdev[k].client = client;
+    memcpy(wdev[k].mac, mac, 6);
+    wdev[k].id = 0;
+    uint8_t type = d["type"] | NODE_RELAY, ch = d["channels"] | 1;
+    // Accesso: con il PIN (HMI) oppure con la chiave ricevuta all'abbinamento (telecamera). Senza nessuno dei due
+    // il dispositivo può solo farsi trovare durante la finestra di abbinamento.
+    int r = nodeByMac(mac);
+    bool ok = isAuthed(client) ||
+              (r >= 0 && nodeOnWifi(r) && keyHex(nodes[r].key) == String(d["key"] | ""));
+    if (!ok) {
+      wifiDevCandidate(mac, type, ch);
+      sendDevStatus(client, 0);
+      return;
+    }
+    int i = wifiDevHello(mac, type, ch);
+    if (i >= 0) {
+      wdev[k].id = nodes[i].id;
+      wifiDevSetIp(i, clientIp(client));
+    }
+    sendDevStatus(client, wdev[k].id);
+    return;
+  }
+  if (k < 0 || !wdev[k].id) return;
+  int i = findById(wdev[k].id);
+  if (i < 0) { wdev[k].id = 0; sendDevStatus(client, 0); return; }  // rimosso nel frattempo
+  if (!strcmp(cmd, "dev_state") && d["motion"].is<int>()) {
+    wifiDevMotion(i, d["motion"].as<int>());
+  } else if (!strcmp(cmd, "dev_state")) {
+    RelayState s = {(uint8_t)(d["channels"] | 1), (uint8_t)(d["mask"] | 0), (uint8_t)(d["powerOn"] | POWER_ON_LAST)};
+    wifiDevState(i, s);
+  } else if (!strcmp(cmd, "dev_result")) {
+    wifiDevResult(i, d["tag"] | 0, d["result"] | ACK_OK);
+  } else if (!strcmp(cmd, "dev_hb")) {
+    wifiDevAlive(i, d["rssi"] | 0);
+  }
+}
+
+bool wifiDevSendCmd(uint16_t id, uint16_t tag, const CmdPayload& c) {
+  for (auto& w : wdev) {
+    if (!w.client || w.id != id) continue;  // id impostato solo dopo l'accesso (PIN o chiave)
+    JsonDocument d;
+    d["evt"] = "dev_cmd";
+    d["tag"] = tag;
+    d["code"] = c.code;
+    d["ch"] = c.channel;
+    d["val"] = c.value;
+    sendTo(w.client, d);
+    if (c.code == CMD_UNPAIR) w.id = 0;
+    return true;
+  }
+  return false;
+}
+
+void wifiDevPaired(const uint8_t mac[6], uint16_t id) {
+  for (auto& w : wdev) {
+    if (!w.client || memcmp(w.mac, mac, 6)) continue;
+    w.id = id;
+    int i = findById(id);
+    if (i >= 0) wifiDevSetIp(i, clientIp(w.client));
+    sendDevStatus(w.client, id);
+  }
+}
+
+static void wdevDisconnected(uint32_t client) {
+  int k = wdevByClient(client);
+  if (k < 0) return;
+  int i = findById(wdev[k].id);
+  if (i >= 0 && nodeOnWifi(i)) wifiDevGone(i);
+  memset(&wdev[k], 0, sizeof(wdev[k]));
+}
+
+static void handleCmd(uint32_t client, const char* text) {
+  JsonDocument d;
+  if (deserializeJson(d, text)) return;
+  const char* cmd = d["cmd"] | "";
+
+  if (!strcmp(cmd, "auth")) { handleAuth(client, d); return; }
+  if (!strncmp(cmd, "dev_", 4)) { handleDevCmd(client, cmd, d); return; }  // dispositivi: anche senza PIN (chiave)
+  if (!isAuthed(client)) {
+    JsonDocument r;
+    r["evt"] = "auth";
+    r["ok"] = false;
+    sendTo(client, r);
+    return;
+  }
+
+  if (!strcmp(cmd, "set")) {
+    int i = nodeFromJson(client, d);
+    if (i >= 0) nodeSet(i, d["ch"] | 0, d["on"] | false);
+  } else if (!strcmp(cmd, "toggle")) {
+    int i = nodeFromJson(client, d);
+    if (i >= 0) nodeToggle(i, d["ch"] | 0);
+  } else if (!strcmp(cmd, "get")) {
+    int i = nodeFromJson(client, d);
+    if (i >= 0) nodeGet(i);
+  } else if (!strcmp(cmd, "blackout")) {
+    int i = nodeFromJson(client, d);
+    const char* m = d["mode"] | "";
+    int v = !strcmp(m, "off") ? POWER_ON_OFF : !strcmp(m, "on") ? POWER_ON_ON : !strcmp(m, "ultimo") ? POWER_ON_LAST : -1;
+    if (i >= 0 && v >= 0) nodePowerOn(i, v);
+  } else if (!strcmp(cmd, "edit")) {
+    int i = nodeFromJson(client, d);
+    if (i >= 0) nodeEdit(i, d["name"] | (const char*)nullptr, d["room"] | (const char*)nullptr);
+  } else if (!strcmp(cmd, "remove")) {
+    int i = nodeFromJson(client, d);
+    if (i >= 0) nodeRemove(i);
+  } else if (!strcmp(cmd, "pair")) {
+    pairOpen();
+  } else if (!strcmp(cmd, "pair_stop")) {
+    pairClose();
+  } else if (!strcmp(cmd, "accept")) {
+    pairAccept(d["n"] | -1, d["name"] | "", d["room"] | "");
+  } else if (!strcmp(cmd, "wifi_scan")) {
+    if (!scanPending) {
+      WiFi.scanNetworks(true);
+      scanPending = true;
+    }
+    scanClient = client;
+  } else if (!strcmp(cmd, "wifi")) {
+    const char* s = d["ssid"] | "";
+    if (!*s) { msgTo(client, true, "Scegli una rete"); return; }
+    wprefs.putString("ssid", s);
+    wprefs.putString("pass", d["pass"] | "");
+    char t[96];
+    snprintf(t, sizeof(t), "Salvato. Mi riavvio e mi collego a \"%s\": poi apri http://%s.local", s, HOSTNAME);
+    msgTo(client, false, t);
+    Serial.println(t);
+    restartAt = millis() + 2000;
+  } else if (!strcmp(cmd, "pin")) {
+    const char* o = d["old"] | "";
+    if (pin != o) { msgTo(client, true, "PIN attuale errato"); return; }
+    if (!webSetPin(d["new"] | "")) msgTo(client, true, "Il nuovo PIN deve avere da 4 a 8 cifre");
+  } else if (!strcmp(cmd, "alexa")) {
+    alexaSetEnabled(d["on"] | false);
+  } else if (!strcmp(cmd, "alexa_link")) {
+    alexaLink();
+  } else if (!strcmp(cmd, "alexa_link_stop")) {
+    alexaLinkStop();
+  } else if (!strcmp(cmd, "alexa_forget")) {
+    alexaForget(d["ip"] | "");
+  } else if (!strcmp(cmd, "alexa_dev")) {
+    int i = nodeFromJson(client, d);
+    if (i >= 0) nodeSetAlexa(i, d["visible"] | true);
+  } else if (!strcmp(cmd, "casa")) {
+    float la = d["lat"] | NAN, lo = d["lon"] | NAN;
+    if (casaSetPosizione(d["label"] | "", la, lo)) msgTo(client, false, "Posizione salvata");
+    else msgTo(client, true, "Coordinate non valide");
+  } else if (!strcmp(cmd, "ota_abort")) {
+    otaAbort("annullato");
+  } else {
+    msgTo(client, true, "Comando sconosciuto");
+  }
+}
+
+static void onWsEvent(AsyncWebSocket*, AsyncWebSocketClient* c, AwsEventType type, void* arg,
+                      uint8_t* data, size_t len) {
+  if (type == WS_EVT_DISCONNECT) {
+    WsMsg m;
+    m.client = c->id();
+    m.len = WS_DISCONNECT;
+    xQueueSend(wsQueue, &m, 0);
+  } else if (type == WS_EVT_DATA) {
+    AwsFrameInfo* info = (AwsFrameInfo*)arg;
+    if (!info->final || info->index != 0 || info->len != len || info->opcode != WS_TEXT) return;
+    if (len >= WS_MSG_MAX) return;
+    WsMsg m;
+    m.client = c->id();
+    m.len = len;
+    memcpy(m.text, data, len);
+    m.text[len] = 0;
+    xQueueSend(wsQueue, &m, 0);  // coda piena: il messaggio si perde
+  }
+}
+
+// ============================================================
+// Aggiornamento del firmware via HTTP
+// ============================================================
+// Le richieste arrivano nel task di AsyncTCP. Il firmware dell'ESP rete e la pagina si scrivono
+// subito (Update); quello di radio e nodi si tiene in PSRAM e si passa al task di loop (otaStart).
+struct ReqCtx { int code; char msg[160]; };   // in request->_tempObject (liberato dal server)
+
+static struct {
+  AsyncWebServerRequest* req;   // richiesta in corso (una alla volta)
+  OtaTarget target;
+  int nodeIdx;
+  uint8_t* buf;                 // radio e nodi
+  size_t total;
+  volatile uint32_t lastData;   // scritto dal task del web server, letto anche da loop()
+  FwIdScanner scan;
+} up;
+
+// Trasferimento fermo? Con il segno: lastData può essere appena più avanti di millis() letto prima
+// (l'altro task lo aggiorna in mezzo), e senza segno la differenza diventerebbe enorme.
+static bool upStalled() { return up.req && (int32_t)(millis() - up.lastData) > OTA_STALL_MS; }
+
+// passaggio al task di loop
+static volatile bool startPending = false;
+static String fsKeep;  // script delle automazioni durante l'aggiornamento della pagina
+static OtaTarget startTarget;
+static int startIdx;
+static uint8_t* startBuf;
+static size_t startSize;
+
+static bool httpAuth(AsyncWebServerRequest* req) {
+  if (lockUntil && !passed(lockUntil)) return false;
+  const AsyncWebHeader* h = req->getHeader("X-Token");
+  if (h && validToken(h->value().c_str())) return true;
+  h = req->getHeader("X-Pin");
+  if (!h) return false;
+  if (pin == h->value()) { loginFails = 0; return true; }
+  if (++loginFails >= LOGIN_MAX_FAIL) { loginFails = 0; lockUntil = millis() + LOGIN_LOCK_MS; }
+  return false;
+}
+
+static ReqCtx* ctxOf(AsyncWebServerRequest* req) {
+  if (!req->_tempObject) req->_tempObject = calloc(1, sizeof(ReqCtx));
+  return (ReqCtx*)req->_tempObject;
+}
+
+static void reqFail(AsyncWebServerRequest* req, int code, const char* msg) {
+  ReqCtx* c = ctxOf(req);
+  if (!c) return;
+  c->code = code;
+  strlcpy(c->msg, msg, sizeof(c->msg));
+}
+
+// Chiude il trasferimento in corso. msg != nullptr = fallito (stato e pagina avvisati)
+static void upClose(const char* msg) {
+  if (up.target == OTA_RETE || up.target == OTA_FS) {
+    if (msg && Update.isRunning()) Update.abort();
+    if (msg && up.target == OTA_FS) LittleFS.begin(false);  // pagina di prima (se la scrittura non l'ha toccata)
+  }
+  if (up.buf) { free(up.buf); up.buf = nullptr; }
+  if (msg) otaRecvFail(msg);
+  up.req = nullptr;
+}
+
+static void otaBegin(AsyncWebServerRequest* req, size_t total, const uint8_t* first, size_t len) {
+  if (!httpAuth(req)) { reqFail(req, 401, "PIN o accesso non valido"); return; }
+  if (upStalled()) upClose("trasferimento interrotto");
+  if (up.req || otaBusy() || startPending) { reqFail(req, 409, "C'è già un aggiornamento in corso"); return; }
+  if (!total) { reqFail(req, 411, "Manca la lunghezza del file"); return; }
+
+  String dev = req->hasParam("dev") ? req->getParam("dev")->value() : "";
+  OtaTarget t = OTA_NONE;
+  int idx = -1;
+  if (dev == "rete") t = OTA_RETE;
+  else if (dev == "fs") t = OTA_FS;
+  else if (dev == "radio") t = OTA_RADIO;
+  else if (dev.toInt() > 0) {
+    idx = findById(dev.toInt());
+    if (idx < 0) { reqFail(req, 404, "Dispositivo sconosciuto"); return; }
+    t = OTA_NODE;
+  }
+  if (t == OTA_NONE) { reqFail(req, 400, "Indica il dispositivo: dev=rete, fs, radio o l'id del nodo"); return; }
+
+  if (t == OTA_RETE || t == OTA_FS) {
+    if (t == OTA_RETE) {
+      uint16_t chip = len >= 14 ? first[12] | (first[13] << 8) : 0xFFFF;
+      if (len < 14 || first[0] != 0xE9 || chip != CONFIG_IDF_FIRMWARE_CHIP_ID) {
+        reqFail(req, 400, "Il file non è un firmware per l'ESP rete (ESP32-S3)");
+        return;
+      }
+    } else {
+      // lo script delle automazioni sta nella stessa partizione: si tiene da parte e si rimette dopo
+      fsKeep = LittleFS.exists(SCRIPT_PATH) ? scriptSource() : String();
+      LittleFS.end();  // si riscrive la sua partizione; dopo si riavvia
+    }
+    if (!Update.begin(total, t == OTA_RETE ? U_FLASH : U_SPIFFS)) {
+      char m[120];
+      snprintf(m, sizeof(m), "Aggiornamento rifiutato: %s", Update.errorString());
+      reqFail(req, 413, m);
+      if (t == OTA_FS) LittleFS.begin(true);
+      return;
+    }
+  } else {
+    if (total > OTA_MAX_IMAGE) { reqFail(req, 413, "File troppo grande"); return; }
+    up.buf = (uint8_t*)ps_malloc(total);
+    if (!up.buf) { reqFail(req, 507, "Memoria insufficiente"); return; }
+  }
+  up.lastData = millis();  // prima di up.req: loop() non deve vedere un trasferimento nuovo con l'ora vecchia
+  up.req = req;
+  up.target = t;
+  up.nodeIdx = idx;
+  up.total = total;
+  up.scan.reset();
+  otaRecvBegin(t, idx, total);
+}
+
+static void onOtaBody(AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t index, size_t total) {
+  if (index == 0) otaBegin(req, total, data, len);
+  if (up.req != req) return;  // rifiutata (risposta in onOtaRequest) o di un trasferimento chiuso
+  up.lastData = millis();
+  if (index + len > up.total) { reqFail(req, 400, "File più lungo del previsto"); upClose("file più lungo del previsto"); return; }
+
+  if (up.target == OTA_RETE || up.target == OTA_FS) {
+    if (up.target == OTA_RETE) up.scan.feed(data, len);
+    if (Update.write(data, len) != len) {
+      char m[120];
+      snprintf(m, sizeof(m), "Errore di scrittura: %s", Update.errorString());
+      reqFail(req, 500, m);
+      upClose(m);
+      return;
+    }
+  } else {
+    memcpy(up.buf + index, data, len);
+  }
+  otaRecvProgress(index + len);
+  if (index + len < up.total) return;
+
+  // ---- file completo ----
+  char err[160];
+  if (up.target == OTA_RETE || up.target == OTA_FS) {
+    if (up.target == OTA_RETE && !otaCheckId(up.scan, OTA_RETE, -1, err, sizeof(err))) {
+      reqFail(req, 400, err);
+      upClose(err);
+      return;
+    }
+    if (!Update.end(true)) {
+      snprintf(err, sizeof(err), "Verifica fallita: %s", Update.errorString());
+      reqFail(req, 500, err);
+      upClose(err);
+      return;
+    }
+    if (up.target == OTA_FS && fsKeep.length() && LittleFS.begin(false)) {
+      File f = LittleFS.open(SCRIPT_PATH, "w");
+      if (f) { f.print(fsKeep); f.close(); }
+      LittleFS.end();
+    }
+    fsKeep = "";
+    snprintf(err, sizeof(err), "%s aggiornata: riavvio tra 2 secondi",
+             up.target == OTA_RETE ? "ESP rete" : "Pagina web");
+    reqFail(req, 200, err);
+    otaSelfDone(err);
+    restartAt = millis() + 2000;
+    up.req = nullptr;
+    return;
+  }
+  up.scan.feed(up.buf, up.total);
+  if (!otaCheckId(up.scan, up.target, up.nodeIdx, err, sizeof(err))) {
+    reqFail(req, 400, err);
+    upClose(err);
+    return;
+  }
+  startTarget = up.target;
+  startIdx = up.nodeIdx;
+  startBuf = up.buf;
+  startSize = up.total;
+  up.buf = nullptr;
+  up.req = nullptr;
+  startPending = true;
+  reqFail(req, 200, "File ricevuto: invio in corso");
+}
+
+static void onOtaRequest(AsyncWebServerRequest* req) {
+  ReqCtx* c = (ReqCtx*)req->_tempObject;
+  if (up.req == req) upClose("trasferimento incompleto");  // corpo più corto del dichiarato
+  JsonDocument d;
+  int code = c && c->code ? c->code : 400;
+  d["ok"] = code == 200;
+  d["msg"] = c && c->code ? c->msg : "Nessun file ricevuto";
+  String s;
+  serializeJson(d, s);
+  req->send(code, "application/json", s);
+}
+
+// ============================================================
+// Automazioni della pagina
+// ============================================================
+struct AutoBody { int code; size_t len; char text[]; };  // in request->_tempObject (liberato dal server)
+
+static void onAutoGet(AsyncWebServerRequest* req) {
+  if (!httpAuth(req)) { req->send(401, "text/plain", "PIN o accesso non valido"); return; }
+  AsyncWebServerResponse* r = req->beginResponse(200, "text/plain; charset=utf-8", scriptSource());
+  r->addHeader("Cache-Control", "no-store");
+  req->send(r);
+}
+
+static void onAutoBody(AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t index, size_t total) {
+  if (index == 0) {
+    if (!httpAuth(req)) return;  // _tempObject vuoto: risposta 401
+    if (total > SCRIPT_MAX) return;
+    AutoBody* b = (AutoBody*)malloc(sizeof(AutoBody) + total + 1);
+    if (!b) return;
+    b->code = 200;
+    b->len = total;
+    b->text[total] = 0;
+    req->_tempObject = b;
+  }
+  AutoBody* b = (AutoBody*)req->_tempObject;
+  if (b && index + len <= b->len) memcpy(b->text + index, data, len);
+}
+
+static void onAutoPost(AsyncWebServerRequest* req) {
+  AutoBody* b = (AutoBody*)req->_tempObject;
+  JsonDocument d;
+  if (!b) {
+    d["ok"] = false;
+    d["errore"] = "accesso non valido o script troppo lungo";
+  } else {
+    bool salva = req->hasParam("azione") && req->getParam("azione")->value() == "salva";
+    String errore;
+    int riga = 0;
+    bool ok = scriptRequest(salva, String(b->text), errore, riga);
+    d["ok"] = ok;
+    if (!ok) {
+      d["errore"] = errore;
+      d["riga"] = riga;
+    }
+  }
+  scriptStatusJson(d["stato"].to<JsonObject>());
+  String s;
+  serializeJson(d, s);
+  req->send(b ? 200 : 401, "application/json", s);
+}
+
+static void onOtaStatus(AsyncWebServerRequest* req) {
+  JsonDocument d;
+  otaStatusJson(d.to<JsonObject>());
+  String s;
+  serializeJson(d, s);
+  req->send(200, "application/json", s);
+}
+
+static void onOtaDevices(AsyncWebServerRequest* req) {
+  if (!httpAuth(req)) { req->send(401, "application/json", "{\"ok\":false,\"msg\":\"PIN o accesso non valido\"}"); return; }
+  JsonDocument d;
+  d["ok"] = true;
+  JsonArray arr = d["nodes"].to<JsonArray>();
+  for (int i = 0; i < MAX_PEERS; i++) {
+    if (!nodes[i].id) continue;
+    JsonObject o = arr.add<JsonObject>();
+    o["id"] = nodes[i].id;
+    o["name"] = nodes[i].name;
+    o["room"] = nodes[i].room;
+    o["type"] = nodeTypeName(nodes[i].type);
+    o["typeId"] = nodes[i].type;
+    o["battery"] = nodeOnBattery(i);
+    o["wifi"] = nodeOnWifi(i);
+    o["status"] = nodeStatus(i);
+    if (nodes[i].type == NODE_CAMERA) {  // per tools/ota.py: indirizzo e chiave della telecamera
+      if (rt[i].ip) o["ip"] = IPAddress(rt[i].ip).toString();
+      o["camKey"] = keyHex(nodes[i].key);
+    }
+  }
+  String s;
+  serializeJson(d, s);
+  req->send(200, "application/json", s);
+}
+
+// ============================================================
+// HTTP
+// ============================================================
+static void onNotFound(AsyncWebServerRequest* req) {
+  // portale: chi è collegato alla rete di configurazione finisce sulla pagina
+  if (apOn && req->client()->localIP() == WiFi.softAPIP() &&
+      req->host() != WiFi.softAPIP().toString()) {
+    req->redirect("http://" + WiFi.softAPIP().toString() + "/");
+    return;
+  }
+  if (req->url() == "/" && !LittleFS.exists("/index.html")) {
+    req->send(200, "text/html; charset=utf-8",
+              "<h1>ESP-NOW Home</h1><p>La pagina non è ancora caricata: "
+              "<code>pio run -e rete -t uploadfs</code></p>");
+    return;
+  }
+  req->send(404, "text/plain", "Non trovato");
+}
+
+// ============================================================
+void webBegin() {
+  wsQueue = xQueueCreate(WS_QUEUE_LEN, sizeof(WsMsg));
+
+  wprefs.begin("web", false);
+  ssid = wprefs.getString("ssid", "");
+  pass = wprefs.getString("pass", "");
+  pin = wprefs.getString("pin", DEFAULT_PIN);
+  memset(tokens, 0, sizeof(tokens));
+  if (wprefs.getBytesLength("tokens") == sizeof(tokens)) wprefs.getBytes("tokens", tokens, sizeof(tokens));
+  tokenNext = wprefs.getUChar("toknext", 0) % MAX_SESSIONS;
+
+  WiFi.persistent(false);
+  WiFi.setHostname(HOSTNAME);
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
+  if (ssid.length()) {
+    Serial.printf("Mi collego al WiFi \"%s\"...\n", ssid.c_str());
+    WiFi.begin(ssid.c_str(), pass.c_str());
+    staLostAt = millis();
+  } else {
+    Serial.println("Nessun WiFi salvato.");
+    startAp();
+  }
+
+  if (!LittleFS.begin(true)) Serial.println("LittleFS non disponibile");
+  if (MDNS.begin(HOSTNAME)) MDNS.addService("http", "tcp", 80);
+
+  ws.onEvent(onWsEvent);
+  server.addHandler(&ws);
+  alexaBegin(server);  // /description.xml e /api/... (prima della pagina)
+  server.on("/auto", HTTP_GET, onAutoGet);
+  server.on("/auto", HTTP_POST, onAutoPost, nullptr, onAutoBody);
+  server.on("/ota/status", HTTP_GET, onOtaStatus);
+  server.on("/ota/devices", HTTP_GET, onOtaDevices);
+  server.on("/ota", HTTP_POST, onOtaRequest, nullptr, onOtaBody);
+  server.serveStatic("/", LittleFS, "/").setDefaultFile("index.html").setCacheControl("no-cache");
+  server.onNotFound(onNotFound);
+  server.begin();
+}
+
+void webPoll() {
+  WsMsg m;
+  while (xQueueReceive(wsQueue, &m, 0) == pdTRUE) {
+    if (m.len == WS_DISCONNECT) { removeAuthed(m.client); wdevDisconnected(m.client); }
+    else handleCmd(m.client, m.text);
+  }
+  serviceWifi();
+
+  if (startPending) {
+    startPending = false;
+    otaStart(startTarget, startIdx, startBuf, startSize);
+  }
+  if (upStalled()) upClose("trasferimento interrotto");
+
+  static uint32_t lastCleanup = 0;
+  if (millis() - lastCleanup > 1000) {
+    lastCleanup = millis();
+    ws.cleanupClients(MAX_WS_CLIENTS);
+    // il conto alla rovescia dell'abbinamento si aggiorna ogni 5 s
+    static uint32_t lastPairLeft = 0;
+    uint32_t left = pairSecondsLeft();
+    if (left && left / 5 != lastPairLeft / 5) uiPairChanged();
+    lastPairLeft = left;
+  }
+}
+
+// ============================================================
+// Per la console
+// ============================================================
+void webPrintStatus() {
+  if (!ssid.length()) Serial.println("WiFi: nessuna rete salvata");
+  else if (staConnected)
+    Serial.printf("WiFi: collegato a \"%s\" (RSSI %d), http://%s.local  IP %s\n", ssid.c_str(), WiFi.RSSI(),
+                  HOSTNAME, WiFi.localIP().toString().c_str());
+  else Serial.printf("WiFi: \"%s\" non collegato\n", ssid.c_str());
+  if (apOn)
+    Serial.printf("Rete di configurazione: \"%s\" password \"%s\" -> http://%s (%d collegati)\n", AP_SSID,
+                  AP_PASS, WiFi.softAPIP().toString().c_str(), WiFi.softAPgetStationNum());
+  int n = 0;
+  for (uint32_t a : authed) if (a) n++;
+  Serial.printf("Pagine collegate: %d%s\n", n, pin == DEFAULT_PIN ? "  (PIN predefinito " DEFAULT_PIN ": cambialo!)" : "");
+}
+
+void webForgetWifi() {
+  wprefs.remove("ssid");
+  wprefs.remove("pass");
+  Serial.println("WiFi dimenticato: riavvio con la rete di configurazione");
+  restartAt = millis() + 500;
+}
+
+bool webSetPin(const char* p) {
+  size_t n = strlen(p);
+  if (n < 4 || n > 8) return false;
+  for (size_t k = 0; k < n; k++) if (p[k] < '0' || p[k] > '9') return false;
+  pin = p;
+  wprefs.putString("pin", pin);
+  // tutte le sessioni vanno rifatte con il nuovo PIN
+  memset(tokens, 0, sizeof(tokens));
+  wprefs.putBytes("tokens", tokens, sizeof(tokens));
+  JsonDocument d;
+  d["evt"] = "auth";
+  d["ok"] = false;
+  d["err"] = "PIN cambiato: accedi con il nuovo PIN";
+  broadcast(d);
+  memset(authed, 0, sizeof(authed));
+  return true;
+}

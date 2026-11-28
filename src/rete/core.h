@@ -1,0 +1,125 @@
+// ESP rete — nucleo: registro dei nodi, collegamento con la radio, abbinamento, comandi.
+// Lo usano allo stesso modo la console seriale (console.cpp) e la pagina web / HMI (web.cpp).
+// Tutto gira nel task di loop(): web.cpp passa qui i messaggi WebSocket tramite una coda.
+#pragma once
+#include <Arduino.h>
+#include "protocol.h"
+#include "uart_msgs.h"
+
+#define NAME_LEN   24
+#define ROOM_LEN   16
+#define OFFLINE_MS ((uint32_t)OFFLINE_AFTER_MISSED * HEARTBEAT_MS + 5000)
+#define MAX_CANDS  8
+
+// ---------------- Registro (salvato in NVS) ----------------
+struct Node {
+  uint16_t id;           // 0 = posto libero
+  uint8_t  mac[6];
+  uint8_t  key[KEY_LEN];
+  uint8_t  type;         // NodeType
+  uint8_t  channels;
+  uint8_t  confirmed;    // 1 = il nodo ha risposto dopo il PAIR_OK
+  char     name[NAME_LEN];
+  char     room[ROOM_LEN];
+  uint8_t  caps;         // Caps dall'HELLO (CAP_BATTERY = dorme, comandi in coda)
+  uint8_t  opts;         // NodeOpts (scelte dell'utente)
+  uint8_t  spare[6];     // riserva: aggiungere campi qui senza cambiare la dimensione salvata
+};
+
+enum NodeOpts : uint8_t {
+  OPT_NO_ALEXA = 0x01,   // relè nascosto ad Alexa
+};
+
+// ---------------- Stato in RAM ----------------
+struct NodeRt {
+  uint32_t   lastSeen;   // millis dell'ultimo contatto (0 = mai dall'avvio)
+  int8_t     rssi;
+  bool       online;
+  bool       hasRelay;
+  RelayState relay;
+  bool       hasTH;      // temperatura/umidità
+  int16_t    temp_c100;
+  uint16_t   hum_c100;
+  bool       hasBin;     // PIR (1 = movimento) / contatto (1 = aperto)
+  bool       active;
+  uint32_t   changedAt;  // millis dell'ultimo cambio di active
+  uint16_t   batt_mV;    // 0 = da rete / sconosciuta
+  bool       lowBattWarned;
+  uint16_t   removeTag;  // UNPAIR in corso
+  uint32_t   ip;         // dispositivi WiFi: indirizzo (ordine di rete, 0 = non noto)
+};
+
+struct Candidate { uint8_t mac[6]; HelloPayload hello; int8_t rssi; int known; /* indice nel registro o -1 */ };
+
+extern Node nodes[MAX_PEERS];
+extern NodeRt rt[MAX_PEERS];
+extern Candidate cands[MAX_CANDS];
+extern int nCands;
+extern bool coreVerbose;
+
+void coreBegin();
+void corePoll();
+
+int findById(uint16_t id);
+const char* nodeStatus(int i);          // "online", "offline", "attesa", "mai"
+inline bool nodeOnBattery(int i) { return nodes[i].caps & CAP_BATTERY; }
+inline bool nodeOnWifi(int i) { return nodes[i].caps & CAP_WIFI; }
+
+// Comandi (false + messaggio sulla seriale/interfaccia se non partono)
+bool nodeSet(int i, uint8_t ch, bool on);
+bool nodeToggle(int i, uint8_t ch);
+bool nodeGet(int i);
+bool nodePowerOn(int i, uint8_t mode);  // PowerOn
+bool nodeRemove(int i);
+void nodeEdit(int i, const char* name, const char* room);
+void nodeSetAlexa(int i, bool visible);
+
+// Abbinamento
+void pairOpen();
+void pairClose();
+uint32_t pairSecondsLeft();             // 0 = finestra chiusa
+bool pairAccept(int k, const char* name, const char* room);
+
+// MAC della radio ("" finché non si è presentata con U_READY)
+const char* radioMac();
+
+// Messaggio verso la radio (usato da ota.cpp). false = coda UART piena
+bool radioSend(uint8_t type, const void* data, uint8_t len);
+
+// Diagnostica
+void radioSync();
+void radioPrintStats();                 // stampa i contatori e chiede quelli della radio
+bool stressStart(int i, uint32_t n);
+void stressStop();
+
+// ---------------- Dispositivi WiFi (CAP_WIFI) ----------------
+// Collegati al WebSocket come la pagina (es. il relè interno dell'HMI): si abbinano e si comandano
+// come i nodi, ma i comandi passano dal WebSocket invece che dalla radio. Chiamate da web.cpp:
+int  wifiDevHello(const uint8_t mac[6], uint8_t type, uint8_t channels);  // indice nel registro, -1 = non abbinato
+void wifiDevCandidate(const uint8_t mac[6], uint8_t type, uint8_t channels);  // solo candidato all'abbinamento
+int  nodeByMac(const uint8_t mac[6]);
+void wifiDevSetIp(int i, uint32_t ip);
+void wifiDevState(int i, const RelayState& s);
+void wifiDevMotion(int i, int motion);  // telecamera: 1 movimento, 0 fermo, -1 rilevamento spento
+void wifiDevAlive(int i, int8_t rssi);
+void wifiDevResult(int i, uint16_t tag, uint8_t ackResult);
+void wifiDevGone(int i);
+// Implementate in web.cpp:
+bool wifiDevSendCmd(uint16_t id, uint16_t tag, const CmdPayload& c);  // false = dispositivo non collegato
+void wifiDevPaired(const uint8_t mac[6], uint16_t id);
+
+// ---------------- Notifiche verso l'interfaccia (implementate in web.cpp) ----------------
+void uiNodeChanged(int i);
+void uiNodeRemoved(uint16_t id);
+void uiPairChanged();
+void uiMessage(bool error, const char* text);
+void uiWifiChanged();                    // stato del WiFi / MAC della radio cambiati
+void uiAutoChanged();                    // stato delle automazioni della pagina cambiato
+
+// Automazioni (auto_engine.cpp)
+void autoBegin();
+void autoPoll();
+bool autoEnabled();
+
+// Messaggio per l'utente: va sulla seriale e sulla pagina web
+void notify(bool error, const char* fmt, ...) __attribute__((format(printf, 2, 3)));

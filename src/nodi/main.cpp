@@ -1,0 +1,375 @@
+// ESP-NOW Home — firmware "nodi" (nodo relè).
+// NODE_TYPE (platformio.ini): 1 = relè. I sensori (fase 4) sono in src/sensori.
+//
+// Collegamenti predefiniti (ESP32-C3 DevKitM-1), modificabili con build_flags:
+//   RELAY_PINS    GPIO dei relè, separati da virgola     (predefinito 4)
+//   RELAY_ACTIVE  livello che accende il relè            (predefinito HIGH)
+//   BUTTON_PIN    tasto verso GND, pull-up interno       (predefinito 9 = tasto BOOT)
+// Tasto: pressione breve = commuta il canale 0; 5 s = dimentica l'abbinamento e ricomincia.
+// Aggiornamento del firmware via ESP-NOW dall'ESP rete (MSG_OTA, vedi ota_rx.h): i relè restano comandabili.
+#include <Arduino.h>
+#include <Preferences.h>
+#include "protocol.h"
+#include "espnow_link.h"
+#include "seq_counter.h"
+#include "ota_rx.h"
+
+#ifndef NODE_TYPE
+#define NODE_TYPE 1
+#endif
+#ifndef RELAY_PINS
+#define RELAY_PINS 4
+#endif
+#ifndef RELAY_ACTIVE
+#define RELAY_ACTIVE HIGH
+#endif
+#ifndef BUTTON_PIN
+#define BUTTON_PIN 9
+#endif
+
+#define HELLO_EVERY_MS 3000
+#define STATE_RETRY_MS 10000   // se lo STATE non arriva, si riprova dopo 10 s
+
+// ---------------- Abbinamento (NVS) ----------------
+struct Pairing {
+  uint16_t id;           // 0 = non abbinato
+  uint8_t  radioMac[6];
+  uint8_t  key[KEY_LEN];
+};
+static Pairing pairing;
+static Preferences prefs;
+static SeqCounter seqCounter;
+static uint32_t lastRxSeq = 0;      // ultimo comando eseguito (salvato in NVS)
+static uint8_t  lastResult = ACK_OK;
+
+// ---------------- Invio affidabile (STATE) ----------------
+static struct {
+  bool busy;
+  uint8_t buf[ESPNOW_MAX_LEN];
+  uint8_t len;
+  uint32_t seq, sentAt;
+  uint8_t attempts;
+} tx;
+static bool stateDirty = false;
+static uint32_t stateRetryAt = 0;
+static uint32_t lastHeartbeat = 0;
+static uint32_t lastHello = 0;
+
+static struct { uint32_t cmds, dups, replay, authFail, stateOk, stateFail; } stats;
+
+// ============================================================
+// Relè
+// ============================================================
+#if NODE_TYPE == 1
+static const uint8_t relayPins[] = {RELAY_PINS};
+static const uint8_t NCH = sizeof(relayPins);
+static uint8_t mask = 0;
+static uint8_t powerOn = POWER_ON_LAST;
+
+static void applyRelays() {
+  for (uint8_t c = 0; c < NCH; c++)
+    digitalWrite(relayPins[c], ((mask >> c) & 1) ? RELAY_ACTIVE : !RELAY_ACTIVE);
+}
+
+static void setChannel(uint8_t ch, bool on) {
+  uint8_t m = on ? (mask | (1 << ch)) : (mask & ~(1 << ch));
+  if (m == mask) return;
+  mask = m;
+  applyRelays();
+  stateDirty = true;
+}
+
+static void persistRelays() { prefs.putUChar("mask", mask); }
+
+static void relayBegin() {
+  powerOn = prefs.getUChar("poweron", POWER_ON_LAST);
+  uint8_t saved = prefs.getUChar("mask", 0);
+  uint8_t all = (1 << NCH) - 1;
+  mask = powerOn == POWER_ON_ON ? all : powerOn == POWER_ON_OFF ? 0 : (saved & all);
+  for (uint8_t c = 0; c < NCH; c++) pinMode(relayPins[c], OUTPUT);
+  applyRelays();
+}
+
+static void printRelays() {
+  Serial.print("rele':");
+  for (uint8_t c = 0; c < NCH; c++) Serial.printf(" ch%u=%s", c, (mask >> c) & 1 ? "ON" : "off");
+  Serial.printf("  dopo blackout: %s\n", powerOn == 0 ? "off" : powerOn == 1 ? "on" : "ultimo");
+}
+
+static uint8_t execCmd(const CmdPayload& c) {
+  switch (c.code) {
+    case CMD_SET:
+      if (c.channel >= NCH) return ACK_ERR_ARG;
+      setChannel(c.channel, c.value);
+      return ACK_OK;
+    case CMD_TOGGLE:
+      if (c.channel >= NCH) return ACK_ERR_ARG;
+      setChannel(c.channel, !((mask >> c.channel) & 1));
+      return ACK_OK;
+    case CMD_GET:
+      stateDirty = true;
+      return ACK_OK;
+    case CMD_POWER_ON:
+      if (c.value > POWER_ON_LAST) return ACK_ERR_ARG;
+      powerOn = c.value;
+      prefs.putUChar("poweron", powerOn);
+      stateDirty = true;
+      return ACK_OK;
+  }
+  return ACK_ERR_CMD;
+}
+
+static uint8_t buildState(uint8_t* out) {
+  RelayState s = {NCH, mask, powerOn};
+  memcpy(out, &s, sizeof(s));
+  return sizeof(s);
+}
+
+static const HelloPayload helloInfo = {NODE_RELAY, NCH, CAP_BUTTON, FW_VERSION};
+static const char FW_ID[] = ENH_FW_ID("nodo", NODE_TYPE, 0);
+
+#else
+#error "src/nodi e' solo per i rele' (NODE_TYPE=1): i sensori sono in src/sensori"
+#endif
+
+// ============================================================
+// Invio
+// ============================================================
+static void sendRaw(const uint8_t* buf, size_t len) {
+  if (len) linkSend(pairing.radioMac, buf, len);
+}
+
+static void sendAck(uint32_t seq, uint8_t result) {
+  AckPayload a = {result};
+  uint8_t buf[ESPNOW_MAX_LEN];
+  sendRaw(buf, protoBuild(buf, MSG_ACK, pairing.id, seq, &a, sizeof(a), pairing.key, DIR_FROM_NODE));
+}
+
+static void sendState() {
+  uint8_t pl[MAX_PAYLOAD];
+  uint8_t n = buildState(pl);
+  stateDirty = false;
+  if (!n) return;
+  tx.seq = seqCounter.next();
+  tx.len = protoBuild(tx.buf, MSG_STATE, pairing.id, tx.seq, pl, n, pairing.key, DIR_FROM_NODE);
+  tx.busy = true;
+  tx.attempts = 1;
+  tx.sentAt = millis();
+  sendRaw(tx.buf, tx.len);
+}
+
+static void sendHeartbeat() {
+  HeartbeatPayload hb = {millis() / 1000, 0, FW_VERSION};
+  uint8_t buf[ESPNOW_MAX_LEN];
+  sendRaw(buf, protoBuild(buf, MSG_HEARTBEAT, pairing.id, seqCounter.next(), &hb, sizeof(hb),
+                          pairing.key, DIR_FROM_NODE));
+  lastHeartbeat = millis();
+}
+
+static void sendHello() {
+  uint8_t buf[ESPNOW_MAX_LEN];
+  size_t n = protoBuild(buf, MSG_HELLO, 0, 0, &helloInfo, sizeof(helloInfo), nullptr, DIR_FROM_NODE);
+  linkSend(BROADCAST_MAC, buf, n);
+  lastHello = millis();
+}
+
+// ============================================================
+// Abbinamento
+// ============================================================
+static void unpair() {
+  if (pairing.id) linkRemovePeer(pairing.radioMac);
+  memset(&pairing, 0, sizeof(pairing));
+  prefs.remove("pairing");
+  lastRxSeq = 0;
+  prefs.putUInt("rxseq", 0);
+  tx.busy = false;
+  Serial.println("Abbinamento cancellato: invio HELLO ogni 3 s (apri 'abbina' sulla radio).");
+  lastHello = millis() - HELLO_EVERY_MS;
+}
+
+static void onPaired() {
+  Serial.printf("Abbinato: id %u, radio %s\n", pairing.id, macStr(pairing.radioMac));
+  stateDirty = true;
+  lastHeartbeat = millis() - HEARTBEAT_MS;  // heartbeat subito
+}
+
+// ============================================================
+// Ricezione
+// ============================================================
+static void handlePacket(RxPacket& p) {
+  const MsgHeader* hp = protoCheck(p.data, p.len);
+  if (!hp) return;
+  MsgHeader h = *hp;
+  uint8_t* pl = protoPayload(p.data);
+
+  if (h.type == MSG_PAIR_OK) {
+    if (pairing.id || h.len != sizeof(PairOkPayload)) return;  // accettato solo se non abbinato
+    PairOkPayload po;
+    memcpy(&po, pl, sizeof(po));
+    if (!po.nodeId) return;
+    pairing.id = po.nodeId;
+    memcpy(pairing.radioMac, p.mac, 6);
+    memcpy(pairing.key, po.key, KEY_LEN);
+    prefs.putBytes("pairing", &pairing, sizeof(pairing));
+    onPaired();
+    return;
+  }
+
+  if (!pairing.id || !protoIsEncrypted(h.type)) return;
+  if (h.nodeId != pairing.id || memcmp(p.mac, pairing.radioMac, 6) != 0) return;
+  if (!protoDecrypt(p.data, p.len, pairing.key, DIR_TO_NODE)) { stats.authFail++; return; }
+
+  if (h.type == MSG_ACK) {
+    if (tx.busy && h.seq == tx.seq) { tx.busy = false; stats.stateOk++; }
+    return;
+  }
+
+  if (h.type == MSG_CMD && h.len == sizeof(CmdPayload)) {
+    if (h.seq < lastRxSeq) { stats.replay++; return; }
+    if (h.seq == lastRxSeq) { stats.dups++; sendAck(h.seq, lastResult); return; }  // ACK perso: lo rimando
+
+    CmdPayload c;
+    memcpy(&c, pl, sizeof(c));
+    lastRxSeq = h.seq;
+    lastResult = c.code == CMD_UNPAIR ? ACK_OK : execCmd(c);
+    sendAck(h.seq, lastResult);  // subito, prima delle scritture in flash
+    stats.cmds++;
+    prefs.putUInt("rxseq", lastRxSeq);
+    persistRelays();
+    if (c.code == CMD_UNPAIR) unpair();
+    return;
+  }
+
+  if (h.type == MSG_OTA && h.len >= 1) {
+    if (h.seq < lastRxSeq) { stats.replay++; return; }
+    if (h.seq == lastRxSeq) { stats.dups++; sendAck(h.seq, lastResult); return; }
+    lastRxSeq = h.seq;
+    lastResult = otaRxHandle(pl, h.len);
+    sendAck(h.seq, lastResult);
+    if (pl[0] != OTA_DATA) prefs.putUInt("rxseq", lastRxSeq);  // non a ogni pezzo: troppe scritture in flash
+  }
+}
+
+// ============================================================
+// Tasto
+// ============================================================
+static void serviceButton() {
+  static bool pressed = false, longDone = false;
+  static uint32_t since = 0;
+  bool now = digitalRead(BUTTON_PIN) == LOW;
+  if (now && !pressed) { pressed = true; longDone = false; since = millis(); }
+  else if (now && pressed && !longDone && millis() - since >= HOLD_RESET_MS) {
+    longDone = true;
+    unpair();
+  } else if (!now && pressed) {
+    pressed = false;
+    uint32_t held = millis() - since;
+    if (!longDone && held >= 30) {
+#if NODE_TYPE == 1
+      setChannel(0, !(mask & 1));
+      persistRelays();
+      printRelays();
+#endif
+    }
+  }
+}
+
+// ============================================================
+// Console seriale (debug)
+// ============================================================
+static void handleLine(char* line) {
+  char* cmd = strtok(line, " \t");
+  if (!cmd) return;
+  char* a1 = strtok(nullptr, " \t");
+  if (!strcmp(cmd, "stato")) {
+    Serial.printf("tipo %s, %s", nodeTypeName(helloInfo.nodeType), pairing.id ? "abbinato" : "NON abbinato");
+    if (pairing.id) Serial.printf(" (id %u, radio %s)", pairing.id, macStr(pairing.radioMac));
+    Serial.println();
+    printRelays();
+    Serial.printf("comandi eseguiti %u, duplicati %u, replay scartati %u, autenticazione fallita %u, "
+                  "STATE confermati %u, STATE persi %u\n",
+                  stats.cmds, stats.dups, stats.replay, stats.authFail, stats.stateOk, stats.stateFail);
+  } else if (!strcmp(cmd, "azzera")) {
+    memset(&stats, 0, sizeof(stats));
+    Serial.println("contatori azzerati");
+  } else if (!strcmp(cmd, "reset")) {
+    unpair();
+  } else if (!strcmp(cmd, "on") || !strcmp(cmd, "off") || !strcmp(cmd, "toggle")) {
+#if NODE_TYPE == 1
+    uint8_t ch = a1 ? atoi(a1) : 0;
+    if (ch >= NCH) { Serial.println("canale non valido"); return; }
+    setChannel(ch, !strcmp(cmd, "toggle") ? !((mask >> ch) & 1) : !strcmp(cmd, "on"));
+    persistRelays();
+    printRelays();
+#endif
+  } else {
+    Serial.println("comandi: stato, azzera, reset, on|off|toggle [ch]");
+  }
+}
+
+static void readSerial() {
+  static char line[64];
+  static size_t n = 0;
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c == '\r' || c == '\n') {
+      if (n) { line[n] = 0; handleLine(line); n = 0; }
+    } else if (n < sizeof(line) - 1) {
+      line[n++] = c;
+    }
+  }
+}
+
+// ============================================================
+void setup() {
+  Serial.begin(115200);
+  delay(300);
+  Serial.printf("\nESP-NOW Home: nodo %s\n%s\n", nodeTypeName(helloInfo.nodeType), FW_ID);
+
+  prefs.begin("nodo", false);
+  relayBegin();  // prima di tutto: i relè tornano allo stato giusto anche senza radio
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
+  seqCounter.begin("nodoseq");
+
+  if (!linkBegin()) {
+    Serial.println("ERRORE: ESP-NOW non avviato");
+    while (true) delay(1000);
+  }
+
+  if (prefs.getBytesLength("pairing") == sizeof(pairing)) prefs.getBytes("pairing", &pairing, sizeof(pairing));
+  lastRxSeq = prefs.getUInt("rxseq", 0);
+  printRelays();
+  if (pairing.id) onPaired();
+  else Serial.println("Non abbinato: invio HELLO ogni 3 s (apri 'abbina' sulla radio).");
+}
+
+void loop() {
+  RxPacket p;
+  while (linkReceive(p)) handlePacket(p);
+
+  if (!pairing.id) {
+    if (millis() - lastHello >= HELLO_EVERY_MS) sendHello();
+  } else {
+    // ritrasmissione dello STATE
+    if (tx.busy && millis() - tx.sentAt >= ACK_TIMEOUT_MS) {
+      if (tx.attempts <= MAX_RETRIES) {
+        tx.attempts++;
+        tx.sentAt = millis();
+        sendRaw(tx.buf, tx.len);
+      } else {
+        tx.busy = false;
+        stats.stateFail++;
+        stateDirty = true;  // la radio non risponde: si riprova più tardi
+        stateRetryAt = millis() + STATE_RETRY_MS;
+      }
+    }
+    // niente heartbeat con uno STATE in volo: la sua ritrasmissione verrebbe presa per un replay
+    if (!tx.busy && stateDirty && (int32_t)(millis() - stateRetryAt) >= 0) sendState();
+    if (!tx.busy && millis() - lastHeartbeat >= HEARTBEAT_MS) sendHeartbeat();
+  }
+
+  serviceButton();
+  readSerial();
+  otaRxPoll();
+  if (linkReceive(p, 1)) handlePacket(p);
+}

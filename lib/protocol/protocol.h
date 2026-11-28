@@ -1,0 +1,163 @@
+// Protocollo comune ESP-NOW Home (fase 1).
+// Formato di ogni messaggio ESP-NOW:
+//   MsgHeader (9 byte, in chiaro, autenticato) | payload | tag GCM (8 byte, solo messaggi cifrati)
+// HELLO e PAIR_OK viaggiano in chiaro; tutti gli altri sono cifrati AES-128-GCM con la chiave del nodo.
+#pragma once
+#include <stdint.h>
+#include <stddef.h>
+
+#define PROTO_VERSION        1
+#define FW_VERSION           2      // 2 = aggiornabile via OTA
+#define ESPNOW_CHANNEL       1      // canale fisso, lontano da quello del WiFi di casa
+#define ESPNOW_MAX_LEN       250
+#define PAIR_WINDOW_MS       60000
+#define ACK_TIMEOUT_MS       50
+#define MAX_RETRIES          3      // ritrasmissioni dopo il primo invio (4 tentativi in tutto)
+#define HEARTBEAT_MS         60000
+#define OFFLINE_AFTER_MISSED 3
+#define MAX_PEERS            20     // limite di peer registrati in ESP-NOW
+#define KEY_LEN              16
+#define TAG_LEN              8
+#define SEQ_BLOCK            1000   // il contatore si salva in NVS ogni SEQ_BLOCK messaggi
+#define HOLD_RESET_MS        5000   // tasto premuto 5 s = reset abbinamento
+#define SENSOR_REPORT_MS     300000 // i sensori inviano comunque ogni 5 min (a batteria fa da heartbeat)
+#define SENSOR_LISTEN_MS     100    // a batteria: ascolto dopo l'ACK dello STATE, per i comandi in coda
+#define LOW_BATT_MV          3400   // sotto questa tensione: avviso batteria scarica
+
+// Tipi di messaggio ESP-NOW
+enum MsgType : uint8_t {
+  MSG_HELLO     = 1,  // nodo -> radio, broadcast, in chiaro: tipo, canali, capacità, fw
+  MSG_PAIR_OK   = 2,  // radio -> nodo, in chiaro: ID assegnato, chiave
+  MSG_CMD       = 3,  // radio -> nodo: comando (richiede ACK)
+  MSG_STATE     = 4,  // nodo -> radio: stato o lettura sensore (richiede ACK)
+  MSG_ACK       = 5,  // entrambe: seq = numero di sequenza confermato
+  MSG_HEARTBEAT = 6,  // nodo -> radio: presenza (senza ACK)
+  MSG_OTA       = 7,  // radio -> nodo: un pezzo di aggiornamento del firmware (richiede ACK), vedi OtaOp
+};
+
+// Tipi di dispositivo (stessi valori di NODE_TYPE in platformio.ini)
+enum NodeType : uint8_t {
+  NODE_RELAY     = 1,
+  NODE_TEMP_HUM  = 2,
+  NODE_PIR       = 3,
+  NODE_CONTACT   = 4,
+  NODE_CAMERA    = 5,  // telecamera (dispositivo WiFi, non ESP-NOW)
+};
+
+// Direzione del messaggio: entra nel nonce, così radio e nodo non riusano mai lo stesso nonce
+enum Direction : uint8_t { DIR_TO_NODE = 0, DIR_FROM_NODE = 1 };
+
+struct __attribute__((packed)) MsgHeader {
+  uint8_t  version;   // PROTO_VERSION
+  uint8_t  type;      // MsgType
+  uint16_t nodeId;    // 0 = non ancora abbinato
+  uint32_t seq;       // numero di sequenza / contatore anti-replay (per ACK: seq confermato)
+  uint8_t  len;       // lunghezza del payload in chiaro
+};
+static_assert(sizeof(MsgHeader) == 9, "MsgHeader deve essere di 9 byte");
+
+#define MAX_PAYLOAD (ESPNOW_MAX_LEN - sizeof(MsgHeader) - TAG_LEN)
+
+// ---------------- Payload ----------------
+// CAP_WIFI: dispositivo collegato al WebSocket dell'ESP rete invece che alla radio (es. il relè dell'HMI)
+enum Caps : uint8_t { CAP_BATTERY = 0x01, CAP_BUTTON = 0x02, CAP_WIFI = 0x04 };
+
+struct __attribute__((packed)) HelloPayload {
+  uint8_t  nodeType;  // NodeType
+  uint8_t  channels;  // canali (relè multicanale), 1 per i sensori
+  uint8_t  caps;      // Caps
+  uint16_t fw;        // FW_VERSION
+};
+
+struct __attribute__((packed)) PairOkPayload {
+  uint16_t nodeId;
+  uint8_t  key[KEY_LEN];
+};
+
+enum CmdCode : uint8_t {
+  CMD_SET      = 1,  // channel, value 0/1
+  CMD_TOGGLE   = 2,  // channel
+  CMD_GET      = 3,  // chiede uno STATE
+  CMD_POWER_ON = 4,  // value = PowerOn
+  CMD_UNPAIR   = 5,  // il nodo dimentica l'abbinamento
+};
+
+struct __attribute__((packed)) CmdPayload {
+  uint8_t code;     // CmdCode
+  uint8_t channel;
+  uint8_t value;
+};
+
+enum AckResult : uint8_t { ACK_OK = 0, ACK_ERR_CMD = 1, ACK_ERR_ARG = 2, ACK_ERR_OTA = 3 };
+
+struct __attribute__((packed)) AckPayload {
+  uint8_t result;   // AckResult
+};
+
+// Stato dei relè dopo un blackout
+enum PowerOn : uint8_t { POWER_ON_OFF = 0, POWER_ON_ON = 1, POWER_ON_LAST = 2 };
+
+struct __attribute__((packed)) RelayState {
+  uint8_t channels;
+  uint8_t mask;     // bit n = canale n acceso
+  uint8_t powerOn;  // PowerOn
+};
+
+struct __attribute__((packed)) TempHumState {
+  int16_t  temp_c100;  // °C × 100
+  uint16_t hum_c100;   // %UR × 100
+  uint16_t batt_mV;    // 0 = alimentato da rete
+};
+
+// PIR (1 = movimento) e contatto (1 = aperto)
+struct __attribute__((packed)) BinaryState {
+  uint8_t  active;
+  uint16_t batt_mV;    // 0 = alimentato da rete
+};
+
+struct __attribute__((packed)) HeartbeatPayload {
+  uint32_t uptime_s;
+  uint16_t batt_mV;
+  uint16_t fw;
+};
+
+// ---------------- Aggiornamento del firmware (OTA) ----------------
+// Pacchetto OTA (payload di MSG_OTA verso i nodi, e di U_RADIO_OTA verso la radio):
+//   op (OtaOp) | per OTA_BEGIN: OtaBegin | per OTA_DATA: offset (uint32) + dati
+// L'ESP rete manda un pezzo alla volta e aspetta la conferma: l'ordine è garantito.
+enum OtaOp : uint8_t { OTA_BEGIN = 1, OTA_DATA = 2, OTA_END = 3, OTA_ABORT = 4 };
+
+struct __attribute__((packed)) OtaBegin {
+  uint32_t size;      // byte del file .bin
+  uint8_t  md5[16];   // controllato alla fine, prima di attivare il nuovo firmware
+};
+
+#define OTA_DATA_HDR   5                              // op + offset
+#define OTA_NODE_CHUNK (MAX_PAYLOAD - OTA_DATA_HDR)   // 228 byte per pacchetto ESP-NOW
+#define OTA_IDLE_MS    30000                          // senza pezzi nuovi per 30 s l'aggiornamento si annulla
+
+// Carta d'identità del firmware: l'ESP rete la cerca nel file .bin prima di un aggiornamento,
+// così non si può mandare il firmware sbagliato (radio su un nodo, contatto su un relè, ...).
+// Formato: "ENHFW1|ruolo|tipo|batteria|data di compilazione|"
+#define ENH_STR2(x) #x
+#define ENH_STR(x)  ENH_STR2(x)
+#define ENH_FW_ID(role, type, batt) "ENHFW1|" role "|" ENH_STR(type) "|" ENH_STR(batt) "|" __DATE__ " " __TIME__ "|"
+
+// ---------------- Funzioni ----------------
+inline bool protoIsEncrypted(uint8_t type) { return type != MSG_HELLO && type != MSG_PAIR_OK; }
+
+// Costruisce un messaggio in `out` (almeno ESPNOW_MAX_LEN byte). Per i tipi cifrati serve `key`.
+// Restituisce la lunghezza totale, 0 se il payload è troppo lungo o manca la chiave.
+size_t protoBuild(uint8_t* out, uint8_t type, uint16_t nodeId, uint32_t seq,
+                  const void* payload, uint8_t len, const uint8_t* key, uint8_t dir);
+
+// Controlla versione e lunghezza. Restituisce l'intestazione o nullptr se il pacchetto non è valido.
+const MsgHeader* protoCheck(const uint8_t* buf, size_t len);
+
+// Verifica il tag e decifra il payload sul posto. false = chiave sbagliata o messaggio alterato.
+bool protoDecrypt(uint8_t* buf, size_t len, const uint8_t* key, uint8_t dir);
+
+inline uint8_t* protoPayload(uint8_t* buf) { return buf + sizeof(MsgHeader); }
+
+const char* msgTypeName(uint8_t type);
+const char* nodeTypeName(uint8_t type);

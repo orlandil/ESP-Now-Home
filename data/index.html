@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121418" media="(prefers-color-scheme: dark)">
+<title>Casa</title>
+<style>
+:root{
+  --bg:#f4f5f7;--card:#fff;--text:#1b1d21;--muted:#6b7280;--line:#e3e5e9;
+  --accent:#e8a33d;--accent-text:#1b1d21;--ok:#2f9e5b;--bad:#d14343;--warn-bg:#fff4dc;--warn-text:#7a5200;
+  --off:#d5d8de;--radius:14px;--shadow:0 1px 2px rgba(0,0,0,.06),0 2px 8px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#121418;--card:#1c1f25;--text:#eceef2;--muted:#9097a3;--line:#2b2f37;
+  --accent:#f0b04f;--accent-text:#1b1d21;--ok:#4cc17d;--bad:#f06a6a;--warn-bg:#3a2e12;--warn-text:#f5d08a;
+  --off:#3a3f49;--shadow:none;
+}}
+*{box-sizing:border-box;scrollbar-width:none}
+/* niente barre di scorrimento: si scorre lo stesso (rotellina, dito, tastiera) */
+*::-webkit-scrollbar{display:none}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}
+.hidden{display:none!important}
+
+/* ---- intestazione ---- */
+header{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;align-items:center;gap:8px;
+  padding:calc(12px + env(safe-area-inset-top)) 16px 12px}
+header h1{font-size:22px;margin:0;flex:1;display:flex;align-items:center;gap:8px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted)}
+.dot.on{background:var(--ok)}
+.icon-btn{border:0;background:var(--card);box-shadow:var(--shadow);width:42px;height:42px;border-radius:50%;
+  display:grid;place-items:center;cursor:pointer}
+.icon-btn svg{width:22px;height:22px}
+
+main{padding:0 16px 32px;max-width:960px;margin:0 auto}
+.banner{border-radius:var(--radius);padding:10px 14px;margin:0 0 12px;background:var(--warn-bg);color:var(--warn-text);font-size:15px}
+.banner button{border:0;background:none;text-decoration:underline;padding:0;cursor:pointer;color:inherit;font-weight:600}
+
+/* ---- stanze e dispositivi ---- */
+h2{font-size:15px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:20px 4px 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px;display:flex;flex-direction:column;gap:8px;min-height:116px}
+.card.unavailable{opacity:.6}
+.card-top{display:flex;align-items:flex-start;gap:6px}
+.card-name{font-weight:600;flex:1;word-break:break-word}
+.more{border:0;background:none;cursor:pointer;padding:2px 4px;margin:-2px -4px 0 0;color:var(--muted);font-size:20px;line-height:1}
+.status{font-size:13px;color:var(--muted)}
+.status.bad{color:var(--bad)}
+.switch{margin-top:auto;border:0;cursor:pointer;width:100%;border-radius:10px;padding:10px 12px;
+  display:flex;align-items:center;justify-content:space-between;background:var(--off);font-weight:600;transition:background .15s}
+.switch.on{background:var(--accent);color:var(--accent-text)}
+.switch.pending{opacity:.55}
+.switch:disabled{cursor:default}
+.switch .knob{width:34px;height:20px;border-radius:10px;background:rgba(0,0,0,.18);position:relative}
+.switch .knob::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+.switch.on .knob::after{left:16px}
+.channels{display:flex;flex-direction:column;gap:6px;margin-top:auto}
+.channels .switch{padding:7px 10px;font-size:14px}
+.reading{margin-top:auto;display:flex;align-items:baseline;gap:14px}
+.big{font-size:30px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1}
+.big small{font-size:15px;font-weight:500;margin-left:2px;color:var(--muted)}
+.muted2{color:var(--muted)}
+.binary{margin-top:auto;border-radius:10px;padding:9px 12px;background:var(--bg);display:flex;justify-content:space-between;align-items:baseline;font-weight:600}
+.binary.on{background:var(--accent);color:var(--accent-text)}
+.binary small{font-weight:400;font-size:13px;opacity:.75}
+.batt{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px}
+.batt.low{color:var(--bad);font-weight:600}
+.camthumb{margin-top:auto;border:0;padding:0;border-radius:10px;overflow:hidden;background:#000;aspect-ratio:4/3;cursor:pointer;display:block;width:100%}
+.camthumb img{width:100%;height:100%;object-fit:cover;display:block}
+.camview{background:#000;border-radius:12px;overflow:hidden;aspect-ratio:4/3;display:grid;place-items:center}
+.camview img{width:100%;height:100%;object-fit:contain;display:block}
+.btn.on{background:var(--accent);color:var(--accent-text)}
+.empty{text-align:center;color:var(--muted);padding:48px 16px}
+.empty button{margin-top:12px}
+
+/* ---- finestre ---- */
+dialog{border:0;border-radius:18px;padding:0;background:var(--card);color:var(--text);width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 48px)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.dlg{padding:18px;display:flex;flex-direction:column;gap:12px}
+.dlg h3{margin:0;font-size:19px;display:flex;align-items:center;justify-content:space-between}
+.dlg h3 button{border:0;background:none;font-size:24px;line-height:1;cursor:pointer;color:var(--muted)}
+.dlg h4{margin:8px 0 0;font-size:15px}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted)}
+input,select{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--text);font-size:16px}
+.btn{border:0;border-radius:10px;padding:11px 16px;cursor:pointer;font-weight:600;background:var(--off)}
+.btn.primary{background:var(--accent);color:var(--accent-text)}
+.btn.danger{background:none;color:var(--bad);padding-left:0;padding-right:0;align-self:flex-start}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px}
+.row>*{flex:1;min-width:0}
+input,select{width:100%;min-width:0}
+label{min-width:0}
+/* impostazioni: più larghe sul PC, una sezione per riquadro */
+#setDlg{width:min(640px,calc(100vw - 24px))}
+.sect{background:var(--bg);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.sect h4{margin:0}
+label.check{flex-direction:row;align-items:center;gap:10px;color:var(--text)}
+label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var(--accent)}
+.sect input,.sect select,.sect .item{background:var(--card)}
+.sect .btn:not(.primary):not(.danger){background:var(--off)}
+#otaHint{word-break:break-all}
+/* editor delle automazioni */
+#autoDlg{width:min(1000px,calc(100vw - 24px));max-height:calc(100vh - 24px)}
+.editor{display:flex;border:1px solid var(--line);border-radius:10px;background:var(--bg);overflow:hidden;height:min(60vh,560px)}
+.editor pre,.editor textarea{margin:0;padding:10px 8px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2}
+.editor pre{color:var(--muted);text-align:right;user-select:none;overflow:hidden;min-width:3.2em;border-right:1px solid var(--line)}
+.editor pre b{color:var(--bad)}
+.editor textarea{flex:1;border:0;border-radius:0;resize:none;background:transparent;white-space:pre;overflow:auto;outline:none}
+.autostate{font-size:14px;margin:0}.autostate.ok{color:var(--ok)}.autostate.bad{color:var(--bad)}
+.help{font-size:14px;color:var(--muted)}.help code{color:var(--text)}.help summary{cursor:pointer;color:var(--text);font-weight:600}
+.help table{border-collapse:collapse;width:100%;margin-top:6px}.help td{padding:3px 6px;vertical-align:top;border-top:1px solid var(--line)}
+.list{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
+.item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--bg);border:0;text-align:left;cursor:pointer;width:100%}
+.item .grow{flex:1;min-width:0}
+.item small{display:block;color:var(--muted);font-size:13px}
+.muted{color:var(--muted);font-size:14px;margin:0}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px;margin:0}
+.kv dt{color:var(--muted)}.kv dd{margin:0;word-break:break-all}
+.countdown{font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:4px;background:var(--off);overflow:hidden}
+.bar>div{height:100%;width:0;background:var(--accent);transition:width .3s}
+.spinner{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:spin 1s linear infinite;display:inline-block;vertical-align:middle}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ---- accesso ---- */
+#login{min-height:100vh;display:grid;place-items:center;padding:24px}
+#login form{background:var(--card);box-shadow:var(--shadow);border-radius:18px;padding:24px;width:min(340px,100%);display:flex;flex-direction:column;gap:14px}
+#login h1{margin:0;font-size:22px}
+#pinInput{font-size:28px;letter-spacing:.4em;text-align:center}
+.err{color:var(--bad);font-size:14px;min-height:1.2em;margin:0}
+
+/* ---- avvisi ---- */
+#toasts{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:20;width:min(440px,calc(100vw - 24px))}
+.toast{background:var(--text);color:var(--bg);border-radius:12px;padding:10px 14px;font-size:15px;box-shadow:0 4px 16px rgba(0,0,0,.2)}
+.toast.error{background:var(--bad);color:#fff}
+</style>
+</head>
+<body>
+
+<!-- Accesso con PIN -->
+<div id="login" class="hidden">
+  <form id="loginForm">
+    <h1>Casa</h1>
+    <label>PIN
+      <input id="pinInput" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" required>
+    </label>
+    <p class="err" id="loginErr"></p>
+    <button class="btn primary" type="submit">Entra</button>
+  </form>
+</div>
+
+<!-- App -->
+<div id="app" class="hidden">
+  <header>
+    <h1><span class="dot" id="connDot" title="Collegamento"></span>Casa</h1>
+    <button class="icon-btn" id="addBtn" title="Aggiungi dispositivo" aria-label="Aggiungi dispositivo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <button class="icon-btn" id="autoBtn" title="Automazioni" aria-label="Automazioni">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>
+    </button>
+    <button class="icon-btn" id="setBtn" title="Impostazioni" aria-label="Impostazioni">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </header>
+  <main>
+    <div id="banners"></div>
+    <div id="rooms"></div>
+  </main>
+</div>
+
+<!-- Aggiungi dispositivo -->
+<dialog id="pairDlg"><div class="dlg">
+  <h3>Aggiungi dispositivo <button data-close aria-label="Chiudi">×</button></h3>
+  <div id="pairBody"></div>
+</div></dialog>
+
+<!-- Modifica dispositivo -->
+<dialog id="editDlg"><form class="dlg" id="editForm">
+  <h3><span id="editTitle">Dispositivo</span> <button type="button" data-close aria-label="Chiudi">×</button></h3>
+  <label>Nome <input id="editName" maxlength="23" required></label>
+  <label>Stanza <input id="editRoom" maxlength="15" list="roomList" placeholder="es. Sala"></label>
+  <label id="editPowerWrap">Dopo un blackout
+    <select id="editPower">
+      <option value="ultimo">Torna com'era</option>
+      <option value="off">Spento</option>
+      <option value="on">Acceso</option>
+    </select>
+  </label>
+  <label class="check" id="editAlexaWrap"><input type="checkbox" id="editAlexa"> Visibile su Alexa</label>
+  <dl class="kv" id="editInfo"></dl>
+  <button class="btn primary" type="submit">Salva</button>
+  <button class="btn danger" type="button" id="removeBtn">Rimuovi dispositivo</button>
+</form></dialog>
+
+<!-- Telecamera -->
+<dialog id="camDlg"><div class="dlg">
+  <h3><span id="camTitle">Telecamera</span> <button data-close aria-label="Chiudi">×</button></h3>
+  <div class="camview"><img id="camImg" alt=""></div>
+  <div class="row">
+    <button class="btn" type="button" id="camLive">Diretta</button>
+    <button class="btn" type="button" id="camFlash">Flash</button>
+  </div>
+  <a class="btn" id="camArch" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Archivio e impostazioni ›</a>
+  <p class="muted" id="camNote"></p>
+</div></dialog>
+
+<!-- Automazioni della pagina (C interpretato sull'ESP rete) -->
+<dialog id="autoDlg"><div class="dlg">
+  <h3>Automazioni <button data-close aria-label="Chiudi">×</button></h3>
+  <p class="autostate" id="autoState"></p>
+  <div class="editor"><pre id="autoLines">1</pre><textarea id="autoSrc" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div>
+  <div class="row">
+    <button class="btn" type="button" id="autoCheck">Verifica</button>
+    <button class="btn primary" type="button" id="autoSave">Salva e attiva</button>
+    <button class="btn" type="button" id="autoReload">Annulla modifiche</button>
+  </div>
+  <details class="help"><summary>Aiuto: funzioni disponibili</summary>
+    <p>C normale (variabili, <code>double</code>, <code>if</code>, <code>for</code>, funzioni). <code>automazioni()</code> gira 10 volte al secondo: niente cicli lunghi o attese.
+      I nomi tra virgolette sono quelli dei dispositivi sulla pagina. <code>#include &lt;math.h&gt;</code> per sqrt, fabs, ... I parametri tra [ ] sono facoltativi.</p>
+    <table>
+      <tr><td><code>temperatura(n)</code> <code>umidita(n)</code> <code>batteria(n)</code></td><td>valori (double); se manca il dato: <code>isnan(valore)</code> è vero</td></tr>
+      <tr><td><code>acceso(n[,ch])</code> <code>spento(n[,ch])</code> <code>aperto(n)</code> <code>chiuso(n)</code> <code>movimento(n)</code> (PIR o telecamera) <code>online(n)</code></td><td>vero/falso (falso se il dispositivo non risponde)</td></tr>
+      <tr><td><code>da_quanto(n)</code></td><td>secondi dall'ultimo cambio di un contatto o PIR</td></tr>
+      <tr><td><code>accendi(n[,ch])</code> <code>spegni(n[,ch])</code></td><td>partono solo se serve: si possono chiamare a ogni giro</td></tr>
+      <tr><td><code>commuta(n[,ch])</code></td><td>da usare dentro <code>quando(...)</code></td></tr>
+      <tr><td><code>accendi_per(n, secondi[,ch])</code></td><td>accende e spegne dopo il tempo indicato</td></tr>
+      <tr><td><code>avviso("testo %d %.1f %s", ...)</code></td><td>messaggio sulla pagina e sull'HMI</td></tr>
+      <tr><td><code>quando(condizione)</code></td><td>vero una volta sola, quando la condizione diventa vera</td></tr>
+      <tr><td><code>ogni(secondi)</code> <code>cambiato(valore)</code></td><td>vero una volta ogni N secondi / quando il valore cambia</td></tr>
+      <tr><td><code>ora()</code> <code>minuto()</code> <code>giorno_settimana()</code> <code>ora_valida()</code></td><td>ora locale (lunedì = 1)</td></tr>
+      <tr><td><code>alle(h,m)</code> <code>tra(h1,m1,h2,m2)</code></td><td>durante quel minuto / tra due orari (anche oltre mezzanotte)</td></tr>
+      <tr><td><code>dopo_alba([min])</code> <code>dopo_tramonto([min])</code></td><td>da alba/tramonto + min fino a mezzanotte: <code>quando(dopo_tramonto(-15))</code></td></tr>
+      <tr><td><code>buio([min])</code> <code>giorno([min])</code> <code>minuti_alba()</code> <code>minuti_tramonto()</code></td><td>sole (posizione in Impostazioni → Casa)</td></tr>
+    </table>
+    <p><code>quando</code>, <code>ogni</code> e <code>cambiato</code> ricordano lo stato del loro punto nel codice: scrivi <code>if (quando(aperto("porta")) &amp;&amp; buio())</code>, non <code>if (buio() &amp;&amp; quando(...))</code>.</p>
+  </details>
+</div></dialog>
+
+<!-- Impostazioni -->
+<dialog id="setDlg"><div class="dlg">
+  <h3>Impostazioni <button data-close aria-label="Chiudi">×</button></h3>
+  <section class="sect">
+    <h4>WiFi</h4>
+    <dl class="kv" id="wifiInfo"></dl>
+    <form id="wifiForm" class="dlg" style="padding:0">
+      <div class="row">
+        <button class="btn" type="button" id="scanBtn">Cerca reti</button>
+      </div>
+      <div class="list" id="netList"></div>
+      <label>Rete <input id="wifiSsid" autocomplete="off" required></label>
+      <label>Password <input id="wifiPass" type="password" autocomplete="off"></label>
+      <button class="btn primary" type="submit">Collega</button>
+    </form>
+  </section>
+  <section class="sect">
+    <h4>Casa</h4>
+    <dl class="kv" id="casaInfo"></dl>
+    <form id="casaForm" class="dlg" style="padding:0">
+      <label>Provincia (per alba e tramonto) <select id="casaProv"></select></label>
+      <div class="row">
+        <label>Latitudine <input id="casaLat" inputmode="decimal" placeholder="45.464"></label>
+        <label>Longitudine <input id="casaLon" inputmode="decimal" placeholder="9.190"></label>
+      </div>
+      <label>Nome del luogo <input id="casaLabel" maxlength="31" placeholder="es. Casa"></label>
+      <button class="btn" type="submit">Salva posizione</button>
+    </form>
+  </section>
+  <section class="sect">
+    <h4>Alexa</h4>
+    <label class="check"><input type="checkbox" id="alexaOn"> Usa Alexa in locale (i relè diventano luci per gli Echo di casa)</label>
+    <div id="alexaBody">
+      <p class="muted" id="alexaInfo"></p>
+      <div class="list" id="alexaList"></div>
+      <div class="row"><button class="btn" type="button" id="alexaLink">Collega un Echo</button>
+        <button class="btn hidden" type="button" id="alexaStop">Basta così</button></div>
+    </div>
+  </section>
+  <section class="sect">
+    <h4>PIN di accesso</h4>
+    <form id="pinForm" class="dlg" style="padding:0">
+      <div class="row">
+        <label>Attuale <input id="pinOld" type="password" inputmode="numeric" maxlength="8" required></label>
+        <label>Nuovo <input id="pinNew" type="password" inputmode="numeric" maxlength="8" minlength="4" pattern="[0-9]{4,8}" required></label>
+      </div>
+      <button class="btn" type="submit">Cambia PIN</button>
+    </form>
+  </section>
+  <section class="sect">
+    <h4>Aggiornamento del firmware</h4>
+    <div class="dlg" style="padding:0">
+      <label>Dispositivo <select id="otaDev"></select></label>
+      <label>File <input id="otaFile" type="file" accept=".bin"></label>
+      <p class="muted" id="otaHint"></p>
+      <div id="otaProg" class="hidden">
+        <div class="bar"><div id="otaBar"></div></div>
+        <p class="muted" id="otaText" style="margin-top:6px"></p>
+      </div>
+      <div class="row">
+        <button class="btn primary" type="button" id="otaBtn">Aggiorna</button>
+        <button class="btn hidden" type="button" id="otaAbort">Annulla</button>
+      </div>
+    </div>
+  </section>
+  <button class="btn danger" id="logoutBtn">Esci da questo dispositivo</button>
+</div></dialog>
+
+<datalist id="roomList"></datalist>
+<div id="toasts"></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+const S = { nodes: new Map(), pair: {open:false,left:0,found:[]}, wifi: {}, ota: {}, casa: {}, script: {}, alexa: {}, defaultPin: false, connected: false, authed: false };
+let ws, pairTimer, pairDeadline = 0, editId = 0, acceptN = -1, otaXhr = null;
+const pending = new Map();   // "id/ch" -> timeout
+
+// ---------------- WebSocket ----------------
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => {
+    S.connected = true;
+    const token = localStorage.getItem("token");
+    if (token) send({cmd:"auth", token});
+    else showLogin();
+    renderBanners();
+  };
+  ws.onclose = () => {
+    S.connected = false; S.authed = false;
+    renderBanners();
+    setTimeout(connect, 2000);
+  };
+  ws.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    (handlers[m.evt] || (()=>{}))(m);
+  };
+}
+function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+
+const handlers = {
+  auth(m) {
+    if (m.ok) {
+      S.authed = true;
+      if (m.token) localStorage.setItem("token", m.token);
+      $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
+    } else {
+      S.authed = false;
+      localStorage.removeItem("token");
+      showLogin(m.err || "");
+    }
+  },
+  snapshot(m) {
+    S.nodes.clear();
+    m.nodes.forEach(n => { n._t = Date.now(); S.nodes.set(n.id, n); });
+    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.script = m.script || {}; S.alexa = m.alexa || {};
+    pairDeadline = Date.now() + S.pair.left * 1000;
+    renderAll();
+    // primo avvio senza WiFi: impostazioni subito aperte
+    if (!S.wifi.configured && !$("#setDlg").open) openSettings();
+  },
+  node(m) {
+    const n = m.node;
+    n._t = Date.now();
+    S.nodes.set(n.id, n);
+    (n.on || []).forEach((_, ch) => clearPending(n.id, ch));
+    renderRooms();
+    if (editId === n.id && $("#editDlg").open) fillEditInfo(n);
+  },
+  removed(m) {
+    S.nodes.delete(m.id);
+    if (editId === m.id) $("#editDlg").close();
+    renderRooms();
+  },
+  pair(m) {
+    S.pair = m.pair;
+    pairDeadline = Date.now() + S.pair.left * 1000;
+    // con il modulo "Aggiungi" aperto non si ridisegna (si perderebbe quello che si sta scrivendo)
+    if (acceptN < 0 || !S.pair.open || !S.pair.found.some(f => f.n === acceptN)) renderPair();
+  },
+  wifi(m) { S.wifi = m.wifi; renderBanners(); renderWifi(); },
+  wifi_scan(m) { renderNets(m.nets); },
+  ota(m) { S.ota = m.ota || {}; renderOta(); renderBanners(); },
+  casa(m) { S.casa = m.casa || {}; renderCasa(); renderBanners(); },
+  alexa(m) { S.alexa = m.alexa || {}; alexaDeadline = Date.now() + (S.alexa.link || 0) * 1000; renderAlexa(); },
+  script(m) { S.script = m.script || {}; renderBanners(); if ($("#autoDlg").open) autoShowState(); },
+  msg(m) { toast(m.text, m.error); },
+};
+
+// ---------------- Accesso ----------------
+function showLogin(err = "") {
+  $("#app").classList.add("hidden");
+  $("#login").classList.remove("hidden");
+  $("#loginErr").textContent = err;
+  $("#pinInput").value = "";
+  $("#pinInput").focus();
+}
+$("#loginForm").onsubmit = e => {
+  e.preventDefault();
+  $("#loginErr").textContent = "";
+  send({cmd:"auth", pin: $("#pinInput").value});
+};
+
+// ---------------- Disegno ----------------
+function renderAll() { renderBanners(); renderRooms(); renderPair(); renderWifi(); renderOta(); renderCasa(); }
+
+function renderBanners() {
+  const b = [];
+  if (!S.connected) b.push(`Collegamento con la casa perso, riprovo…`);
+  else {
+    if (S.wifi.ap && !S.wifi.connected) b.push(S.wifi.configured
+      ? `Non riesco a collegarmi al WiFi “${esc(S.wifi.ssid)}”. <button data-act="settings">Controlla il WiFi</button>`
+      : `WiFi di casa non ancora configurato. <button data-act="settings">Configura</button>`);
+    if (S.casa.auto === false) b.push(`Automazioni disattivate: l'ESP rete si è bloccata più volte. Correggi automazioni.cpp e ricarica il firmware.`);
+    if (S.casa.timeOk && S.casa.lat == null) b.push(`Posizione della casa non impostata: alba e tramonto non disponibili. <button data-act="settings">Imposta</button>`);
+    if (S.script.salvato && !S.script.attivo && S.script.errore)
+      b.push(`Automazioni della pagina ferme${S.script.riga ? ` (riga ${S.script.riga})` : ""}: ${esc(S.script.errore)}. <button data-act="auto">Apri</button>`);
+    if (S.ota.active) b.push(`${esc(otaLine(S.ota))} <button data-act="settings">Dettagli</button>`);
+  }
+  $("#banners").innerHTML = b.map(t => `<div class="banner">${t}</div>`).join("");
+  $("#connDot").classList.toggle("on", S.connected && S.authed);
+}
+
+function signal(rssi) {
+  if (rssi == null) return "";
+  return rssi > -60 ? "segnale ottimo" : rssi > -72 ? "segnale buono" : rssi > -82 ? "segnale debole" : "segnale scarso";
+}
+
+function statusText(n) {
+  switch (n.status) {
+    case "online": return [n.battery ? `A batteria · ${signal(n.rssi)}` : n.wifi ? `Online · WiFi ${signal(n.rssi)}` : `Online · ${signal(n.rssi)}`, false];
+    case "offline": return ["Non raggiungibile", true];
+    case "attesa": return ["In attesa di conferma…", false];
+    default: return ["Non ancora sentito", true];
+  }
+}
+
+function renderRooms() {
+  const rooms = new Map();
+  for (const n of S.nodes.values()) {
+    const r = n.room || "";
+    if (!rooms.has(r)) rooms.set(r, []);
+    rooms.get(r).push(n);
+  }
+  const names = [...rooms.keys()].sort((a, b) => (a === "") - (b === "") || a.localeCompare(b, "it"));
+  $("#roomList").innerHTML = names.filter(Boolean).map(r => `<option value="${esc(r)}">`).join("");
+
+  if (!S.nodes.size) {
+    $("#rooms").innerHTML = `<div class="empty"><p>Nessun dispositivo.</p>
+      <button class="btn primary" data-act="add">Aggiungi il primo</button></div>`;
+    return;
+  }
+  $("#rooms").innerHTML = names.map(r => {
+    const list = rooms.get(r).sort((a, b) => a.name.localeCompare(b.name, "it"));
+    return `<h2>${esc(r || "Senza stanza")}</h2><div class="grid">${list.map(card).join("")}</div>`;
+  }).join("");
+}
+
+function card(n) {
+  const [st, bad] = statusText(n);
+  const usable = n.status === "online";
+  let body = "";
+  if (n.typeId === 1) {
+    const on = n.on || [];
+    const sw = ch => {
+      const isOn = !!on[ch], p = pending.has(`${n.id}/${ch}`);
+      const label = n.channels > 1 ? `Canale ${ch + 1}` : (isOn ? "Acceso" : "Spento");
+      return `<button class="switch ${isOn ? "on" : ""} ${p ? "pending" : ""}" data-act="switch" data-id="${n.id}" data-ch="${ch}"
+        ${usable && n.on ? "" : "disabled"} aria-pressed="${isOn}"><span>${label}</span><span class="knob"></span></button>`;
+    };
+    body = n.channels > 1
+      ? `<div class="channels">${Array.from({length: n.channels}, (_, c) => sw(c)).join("")}</div>`
+      : sw(0);
+  } else if (n.typeId === 2) {
+    body = n.temp != null
+      ? `<div class="reading"><span class="big">${n.temp.toFixed(1)}<small>°C</small></span>
+         <span class="big muted2">${Math.round(n.hum)}<small>%</small></span></div>`
+      : `<div class="status">In attesa della prima lettura</div>`;
+  } else if (n.typeId === 5) {
+    body = n.ip && n.camKey
+      ? `<button class="camthumb" data-act="cam" data-id="${n.id}" aria-label="Apri ${esc(n.name)}"><img data-cam="${n.id}" alt="" src="${camUrl(n, "/foto.jpg", camT)}"></button>`
+      : `<div class="status">In attesa del collegamento</div>`;
+    if (n.active != null)
+      body += `<div class="binary ${n.active ? "on" : ""}" style="margin-top:8px"><span>${n.active ? "Movimento" : "Nessun movimento"}</span><small>${since(n.since + (Date.now() - n._t) / 1000)}</small></div>`;
+  } else if (n.typeId === 3 || n.typeId === 4) {
+    if (n.active == null) body = `<div class="status">In attesa della prima lettura</div>`;
+    else {
+      const txt = n.typeId === 3 ? (n.active ? "Movimento" : "Nessun movimento") : (n.active ? "Aperto" : "Chiuso");
+      body = `<div class="binary ${n.active ? "on" : ""}"><span>${txt}</span><small>${since(n.since + (Date.now() - n._t) / 1000)}</small></div>`;
+    }
+  }
+  if (n.batt) body += `<div class="batt ${n.lowBatt ? "low" : ""}">${battIcon} ${(n.batt / 1000).toFixed(2)} V${n.lowBatt ? " · scarica" : ""}</div>`;
+  return `<div class="card ${usable ? "" : "unavailable"}">
+    <div class="card-top"><div class="card-name">${esc(n.name)}</div>
+      <button class="more" data-act="edit" data-id="${n.id}" aria-label="Modifica ${esc(n.name)}">⋯</button></div>
+    <div class="status ${bad ? "bad" : ""}">${st}</div>${body}</div>`;
+}
+
+const battIcon = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2"/></svg>`;
+
+// "da 5 min": il server manda i secondi dall'ultimo cambio; si aggiorna con il tempo della pagina
+function since(s) {
+  if (s == null) return "";
+  if (s < 60) return "adesso";
+  if (s < 3600) return `da ${Math.floor(s / 60)} min`;
+  if (s < 86400) return `da ${Math.floor(s / 3600)} h`;
+  return `da ${Math.floor(s / 86400)} g`;
+}
+
+// ---------------- Comandi sui relè ----------------
+function clearPending(id, ch) {
+  const k = `${id}/${ch}`;
+  if (pending.has(k)) { clearTimeout(pending.get(k)); pending.delete(k); }
+}
+function toggleSwitch(id, ch) {
+  const n = S.nodes.get(id);
+  if (!n || !n.on) return;
+  send({cmd:"set", id, ch, on: !n.on[ch]});
+  clearPending(id, ch);
+  pending.set(`${id}/${ch}`, setTimeout(() => { pending.delete(`${id}/${ch}`); renderRooms(); }, 3000));
+  renderRooms();
+}
+
+// ---------------- Abbinamento ----------------
+function openPair() {
+  acceptN = -1;
+  if (!S.pair.open) send({cmd:"pair"});
+  renderPair();
+  $("#pairDlg").showModal();
+}
+function renderPair() {
+  clearInterval(pairTimer);
+  const p = S.pair, body = $("#pairBody");
+  if (acceptN >= 0) {
+    const c = p.found.find(f => f.n === acceptN);
+    if (!c) { acceptN = -1; return renderPair(); }
+    body.innerHTML = `<form class="dlg" style="padding:0" id="acceptForm">
+      <p class="muted">${esc(typeLabel(c.type, c.channels))} · ${esc(c.mac)}</p>
+      <label>Nome <input id="accName" maxlength="23" required value="${esc(c.known || "")}" placeholder="es. Luce cucina"></label>
+      <label>Stanza <input id="accRoom" maxlength="15" list="roomList" placeholder="es. Cucina"></label>
+      <div class="row"><button class="btn" type="button" data-act="accept-back">Indietro</button>
+      <button class="btn primary" type="submit">Aggiungi</button></div></form>`;
+    $("#accName").focus();
+    $("#acceptForm").onsubmit = e => {
+      e.preventDefault();
+      send({cmd:"accept", n: acceptN, name: $("#accName").value.trim(), room: $("#accRoom").value.trim()});
+      acceptN = -1;
+      $("#pairDlg").close();
+    };
+    return;
+  }
+  if (!p.open) {
+    body.innerHTML = `<p class="muted">La ricerca è chiusa.</p>
+      <button class="btn primary" data-act="pair-start">Cerca di nuovo (60 s)</button>`;
+    return;
+  }
+  const found = p.found.length
+    ? `<div class="list">${p.found.map(f => `<button class="item" data-act="accept" data-n="${f.n}">
+        <span class="grow">${esc(typeLabel(f.type, f.channels))}${f.known ? ` · già “${esc(f.known)}”` : ""}
+        <small>${esc(f.mac)} · ${signal(f.rssi)}</small></span><span>Aggiungi ›</span></button>`).join("")}</div>`
+    : `<p class="muted"><span class="spinner"></span>&nbsp; In ascolto…</p>`;
+  body.innerHTML = `<p class="muted">Accendi il nuovo dispositivo, oppure tieni premuto il suo tasto per 5 secondi.
+    Ricerca attiva ancora per <b class="countdown" id="pairLeft"></b>.</p>${found}
+    <button class="btn" data-act="pair-stop">Smetti di cercare</button>`;
+  const tick = () => {
+    const s = Math.max(0, Math.round((pairDeadline - Date.now()) / 1000));
+    const el = $("#pairLeft"); if (el) el.textContent = `${s} s`;
+  };
+  tick(); pairTimer = setInterval(tick, 1000);
+}
+function typeLabel(t, ch) {
+  return t === "telecamera" ? "Telecamera" : t === "rele" ? (ch > 1 ? `Relè ${ch} canali` : "Relè") : t === "temp/umid" ? "Temperatura e umidità"
+    : t === "PIR" ? "Sensore di movimento" : t === "contatto" ? "Contatto porta/finestra" : t;
+}
+
+// ---------------- Modifica ----------------
+function openEdit(id) {
+  const n = S.nodes.get(id);
+  if (!n) return;
+  editId = id;
+  $("#editTitle").textContent = n.name;
+  $("#editName").value = n.name;
+  $("#editRoom").value = n.room;
+  $("#editPowerWrap").classList.toggle("hidden", n.typeId !== 1);
+  $("#editAlexaWrap").classList.toggle("hidden", n.typeId !== 1 || !S.alexa.on);
+  $("#editAlexa").checked = n.alexa !== false;
+  $("#editAlexa").dataset.orig = n.alexa !== false ? "1" : "0";
+  $("#editPower").value = n.powerOn || "ultimo";
+  $("#editPower").dataset.orig = n.powerOn || "";
+  fillEditInfo(n);
+  delete $("#removeBtn").dataset.armed;
+  $("#removeBtn").textContent = "Rimuovi dispositivo";
+  $("#editDlg").showModal();
+}
+function fillEditInfo(n) {
+  $("#editInfo").innerHTML = `<dt>Tipo</dt><dd>${esc(typeLabel(n.type, n.channels))}</dd>
+    <dt>Stato</dt><dd>${esc(statusText(n)[0])}${n.rssi != null ? ` (${n.rssi} dBm)` : ""}</dd>
+    ${n.batt ? `<dt>Batteria</dt><dd>${(n.batt / 1000).toFixed(2)} V${n.lowBatt ? " (scarica)" : ""}</dd>` : ""}
+    <dt>ID</dt><dd>${n.id}</dd><dt>MAC</dt><dd>${esc(n.mac)}</dd>`;
+}
+$("#editForm").onsubmit = e => {
+  e.preventDefault();
+  send({cmd:"edit", id: editId, name: $("#editName").value.trim(), room: $("#editRoom").value.trim()});
+  const pw = $("#editPower").value;
+  if (S.nodes.get(editId)?.typeId === 1 && pw !== $("#editPower").dataset.orig) send({cmd:"blackout", id: editId, mode: pw});
+  const ax = $("#editAlexa").checked ? "1" : "0";
+  if (S.nodes.get(editId)?.typeId === 1 && ax !== $("#editAlexa").dataset.orig) send({cmd:"alexa_dev", id: editId, visible: ax === "1"});
+  $("#editDlg").close();
+};
+// conferma con un secondo tocco (niente confirm(), vedi sopra)
+$("#removeBtn").onclick = () => {
+  const b = $("#removeBtn");
+  if (!b.dataset.armed) {
+    b.dataset.armed = "1";
+    b.textContent = "Tocca di nuovo per rimuovere (andrà riabbinato)";
+    setTimeout(() => { delete b.dataset.armed; b.textContent = "Rimuovi dispositivo"; }, 4000);
+    return;
+  }
+  send({cmd:"remove", id: editId});
+  $("#editDlg").close();
+};
+
+// ---------------- Impostazioni ----------------
+function openSettings() { renderWifi(); renderAlexa(); fillCasa(); fillOtaDevices(); renderOta(); $("#netList").innerHTML = ""; $("#setDlg").showModal(); }
+function renderWifi() {
+  const w = S.wifi;
+  if (!w) return;
+  let rows = `<dt>Rete</dt><dd>${w.configured ? esc(w.ssid) : "non configurata"}</dd>
+    <dt>Stato</dt><dd>${w.connected ? `collegato (${signal(w.rssi)})` : "non collegato"}</dd>`;
+  if (w.connected) rows += `<dt>Indirizzo</dt><dd>http://${esc(w.host)} · ${esc(w.ip)}</dd>`;
+  if (w.mac) rows += `<dt>MAC</dt><dd>${esc(w.mac)}</dd>`;
+  if (w.radioMac) rows += `<dt>MAC radio</dt><dd>${esc(w.radioMac)}</dd>`;
+  if (w.uptime != null) {
+    const u = w.uptime, gg = Math.floor(u / 86400), hh = Math.floor(u % 86400 / 3600), mm = Math.floor(u % 3600 / 60);
+    rows += `<dt>Accesa da</dt><dd>${gg ? gg + " g " : ""}${hh} h ${mm} min · ultimo riavvio: ${esc(w.reset)}</dd>`;
+  }
+  if (w.ap) rows += `<dt>Configurazione</dt><dd>rete “${esc(w.apSsid)}” attiva</dd>`;
+  $("#wifiInfo").innerHTML = rows;
+  if (!$("#wifiSsid").value && w.ssid) $("#wifiSsid").value = w.ssid;
+}
+function renderNets(nets) {
+  $("#scanBtn").disabled = false;
+  $("#scanBtn").textContent = "Cerca reti";
+  const seen = new Set();
+  nets = nets.sort((a, b) => b.rssi - a.rssi).filter(n => !seen.has(n.ssid) && seen.add(n.ssid));
+  $("#netList").innerHTML = nets.length ? nets.map(n => `<button type="button" class="item" data-act="net" data-ssid="${esc(n.ssid)}">
+    <span class="grow">${esc(n.ssid)}<small>${signal(n.rssi)}${n.lock ? "" : " · aperta"}</small></span></button>`).join("")
+    : `<p class="muted">Nessuna rete trovata.</p>`;
+}
+$("#scanBtn").onclick = () => {
+  $("#scanBtn").disabled = true;
+  $("#scanBtn").innerHTML = `<span class="spinner"></span>&nbsp; Ricerca…`;
+  send({cmd:"wifi_scan"});
+};
+$("#wifiForm").onsubmit = e => {
+  e.preventDefault();
+  // niente confirm(): i mini-browser delle reti di configurazione spesso lo bloccano in silenzio
+  const ssid = $("#wifiSsid").value.trim();
+  if (!S.connected) { toast("Collegamento con la casa perso: ricarica la pagina", true); return; }
+  send({cmd:"wifi", ssid, pass: $("#wifiPass").value});
+  toast(`Invio… poi collegati al WiFi di casa e apri http://${S.wifi.host || "esp-now-home.local"}`);
+};
+$("#pinForm").onsubmit = e => {
+  e.preventDefault();
+  send({cmd:"pin", old: $("#pinOld").value, new: $("#pinNew").value});
+  $("#pinOld").value = $("#pinNew").value = "";
+};
+$("#logoutBtn").onclick = () => { localStorage.removeItem("token"); location.reload(); };
+
+// ---------------- Casa (posizione, alba e tramonto) ----------------
+const PROVINCE = [["Agrigento",37.311,13.576],["Alessandria",44.913,8.615],["Ancona",43.616,13.519],["Aosta",45.737,7.315],["Arezzo",43.463,11.880],["Ascoli Piceno",42.854,13.575],["Asti",44.900,8.207],["Avellino",40.914,14.790],["Bari",41.117,16.872],["Barletta-Andria-Trani",41.320,16.282],["Belluno",46.140,12.217],["Benevento",41.130,14.782],["Bergamo",45.698,9.677],["Biella",45.566,8.054],["Bologna",44.494,11.343],["Bolzano",46.498,11.354],["Brescia",45.541,10.211],["Brindisi",40.632,17.936],["Cagliari",39.223,9.122],["Caltanissetta",37.490,14.062],["Campobasso",41.561,14.668],["Caserta",41.073,14.333],["Catania",37.502,15.087],["Catanzaro",38.910,16.587],["Chieti",42.351,14.168],["Como",45.808,9.085],["Cosenza",39.298,16.254],["Cremona",45.133,10.023],["Crotone",39.081,17.127],["Cuneo",44.384,7.543],["Enna",37.567,14.279],["Fermo",43.160,13.716],["Ferrara",44.838,11.620],["Firenze",43.770,11.256],["Foggia",41.462,15.545],["Forlì-Cesena",44.222,12.041],["Frosinone",41.640,13.351],["Genova",44.405,8.946],["Gorizia",45.941,13.622],["Grosseto",42.760,11.114],["Imperia",43.889,8.039],["Isernia",41.596,14.233],["L'Aquila",42.350,13.399],["La Spezia",44.102,9.824],["Latina",41.468,12.904],["Lecce",40.352,18.172],["Lecco",45.856,9.398],["Livorno",43.548,10.311],["Lodi",45.314,9.503],["Lucca",43.843,10.505],["Macerata",43.300,13.453],["Mantova",45.156,10.791],["Massa-Carrara",44.036,10.141],["Matera",40.666,16.604],["Messina",38.193,15.554],["Milano",45.464,9.190],["Modena",44.647,10.925],["Monza e Brianza",45.584,9.274],["Napoli",40.852,14.268],["Novara",45.446,8.622],["Nuoro",40.321,9.331],["Oristano",39.904,8.592],["Padova",45.406,11.877],["Palermo",38.116,13.361],["Parma",44.801,10.328],["Pavia",45.185,9.159],["Perugia",43.112,12.389],["Pesaro e Urbino",43.910,12.913],["Pescara",42.464,14.214],["Piacenza",45.052,9.693],["Pisa",43.716,10.402],["Pistoia",43.933,10.917],["Pordenone",45.956,12.660],["Potenza",40.640,15.806],["Prato",43.880,11.097],["Ragusa",36.926,14.725],["Ravenna",44.418,12.204],["Reggio Calabria",38.111,15.648],["Reggio Emilia",44.698,10.631],["Rieti",42.404,12.857],["Rimini",44.059,12.568],["Roma",41.903,12.496],["Rovigo",45.070,11.790],["Salerno",40.682,14.768],["Sassari",40.727,8.560],["Savona",44.309,8.477],["Siena",43.318,11.331],["Siracusa",37.075,15.286],["Sondrio",46.170,9.871],["Sud Sardegna",39.167,8.522],["Taranto",40.464,17.247],["Teramo",42.659,13.704],["Terni",42.563,12.643],["Torino",45.070,7.687],["Trapani",38.018,12.514],["Trento",46.070,11.121],["Treviso",45.666,12.245],["Trieste",45.650,13.777],["Udine",46.063,13.235],["Varese",45.820,8.825],["Venezia",45.440,12.316],["Verbano-Cusio-Ossola",45.922,8.552],["Vercelli",45.320,8.419],["Verona",45.438,10.992],["Vibo Valentia",38.676,16.101],["Vicenza",45.546,11.535],["Viterbo",42.420,12.107]];
+function renderCasa() {
+  const c = S.casa || {};
+  let rows = `<dt>Ora</dt><dd>${c.timeOk ? new Date(c.now * 1000).toLocaleString("it-IT", {dateStyle: "short", timeStyle: "short"}) : "non ancora sincronizzata"}</dd>`;
+  rows += `<dt>Posizione</dt><dd>${c.lat != null ? `${esc(c.label)} (${c.lat}, ${c.lon})` : "non impostata"}</dd>`;
+  if (c.sunrise) rows += `<dt>Oggi</dt><dd>alba ${c.sunrise} · tramonto ${c.sunset}</dd>`;
+  rows += `<dt>Automazioni</dt><dd>${c.auto === false ? "disattivate (crash ripetuti)" : "attive"}</dd>`;
+  $("#casaInfo").innerHTML = rows;
+}
+function fillCasa() {
+  const sel = $("#casaProv");
+  if (!sel.options.length) sel.innerHTML = `<option value="">— scegli —</option>` + PROVINCE.map((p, k) => `<option value="${k}">${esc(p[0])}</option>`).join("");
+  const c = S.casa || {};
+  const k = PROVINCE.findIndex(p => p[0] === c.label);
+  sel.value = k >= 0 ? k : "";
+  $("#casaLat").value = c.lat ?? ""; $("#casaLon").value = c.lon ?? ""; $("#casaLabel").value = c.label || "";
+  renderCasa();
+}
+$("#casaProv").onchange = () => {
+  const p = PROVINCE[$("#casaProv").value];
+  if (!p) return;
+  $("#casaLat").value = p[1]; $("#casaLon").value = p[2]; $("#casaLabel").value = p[0];
+};
+$("#casaForm").onsubmit = e => {
+  e.preventDefault();
+  const lat = parseFloat($("#casaLat").value.replace(",", ".")), lon = parseFloat($("#casaLon").value.replace(",", "."));
+  if (isNaN(lat) || isNaN(lon)) { toast("Scegli una provincia o scrivi latitudine e longitudine", true); return; }
+  send({cmd:"casa", label: $("#casaLabel").value.trim(), lat, lon});
+};
+
+// ---------------- Alexa ----------------
+let alexaDeadline = 0, alexaTimer = 0;
+function renderAlexa() {
+  const a = S.alexa || {};
+  $("#alexaOn").checked = !!a.on;
+  $("#alexaBody").classList.toggle("hidden", !a.on);
+  const echos = a.echos || [];
+  $("#alexaList").innerHTML = echos.map(ip => `<div class="item"><span class="grow">Echo ${esc(ip)}</span>
+    <button class="btn" type="button" data-act="alexa-forget" data-ip="${esc(ip)}">Dimentica</button></div>`).join("");
+  clearInterval(alexaTimer);
+  const tick = () => {
+    const left = Math.max(0, Math.round((alexaDeadline - Date.now()) / 1000));
+    $("#alexaLink").disabled = left > 0;
+    $("#alexaStop").classList.toggle("hidden", !left);
+    $("#alexaLink").textContent = left > 0 ? `In attesa degli Echo… ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "Collega un Echo";
+    $("#alexaInfo").textContent = left > 0
+      ? "Adesso di' \"Alexa, cerca dispositivi\" (o dall'app Alexa: Dispositivi → + → Aggiungi dispositivo → Altro → Cerca). Gli Echo che cercano adesso vengono collegati."
+      : echos.length ? "Echo collegati (solo questi possono comandare i relè):" : "Nessun Echo collegato: premi \"Collega un Echo\".";
+    if (!left) clearInterval(alexaTimer);
+  };
+  tick();
+  if (alexaDeadline > Date.now()) alexaTimer = setInterval(tick, 1000);
+}
+$("#alexaOn").onchange = () => send({cmd:"alexa", on: $("#alexaOn").checked});
+$("#alexaLink").onclick = () => send({cmd:"alexa_link"});
+$("#alexaStop").onclick = () => send({cmd:"alexa_link_stop"});
+
+// ---------------- Aggiornamento del firmware ----------------
+// Il file .bin si prende dalla cartella del progetto sul PC (lo crea PlatformIO compilando)
+function otaEnv(n) {
+  const base = {1: "nodo_rele", 2: "nodo_temp", 3: "nodo_pir", 4: "nodo_contatto"}[n.typeId] || "?";
+  return base + (n.battery && n.typeId !== 1 ? "_batt" : "");
+}
+function fillOtaDevices() {
+  const sel = $("#otaDev"), keep = sel.value;
+  const nodes = [...S.nodes.values()].filter(n => !n.wifi).sort((a, b) => a.name.localeCompare(b.name, "it"));
+  sel.innerHTML = `<option value="rete">ESP rete</option><option value="fs">Pagina web</option><option value="radio">Radio</option>`
+    + nodes.map(n => `<option value="${n.id}">${esc(n.name)}${n.room ? ` · ${esc(n.room)}` : ""}</option>`).join("");
+  if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  otaHint();
+}
+function otaHint() {
+  const v = $("#otaDev").value, n = S.nodes.get(+v);
+  const file = v === "rete" ? ".pio/build/rete/firmware.bin"
+    : v === "fs" ? ".pio/build/rete/littlefs.bin (si crea con: pio run -e rete -t buildfs)"
+    : v === "radio" ? ".pio/build/radio/firmware.bin"
+    : n ? `.pio/build/${otaEnv(n)}/firmware.bin` : "";
+  let t = `File: ${file}`;
+  if (n && n.battery) t += ". Il sensore lo riceve al prossimo risveglio (al massimo 5 minuti).";
+  $("#otaHint").textContent = t;
+}
+function otaLine(o) {
+  const n = o.name || "";
+  switch (o.phase) {
+    case "ricezione": return `Caricamento del file per ${n}: ${o.pct}%`;
+    case "attesa": return `In attesa che ${n} si svegli…`;
+    case "invio": return `Aggiornamento di ${n}: ${o.pct}%`;
+    case "verifica": return `Verifica del firmware su ${n}…`;
+    default: return "";
+  }
+}
+function renderOta() {
+  const o = S.ota || {};
+  $("#otaBtn").disabled = !!(o.active || otaXhr);
+  $("#otaProg").classList.toggle("hidden", !(o.active || otaXhr));
+  $("#otaAbort").classList.toggle("hidden", !(o.active && (o.target === "nodo" || o.target === "radio") && o.phase !== "ricezione"));
+  if (o.active && !otaXhr) {
+    $("#otaBar").style.width = `${o.pct}%`;
+    $("#otaText").textContent = otaLine(o) + (o.phase === "invio" ? ` · ${o.s} s` : "");
+  }
+}
+$("#otaDev").onchange = otaHint;
+$("#otaBtn").onclick = () => {
+  const f = $("#otaFile").files[0], dev = $("#otaDev").value;
+  if (!f) { toast("Scegli il file .bin", true); return; }
+  const xhr = new XMLHttpRequest();
+  otaXhr = xhr;
+  xhr.open("POST", `/ota?dev=${encodeURIComponent(dev)}`);
+  xhr.setRequestHeader("X-Token", localStorage.getItem("token") || "");
+  xhr.setRequestHeader("Content-Type", "application/octet-stream");
+  xhr.upload.onprogress = e => {
+    if (!e.lengthComputable) return;
+    const p = Math.round(e.loaded * 100 / e.total);
+    $("#otaBar").style.width = `${p}%`;
+    $("#otaText").textContent = p < 100 ? `Caricamento del file: ${p}%` : "Scrittura e controllo…";
+  };
+  const done = () => { otaXhr = null; $("#otaFile").value = ""; renderOta(); };
+  xhr.onload = () => {
+    let r = {};
+    try { r = JSON.parse(xhr.responseText); } catch {}
+    toast(r.msg || `Errore ${xhr.status}`, xhr.status !== 200);
+    done();
+    if (xhr.status === 200 && dev === "fs") setTimeout(() => location.reload(), 8000);  // pagina nuova
+  };
+  xhr.onerror = () => { toast("Invio del file non riuscito: collegamento interrotto", true); done(); };
+  xhr.send(f);
+  renderOta();
+};
+$("#otaAbort").onclick = () => send({cmd:"ota_abort"});
+
+// ---------------- Telecamere ----------------
+// Foto e diretta arrivano direttamente dalla telecamera; l'ESP rete dà solo indirizzo e chiave (a chi ha il PIN)
+let camT = Date.now(), camId = 0, camLive = false, camFlash = false, camTimer = 0;
+function camUrl(n, path, t) {
+  const port = path === "/stream" ? ":81" : "";
+  return `http://${n.ip}${port}${path}?k=${encodeURIComponent(n.camKey)}${t ? "&t=" + t : ""}`;
+}
+function openCam(id) {
+  const n = S.nodes.get(id);
+  if (!n || !n.ip) return;
+  camId = id; camFlash = false;
+  $("#camTitle").textContent = n.name;
+  $("#camArch").href = `http://${n.ip}/?k=${encodeURIComponent(n.camKey)}`;
+  $("#camFlash").classList.remove("on");
+  $("#camNote").textContent = "";
+  setCamLive(false);
+  $("#camDlg").showModal();
+}
+function camSnap() {
+  const n = S.nodes.get(camId);
+  if (!n || camLive || !$("#camDlg").open) return;
+  const i = $("#camImg");
+  i.onload = i.onerror = () => { camTimer = setTimeout(camSnap, 2000); };
+  i.src = camUrl(n, "/foto.jpg", Date.now());
+}
+function setCamLive(on) {
+  const n = S.nodes.get(camId);
+  camLive = on; clearTimeout(camTimer);
+  $("#camLive").classList.toggle("on", on);
+  $("#camLive").textContent = on ? "Ferma diretta" : "Diretta";
+  const i = $("#camImg");
+  if (on && n) {
+    i.onload = null;
+    i.onerror = () => { setCamLive(false); $("#camNote").textContent = "Diretta non disponibile: forse la sta già guardando qualcun altro"; };
+    i.src = camUrl(n, "/stream");
+  } else { i.src = ""; camSnap(); }
+}
+$("#camLive").onclick = () => setCamLive(!camLive);
+$("#camFlash").onclick = () => {
+  const n = S.nodes.get(camId);
+  if (!n) return;
+  camFlash = !camFlash;
+  $("#camFlash").classList.toggle("on", camFlash);
+  fetch(camUrl(n, "/api/flash") + "&on=" + (camFlash ? 1 : 0)).catch(() => {});
+};
+$("#camDlg").addEventListener("close", () => {
+  clearTimeout(camTimer); camLive = false; $("#camImg").src = "";
+  const n = S.nodes.get(camId);
+  if (camFlash && n) fetch(camUrl(n, "/api/flash") + "&on=0").catch(() => {});
+  camFlash = false;
+});
+// anteprime nelle schede: una foto nuova ogni 15 s (non con una finestra aperta)
+setInterval(() => {
+  if (!S.authed || document.querySelector("dialog[open]") || document.hidden) return;
+  camT = Date.now();
+  document.querySelectorAll("img[data-cam]").forEach(img => {
+    const n = S.nodes.get(+img.dataset.cam);
+    if (n && n.ip) img.src = camUrl(n, "/foto.jpg", camT);
+  });
+}, 15000);
+
+// ---------------- Automazioni della pagina ----------------
+let autoOrig = "", autoErrLine = 0;
+const authHdr = () => ({"X-Token": localStorage.getItem("token") || ""});
+function autoLines() {
+  const n = $("#autoSrc").value.split("\n").length;
+  let h = "";
+  for (let k = 1; k <= n; k++) h += (k === autoErrLine ? `<b>${k}</b>` : k) + "\n";
+  $("#autoLines").innerHTML = h;
+  $("#autoLines").scrollTop = $("#autoSrc").scrollTop;
+}
+function autoMsg(text, cls) { const e = $("#autoState"); e.textContent = text; e.className = "autostate " + (cls || ""); }
+function autoShowState() {
+  const s = S.script || {};
+  if (s.attivo) autoMsg("Attive e in esecuzione.", "ok");
+  else if (s.errore) autoMsg(`Ferme${s.riga ? `: riga ${s.riga}` : ""}: ${s.errore}`, "bad");
+  else autoMsg(s.salvato ? "Non attive." : "Nessuna automazione salvata: scrivi e premi \"Salva e attiva\".");
+}
+function autoGoto(line) {
+  autoErrLine = line || 0;
+  autoLines();
+  if (!line) return;
+  const ta = $("#autoSrc"), lines = ta.value.split("\n");
+  let pos = 0;
+  for (let k = 0; k < line - 1 && k < lines.length; k++) pos += lines[k].length + 1;
+  ta.focus();
+  ta.setSelectionRange(pos, pos + (lines[line - 1] || "").length);
+  ta.scrollTop = Math.max(0, (line - 4) * 19.5);
+  autoLines();
+}
+async function openAuto() {
+  $("#autoDlg").showModal();
+  autoMsg("Caricamento…");
+  try {
+    const r = await fetch("/auto", {headers: authHdr()});
+    if (!r.ok) throw new Error(r.status);
+    autoOrig = await r.text();
+    $("#autoSrc").value = autoOrig;
+    autoErrLine = 0;
+    autoShowState();
+    if (S.script.riga) autoGoto(S.script.riga); else autoLines();
+  } catch (e) { autoMsg("Non riesco a leggere le automazioni", "bad"); }
+}
+async function autoSend(salva) {
+  const b1 = $("#autoCheck"), b2 = $("#autoSave");
+  b1.disabled = b2.disabled = true;
+  autoMsg(salva ? "Salvataggio…" : "Verifica…");
+  try {
+    const r = await fetch(`/auto?azione=${salva ? "salva" : "verifica"}`, {method: "POST", headers: {...authHdr(), "Content-Type": "text/plain"}, body: $("#autoSrc").value});
+    const d = await r.json();
+    if (d.stato) S.script = d.stato;
+    if (d.ok) {
+      autoGoto(0);
+      if (salva) { autoOrig = $("#autoSrc").value; autoMsg("Salvate e attive.", "ok"); }
+      else autoMsg("Nessun errore. (Verifica a secco: i comandi non sono partiti.)", "ok");
+    } else {
+      autoMsg(`${d.riga ? `Riga ${d.riga}: ` : ""}${d.errore || "errore"}`, "bad");
+      autoGoto(d.riga);
+    }
+    renderBanners();
+  } catch (e) { autoMsg("Collegamento con l'ESP rete non riuscito", "bad"); }
+  b1.disabled = b2.disabled = false;
+}
+$("#autoSrc").addEventListener("input", () => { if (autoErrLine) autoErrLine = 0; autoLines(); });
+$("#autoSrc").addEventListener("scroll", () => { $("#autoLines").scrollTop = $("#autoSrc").scrollTop; });
+$("#autoSrc").addEventListener("keydown", e => {
+  if (e.key === "Tab") {  // Tab inserisce due spazi invece di uscire dal campo
+    e.preventDefault();
+    const ta = e.target, a = ta.selectionStart;
+    ta.setRangeText("  ", a, ta.selectionEnd, "end");
+    autoLines();
+  } else if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); autoSend(true); }
+});
+$("#autoCheck").onclick = () => autoSend(false);
+$("#autoSave").onclick = () => autoSend(true);
+$("#autoReload").onclick = () => { $("#autoSrc").value = autoOrig; autoGoto(0); autoShowState(); };
+$("#autoBtn").onclick = openAuto;
+
+// ---------------- Avvisi ----------------
+function toast(text, error) {
+  const t = document.createElement("div");
+  t.className = "toast" + (error ? " error" : "");
+  t.textContent = text;
+  $("#toasts").append(t);
+  setTimeout(() => t.remove(), error ? 6000 : 3500);
+}
+
+// ---------------- Eventi ----------------
+document.addEventListener("click", e => {
+  if (e.target.closest("[data-close]")) { e.target.closest("dialog").close(); return; }
+  const el = e.target.closest("[data-act]");
+  if (!el) return;
+  const id = +el.dataset.id;
+  switch (el.dataset.act) {
+    case "switch": toggleSwitch(id, +el.dataset.ch); break;
+    case "edit": openEdit(id); break;
+    case "cam": openCam(id); break;
+    case "add": openPair(); break;
+    case "settings": openSettings(); break;
+    case "auto": openAuto(); break;
+    case "alexa-forget": send({cmd:"alexa_forget", ip: el.dataset.ip}); break;
+    case "pair-start": send({cmd:"pair"}); break;
+    case "pair-stop": send({cmd:"pair_stop"}); break;
+    case "accept": acceptN = +el.dataset.n; send({cmd:"pair"}); renderPair(); break;  // "pair" allunga la finestra
+    case "accept-back": acceptN = -1; renderPair(); break;
+    case "net": $("#wifiSsid").value = el.dataset.ssid; $("#wifiPass").focus(); break;
+  }
+});
+$("#addBtn").onclick = openPair;
+$("#setBtn").onclick = openSettings;
+$("#pairDlg").addEventListener("close", () => { clearInterval(pairTimer); acceptN = -1; });
+// chiusura toccando fuori dalla finestra
+document.querySelectorAll("dialog").forEach(d => d.addEventListener("click", e => { if (e.target === d) d.close(); }));
+
+connect();
+// "da X min" dei sensori: ridisegno ogni 30 s (non mentre si sta usando una finestra)
+setInterval(() => { if (S.authed && !document.querySelector("dialog[open]")) renderRooms(); }, 30000);
+</script>
+</body>
+</html>

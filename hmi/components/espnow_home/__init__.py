@@ -1,0 +1,62 @@
+# ESP-NOW Home — componente ESPHome per l'HMI: si collega al WebSocket dell'ESP rete.
+#
+# espnow_home:
+#   id: enh
+#   host: esp-now-home.local    # ESP rete: nome .local (cercato con mDNS a ogni ricollegamento) oppure un IP
+#   pin: !secret espnow_home_pin
+#   relay: switch_internal_relay_1   # (opz.) relè del pannello, abbinabile come dispositivo ESP-NOW Home
+#                                    #  ("" = nessuno: per esempio se il relè comanda la caldaia)
+#   on_change:                  # stato, elenco dispositivi o abbinamento cambiati (al massimo una volta per loop)
+#     - lambda: 'hmi_slots::enh_sync(id(enh));'
+import esphome.codegen as cg
+import esphome.config_validation as cv
+from esphome import automation
+from esphome.components import switch
+from esphome.const import CONF_ID, CONF_PORT, CONF_TRIGGER_ID
+
+AUTO_LOAD = ["json", "mdns"]  # mdns: per trovare esp-now-home.local
+DEPENDENCIES = ["wifi"]
+
+CONF_HOST = "host"
+CONF_PIN = "pin"
+CONF_RELAY = "relay"
+CONF_ON_CHANGE = "on_change"
+
+espnow_home_ns = cg.esphome_ns.namespace("espnow_home")
+EspNowHome = espnow_home_ns.class_("EspNowHome", cg.Component)
+ChangeTrigger = espnow_home_ns.class_("ChangeTrigger", automation.Trigger.template())
+
+def relay_or_none(value):
+    """Id di uno switch, oppure "" / none = nessun relè esposto."""
+    if value is None or str(value).strip().lower() in ("", "none"):
+        return ""
+    return cv.use_id(switch.Switch)(value)
+
+
+CONFIG_SCHEMA = cv.Schema(
+    {
+        cv.GenerateID(): cv.declare_id(EspNowHome),
+        cv.Required(CONF_HOST): cv.string,
+        cv.Optional(CONF_PORT, default=80): cv.port,
+        cv.Required(CONF_PIN): cv.All(cv.string, cv.Length(min=4, max=8)),  # anche se scritto senza virgolette
+        cv.Optional(CONF_RELAY, default=""): relay_or_none,
+        cv.Optional(CONF_ON_CHANGE): automation.validate_automation(
+            {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(ChangeTrigger)}
+        ),
+    }
+).extend(cv.COMPONENT_SCHEMA)
+
+
+async def to_code(config):
+    var = cg.new_Pvariable(config[CONF_ID])
+    await cg.register_component(var, config)
+    cg.add_define("USE_ESPNOW_HOME")
+    cg.add(var.set_host(config[CONF_HOST]))
+    cg.add(var.set_port(config[CONF_PORT]))
+    cg.add(var.set_pin(config[CONF_PIN]))
+    if config[CONF_RELAY]:
+        sw = await cg.get_variable(config[CONF_RELAY])
+        cg.add(var.set_relay(sw))
+    for conf in config.get(CONF_ON_CHANGE, []):
+        trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
+        await automation.build_automation(trigger, [], conf)

@@ -1,0 +1,18 @@
+---
+# Temperatura/umidità "Est" della schermata di blocco da un sensore ESP-NOW Home (invece che da HA).
+# Da includere dopo pages/espnow_home.yaml, solo negli HMI che hanno le etichette label_t_ext / label_h_ext
+# (e togliendo i sensori homeassistant che le aggiornano).
+#
+# vars:
+#    enh_outdoor: nome del sensore temperatura/umidità come appare sulla pagina web di ESP-NOW Home
+interval:
+  - interval: 10s
+    then:
+      - lambda: |-
+          auto *n = id(enh)->node_by_name("${enh_outdoor}");
+          if (n == nullptr || !n->has_th || !n->online) return;
+          char b[16];
+          snprintf(b, sizeof(b), "%.1f", n->temp);
+          lv_label_set_text(id(label_t_ext), b);
+          snprintf(b, sizeof(b), "%.1f", n->hum);
+          lv_label_set_text(id(label_h_ext), b);

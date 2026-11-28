@@ -1,0 +1,435 @@
+// ESP-NOW Home — firmware "radio".
+// Ponte tra i nodi (ESP-NOW) e l'ESP rete (UART2: GPIO17 TX, GPIO16 RX, 921600 baud).
+// Registro, chiavi e decisioni stanno nell'ESP rete: la radio riceve id, MAC e chiavi via UART
+// e li tiene solo in RAM. Qui restano cifratura, ACK, ritrasmissioni e anti-duplicati.
+// Il monitor seriale (115200) serve solo per diagnostica: i comandi si danno dall'ESP rete.
+// OTA: l'ESP rete manda alla radio i pezzi del firmware dei nodi (U_NODE_OTA, inoltrati come MSG_OTA)
+// e quelli del firmware della radio stessa (U_RADIO_OTA, scritti con ota_rx).
+#include <Arduino.h>
+#include <Preferences.h>
+#include <esp_mac.h>
+#include "protocol.h"
+#include "espnow_link.h"
+#include "seq_counter.h"
+#include "uart_link.h"
+#include "uart_msgs.h"
+#include "ota_rx.h"
+
+static const char FW_ID[] = ENH_FW_ID("radio", 0, 0);
+
+#define TX_QUEUE_LEN 8
+#define SLEEPY_WINDOW_MS 80   // dopo un messaggio di un nodo a batteria: tempo per mandargli i comandi
+#define SLEEPY_MAX_WAKES 3    // risvegli senza ACK prima di dare il comando per perso
+#define SLEEPY_OTA_MS    2000 // nodo a batteria che si aggiorna: resta sveglio, si continua a mandare
+
+// Messaggio in coda verso un nodo: comando (MSG_CMD) o pezzo di aggiornamento (MSG_OTA)
+struct QMsg {
+  uint16_t tag;
+  uint8_t  type;
+  uint8_t  len;
+  uint8_t  data[MAX_PAYLOAD];
+};
+
+struct Peer {
+  uint16_t id;           // 0 = posto libero
+  uint8_t  mac[6];
+  uint8_t  key[KEY_LEN];
+  uint8_t  type;
+  bool     sleepy;       // a batteria: si manda solo subito dopo un suo messaggio
+  uint32_t awakeUntil;   // millis fino a cui il nodo è in ascolto
+  bool     parked;       // comando in volo in attesa del prossimo risveglio
+  uint8_t  wakeTries;
+  uint32_t lastRxSeq;    // anti-replay / duplicati per i messaggi del nodo (solo RAM)
+  // comando in volo (uno per nodo, così l'ordine è garantito)
+  bool     busy;
+  uint8_t  buf[ESPNOW_MAX_LEN];
+  uint8_t  len;
+  uint32_t seq;
+  uint32_t sentAt;       // millis dell'ultimo invio
+  uint32_t t0us;         // micros del primo invio
+  uint8_t  attempts;
+  QMsg     cur;
+  // coda dei messaggi in attesa
+  QMsg     q[TX_QUEUE_LEN];
+  uint8_t  qHead, qCount;
+};
+
+static Peer peers[MAX_PEERS];
+static SeqCounter seqCounter;
+static UartLink rete;
+static bool verbose = false;
+
+static struct {
+  uint32_t bad, unknown, authFail, replay, dupState;
+} stats;
+
+// ============================================================
+static int findById(uint16_t id) {
+  if (!id) return -1;
+  for (int i = 0; i < MAX_PEERS; i++) if (peers[i].id == id) return i;
+  return -1;
+}
+
+static void sendResult(uint16_t id, uint16_t tag, uint8_t status, uint8_t ackResult = 0,
+                       uint8_t attempts = 0, uint32_t us = 0, int8_t rssi = 0) {
+  UResult r = {id, tag, status, ackResult, attempts, rssi, us};
+  rete.send(U_RESULT, &r, sizeof(r));
+}
+
+// ============================================================
+// Invio comandi con ACK e ritrasmissione
+// ============================================================
+static void sendCurrent(int i) {
+  Peer& p = peers[i];
+  p.sentAt = millis();
+  p.attempts++;
+  if (!linkSend(p.mac, p.buf, p.len) && verbose) Serial.println("esp_now_send fallito");
+}
+
+static bool awake(const Peer& p) { return !p.sleepy || (int32_t)(p.awakeUntil - millis()) > 0; }
+
+// Pezzo di un aggiornamento già accettato dal nodo (dopo OTA_BEGIN): il nodo ascolta di continuo, si manda
+// sempre, anche se la radio si è appena riavviata e non sa più che il nodo a batteria è sveglio.
+static bool otaFollowUp(const QMsg& m) { return m.type == MSG_OTA && m.data[0] != OTA_BEGIN; }
+
+static void pumpTx(int i) {
+  Peer& p = peers[i];
+  if (p.busy || p.qCount == 0) return;
+  if (!awake(p) && !otaFollowUp(p.q[p.qHead])) return;
+  p.cur = p.q[p.qHead];
+  p.qHead = (p.qHead + 1) % TX_QUEUE_LEN;
+  p.qCount--;
+  p.seq = seqCounter.next();
+  p.len = protoBuild(p.buf, p.cur.type, p.id, p.seq, p.cur.data, p.cur.len, p.key, DIR_TO_NODE);
+  if (!p.len) return;
+  p.busy = true;
+  p.parked = false;
+  p.wakeTries = 0;
+  p.attempts = 0;
+  p.t0us = micros();
+  sendCurrent(i);
+}
+
+static void cmdDone(int i, bool ok, uint8_t result, int8_t rssi) {
+  Peer& p = peers[i];
+  p.busy = false;
+  p.parked = false;
+  uint32_t us = micros() - p.t0us;
+  if (verbose) {
+    if (ok) Serial.printf("[nodo %u] ACK in %.1f ms (%u tentativi)\n", p.id, us / 1000.0, p.attempts);
+    else Serial.printf("[nodo %u] NESSUN ACK dopo %u tentativi\n", p.id, p.attempts);
+  }
+  sendResult(p.id, p.cur.tag, ok ? RES_OK : RES_NO_ACK, result, p.attempts, us, rssi);
+}
+
+// Un nodo a batteria che non risponde si riprova al suo prossimo risveglio, tranne durante un
+// aggiornamento: lì il pezzo perso torna subito all'ESP rete, che lo ritrasmette.
+static bool canPark(const Peer& p) { return !otaFollowUp(p.cur); }
+
+static void serviceTx() {
+  for (int i = 0; i < MAX_PEERS; i++) {
+    Peer& p = peers[i];
+    if (!p.id) continue;
+    if (p.busy && !p.parked && millis() - p.sentAt >= ACK_TIMEOUT_MS) {
+      if (p.attempts <= MAX_RETRIES && (awake(p) || otaFollowUp(p.cur))) {
+        if (verbose) Serial.printf("[nodo %u] ritrasmissione %u\n", p.id, p.attempts);
+        sendCurrent(i);
+      } else if (p.sleepy && canPark(p) && ++p.wakeTries < SLEEPY_MAX_WAKES) {
+        p.parked = true;  // si riprova al prossimo risveglio, con lo stesso seq
+        p.attempts = 0;
+      } else {
+        cmdDone(i, false, 0, 0);
+      }
+    }
+    pumpTx(i);
+  }
+}
+
+// ============================================================
+// Ricezione ESP-NOW
+// ============================================================
+static void sendPairOk(int i) {
+  PairOkPayload po;
+  po.nodeId = peers[i].id;
+  memcpy(po.key, peers[i].key, KEY_LEN);
+  uint8_t buf[ESPNOW_MAX_LEN];
+  size_t n = protoBuild(buf, MSG_PAIR_OK, peers[i].id, 0, &po, sizeof(po), nullptr, DIR_TO_NODE);
+  linkSend(peers[i].mac, buf, n);
+  if (verbose) Serial.printf("[nodo %u] PAIR_OK inviato a %s\n", peers[i].id, macStr(peers[i].mac));
+}
+
+static void sendAck(int i, uint32_t seq) {
+  AckPayload a = {ACK_OK};
+  uint8_t buf[ESPNOW_MAX_LEN];
+  size_t n = protoBuild(buf, MSG_ACK, peers[i].id, seq, &a, sizeof(a), peers[i].key, DIR_TO_NODE);
+  if (n) linkSend(peers[i].mac, buf, n);
+}
+
+// Un nodo a batteria ha appena parlato (e ricevuto l'ACK): resta in ascolto per poco, si mandano i comandi
+static void nodeAwake(int i) {
+  Peer& p = peers[i];
+  if (!p.sleepy) return;
+  p.awakeUntil = millis() + SLEEPY_WINDOW_MS;
+  if (p.busy && p.parked) {
+    p.parked = false;
+    sendCurrent(i);
+  } else {
+    pumpTx(i);
+  }
+}
+
+static void forwardNodeMsg(uint8_t type, int i, int8_t rssi, const uint8_t* pl, uint8_t len) {
+  uint8_t out[ULINK_MAX_DATA];
+  if (sizeof(UNodeMsg) + len > sizeof(out)) return;
+  UNodeMsg m = {peers[i].id, rssi};
+  memcpy(out, &m, sizeof(m));
+  memcpy(out + sizeof(m), pl, len);
+  rete.send(type, out, sizeof(m) + len);
+}
+
+static void handlePacket(RxPacket& p) {
+  const MsgHeader* hp = protoCheck(p.data, p.len);
+  if (!hp) { stats.bad++; return; }
+  MsgHeader h = *hp;
+
+  if (h.type == MSG_HELLO) {
+    if (h.len != sizeof(HelloPayload)) return;
+    UHello u;
+    memcpy(u.mac, p.mac, 6);
+    u.rssi = p.rssi;
+    memcpy(&u.hello, p.data + sizeof(MsgHeader), sizeof(HelloPayload));
+    rete.send(U_HELLO, &u, sizeof(u));
+    if (verbose) Serial.printf("HELLO da %s, RSSI %d\n", macStr(p.mac), p.rssi);
+    return;
+  }
+  if (!protoIsEncrypted(h.type)) return;
+
+  int i = findById(h.nodeId);
+  if (i < 0 || memcmp(peers[i].mac, p.mac, 6) != 0) { stats.unknown++; return; }
+  if (!protoDecrypt(p.data, p.len, peers[i].key, DIR_FROM_NODE)) { stats.authFail++; return; }
+  uint8_t* pl = protoPayload(p.data);
+  Peer& r = peers[i];
+
+  switch (h.type) {
+    case MSG_ACK:
+      if (r.busy && h.seq == r.seq && h.len == sizeof(AckPayload)) {
+        // un nodo a batteria che risponde è sveglio; durante un aggiornamento resta in ascolto di continuo
+        if (r.sleepy) r.awakeUntil = millis() + (r.cur.type == MSG_OTA ? SLEEPY_OTA_MS : SLEEPY_WINDOW_MS);
+        cmdDone(i, true, pl[0], p.rssi);
+      }
+      break;
+
+    case MSG_STATE:
+      if (h.seq < r.lastRxSeq) { stats.replay++; break; }
+      sendAck(i, h.seq);
+      if (h.seq == r.lastRxSeq) { stats.dupState++; nodeAwake(i); break; }  // ritrasmissione: solo ACK
+      r.lastRxSeq = h.seq;
+      forwardNodeMsg(U_STATE, i, p.rssi, pl, h.len);
+      nodeAwake(i);
+      break;
+
+    case MSG_HEARTBEAT:
+      if (h.seq <= r.lastRxSeq) { stats.replay++; break; }
+      r.lastRxSeq = h.seq;
+      forwardNodeMsg(U_HEARTBEAT, i, p.rssi, pl, h.len);
+      nodeAwake(i);
+      break;
+  }
+}
+
+// ============================================================
+// Messaggi dall'ESP rete
+// ============================================================
+static void removePeer(int i) {
+  linkRemovePeer(peers[i].mac);
+  memset(&peers[i], 0, sizeof(Peer));
+}
+
+static void enqueue(uint16_t id, uint16_t tag, uint8_t type, const uint8_t* data, uint8_t len) {
+  int i = findById(id);
+  if (i < 0) { sendResult(id, tag, RES_UNKNOWN_ID); return; }
+  Peer& p = peers[i];
+  if (p.qCount >= TX_QUEUE_LEN || len > MAX_PAYLOAD) { sendResult(id, tag, RES_QUEUE_FULL); return; }
+  QMsg& m = p.q[(p.qHead + p.qCount) % TX_QUEUE_LEN];
+  m.tag = tag;
+  m.type = type;
+  m.len = len;
+  memcpy(m.data, data, len);
+  p.qCount++;
+}
+
+static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
+  switch (type) {
+    case U_PEER_SET: {
+      if (len != sizeof(UPeerSet)) return;
+      UPeerSet s;
+      memcpy(&s, data, sizeof(s));
+      if (!s.id) return;
+      int i = findById(s.id);
+      // stesso nodo, stessa chiave: si tiene lo stato (ultimo seq, coda dei comandi)
+      if (i >= 0 && !memcmp(peers[i].mac, s.mac, 6) && !memcmp(peers[i].key, s.key, KEY_LEN)) {
+        peers[i].type = s.type;
+        peers[i].sleepy = s.flags & PEER_SLEEPY;
+        return;
+      }
+      if (i >= 0) {
+        removePeer(i);
+      } else {
+        for (int k = 0; k < MAX_PEERS; k++) if (!peers[k].id) { i = k; break; }
+        if (i < 0) { Serial.println("registro pieno"); return; }
+      }
+      peers[i].id = s.id;
+      memcpy(peers[i].mac, s.mac, 6);
+      memcpy(peers[i].key, s.key, KEY_LEN);
+      peers[i].type = s.type;
+      peers[i].sleepy = s.flags & PEER_SLEEPY;
+      Serial.printf("[nodo %u] %s, %s%s\n", s.id, macStr(s.mac), nodeTypeName(s.type),
+                    peers[i].sleepy ? ", a batteria" : "");
+      break;
+    }
+
+    case U_PEER_SYNC: {
+      int n = len / 2, removed = 0, kept = 0;
+      for (int i = 0; i < MAX_PEERS; i++) {
+        if (!peers[i].id) continue;
+        bool keep = false;
+        for (int k = 0; k < n && !keep; k++) {
+          uint16_t id;
+          memcpy(&id, data + 2 * k, 2);
+          keep = id == peers[i].id;
+        }
+        if (keep) kept++;
+        else { Serial.printf("[nodo %u] tolto\n", peers[i].id); removePeer(i); removed++; }
+      }
+      Serial.printf("Registro dall'ESP rete: %d nodi\n", kept);
+      break;
+    }
+
+    case U_PAIR_OK: {
+      if (len != 2) return;
+      uint16_t id;
+      memcpy(&id, data, 2);
+      int i = findById(id);
+      if (i >= 0) sendPairOk(i);
+      break;
+    }
+
+    case U_CMD: {
+      if (len != sizeof(UCmd)) return;
+      UCmd c;
+      memcpy(&c, data, sizeof(c));
+      enqueue(c.id, c.tag, MSG_CMD, (const uint8_t*)&c.cmd, sizeof(c.cmd));
+      break;
+    }
+
+    case U_NODE_OTA: {
+      if (len <= sizeof(UNodeOta)) return;
+      UNodeOta o;
+      memcpy(&o, data, sizeof(o));
+      enqueue(o.id, o.tag, MSG_OTA, data + sizeof(o), len - sizeof(o));
+      break;
+    }
+
+    case U_RADIO_OTA: {
+      if (len < 3) return;
+      URadioOtaRes r;
+      memcpy(&r.tag, data, 2);
+      r.result = otaRxHandle(data + 2, len - 2);
+      rete.send(U_RADIO_OTA_RES, &r, sizeof(r));
+      break;
+    }
+
+    case U_WHO: {
+      URadioReady w;
+      esp_read_mac(w.mac, ESP_MAC_WIFI_STA);
+      w.fw = FW_VERSION;
+      rete.send(U_READY, &w, sizeof(w));
+      break;
+    }
+
+    case U_GET_STATS: {
+      URadioStats s = {stats.bad, stats.unknown, stats.authFail, stats.replay, stats.dupState,
+                       rete.crcErrors(), rete.stats().dropped, rete.stats().retries};
+      rete.send(U_STATS, &s, sizeof(s));
+      break;
+    }
+  }
+}
+
+// ============================================================
+// Console seriale (solo diagnostica)
+// ============================================================
+static void printStatus() {
+  int n = 0;
+  for (int i = 0; i < MAX_PEERS; i++) {
+    if (!peers[i].id) continue;
+    n++;
+    Serial.printf("  id %-3u %s  %s  in coda %u\n", peers[i].id, macStr(peers[i].mac),
+                  nodeTypeName(peers[i].type), peers[i].qCount + peers[i].busy);
+  }
+  if (!n) Serial.println("  nessun nodo (il registro arriva dall'ESP rete)");
+  const UartLink::Stats& u = rete.stats();
+  uint32_t ack = rete.lastAckMs();
+  Serial.printf("UART: inviati %u, ricevuti %u, ritrasmissioni %u, persi %u, duplicati %u, CRC errati %u, "
+                "coda piena %u; ultimo ACK dall'ESP rete: %s",
+                u.sent, u.received, u.retries, u.dropped, u.dups, rete.crcErrors(), u.overflow,
+                ack ? "" : "mai\n");
+  if (ack) Serial.printf("%u s fa\n", (millis() - ack) / 1000);
+  Serial.printf("ESP-NOW: non validi %u, nodo sconosciuto %u, autenticazione fallita %u, replay %u, "
+                "STATE duplicati %u\n",
+                stats.bad, stats.unknown, stats.authFail, stats.replay, stats.dupState);
+}
+
+static void readSerial() {
+  static char line[32];
+  static size_t n = 0;
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c != '\r' && c != '\n') { if (n < sizeof(line) - 1) line[n++] = c; continue; }
+    if (!n) continue;
+    line[n] = 0;
+    n = 0;
+    if (!strcmp(line, "stato")) printStatus();
+    else if (!strcmp(line, "log")) { verbose = !verbose; Serial.printf("log dettagliato %s\n", verbose ? "ON" : "off"); }
+    else Serial.println("comandi: stato, log  (i comandi ai nodi si danno dall'ESP rete)");
+  }
+}
+
+// ============================================================
+void setup() {
+  Serial.begin(115200);
+  delay(300);
+  Serial.println("\nESP-NOW Home: radio");
+  Serial.println(FW_ID);
+
+  // il registro della fase 1 non serve più: adesso sta nell'ESP rete
+  Preferences old;
+  old.begin("radio", false);
+  if (old.isKey("peers")) old.clear();
+  old.end();
+
+  seqCounter.begin("radioseq");
+  if (!linkBegin()) {
+    Serial.println("ERRORE: ESP-NOW non avviato");
+    while (true) delay(1000);
+  }
+  rete.begin(Serial2, RADIO_UART_RX_PIN, RADIO_UART_TX_PIN, onUart);
+
+  URadioReady r;
+  esp_read_mac(r.mac, ESP_MAC_WIFI_STA);
+  r.fw = FW_VERSION;
+  rete.send(U_READY, &r, sizeof(r));
+  Serial.printf("MAC %s, canale %d. Attendo il registro dall'ESP rete...\n", macStr(r.mac), ESPNOW_CHANNEL);
+  Serial.println("Comandi: stato, log");
+}
+
+void loop() {
+  RxPacket p;
+  while (linkReceive(p)) handlePacket(p);
+  rete.poll();
+  serviceTx();
+  rete.poll();
+  readSerial();
+  otaRxPoll();
+  if (linkReceive(p, 1)) handlePacket(p);  // attesa di 1 ms che si interrompe all'arrivo di un pacchetto
+}

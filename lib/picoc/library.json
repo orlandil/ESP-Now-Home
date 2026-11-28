@@ -1,0 +1,8 @@
+{
+  "name": "picoc",
+  "version": "2.3.2-enh",
+  "description": "Interprete C PicoC (BSD-3) per le automazioni dell'ESP rete",
+  "build": {
+    "flags": ["-std=gnu11", "-w"]
+  }
+}

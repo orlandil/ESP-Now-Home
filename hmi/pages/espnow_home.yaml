@@ -1,0 +1,276 @@
+---
+# ESP-NOW Home sull'HMI: collegamento all'ESP rete, dispositivi negli slot, abbinamento dal display,
+# relè del pannello come dispositivo ESP-NOW Home.
+#
+# vars:
+#    enh_host:    indirizzo dell'ESP rete (IP fisso consigliato, es. 192.168.1.12)
+#    enh_pin:     PIN della pagina web di ESP-NOW Home
+#    enh_relay:   (opz.) id dello switch del relè del pannello da esporre come dispositivo ESP-NOW Home
+#                 (es. switch_internal_relay_1). Non metterlo se il relè ha già un altro compito (caldaia).
+#    enh_room:    (opz.) stanza dei dispositivi aggiunti da questo pannello (es. Sala)
+#    enh_btn_row, enh_btn_col: (opz.) posizione del pulsante "Aggiungi" nella pagina Config (default 0, 1)
+#
+# Temperatura/umidità "Est" della schermata di blocco da un sensore ESP-NOW Home: pages/espnow_home_esterno.yaml.
+# Nel font mdi_icons_80 serve il glifo $mdi_plus (icona del pulsante "Aggiungi").
+#
+# Richiede hmi_slots.h (slot dispositivi) e la pagina main_config_page (pulsante "Aggiungi").
+external_components:
+  - source:
+      type: local
+      path: esphome-modular-lvgl-buttons/components
+    components: [espnow_home]
+
+espnow_home:
+  id: enh
+  host: "${enh_host}"
+  pin: "${enh_pin}"
+  relay: "${enh_relay | default('')}"
+  on_change:
+    - lambda: 'hmi_slots::enh_sync(id(enh));'
+    - script.execute: enh_pair_refresh
+
+globals:
+  - id: enh_pair_sel
+    type: int
+    initial_value: '-1'
+
+script:
+  # "Aggiungi" nella pagina del nome
+  - id: enh_name_save
+    then:
+      - lambda: |-
+          std::string name = lv_textarea_get_text(id(enh_name_ta));
+          id(enh)->pair_accept(id(enh_pair_sel), name, "${enh_room | default('')}");
+      - lvgl.page.show: enh_pair_page
+
+  # Aggiorna la pagina "Aggiungi dispositivo" (stato, dispositivi trovati, ultimo messaggio)
+  - id: enh_pair_refresh
+    then:
+      - lambda: |-
+          auto *c = id(enh);
+          static std::string last_opts;
+          std::string opts = c->pair_options();
+          if (opts.empty()) opts = c->pair_is_open() ? "(in ascolto...)" : "(nessun dispositivo trovato)";
+          if (opts != last_opts) {
+            lv_roller_set_options(id(enh_pair_roller)->obj, opts.c_str(), LV_ROLLER_MODE_NORMAL);
+            last_opts = opts;
+          }
+          char buf[128];
+          if (!c->is_connected())
+            snprintf(buf, sizeof(buf), "Non collegato all'ESP rete");
+          else if (c->pair_is_open())
+            snprintf(buf, sizeof(buf), "Ricerca attiva ancora %d s: accendi il dispositivo o tieni premuto il suo tasto 5 s",
+                     c->pair_seconds_left());
+          else
+            snprintf(buf, sizeof(buf), "Ricerca chiusa: tocca \"Cerca\"");
+          lv_label_set_text(id(enh_pair_status), buf);
+          lv_label_set_text(id(enh_pair_msg), c->last_message().c_str());
+          lv_obj_set_style_text_color(id(enh_pair_msg), lv_color_hex(c->last_message_error() ? 0xFF6060 : 0x9E9E9E), 0);
+
+# Conto alla rovescia dell'abbinamento, solo con la pagina aperta
+interval:
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: 'return lv_scr_act() == id(enh_pair_page)->obj;'
+          then:
+            - script.execute: enh_pair_refresh
+
+packages:
+  # Pulsante "Aggiungi" nella pagina Config
+  - !include
+    file: ../buttons/page_button.yaml
+    vars:
+      page_id: main_config_page
+      uid: button_enh_pair
+      row: ${enh_btn_row | default(0)}
+      column: ${enh_btn_col | default(1)}
+      text: Aggiungi
+      icon_font: mdi_icons_80
+      icon: $mdi_plus
+      click_page: enh_pair_page
+
+lvgl:
+  pages:
+    # Aggiungi dispositivo (layout libero, 480x480)
+    - id: enh_pair_page
+      styles: page_style
+      on_load:
+        - script.execute: enh_pair_refresh
+      widgets:
+        - label:
+            x: 15
+            y: 10
+            text_font: nunito_24
+            text_color: $label_on_color
+            text: "Aggiungi dispositivo"
+        - label:
+            id: enh_pair_status
+            x: 15
+            y: 46
+            width: 450
+            long_mode: wrap
+            text_font: nunito_14
+            text_color: $label_off_color
+            text: ""
+        - roller:
+            id: enh_pair_roller
+            x: 10
+            y: 92
+            width: 460
+            height: 230
+            radius: 12
+            border_width: 0
+            bg_color: very_dark_gray
+            bg_opa: cover
+            text_font: nunito_20
+            text_color: $label_off_color
+            text_align: left
+            options: ["(nessun dispositivo trovato)"]
+            selected:
+              bg_color: $button_on_color
+              text_color: $label_on_color
+        - label:
+            id: enh_pair_msg
+            x: 15
+            y: 332
+            width: 450
+            long_mode: wrap
+            text_font: nunito_14
+            text_color: $label_off_color
+            text: ""
+        - button:
+            x: 10
+            y: 400
+            width: 145
+            height: 66
+            radius: 15
+            widgets:
+              - label:
+                  align: center
+                  text_color: $label_on_color
+                  text: "Cerca"
+            on_click:
+              - lambda: 'id(enh)->pair_start();'
+        - button:
+            x: 167
+            y: 400
+            width: 145
+            height: 66
+            radius: 15
+            bg_color: $button_on_color
+            widgets:
+              - label:
+                  align: center
+                  text_color: $label_on_color
+                  text: "Aggiungi"
+            on_click:
+              - if:
+                  condition:
+                    lambda: |-
+                      int k = lv_roller_get_selected(id(enh_pair_roller)->obj);
+                      if (k < 0 || k >= (int) id(enh)->candidates().size()) return false;
+                      id(enh_pair_sel) = k;
+                      const auto &c = id(enh)->candidates()[k];
+                      lv_textarea_set_text(id(enh_name_ta), c.known.c_str());
+                      std::string room = "${enh_room | default('')}";
+                      lv_label_set_text(id(enh_name_hint), room.empty() ? "" : ("Stanza: " + room).c_str());
+                      return true;
+                  then:
+                    - lvgl.page.show: enh_name_page
+                  else:
+                    - lvgl.label.update:
+                        id: enh_pair_msg
+                        text: "Nessun dispositivo da aggiungere: tocca Cerca e accendi il dispositivo"
+        - button:
+            x: 324
+            y: 400
+            width: 145
+            height: 66
+            radius: 15
+            widgets:
+              - label:
+                  align: center
+                  text_color: $label_on_color
+                  text: "Indietro"
+            on_click:
+              - lvgl.page.show: main_config_page
+
+    # Nome del dispositivo da aggiungere, con tastiera a schermo
+    - id: enh_name_page
+      styles: page_style
+      widgets:
+        - label:
+            x: 15
+            y: 10
+            text_font: nunito_24
+            text_color: $label_on_color
+            text: "Nome del dispositivo"
+        - label:
+            id: enh_name_hint
+            x: 15
+            y: 44
+            width: 450
+            long_mode: dot
+            text_font: nunito_14
+            text_color: $label_off_color
+            text: ""
+        - textarea:
+            id: enh_name_ta
+            x: 10
+            y: 68
+            width: 460
+            height: 58
+            radius: 12
+            one_line: true
+            max_length: 23
+            text_font: nunito_24
+            text_color: $label_on_color
+            bg_color: very_dark_gray
+            bg_opa: cover
+            border_width: 2
+            border_color: $button_on_color
+            placeholder_text: "es. Luce cucina"
+        - button:
+            x: 10
+            y: 134
+            width: 225
+            height: 54
+            radius: 15
+            widgets:
+              - label:
+                  align: center
+                  text_color: $label_on_color
+                  text: "Indietro"
+            on_click:
+              - lvgl.page.show: enh_pair_page
+        - button:
+            x: 245
+            y: 134
+            width: 225
+            height: 54
+            radius: 15
+            bg_color: $button_on_color
+            widgets:
+              - label:
+                  align: center
+                  text_color: $label_on_color
+                  text: "Aggiungi"
+            on_click:
+              - script.execute: enh_name_save
+        - keyboard:
+            id: enh_name_kb
+            textarea: enh_name_ta
+            mode: TEXT_LOWER
+            align: bottom_mid
+            x: 0
+            y: 0
+            width: 480
+            height: 284
+            items:
+              text_font: montserrat_20
+            on_ready:
+              - script.execute: enh_name_save
+            on_cancel:
+              - lvgl.page.show: enh_pair_page

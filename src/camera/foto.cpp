@@ -1,0 +1,427 @@
+#include "camera.h"
+#include <SD_MMC.h>
+#include <ArduinoJson.h>
+#include <time.h>
+#include <vector>
+#include <algorithm>
+#include <atomic>
+
+#ifdef CAM_BOARD_S3
+// ESP32-S3-CAM N16R8 (schema Freenove ESP32-S3-WROOM CAM / ESP32-S3-EYE)
+#define PWDN_GPIO_NUM  -1
+#define RESET_GPIO_NUM -1
+#define XCLK_GPIO_NUM  15
+#define SIOD_GPIO_NUM  4
+#define SIOC_GPIO_NUM  5
+#define Y9_GPIO_NUM    16
+#define Y8_GPIO_NUM    17
+#define Y7_GPIO_NUM    18
+#define Y6_GPIO_NUM    12
+#define Y5_GPIO_NUM    10
+#define Y4_GPIO_NUM    8
+#define Y3_GPIO_NUM    9
+#define Y2_GPIO_NUM    11
+#define VSYNC_GPIO_NUM 6
+#define HREF_GPIO_NUM  7
+#define PCLK_GPIO_NUM  13
+#define SD_CLK_PIN     39
+#define SD_CMD_PIN     38
+#define SD_D0_PIN      40
+#else
+// Pin della AI-Thinker ESP32-CAM
+#define PWDN_GPIO_NUM  32
+#define RESET_GPIO_NUM -1
+#define XCLK_GPIO_NUM  0
+#define SIOD_GPIO_NUM  26
+#define SIOC_GPIO_NUM  27
+#define Y9_GPIO_NUM    35
+#define Y8_GPIO_NUM    34
+#define Y7_GPIO_NUM    39
+#define Y6_GPIO_NUM    36
+#define Y5_GPIO_NUM    21
+#define Y4_GPIO_NUM    19
+#define Y3_GPIO_NUM    18
+#define Y2_GPIO_NUM    5
+#define VSYNC_GPIO_NUM 25
+#define HREF_GPIO_NUM  23
+#define PCLK_GPIO_NUM  22
+#endif
+
+static bool sdBegin() {
+#ifdef SD_CLK_PIN
+  SD_MMC.setPins(SD_CLK_PIN, SD_CMD_PIN, SD_D0_PIN);
+#endif
+  return SD_MMC.begin("/sdcard", true);  // 1 bit (sulla AI-Thinker lascia libero il GPIO4 del flash)
+}
+
+void flashSet(bool on) {
+#ifdef CAM_RGB_PIN
+  rgbLedWrite(CAM_RGB_PIN, on ? 255 : 0, on ? 255 : 0, on ? 255 : 0);  // LED RGB bianco al massimo
+#else
+  if (FLASH_LED >= 0) digitalWrite(FLASH_LED, on);
+#endif
+}
+
+#define SD_MIN_LIBERO  0.10      // sotto il 10% libero si cancellano i giorni più vecchi
+#define PULIZIA_MS     (10UL * 60000)
+
+static SemaphoreHandle_t camMutex;
+static bool sdOk = false;
+static std::atomic<uint32_t> salvate{0};
+static char ultima[32] = "";
+
+static camera_config_t camCfg;
+static bool camOk = false;
+static int camErr = 0;                     // errore dell'ultima inizializzazione (0 = nessuno)
+static std::atomic<uint32_t> fallite{0};   // foto non riuscite
+static std::atomic<int> inUso{0};
+static std::atomic<int> difilaFallite{0};   // foto fallite di fila: a 10 si riavvia la camera
+static uint32_t ultimoTentativo = 0;
+#define CAM_RETRY_MS 10000          // foto prese e non ancora restituite (diretta, archivio, /foto.jpg)
+
+// ============================================================
+// Camera
+// ============================================================
+// Inizializza alla risoluzione scelta (come il firmware di prova camera_test). Chiamata con il mutex preso.
+static bool camInit(framesize_t fs) {
+  // spegne e riaccende il sensore: all'accensione da spenta a volte non risponde al primo colpo
+  if (PWDN_GPIO_NUM >= 0) {
+    pinMode(PWDN_GPIO_NUM, OUTPUT);
+    digitalWrite(PWDN_GPIO_NUM, HIGH);
+    delay(100);
+    digitalWrite(PWDN_GPIO_NUM, LOW);
+    delay(200);
+  }
+  ultimoTentativo = millis();
+  difilaFallite = 0;
+  if (psramFound()) {
+    camCfg.fb_count = 2;
+    camCfg.fb_location = CAMERA_FB_IN_PSRAM;
+    camCfg.grab_mode = CAMERA_GRAB_LATEST;
+  } else {
+    // senza PSRAM (scheda difettosa): una foto alla volta nella memoria interna, al massimo 640x480
+    if (fs > FRAMESIZE_VGA) fs = FRAMESIZE_VGA;
+    camCfg.fb_count = 1;
+    camCfg.fb_location = CAMERA_FB_IN_DRAM;
+    camCfg.grab_mode = CAMERA_GRAB_WHEN_EMPTY;
+  }
+  camCfg.frame_size = fs;
+  camCfg.jpeg_quality = constrain(cfg.qualita, 4, 63);
+  esp_err_t err = esp_camera_init(&camCfg);
+  camErr = err;
+  camOk = err == ESP_OK;
+  if (!camOk) {
+    Log.printf("ERRORE: camera non avviata (0x%x)\n", err);
+    return false;
+  }
+  sensor_t* s = esp_camera_sensor_get();
+  if (s) {
+    s->set_vflip(s, cfg.capovolta ? 1 : 0);
+    s->set_hmirror(s, cfg.capovolta ? 1 : 0);
+  }
+  // le prime foto dopo l'avvio sono spesso troppo scure o verdi: si buttano
+  for (int k = 0; k < 3; k++) {
+    camera_fb_t* fb = esp_camera_fb_get();
+    if (fb) esp_camera_fb_return(fb);
+  }
+  Log.printf("Camera pronta (risoluzione %d, qualita' %d)\n", fs, camCfg.jpeg_quality);
+  return true;
+}
+
+bool camBegin() {
+  camMutex = xSemaphoreCreateMutex();
+  camCfg = {};
+  camCfg.pin_pwdn = PWDN_GPIO_NUM;
+  camCfg.pin_reset = RESET_GPIO_NUM;
+  camCfg.pin_xclk = XCLK_GPIO_NUM;
+  camCfg.pin_sccb_sda = SIOD_GPIO_NUM;
+  camCfg.pin_sccb_scl = SIOC_GPIO_NUM;
+  camCfg.pin_d7 = Y9_GPIO_NUM;
+  camCfg.pin_d6 = Y8_GPIO_NUM;
+  camCfg.pin_d5 = Y7_GPIO_NUM;
+  camCfg.pin_d4 = Y6_GPIO_NUM;
+  camCfg.pin_d3 = Y5_GPIO_NUM;
+  camCfg.pin_d2 = Y4_GPIO_NUM;
+  camCfg.pin_d1 = Y3_GPIO_NUM;
+  camCfg.pin_d0 = Y2_GPIO_NUM;
+  camCfg.pin_vsync = VSYNC_GPIO_NUM;
+  camCfg.pin_href = HREF_GPIO_NUM;
+  camCfg.pin_pclk = PCLK_GPIO_NUM;
+  camCfg.xclk_freq_hz = 20000000;
+  camCfg.ledc_timer = LEDC_TIMER_0;
+  camCfg.ledc_channel = LEDC_CHANNEL_0;
+  camCfg.pixel_format = PIXFORMAT_JPEG;
+  framesize_t fs = (framesize_t)cfg.risoluzione;
+  if (fs < FRAMESIZE_QVGA || fs > FRAMESIZE_UXGA) fs = FRAMESIZE_SVGA;
+  xSemaphoreTake(camMutex, portMAX_DELAY);
+  bool ok = camInit(fs);
+  xSemaphoreGive(camMutex);
+  return ok;
+}
+
+void camApplyConfig() {
+  xSemaphoreTake(camMutex, portMAX_DELAY);
+  framesize_t fs = (framesize_t)cfg.risoluzione;
+  if (fs < FRAMESIZE_QVGA || fs > FRAMESIZE_UXGA) fs = FRAMESIZE_SVGA;
+  if (!psramFound() && fs > FRAMESIZE_VGA) fs = FRAMESIZE_VGA;
+  if (!camOk || fs != camCfg.frame_size || (int)cfg.qualita != camCfg.jpeg_quality) {
+    // risoluzione o qualità diverse: i buffer vanno rifatti, si riavvia la camera, ma solo quando nessuna foto è
+    // in uso (con il mutex preso non se ne prendono di nuove; la diretta restituisce la sua entro un attimo)
+    for (int k = 0; k < 200 && inUso > 0; k++) vTaskDelay(pdMS_TO_TICKS(10));
+    if (camOk) esp_camera_deinit();
+    camInit(fs);
+  } else {
+    sensor_t* s = esp_camera_sensor_get();
+    if (s) {
+      s->set_vflip(s, cfg.capovolta ? 1 : 0);
+      s->set_hmirror(s, cfg.capovolta ? 1 : 0);
+    }
+  }
+  xSemaphoreGive(camMutex);
+}
+
+camera_fb_t* camGrab() {
+  if (!camMutex || xSemaphoreTake(camMutex, pdMS_TO_TICKS(3000)) != pdTRUE) {
+    fallite++;
+    return nullptr;
+  }
+  camera_fb_t* fb = camOk ? esp_camera_fb_get() : nullptr;
+  if (fb) inUso++;
+  if (fb) difilaFallite = 0;
+  else if (camOk && ++difilaFallite >= 10) {
+    Log.println("Camera bloccata (10 foto fallite di fila): la riavvio");
+    camOk = false;  // la riavvia camControlla()
+  }
+  xSemaphoreGive(camMutex);
+  if (!fb) {
+    uint32_t n = ++fallite;
+    if (n <= 5 || n % 100 == 0) Log.printf("Foto non riuscita (%u)\n", n);
+  }
+  return fb;
+}
+
+// Camera non partita o bloccata: si riprova ogni 10 s (chiamata dal task dell'archivio)
+static void camControlla() {
+  if (camOk || millis() - ultimoTentativo < CAM_RETRY_MS) return;
+  if (xSemaphoreTake(camMutex, pdMS_TO_TICKS(100)) != pdTRUE) return;
+  for (int k = 0; k < 200 && inUso > 0; k++) vTaskDelay(pdMS_TO_TICKS(10));
+  esp_camera_deinit();  // anche dopo un avvio fallito a metà (se non era avviata non fa niente)
+  framesize_t fs = (framesize_t)cfg.risoluzione;
+  if (fs < FRAMESIZE_QVGA || fs > FRAMESIZE_UXGA) fs = FRAMESIZE_SVGA;
+  Log.println("Riprovo ad avviare la camera...");
+  // come nella prova camera_test: camera avviata con la microSD chiusa, poi la microSD si riapre
+  if (sdOk) SD_MMC.end();
+  camInit(fs);
+  if (sdOk) sdOk = sdBegin();
+  xSemaphoreGive(camMutex);
+}
+
+void camRelease(camera_fb_t* fb) {
+  if (!fb) return;
+  esp_camera_fb_return(fb);
+  inUso--;
+}
+
+void camStatoJson(JsonObject o) {
+  o["ok"] = camOk;
+  if (camErr) o["errore"] = camErr;
+  o["fallite"] = (uint32_t)fallite;
+  o["psram"] = psramFound();
+  if (camOk) o["risoluzione"] = (int)camCfg.frame_size;
+  sensor_t* s = camOk ? esp_camera_sensor_get() : nullptr;
+  if (s) o["sensore"] = s->id.PID == OV2640_PID ? "OV2640" : s->id.PID == OV3660_PID ? "OV3660"
+                       : s->id.PID == OV5640_PID ? "OV5640" : "altro";
+}
+
+// ============================================================
+// microSD
+// ============================================================
+bool sdPronta() { return sdOk; }
+uint64_t sdTotale() { return sdOk ? SD_MMC.totalBytes() : 0; }
+uint64_t sdUsata() { return sdOk ? SD_MMC.usedBytes() : 0; }
+uint32_t fotoSalvate() { return salvate; }
+String ultimaFoto() { return ultima; }
+
+bool nomeValido(const String& s, int cifre) {
+  if ((int)s.length() != cifre) return false;
+  for (char c : s) if (c < '0' || c > '9') return false;
+  return true;
+}
+
+// nomi delle sottocartelle (o dei file, senza ".jpg") fatti di `cifre` cifre
+static std::vector<String> elenca(const String& dir, int cifre, bool cartelle) {
+  std::vector<String> out;
+  File d = SD_MMC.open(dir);
+  if (!d || !d.isDirectory()) return out;
+  for (File e = d.openNextFile(); e; e = d.openNextFile()) {
+    String n = e.name();
+    int slash = n.lastIndexOf('/');
+    if (slash >= 0) n = n.substring(slash + 1);
+    if (cartelle != e.isDirectory()) continue;
+    if (!cartelle) {
+      if (!n.endsWith(".jpg")) continue;
+      n = n.substring(0, n.length() - 4);
+    }
+    if (nomeValido(n, cifre)) out.push_back(n);
+  }
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+static void cancellaGiorno(const String& g) {
+  String base = "/" + g;
+  for (const String& h : elenca(base, 2, true)) {
+    String dir = base + "/" + h;
+    for (const String& f : elenca(dir, 6, false)) SD_MMC.remove(dir + "/" + f + ".jpg");
+    SD_MMC.rmdir(dir);
+  }
+  for (const String& e : elenca(base + "/EV", 6, true)) {
+    String dir = base + "/EV/" + e;
+    for (const String& f : elenca(dir, 3, false)) SD_MMC.remove(dir + "/" + f + ".jpg");
+    SD_MMC.rmdir(dir);
+  }
+  SD_MMC.rmdir(base + "/EV");
+  SD_MMC.rmdir(base);
+  Log.printf("Archivio: cancellato il giorno %s\n", g.c_str());
+}
+
+// Toglie i giorni oltre cfg.giorni e, se la microSD è quasi piena, i più vecchi (mai quello di oggi)
+static void pulizia() {
+  std::vector<String> giorni = elenca("/", 8, true);
+  time_t now = time(nullptr);
+  char oggi[9];
+  struct tm t;
+  localtime_r(&now, &t);
+  strftime(oggi, sizeof(oggi), "%Y%m%d", &t);
+  if (cfg.giorni) {
+    time_t lim = now - (time_t)cfg.giorni * 86400;
+    localtime_r(&lim, &t);
+    char limite[9];
+    strftime(limite, sizeof(limite), "%Y%m%d", &t);
+    while (!giorni.empty() && giorni.front() < String(limite)) {
+      cancellaGiorno(giorni.front());
+      giorni.erase(giorni.begin());
+    }
+  }
+  while (giorni.size() > 1 && giorni.front() != String(oggi) &&
+         SD_MMC.usedBytes() > SD_MMC.totalBytes() * (1.0 - SD_MIN_LIBERO)) {
+    cancellaGiorno(giorni.front());
+    giorni.erase(giorni.begin());
+  }
+}
+
+bool scriviFoto(const char* path, camera_fb_t* fb) {
+#ifdef CAM_LED_PIN
+  digitalWrite(CAM_LED_PIN, HIGH);  // LED IO2 acceso solo mentre scrive sulla microSD: segnale di registrazione
+#endif
+  File f = SD_MMC.open(path, FILE_WRITE);
+  size_t n = f ? f.write(fb->buf, fb->len) : 0;
+  if (f) f.close();
+#ifdef CAM_LED_PIN
+  digitalWrite(CAM_LED_PIN, LOW);
+#endif
+  if (n != fb->len) Log.printf("Archivio: scrittura di %s non riuscita\n", path);
+  return n == fb->len;
+}
+
+static void salva(time_t now) {
+  struct tm t;
+  localtime_r(&now, &t);
+  char giorno[12], ora[16], path[32];
+  strftime(giorno, sizeof(giorno), "/%Y%m%d", &t);
+  snprintf(ora, sizeof(ora), "%s/%02d", giorno, t.tm_hour);
+  snprintf(path, sizeof(path), "%s/%02d%02d%02d.jpg", ora, t.tm_hour, t.tm_min, t.tm_sec);
+  if (!SD_MMC.exists(giorno)) SD_MMC.mkdir(giorno);
+  if (!SD_MMC.exists(ora)) SD_MMC.mkdir(ora);
+  camera_fb_t* fb = camGrab();
+  if (!fb) return;
+  bool ok = scriviFoto(path, fb);
+  camRelease(fb);
+  if (!ok) return;
+  salvate++;
+  strlcpy(ultima, path, sizeof(ultima));
+}
+
+static void archivioTask(void*) {
+  time_t lastSlot = 0;
+  uint32_t lastPulizia = 0;
+  bool primaPulizia = true;
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(100));
+    camControlla();
+    movimentoPasso();
+    if (!sdOk || !oraValida()) continue;
+    time_t now = time(nullptr);
+    if (primaPulizia || millis() - lastPulizia > PULIZIA_MS) {
+      primaPulizia = false;
+      lastPulizia = millis();
+      pulizia();
+    }
+    if (!cfg.intervallo) continue;
+    time_t slot = now / cfg.intervallo;  // foto allineate: con 60 s sempre al secondo :00
+    if (slot == lastSlot) continue;
+    lastSlot = slot;
+    salva(now);
+  }
+}
+
+void archivioBegin() {
+  sdOk = sdBegin();
+  if (sdOk)
+    Log.printf("microSD: %llu MB, usati %llu MB\n", SD_MMC.totalBytes() >> 20, SD_MMC.usedBytes() >> 20);
+  else
+    Log.println("microSD: non trovata (le foto periodiche non vengono salvate)");
+  if (FLASH_LED >= 0) pinMode(FLASH_LED, OUTPUT);
+  flashSet(false);
+  xTaskCreatePinnedToCore(archivioTask, "archivio", 10240, nullptr, 1, nullptr, 1);
+}
+
+// ============================================================
+// Elenchi per la pagina
+// ============================================================
+String listaGiorni() {
+  std::vector<String> g = elenca("/", 8, true);
+  String out = "[";
+  for (int k = (int)g.size() - 1; k >= 0; k--) {
+    if (out.length() > 1) out += ',';
+    out += "\"" + g[k] + "\"";
+  }
+  return out + "]";
+}
+
+String listaOre(const String& g) {
+  String out = "[";
+  for (const String& h : elenca("/" + g, 2, true)) {
+    if (out.length() > 1) out += ',';
+    out += "{\"ora\":\"" + h + "\",\"n\":" + String((unsigned)elenca("/" + g + "/" + h, 6, false).size()) + "}";
+  }
+  return out + "]";
+}
+
+String listaFoto(const String& g, const String& h) {
+  String out = "[";
+  for (const String& f : elenca("/" + g + "/" + h, 6, false)) {
+    if (out.length() > 1) out += ',';
+    out += "\"" + f + "\"";
+  }
+  return out + "]";
+}
+
+String listaEventi(const String& g) {
+  std::vector<String> e = elenca("/" + g + "/EV", 6, true);
+  String out = "[";
+  for (int k = (int)e.size() - 1; k >= 0; k--) {
+    if (out.length() > 1) out += ',';
+    out += "{\"ora\":\"" + e[k] + "\",\"n\":" + String((unsigned)elenca("/" + g + "/EV/" + e[k], 3, false).size()) + "}";
+  }
+  return out + "]";
+}
+
+String listaEvento(const String& g, const String& e) {
+  String out = "[";
+  for (const String& f : elenca("/" + g + "/EV/" + e, 3, false)) {
+    if (out.length() > 1) out += ',';
+    out += "\"" + f + "\"";
+  }
+  return out + "]";
+}

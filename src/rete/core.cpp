@@ -1,0 +1,708 @@
+#include "core.h"
+#include <Preferences.h>
+#include <esp_random.h>
+#include <stdarg.h>
+#include "espnow_link.h"  // macStr()
+#include "uart_link.h"
+#include "ota.h"
+
+#define TAG_SILENT        0     // comandi interni: esito segnalato solo se fallisce
+#define STRESS_TIMEOUT_MS 2000
+
+Node nodes[MAX_PEERS];
+NodeRt rt[MAX_PEERS];
+Candidate cands[MAX_CANDS];
+int nCands = 0;
+bool coreVerbose = false;
+
+static Preferences prefs;
+static UartLink radio;
+static uint16_t lastTag = 0;
+static uint32_t pairUntil = 0;   // millis di chiusura finestra, 0 = chiusa
+static char radioMacTxt[18] = "";
+
+const char* radioMac() { return radioMacTxt; }
+
+static struct {
+  bool active;
+  int idx;
+  uint16_t tag;
+  uint32_t total, sent, ok, fail, retx;
+  uint32_t minUs, maxUs, t0us, sentAt, tStart;
+  uint64_t sumUs, sumRadioUs;
+} stress;
+
+void notify(bool error, const char* fmt, ...) {
+  char buf[160];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(buf, sizeof(buf), fmt, ap);
+  va_end(ap);
+  Serial.println(buf);
+  uiMessage(error, buf);
+}
+
+// ============================================================
+// Registro
+// ============================================================
+static void saveNodes() { prefs.putBytes("nodes", nodes, sizeof(nodes)); }
+
+// Registro delle fasi 2-3 (senza caps): si converte al primo avvio
+struct NodeV1 {
+  uint16_t id; uint8_t mac[6]; uint8_t key[KEY_LEN]; uint8_t type, channels, confirmed;
+  char name[NAME_LEN]; char room[ROOM_LEN];
+};
+
+static void loadNodes() {
+  memset(nodes, 0, sizeof(nodes));
+  size_t len = prefs.getBytesLength("nodes");
+  if (len == sizeof(nodes)) {
+    prefs.getBytes("nodes", nodes, sizeof(nodes));
+  } else if (len == sizeof(NodeV1) * MAX_PEERS) {
+    NodeV1* old = (NodeV1*)calloc(MAX_PEERS, sizeof(NodeV1));
+    prefs.getBytes("nodes", old, len);
+    for (int i = 0; i < MAX_PEERS; i++) {
+      Node& n = nodes[i];
+      n.id = old[i].id;
+      memcpy(n.mac, old[i].mac, 6);
+      memcpy(n.key, old[i].key, KEY_LEN);
+      n.type = old[i].type;
+      n.channels = old[i].channels;
+      n.confirmed = old[i].confirmed;
+      memcpy(n.name, old[i].name, NAME_LEN);
+      memcpy(n.room, old[i].room, ROOM_LEN);
+    }
+    free(old);
+    saveNodes();
+    Serial.println("Registro convertito al nuovo formato");
+  }
+}
+
+static uint32_t offlineMs(int i) {
+  return nodeOnBattery(i) ? 3 * SENSOR_REPORT_MS + 60000 : OFFLINE_MS;
+}
+
+int findById(uint16_t id) {
+  if (!id) return -1;
+  for (int i = 0; i < MAX_PEERS; i++) if (nodes[i].id == id) return i;
+  return -1;
+}
+
+static int findByMac(const uint8_t mac[6]) {
+  for (int i = 0; i < MAX_PEERS; i++)
+    if (nodes[i].id && memcmp(nodes[i].mac, mac, 6) == 0) return i;
+  return -1;
+}
+
+static uint16_t freeId() {
+  for (uint16_t id = 1; id < 1000; id++) if (findById(id) < 0) return id;
+  return 0;
+}
+
+// I tag con OTA_TAG_BIT sono di ota.cpp
+static uint16_t newTag() {
+  lastTag = (lastTag + 1) & ~OTA_TAG_BIT;
+  if (lastTag == TAG_SILENT) ++lastTag;
+  return lastTag;
+}
+
+bool radioSend(uint8_t type, const void* data, uint8_t len) { return radio.send(type, data, len); }
+
+const char* nodeStatus(int i) {
+  if (!nodes[i].confirmed) return "attesa";
+  if (rt[i].online) return "online";
+  return rt[i].lastSeen ? "offline" : "mai";
+}
+
+static void copyText(char* dst, size_t size, const char* src) {
+  strncpy(dst, src ? src : "", size - 1);
+  dst[size - 1] = 0;
+}
+
+// ============================================================
+// Verso la radio
+// ============================================================
+static void onResult(const UResult& r);
+
+static void sendPeerSet(int i) {
+  if (nodeOnWifi(i)) return;  // non passa dalla radio
+  UPeerSet s;
+  s.id = nodes[i].id;
+  memcpy(s.mac, nodes[i].mac, 6);
+  memcpy(s.key, nodes[i].key, KEY_LEN);
+  s.type = nodes[i].type;
+  s.flags = nodeOnBattery(i) ? PEER_SLEEPY : 0;
+  radio.send(U_PEER_SET, &s, sizeof(s));
+}
+
+static void sendPeerSync() {
+  uint16_t ids[MAX_PEERS];
+  int n = 0;
+  for (int i = 0; i < MAX_PEERS; i++) if (nodes[i].id && !nodeOnWifi(i)) ids[n++] = nodes[i].id;
+  radio.send(U_PEER_SYNC, ids, n * 2);
+}
+
+static bool sendCmd(int i, uint8_t code, uint8_t ch, uint8_t val, uint16_t tag) {
+  if (nodeOnWifi(i)) {
+    CmdPayload p = {code, ch, val};
+    if (!wifiDevSendCmd(nodes[i].id, tag, p)) {
+      UResult r = {nodes[i].id, tag, RES_NO_ACK, 0, 1, 0, 0};  // non collegato: come un nodo che non risponde
+      onResult(r);
+    }
+    return true;
+  }
+  UCmd c = {nodes[i].id, tag, {code, ch, val}};
+  if (radio.send(U_CMD, &c, sizeof(c))) return true;
+  notify(true, "Coda verso la radio piena: comando non inviato");
+  return false;
+}
+
+// Manda alla radio tutto il registro e chiede lo stato ai relè
+void radioSync() {
+  for (int i = 0; i < MAX_PEERS; i++) if (nodes[i].id) sendPeerSet(i);
+  sendPeerSync();
+  for (int i = 0; i < MAX_PEERS; i++)
+    if (nodes[i].id && nodes[i].confirmed && nodes[i].type == NODE_RELAY && !nodeOnWifi(i))
+      sendCmd(i, CMD_GET, 0, 0, TAG_SILENT);
+}
+
+static void forgetNode(int i) {
+  uint16_t id = nodes[i].id;
+  memset(&nodes[i], 0, sizeof(Node));
+  memset(&rt[i], 0, sizeof(NodeRt));
+  saveNodes();
+  sendPeerSync();
+  uiNodeRemoved(id);
+}
+
+// ============================================================
+// Comandi
+// ============================================================
+static bool checkChannel(int i, uint8_t ch) {
+  if (ch < nodes[i].channels) return true;
+  notify(true, "%s: canale %u inesistente", nodes[i].name, ch);
+  return false;
+}
+
+bool nodeSet(int i, uint8_t ch, bool on) {
+  return checkChannel(i, ch) && sendCmd(i, CMD_SET, ch, on, newTag());
+}
+
+bool nodeToggle(int i, uint8_t ch) {
+  return checkChannel(i, ch) && sendCmd(i, CMD_TOGGLE, ch, 0, newTag());
+}
+
+bool nodeGet(int i) { return sendCmd(i, CMD_GET, 0, 0, newTag()); }
+
+bool nodePowerOn(int i, uint8_t mode) {
+  if (mode > POWER_ON_LAST) return false;
+  return sendCmd(i, CMD_POWER_ON, 0, mode, newTag());
+}
+
+bool nodeRemove(int i) {
+  if (nodeOnBattery(i)) {
+    // un sensore a batteria potrebbe non svegliarsi più (spento, batteria scarica): si toglie subito dal registro.
+    // Se è acceso continua a mandare i suoi messaggi alla radio, che li scarta: va resettato a mano per riabbinarlo.
+    notify(false, "%s rimosso. Per riabbinarlo resetta il sensore: premi RESET e subito dopo tieni premuto BOOT 5 s",
+           nodes[i].name);
+    forgetNode(i);
+    return true;
+  }
+  rt[i].removeTag = newTag();
+  if (sendCmd(i, CMD_UNPAIR, 0, 0, rt[i].removeTag)) return true;
+  rt[i].removeTag = 0;
+  return false;
+}
+
+void nodeSetAlexa(int i, bool visible) {
+  if (visible) nodes[i].opts &= ~OPT_NO_ALEXA;
+  else nodes[i].opts |= OPT_NO_ALEXA;
+  saveNodes();
+  uiNodeChanged(i);
+}
+
+void nodeEdit(int i, const char* name, const char* room) {
+  if (name && *name) copyText(nodes[i].name, NAME_LEN, name);
+  if (room) copyText(nodes[i].room, ROOM_LEN, room);
+  saveNodes();
+  uiNodeChanged(i);
+}
+
+// ============================================================
+// Abbinamento
+// ============================================================
+// Apre la finestra per 60 s; se è già aperta la allunga e tiene i dispositivi già trovati.
+void pairOpen() {
+  if (!pairUntil) nCands = 0;
+  pairUntil = millis() + PAIR_WINDOW_MS;
+  if (!pairUntil) pairUntil = 1;
+  Serial.println("Abbinamento aperto per 60 s: accendi il nodo o tieni premuto il suo tasto 5 s.");
+  uiPairChanged();
+}
+
+void pairClose() {
+  if (!pairUntil) return;
+  pairUntil = 0;
+  Serial.println("Finestra di abbinamento chiusa.");
+  uiPairChanged();
+}
+
+uint32_t pairSecondsLeft() {
+  if (!pairUntil) return 0;
+  int32_t left = (int32_t)(pairUntil - millis());
+  return left > 0 ? (left + 999) / 1000 : 0;
+}
+
+bool pairAccept(int k, const char* name, const char* room) {
+  if (!pairUntil) { notify(true, "Finestra di abbinamento chiusa: riaprila"); return false; }
+  if (k < 0 || k >= nCands) { notify(true, "Dispositivo non valido"); return false; }
+  Candidate& c = cands[k];
+  int i = findByMac(c.mac);
+  uint16_t id = i >= 0 ? nodes[i].id : freeId();
+  if (i < 0) for (int s = 0; s < MAX_PEERS; s++) if (!nodes[s].id) { i = s; break; }
+  if (i < 0 || !id) { notify(true, "Registro pieno (massimo %d dispositivi)", MAX_PEERS); return false; }
+
+  memset(&nodes[i], 0, sizeof(Node));
+  memset(&rt[i], 0, sizeof(NodeRt));
+  nodes[i].id = id;
+  memcpy(nodes[i].mac, c.mac, 6);
+  bool wifi = c.hello.caps & CAP_WIFI;
+  // RNG hardware (la radio WiFi è accesa). Per i dispositivi WiFi è la chiave con cui si fanno riconoscere
+  // (telecamera: anche la chiave d'accesso a foto e diretta)
+  esp_fill_random(nodes[i].key, KEY_LEN);
+  nodes[i].type = c.hello.nodeType;
+  nodes[i].channels = c.hello.channels;
+  nodes[i].caps = c.hello.caps;
+  if (name && *name) copyText(nodes[i].name, NAME_LEN, name);
+  else snprintf(nodes[i].name, NAME_LEN, "%s_%u", nodeTypeName(c.hello.nodeType), id);
+  copyText(nodes[i].room, ROOM_LEN, room);
+  saveNodes();
+
+  if (wifi) {
+    wifiDevPaired(c.mac, id);  // il dispositivo risponde con il suo stato: da lì è confermato
+  } else {
+    sendPeerSet(i);
+    radio.send(U_PAIR_OK, &id, 2);
+  }
+  Serial.printf("Inviato PAIR_OK a %s: id %u \"%s\". Attendo conferma dal nodo...\n", macStr(c.mac), id, nodes[i].name);
+
+  // tolto dall'elenco dei trovati
+  for (int m = k; m < nCands - 1; m++) cands[m] = cands[m + 1];
+  nCands--;
+  uiNodeChanged(i);
+  uiPairChanged();
+  return true;
+}
+
+// ============================================================
+// Stato dei nodi
+// ============================================================
+static void printRelay(int i) {
+  const RelayState& r = rt[i].relay;
+  Serial.printf("[nodo %u %s] stato:", nodes[i].id, nodes[i].name);
+  for (int c = 0; c < r.channels; c++) Serial.printf(" ch%d=%s", c, (r.mask >> c) & 1 ? "ON" : "off");
+  static const char* po[] = {"off", "on", "ultimo"};
+  Serial.printf("  (dopo blackout: %s)\n", r.powerOn <= 2 ? po[r.powerOn] : "?");
+}
+
+static void setBattery(int i, uint16_t mV) {
+  if (!mV) return;
+  rt[i].batt_mV = mV;
+  if (mV < LOW_BATT_MV && !rt[i].lowBattWarned) {
+    rt[i].lowBattWarned = true;
+    notify(true, "%s: batteria scarica (%.2f V)", nodes[i].name, mV / 1000.0);
+  } else if (mV > LOW_BATT_MV + 100) {
+    rt[i].lowBattWarned = false;
+  }
+}
+
+// STATE di un sensore. true = riconosciuto
+static bool sensorState(int i, const uint8_t* pl, uint8_t len) {
+  NodeRt& r = rt[i];
+  uint8_t t = nodes[i].type;
+  if (t == NODE_TEMP_HUM && len == sizeof(TempHumState)) {
+    TempHumState s;
+    memcpy(&s, pl, sizeof(s));
+    r.hasTH = true;
+    r.temp_c100 = s.temp_c100;
+    r.hum_c100 = s.hum_c100;
+    setBattery(i, s.batt_mV);
+    Serial.printf("[nodo %u %s] %.2f °C  %.1f %%", nodes[i].id, nodes[i].name, s.temp_c100 / 100.0, s.hum_c100 / 100.0);
+  } else if ((t == NODE_PIR || t == NODE_CONTACT) && len == sizeof(BinaryState)) {
+    BinaryState s;
+    memcpy(&s, pl, sizeof(s));
+    if (!r.hasBin || r.active != (bool)s.active) r.changedAt = millis();
+    r.hasBin = true;
+    r.active = s.active;
+    setBattery(i, s.batt_mV);
+    Serial.printf("[nodo %u %s] %s", nodes[i].id, nodes[i].name,
+                  t == NODE_PIR ? (s.active ? "MOVIMENTO" : "nessun movimento") : (s.active ? "APERTO" : "chiuso"));
+  } else {
+    return false;
+  }
+  if (r.batt_mV) Serial.printf("  batteria %.2f V", r.batt_mV / 1000.0);
+  Serial.println();
+  return true;
+}
+
+static void touch(int i, int8_t rssi) {
+  rt[i].lastSeen = millis();
+  if (!rt[i].lastSeen) rt[i].lastSeen = 1;
+  rt[i].rssi = rssi;
+  bool changed = false;
+  if (!nodes[i].confirmed) {
+    nodes[i].confirmed = 1;
+    saveNodes();
+    notify(false, "%s abbinato", nodes[i].name);
+    changed = true;
+  }
+  if (!rt[i].online) {
+    rt[i].online = true;
+    Serial.printf("[nodo %u %s] online (RSSI %d)\n", nodes[i].id, nodes[i].name, rssi);
+    changed = true;
+  }
+  if (changed) uiNodeChanged(i);
+}
+
+static void checkTimers() {
+  static uint32_t last = 0;
+  if (millis() - last < 1000) return;
+  last = millis();
+  for (int i = 0; i < MAX_PEERS; i++) {
+    if (!nodes[i].id || !rt[i].online) continue;
+    if (millis() - rt[i].lastSeen > offlineMs(i)) {
+      rt[i].online = false;
+      Serial.printf("[nodo %u %s] OFFLINE (nessun messaggio da %u s)\n", nodes[i].id, nodes[i].name,
+                    (millis() - rt[i].lastSeen) / 1000);
+      uiNodeChanged(i);
+    }
+  }
+  if (pairUntil && (int32_t)(millis() - pairUntil) >= 0) pairClose();
+
+  static uint32_t lastDropped = 0;
+  uint32_t d = radio.stats().dropped;
+  if (d != lastDropped) {
+    notify(true, "La radio non risponde sulla UART (%u pacchetti persi): radio accesa? fili?", d);
+    lastDropped = d;
+  }
+}
+
+// ============================================================
+// Prova di carico
+// ============================================================
+static void stressNext() {
+  if (!stress.active) return;
+  if (stress.sent >= stress.total) {
+    stress.active = false;
+    uint32_t ms = millis() - stress.tStart;
+    Serial.println("\n===== PROVA COMPLETATA =====");
+    Serial.printf("comandi: %u  ok: %u  falliti: %u  ritrasmissioni ESP-NOW: %u\n",
+                  stress.total, stress.ok, stress.fail, stress.retx);
+    if (stress.ok) {
+      Serial.printf("latenza totale ms (ESP rete -> nodo -> ESP rete): min %.2f  media %.2f  max %.2f\n",
+                    stress.minUs / 1000.0, stress.sumUs / 1000.0 / stress.ok, stress.maxUs / 1000.0);
+      Serial.printf("di cui ESP-NOW (radio <-> nodo), media ms: %.2f\n", stress.sumRadioUs / 1000.0 / stress.ok);
+    }
+    Serial.printf("durata: %.1f s (%.0f comandi/s)\n", ms / 1000.0, stress.total * 1000.0 / (ms ? ms : 1));
+    Serial.println("Confronta con 'stato' sul monitor del nodo: comandi eseguiti = ok.");
+    nodeGet(stress.idx);  // aggiorna lo stato sulla pagina web
+    return;
+  }
+  stress.sent++;
+  stress.tag = newTag();
+  stress.t0us = micros();
+  stress.sentAt = millis();
+  if (!sendCmd(stress.idx, CMD_TOGGLE, 0, 0, stress.tag)) { stress.fail++; stressNext(); }
+}
+
+bool stressStart(int i, uint32_t n) {
+  if (stress.active) return false;
+  memset(&stress, 0, sizeof(stress));
+  stress.active = true;
+  stress.idx = i;
+  stress.total = n;
+  stress.minUs = UINT32_MAX;
+  stress.tStart = millis();
+  Serial.printf("Prova: %u toggle verso il nodo %u...\n", n, nodes[i].id);
+  stressNext();
+  return true;
+}
+
+void stressStop() {
+  if (stress.active) { stress.total = stress.sent; Serial.println("interrotta, attendo l'ultimo comando"); }
+}
+
+static void stressResult(const UResult& r) {
+  if (r.status == RES_OK) {
+    uint32_t us = micros() - stress.t0us;
+    stress.ok++;
+    stress.sumUs += us;
+    stress.sumRadioUs += r.latency_us;
+    if (us < stress.minUs) stress.minUs = us;
+    if (us > stress.maxUs) stress.maxUs = us;
+  } else {
+    stress.fail++;
+  }
+  if (r.attempts) stress.retx += r.attempts - 1;
+  stressNext();
+}
+
+static void checkStress() {
+  // risultato mai arrivato (pacchetto UART perso): conta come fallito e prosegue
+  if (stress.active && millis() - stress.sentAt > STRESS_TIMEOUT_MS) {
+    stress.fail++;
+    stressNext();
+  }
+}
+
+// ============================================================
+// Messaggi dalla radio
+// ============================================================
+static void onHello(const UHello& u) {
+  if (!pairUntil) {
+    if (coreVerbose) Serial.printf("HELLO da %s ignorato (abbinamento chiuso)\n", macStr(u.mac));
+    return;
+  }
+  // nodo già accettato che non ha ricevuto il PAIR_OK: lo rimando
+  int i = findByMac(u.mac);
+  if (i >= 0 && !nodes[i].confirmed) {
+    radio.send(U_PAIR_OK, &nodes[i].id, 2);
+    return;
+  }
+  for (int k = 0; k < nCands; k++)
+    if (memcmp(cands[k].mac, u.mac, 6) == 0) { cands[k].rssi = u.rssi; return; }
+  if (nCands >= MAX_CANDS) return;
+  Candidate& c = cands[nCands];
+  memcpy(c.mac, u.mac, 6);
+  c.hello = u.hello;
+  c.rssi = u.rssi;
+  c.known = i;
+  Serial.printf("TROVATO [%d] %s  tipo %s  canali %u  RSSI %d  fw %u%s\n", nCands, macStr(c.mac),
+                nodeTypeName(c.hello.nodeType), c.hello.channels, c.rssi, c.hello.fw,
+                i >= 0 ? "  (gia' registrato, verra' riabbinato)" : "");
+  Serial.printf("  -> 'accetta %d [nome] [stanza]'\n", nCands);
+  nCands++;
+  uiPairChanged();
+}
+
+static void onResult(const UResult& r) {  // (dichiarata più in alto)
+  int i = findById(r.id);
+  if (i < 0) return;
+  if (r.status == RES_OK) touch(i, r.rssi);
+  if (r.tag & OTA_TAG_BIT) { otaOnResult(r); return; }
+
+  if (rt[i].removeTag && r.tag == rt[i].removeTag) {
+    if (r.status == RES_OK || nodeOnWifi(i)) notify(false, "%s rimosso", nodes[i].name);
+    else notify(true, "%s rimosso, ma non ha risposto: resettalo a mano (tasto 5 s)", nodes[i].name);
+    forgetNode(i);
+    return;
+  }
+  if (stress.active && r.tag == stress.tag) { stressResult(r); return; }
+
+  const char* name = nodes[i].name;
+  switch (r.status) {
+    case RES_OK:
+      if (r.ackResult != ACK_OK) notify(true, "%s: comando rifiutato (codice %u)", name, r.ackResult);
+      else if (r.tag != TAG_SILENT)
+        Serial.printf("[nodo %u %s] ACK in %.1f ms (%u tentativi)\n", r.id, name, r.latency_us / 1000.0, r.attempts);
+      break;
+    case RES_NO_ACK:
+      if (r.tag == TAG_SILENT) Serial.printf("[nodo %u %s] non risponde\n", r.id, name);
+      else notify(true, "%s non risponde", name);
+      break;
+    case RES_QUEUE_FULL:
+      notify(true, "%s: troppi comandi in coda", name);
+      break;
+    case RES_UNKNOWN_ID:
+      Serial.printf("[nodo %u %s] la radio non lo conosce: risincronizzo\n", r.id, name);
+      radioSync();
+      break;
+  }
+}
+
+static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
+  switch (type) {
+    case U_READY: {
+      if (len != sizeof(URadioReady)) return;
+      URadioReady r;
+      memcpy(&r, data, sizeof(r));
+      Serial.printf("Radio pronta (MAC %s, fw %u): invio il registro\n", macStr(r.mac), r.fw);
+      if (strcmp(radioMacTxt, macStr(r.mac))) {
+        strlcpy(radioMacTxt, macStr(r.mac), sizeof(radioMacTxt));
+        uiWifiChanged();
+      }
+      radioSync();
+      otaOnRadioReady();
+      break;
+    }
+
+    case U_HELLO: {
+      if (len != sizeof(UHello)) return;
+      UHello u;
+      memcpy(&u, data, sizeof(u));
+      onHello(u);
+      break;
+    }
+
+    case U_STATE:
+    case U_HEARTBEAT: {
+      if (len < sizeof(UNodeMsg)) return;
+      UNodeMsg m;
+      memcpy(&m, data, sizeof(m));
+      int i = findById(m.id);
+      if (i < 0) return;
+      touch(i, m.rssi);
+      const uint8_t* pl = data + sizeof(m);
+      uint8_t plen = len - sizeof(m);
+      if (type == U_STATE) {
+        if (nodes[i].type == NODE_RELAY && plen == sizeof(RelayState)) {
+          memcpy(&rt[i].relay, pl, sizeof(RelayState));
+          rt[i].hasRelay = true;
+          if (!stress.active) {
+            printRelay(i);
+            uiNodeChanged(i);
+          }
+        } else if (sensorState(i, pl, plen)) {
+          uiNodeChanged(i);
+        } else if (coreVerbose) {
+          Serial.printf("[nodo %u] STATE %u byte\n", m.id, plen);
+        }
+      } else {
+        if (plen == sizeof(HeartbeatPayload)) {
+          HeartbeatPayload hb;
+          memcpy(&hb, pl, sizeof(hb));
+          setBattery(i, hb.batt_mV);
+          if (coreVerbose) Serial.printf("[nodo %u] heartbeat: acceso da %u s, RSSI %d\n", m.id, hb.uptime_s, m.rssi);
+        }
+        uiNodeChanged(i);  // RSSI aggiornato
+      }
+      break;
+    }
+
+    case U_RESULT: {
+      if (len != sizeof(UResult)) return;
+      UResult r;
+      memcpy(&r, data, sizeof(r));
+      onResult(r);
+      break;
+    }
+
+    case U_RADIO_OTA_RES: {
+      if (len != sizeof(URadioOtaRes)) return;
+      URadioOtaRes r;
+      memcpy(&r, data, sizeof(r));
+      otaOnRadioRes(r);
+      break;
+    }
+
+    case U_STATS: {
+      if (len != sizeof(URadioStats)) return;
+      URadioStats s;
+      memcpy(&s, data, sizeof(s));
+      Serial.printf("Radio, ESP-NOW: non validi %u, nodo sconosciuto %u, autenticazione fallita %u, "
+                    "replay scartati %u, STATE duplicati %u\n",
+                    s.bad, s.unknown, s.authFail, s.replay, s.dupState);
+      Serial.printf("Radio, UART: CRC errati %u, pacchetti persi %u, ritrasmissioni %u\n",
+                    s.uartCrc, s.uartDropped, s.uartRetries);
+      break;
+    }
+  }
+}
+
+// ============================================================
+// Dispositivi WiFi
+// ============================================================
+int nodeByMac(const uint8_t mac[6]) { return findByMac(mac); }
+
+void wifiDevSetIp(int i, uint32_t ip) {
+  if (rt[i].ip == ip) return;
+  rt[i].ip = ip;
+  uiNodeChanged(i);
+}
+
+int wifiDevHello(const uint8_t mac[6], uint8_t type, uint8_t channels) {
+  int i = findByMac(mac);
+  if (i >= 0 && nodeOnWifi(i)) {
+    touch(i, 0);  // abbinato (alla prima volta diventa confermato)
+    return i;
+  }
+  wifiDevCandidate(mac, type, channels);
+  return -1;
+}
+
+void wifiDevCandidate(const uint8_t mac[6], uint8_t type, uint8_t channels) {
+  UHello u = {};
+  memcpy(u.mac, mac, 6);
+  u.hello.nodeType = type;
+  u.hello.channels = channels;
+  u.hello.caps = CAP_WIFI;
+  onHello(u);  // candidato, se la finestra di abbinamento è aperta
+}
+
+void wifiDevState(int i, const RelayState& s) {
+  touch(i, rt[i].rssi);
+  if (nodes[i].type != NODE_RELAY) return;
+  memcpy(&rt[i].relay, &s, sizeof(s));
+  rt[i].hasRelay = true;
+  printRelay(i);
+  uiNodeChanged(i);
+}
+
+void wifiDevMotion(int i, int motion) {
+  touch(i, rt[i].rssi);
+  if (nodes[i].type != NODE_CAMERA) return;
+  NodeRt& r = rt[i];
+  if (motion < 0) {
+    r.hasBin = false;
+  } else {
+    if (!r.hasBin || r.active != (motion == 1)) r.changedAt = millis();
+    r.hasBin = true;
+    r.active = motion == 1;
+    Serial.printf("[nodo %u %s] %s\n", nodes[i].id, nodes[i].name, r.active ? "MOVIMENTO" : "nessun movimento");
+  }
+  uiNodeChanged(i);
+}
+
+void wifiDevAlive(int i, int8_t rssi) {
+  touch(i, rssi);
+  uiNodeChanged(i);
+}
+
+void wifiDevResult(int i, uint16_t tag, uint8_t ackResult) {
+  UResult r = {nodes[i].id, tag, RES_OK, ackResult, 1, rt[i].rssi, 0};
+  onResult(r);
+}
+
+void wifiDevGone(int i) {
+  if (!rt[i].online) return;
+  rt[i].online = false;
+  Serial.printf("[nodo %u %s] OFFLINE (WebSocket chiuso)\n", nodes[i].id, nodes[i].name);
+  uiNodeChanged(i);
+}
+
+void radioPrintStats() {
+  const UartLink::Stats& u = radio.stats();
+  uint32_t ack = radio.lastAckMs();
+  Serial.printf("ESP rete, UART: inviati %u, ricevuti %u, ritrasmissioni %u, persi %u, duplicati %u, "
+                "CRC errati %u, coda piena %u; ultimo ACK dalla radio: ",
+                u.sent, u.received, u.retries, u.dropped, u.dups, radio.crcErrors(), u.overflow);
+  if (ack) Serial.printf("%u s fa\n", (millis() - ack) / 1000);
+  else Serial.println("mai");
+  radio.send(U_GET_STATS);
+}
+
+// ============================================================
+void coreBegin() {
+  prefs.begin("rete", false);
+  loadNodes();
+  radio.begin(Serial1, RETE_UART_RX_PIN, RETE_UART_TX_PIN, onUart);
+  radioSync();  // se la radio è già accesa; altrimenti lo rifà al suo U_READY
+  radio.send(U_WHO);  // la radio si presenta (MAC) anche se era già accesa
+}
+
+void corePoll() {
+  radio.poll();
+  checkTimers();
+  checkStress();
+  otaPoll();
+}
