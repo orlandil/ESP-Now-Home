@@ -61,6 +61,11 @@ libreria condivisa in `lib/protocol`.
   simbolo **all'inizio** della scritta. Colori: blu petrolio #0E7C86 (scuro #3FB8C1), arancio #F28C28, testo #14272A.
 - Pagina web coerente: favicon/apple-touch-icon in `data/`, simbolo nell'intestazione, logo completo nell'accesso,
   neutri tendenti al blu petrolio, arancio = acceso, blu petrolio = pulsanti principali.
+- Schermate del README in `docs/screenshot/`, fatte da `tools/screenshot.py`: Playwright + Chromium con un ESP rete
+  **simulato** (WebSocket e foto della telecamera finti, dispositivi di esempio): niente dati reali, niente token
+  consumati sull'ESP rete vero. Da rifare quando la pagina cambia in modo visibile.
+- Corretto il 2026-11-28 (trovato con le schermate): la finestra della telecamera alla prima apertura restava nera
+  (setCamLive prima di showModal), link "Archivio" blu del browser, IP spezzato a metà, "Movimento"/"adesso" attaccati.
 
 ### Dettagli fissati nella fase 1 (codice in `lib/protocol`)
 - Messaggio: `MsgHeader` 9 byte in chiaro (autenticato come AAD) | payload | tag GCM 8 byte.
@@ -318,6 +323,12 @@ libreria condivisa in `lib/protocol`.
   iPhone: Safari → Condividi → Aggiungi alla schermata Home (a tutto schermo anche in HTTP). Android/Chrome in HTTP:
   solo collegamento con la barra del browser; per l'app a tutto schermo chrome://flags → "Insecure origins treated as
   secure" con l'indirizzo dell'ESP rete. Caricata sull'ESP rete, da provare dall'utente sul telefono.
+- **Ventola per la scatola di ESP radio + ESP rete** (richiesta dell'utente 2026-11-28, da fare): ventolina comandata
+  con il modulo **HW-517 v0.0.1** (modulo MOSFET di potenza; verificare schema, tensione e se regge il PWM) in base alla
+  temperatura interna del chip. Da fare sull'**ESP rete**: l'ESP32-S3 ha un sensore di temperatura interno affidabile
+  (`temperatureRead()` / driver temperature_sensor), l'ESP32 classico della radio no (sensore non documentato/assente).
+  Idea: isteresi (accesa sopra ~55 °C, spenta sotto ~45 °C, soglie da tarare) o PWM con LEDC; temperatura e stato della
+  ventola in Informazioni sulla pagina, eventualmente leggibili dalle automazioni. Pin libero da scegliere.
 - **Case stampati in 3D per i dispositivi** (2026-11-28): contenitori per nodi, sensori, ESP radio + ESP rete,
   telecamere. Si parte **dopo che l'utente avrà dato l'inventario** di tutto l'hardware che ha in casa (schede, sensori,
   batterie, alimentatori, con le misure). Strada prevista: modelli parametrici OpenSCAD (`sudo apt install openscad`,

@@ -1,0 +1,131 @@
+# Schermate della pagina web per il README, con un ESP rete simulato (dispositivi di esempio, nessun dato reale).
+# Uso: python3 tools/screenshot.py . docs/screenshot   (serve: pip install playwright pillow; playwright install chromium)
+import sys, os, io, json, time
+from PIL import Image, ImageDraw, ImageFilter
+from playwright.sync_api import sync_playwright
+
+ROOT, OUT = sys.argv[1], sys.argv[2]; os.makedirs(OUT, exist_ok=True)
+DATA = os.path.join(ROOT, "data"); BASE = "http://esp-now-home.local"
+NOW = int(time.time())
+
+def mac(i): return f"24:6F:28:1A:{i:02X}:{(i*37)%256:02X}"
+nodes = [
+  dict(id=1, name="Luce soggiorno", room="Soggiorno", type="rele", typeId=1, channels=1, status="online", rssi=-52, ago=12, on=[True], powerOn="ultimo", alexa=True),
+  dict(id=2, name="Lampada lettura", room="Soggiorno", type="rele", typeId=1, channels=1, status="online", rssi=-61, ago=40, on=[False], powerOn="spento", alexa=True),
+  dict(id=3, name="Temperatura soggiorno", room="Soggiorno", type="temp/umid", typeId=2, channels=1, status="online", rssi=-58, ago=95, temp=21.4, hum=48, battery=True, batt=3950, lowBatt=False),
+  dict(id=4, name="Luci cucina", room="Cucina", type="rele", typeId=1, channels=2, status="online", rssi=-49, ago=8, on=[True, False], powerOn="ultimo", alexa=True),
+  dict(id=5, name="Finestra cucina", room="Cucina", type="contatto", typeId=4, channels=1, status="online", rssi=-66, ago=210, active=False, since=5400, battery=True, batt=3810, lowBatt=False),
+  dict(id=6, name="Porta ingresso", room="Ingresso", type="contatto", typeId=4, channels=1, status="online", rssi=-55, ago=30, active=True, since=42, battery=True, batt=3700, lowBatt=False),
+  dict(id=7, name="Movimento corridoio", room="Ingresso", type="PIR", typeId=3, channels=1, status="online", rssi=-63, ago=15, active=True, since=4),
+  dict(id=8, name="Telecamera ingresso", room="Ingresso", type="telecamera", typeId=5, channels=0, status="online", rssi=-50, ago=20, wifi=True, ip="192.168.1.51", camKey="0123456789abcdef0123456789abcdef", active=False, since=600),
+  dict(id=9, name="Temperatura esterna", room="Esterno", type="temp/umid", typeId=2, channels=1, status="online", rssi=-74, ago=160, temp=7.8, hum=81, battery=True, batt=3350, lowBatt=True),
+  dict(id=10, name="Luci giardino", room="Esterno", type="rele", typeId=1, channels=1, status="online", rssi=-70, ago=25, on=[False], powerOn="spento", alexa=True),
+  dict(id=11, name="Abat-jour", room="Studio", type="rele", typeId=1, channels=1, status="offline", alexa=True),
+]
+for n in nodes: n["mac"] = mac(n["id"])
+snapshot = dict(evt="snapshot", nodes=nodes,
+  pair=dict(open=False, left=0, found=[]),
+  wifi=dict(configured=True, ssid="CasaMia", connected=True, ip="192.168.1.50", rssi=-48, host="esp-now-home.local",
+            mac="24:6F:28:00:00:01", radioMac="24:6F:28:00:00:02", ap=False, uptime=273600, reset="accensione", heap=152000),
+  defaultPin=False, ota=dict(active=False),
+  casa=dict(label="Bologna", lat=44.494, lon=11.343, timeOk=True, now=NOW, sunrise="07:22", sunset="16:41", auto=True),
+  script=dict(attivo=True, salvato=True),
+  alexa=dict(on=True, echos=["192.168.1.60"]))
+pair_open = dict(evt="pair", pair=dict(open=True, left=47, found=[
+  dict(n=0, mac="24:6F:28:1A:20:A4", type="temp/umid", channels=1, rssi=-57),
+  dict(n=1, mac="24:6F:28:1A:21:C9", type="rele", channels=4, rssi=-64)]))
+
+SCRIPT = """// Automazioni di casa: girano sull'ESP rete 10 volte al secondo.
+// Le funzioni sono descritte nell'aiuto (?).
+
+// Corridoio: con il movimento, se è buio, luce accesa per 3 minuti
+if (quando(movimento("Movimento corridoio")) && buio(0))
+  accendi_per("Luce soggiorno", 180);
+
+// Porta d'ingresso aperta di notte: avviso sulla pagina
+if (quando(aperto("Porta ingresso")) && tra(23, 0, 6, 0))
+  avviso("Porta d'ingresso aperta alle %02d:%02d", ora(), minuto());
+
+// Luci del giardino: dal tramonto alle 23:30
+if (quando(dopo_tramonto(0))) accendi("Luci giardino");
+if (alle(23, 30)) spegni("Luci giardino");
+
+// Fuori fa freddo: avviso una volta sola
+if (quando(temperatura("Temperatura esterna") < 3))
+  avviso("Fuori %.1f gradi: attenzione al ghiaccio", temperatura("Temperatura esterna"));
+"""
+
+def camera_jpeg():
+    w, h = 800, 600
+    im = Image.new("RGB", (w, h), (0, 0, 0)); d = ImageDraw.Draw(im)
+    for y in range(h):  # parete e pavimento
+        c = (196 - y // 12, 188 - y // 12, 176 - y // 12) if y < 400 else (120 - (y - 400) // 8, 98 - (y - 400) // 10, 80 - (y - 400) // 12)
+        d.line([(0, y), (w, y)], fill=c)
+    d.rectangle([300, 120, 470, 400], fill=(122, 86, 58)); d.rectangle([312, 132, 458, 400], fill=(140, 100, 68))
+    d.ellipse([440, 260, 452, 272], fill=(210, 190, 120))
+    d.rectangle([560, 150, 720, 290], fill=(170, 200, 220)); d.rectangle([560, 150, 720, 290], outline=(240, 240, 240), width=8)
+    d.rectangle([90, 300, 230, 400], fill=(80, 96, 90)); d.rectangle([60, 250, 120, 400], fill=(70, 120, 80))
+    im = im.filter(ImageFilter.GaussianBlur(1.2)); d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, 260, 34], fill=(0, 0, 0)); d.text((10, 10), time.strftime("%d/%m/%Y  %H:%M:%S"), fill=(255, 255, 255))
+    b = io.BytesIO(); im.save(b, "JPEG", quality=85); return b.getvalue()
+JPG = camera_jpeg()
+
+def static(route):
+    path = route.request.url.split(BASE, 1)[1].split("?")[0]
+    if path == "/auto": return route.fulfill(status=200, content_type="text/plain", body=SCRIPT)
+    f = os.path.join(DATA, "index.html" if path in ("", "/") else path.lstrip("/"))
+    if not os.path.isfile(f): return route.fulfill(status=404, body="")
+    ct = {"html": "text/html", "svg": "image/svg+xml", "png": "image/png", "json": "application/json"}.get(f.rsplit(".", 1)[-1], "application/octet-stream")
+    route.fulfill(status=200, content_type=ct, body=open(f, "rb").read())
+
+def ws_handler(ws):
+    def on_msg(m):
+        c = json.loads(m)
+        if c.get("cmd") == "auth":
+            ws.send(json.dumps(dict(evt="auth", ok=True, token="demo"))); ws.send(json.dumps(snapshot))
+        elif c.get("cmd") == "pair":
+            ws.send(json.dumps(pair_open))
+    ws.on_message(on_msg)
+
+def new_page(b, scheme, phone):
+    ctx = b.new_context(color_scheme=scheme, locale="it-IT",
+        viewport=dict(width=390, height=844) if phone else dict(width=1280, height=900),
+        device_scale_factor=2 if phone else 1, is_mobile=phone, has_touch=phone)
+    p = ctx.new_page()
+    p.route(BASE + "/**", static)
+    p.route("http://192.168.1.51/**", lambda r: r.fulfill(status=200, content_type="image/jpeg", body=JPG))
+    p.route("http://192.168.1.51:81/**", lambda r: r.fulfill(status=200, content_type="image/jpeg", body=JPG))
+    p.route_web_socket(BASE.replace("http", "ws") + "/ws", ws_handler)
+    return p
+
+def login(p, shot=None):
+    p.goto(BASE + "/"); p.wait_for_selector("#login:not(.hidden)")
+    if shot: p.wait_for_timeout(300); p.screenshot(path=os.path.join(OUT, shot))
+    p.fill("#pinInput", "0000"); p.press("#pinInput", "Enter")
+    p.wait_for_selector("#app:not(.hidden)"); p.wait_for_timeout(800)
+
+def snap(p, name, full=False):
+    p.wait_for_timeout(500); p.screenshot(path=os.path.join(OUT, name), full_page=full); print("ok", name)
+
+with sync_playwright() as pw:
+    b = pw.chromium.launch()
+    for scheme in ("light", "dark"):
+        s = "chiaro" if scheme == "light" else "scuro"
+        p = new_page(b, scheme, False); login(p)
+        snap(p, f"pc-casa-{s}.png")
+        if scheme == "light":
+            p.click("#addBtn"); p.wait_for_selector("#pairDlg[open]"); snap(p, "pc-aggiungi.png")
+            p.keyboard.press("Escape")
+            p.click("button.camthumb"); p.wait_for_selector("dialog[open]"); snap(p, "pc-telecamera.png")
+            p.keyboard.press("Escape")
+        else:
+            p.click("#autoBtn"); p.wait_for_selector("#autoDlg[open]"); p.wait_for_timeout(500); snap(p, "pc-automazioni-scuro.png")
+            p.keyboard.press("Escape")
+        p.context.close()
+        p = new_page(b, scheme, True); login(p, f"tel-accesso-{s}.png")
+        snap(p, f"tel-casa-{s}.png")
+        p.click("#setBtn"); p.wait_for_selector("#setDlg[open]"); snap(p, f"tel-impostazioni-{s}.png")
+        p.context.close()
+    p = new_page(b, "light", False); login(p)
+    p.click("#setBtn"); p.wait_for_selector("#setDlg[open]"); snap(p, "pc-impostazioni.png")
+    b.close()

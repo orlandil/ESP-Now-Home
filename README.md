@@ -57,6 +57,29 @@ e offre i comandi a pagina web, pannello e Alexa.
 | Fuori casa | **Tailscale** (VPN) tramite Home Assistant come subnet router | Nessuna porta aperta sul router: gli ESP restano invisibili da internet |
 | Aggiornamenti | **OTA** dalla pagina o da PlatformIO: ESP rete diretta, radio via UART, nodi via ESP-NOW | Nessun cavo dopo il primo caricamento |
 
+## Schermate
+
+La pagina dell'ESP rete, da PC e da telefono (anche come app sulla schermata Home), con tema chiaro e scuro.
+Dispositivi e nomi sono di esempio.
+
+<p align="center">
+  <img src="docs/screenshot/pc-casa-chiaro.png" alt="Pagina principale: stanze e dispositivi" width="640">
+</p>
+
+<p align="center">
+  <img src="docs/screenshot/tel-accesso-scuro.png" alt="Accesso con il PIN" width="200">
+  <img src="docs/screenshot/tel-casa-scuro.png" alt="Pagina principale sul telefono, tema scuro" width="200">
+  <img src="docs/screenshot/tel-impostazioni-chiaro.png" alt="Impostazioni sul telefono" width="200">
+</p>
+
+| Automazioni scritte in C dalla pagina | Aggiungere un dispositivo |
+|---|---|
+| <img src="docs/screenshot/pc-automazioni-scuro.png" alt="Editor delle automazioni"> | <img src="docs/screenshot/pc-aggiungi.png" alt="Aggiungi dispositivo"> |
+| **Telecamera** | **Impostazioni** |
+| <img src="docs/screenshot/pc-telecamera.png" alt="Telecamera"> | <img src="docs/screenshot/pc-impostazioni.png" alt="Impostazioni"> |
+
+Le schermate si rifanno con `python3 tools/screenshot.py . docs/screenshot` (ESP rete simulato, nessun dato reale).
+
 ## Le schede
 
 - **Nodi ESP-NOW**: relè (anche multicanale, tasto locale), temperatura/umidità, PIR, contatto porta; a batteria
