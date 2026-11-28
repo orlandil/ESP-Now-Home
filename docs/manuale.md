@@ -1,5 +1,7 @@
 # ESP-NOW Home — Manuale utente
 
+🇮🇹 Italiano · 🇬🇧 [English](manual.en.md)
+
 Come montare, collegare e usare il sistema. Per i dettagli tecnici (protocolli, scelte di progetto) vedi
 [`CLAUDE.md`](../CLAUDE.md).
 
@@ -51,7 +53,7 @@ Tutto funziona anche senza internet.
 
 | Parte | Scheda consigliata | Note |
 |---|---|---|
-| ESP rete | ESP32-S3 N16R8 (es. ESP32-S3 CAM senza camera, o DevKitC-1) | 16 MB flash, 8 MB PSRAM |
+| ESP rete | ESP32-S3 N16R8 (es. YD-ESP32-S3, ESP32-S3 CAM senza camera, o DevKitC-1) | 16 MB flash, 8 MB PSRAM |
 | ESP radio | ESP32 classico (DevKit / WROOM) | |
 | Nodi | ESP32-C3 (Super Mini per i sensori, DevKitM-1 per i relè) | |
 | Relè economici | modulo "ESP-01S Relay" (ESP8266) | firmware dedicato, solo relè a un canale |
@@ -67,6 +69,7 @@ Serve [PlatformIO](https://platformio.org/) (in VS Code). Ogni scheda ha il suo 
 | ESP rete | `rete` (+ `otafs` per la pagina web) |
 | ESP radio | `radio` |
 | Nodo relè | `nodo_rele` |
+| Relè ESP-01S | `nodo_esp01s` |
 | Nodo sensori | `nodo_sensori` (da USB) · `nodo_sensori_batt` (a batteria) |
 | Nodo motore | `nodo_motore` |
 | PIR | `nodo_pir` · `nodo_pir_batt` |
@@ -417,7 +420,11 @@ Un nodo a batteria va poi resettato a mano (RESET + BOOT 5 s) per poterlo riabbi
   - **Relè**: tocca l'interruttore. **Sensori**: temperatura e umidità in grande, le altre misure sotto.
   - **Motore**: posizione in %, cursore (parte quando lo rilasci), **▼ ■ ▲** = chiudi, ferma, apri.
   - **Telecamera**: anteprima; toccala per la diretta e l'archivio.
-- **</>** in alto: le automazioni. **⚙** : impostazioni (WiFi, casa, ventola, Alexa, PIN, aggiornamenti).
+- **</>** in alto: le automazioni. **⚙** : impostazioni (lingua, WiFi, casa, ventola, Alexa, PIN, aggiornamenti).
+- **Lingua**: *Impostazioni → Lingua* → Italiano o English. Vale per il browser in cui la scegli (ognuno può avere la
+  sua); di serie segue la lingua del browser. Anche gli avvisi dell'ESP rete vengono tradotti. La pagina della
+  telecamera, aperta da "Archivio e impostazioni", prende la stessa lingua (e ha la sua scelta in *Impostazioni*).
+  Il pannello HMI e la console seriale restano in italiano.
 - Il **pallino** accanto a "Casa" è verde quando la pagina è collegata all'ESP rete e **lampeggia** a ogni messaggio
   (almeno ogni 5 secondi). Se smette di lampeggiare il collegamento è perso: la pagina si ricollega da sola.
 
@@ -545,7 +552,8 @@ I nomi `.local` da fuori non funzionano.
 |---|---|---|
 | **ESP rete** (ESP32-S3) | GPIO17 → / GPIO18 ← | UART verso la radio (TX / RX) |
 | | GPIO21 | ventola (modulo HW-517) |
-| | GPIO48, GPIO2 | LED della scheda (spenti all'avvio) |
+| | GPIO48 | LED di stato (RGB) |
+| | GPIO2 | LED della scheda (spento) |
 | **ESP radio** (ESP32) | GPIO17 → / GPIO16 ← | UART verso l'ESP rete (TX / RX) |
 | **Nodo relè** (C3 DevKitM-1) | GPIO4 (o `RELAY_PINS`) | relè |
 | | GPIO9 (BOOT) | tasto: breve = commuta, 5 s = dimentica |
@@ -575,3 +583,4 @@ I nomi `.local` da fuori non funzionano.
 | Il nodo sensori non trova un sensore | fili SDA/SCL invertiti? Alimentazione 3,3 V? Premi RESET dopo aver collegato |
 | Dopo un riavvio la S3 non riparte (caratteri strani sulla seriale) | togli e ridai corrente |
 | PIN dimenticato | collega l'ESP rete al PC, monitor seriale: `pin 5678` imposta un PIN nuovo |
+| Il LED di stato respira rosso | la radio non risponde: controlla i fili UART e l'alimentazione della radio |

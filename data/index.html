@@ -39,6 +39,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 button,a,label{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 html,body{overscroll-behavior-y:none}
 .hidden{display:none!important}
+/* blocchi lunghi scritti nelle due lingue: si vede solo quello della lingua scelta */
+html[lang=en] [data-l=it],html[lang=it] [data-l=en]{display:none!important}
 
 /* ---- intestazione ---- */
 header{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;align-items:center;gap:8px;
@@ -232,10 +234,14 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
   <label class="check" id="editAlexaWrap"><input type="checkbox" id="editAlexa"> Visibile su Alexa</label>
   <section class="sect hidden" id="editMotor">
     <h4>Taratura</h4>
-    <p class="muted">1. Porta il motore dove deve stare <b>chiuso</b> e premi "Qui è chiuso".<br>
+    <p class="muted" data-l="it">1. Porta il motore dove deve stare <b>chiuso</b> e premi "Qui è chiuso".<br>
       2. Portalo dove deve stare <b>aperto</b> e premi "Qui è aperto". Il verso si sistema da solo.<br>
       Con i due finecorsa basta "Taratura automatica"; con il solo finecorsa del chiuso "Trova lo 0 %" e poi
       "Qui è aperto". Prima controlla con ◀ che il motore vada verso il chiuso, altrimenti "Inverti verso".</p>
+    <p class="muted" data-l="en">1. Move the motor to where it must be <b>closed</b> and press "Closed here".<br>
+      2. Move it to where it must be <b>open</b> and press "Open here". The direction sorts itself out.<br>
+      With both limit switches "Automatic calibration" is enough; with the closed-end switch only, "Find 0 %" and then
+      "Open here". First check with ◀ that the motor moves towards closed, otherwise "Reverse direction".</p>
     <div class="jog">
       <button type="button" class="btn" data-act="jog" data-steps="-4096" aria-label="Indietro di un giro">−1 giro</button>
       <button type="button" class="btn" data-act="jog" data-steps="-1024" aria-label="Indietro di un quarto di giro">◀◀</button>
@@ -291,7 +297,29 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     <button class="btn primary" type="button" id="autoSave">Salva e attiva</button>
     <button class="btn" type="button" id="autoReload">Annulla modifiche</button>
   </div>
-  <details class="help"><summary>Aiuto: funzioni disponibili</summary>
+  <details class="help" data-l="en"><summary>Help: available functions</summary>
+    <p>Plain C (variables, <code>double</code>, <code>if</code>, <code>for</code>, functions). <code>automazioni()</code> runs 10 times a second: no long loops or waits.
+      The names in quotes are those of the devices on the page. <code>#include &lt;math.h&gt;</code> for sqrt, fabs, ... Parameters in [ ] are optional.
+      The function names are Italian.</p>
+    <table>
+      <tr><td><code>muovi(n, pct)</code> <code>ferma(n)</code> <code>posizione(n)</code> <code>in_movimento(n)</code></td><td>stepper motor: move, stop, position 0-100 %, moving</td></tr>
+      <tr><td><code>temperatura(n)</code> <code>umidita(n)</code> <code>batteria(n)</code> <code>pressione(n)</code> (hPa) <code>luce(n)</code> (lux) <code>co2(n)</code> (ppm) <code>rumore(n)</code> <code>rumore_picco(n)</code> (0-100) <code>aria(n)</code> (kΩ, BME680) <code>temperatura_sonda(n)</code> (DS18B20)</td><td>temperature, humidity, battery, pressure, light, CO₂, noise, noise peak, air, probe temperature (double); with no data: <code>isnan(value)</code> is true</td></tr>
+      <tr><td><code>acceso(n[,ch])</code> <code>spento(n[,ch])</code> <code>aperto(n)</code> <code>chiuso(n)</code> <code>movimento(n)</code> (PIR or camera) <code>online(n)</code></td><td>on, off, open, closed, motion, online: true/false (false if the device does not answer)</td></tr>
+      <tr><td><code>da_quanto(n)</code></td><td>seconds since the last change of a contact or PIR</td></tr>
+      <tr><td><code>accendi(n[,ch])</code> <code>spegni(n[,ch])</code></td><td>switch on / off: sent only when needed, can be called every run</td></tr>
+      <tr><td><code>commuta(n[,ch])</code></td><td>toggle: use it inside <code>quando(...)</code></td></tr>
+      <tr><td><code>accendi_per(n, secondi[,ch])</code></td><td>switches on and off again after the given seconds</td></tr>
+      <tr><td><code>avviso("testo %d %.1f %s", ...)</code></td><td>message on the page and on the HMI</td></tr>
+      <tr><td><code>quando(condizione)</code></td><td>"when": true only once, when the condition becomes true</td></tr>
+      <tr><td><code>ogni(secondi)</code> <code>cambiato(valore)</code></td><td>"every" / "changed": true once every N seconds / when the value changes</td></tr>
+      <tr><td><code>ora()</code> <code>minuto()</code> <code>giorno_settimana()</code> <code>ora_valida()</code></td><td>local hour, minute, weekday (Monday = 1), time valid</td></tr>
+      <tr><td><code>alle(h,m)</code> <code>tra(h1,m1,h2,m2)</code></td><td>"at": during that minute / "between" two times (also past midnight)</td></tr>
+      <tr><td><code>dopo_alba([min])</code> <code>dopo_tramonto([min])</code></td><td>after sunrise / sunset + min, until midnight: <code>quando(dopo_tramonto(-15))</code></td></tr>
+      <tr><td><code>buio([min])</code> <code>giorno([min])</code> <code>minuti_alba()</code> <code>minuti_tramonto()</code></td><td>dark, daylight, minutes of sunrise / sunset (location in Settings → Home)</td></tr>
+    </table>
+    <p><code>quando</code>, <code>ogni</code> and <code>cambiato</code> remember the state of their place in the code: write <code>if (quando(aperto("porta")) &amp;&amp; buio())</code>, not <code>if (buio() &amp;&amp; quando(...))</code>.</p>
+  </details>
+  <details class="help" data-l="it"><summary>Aiuto: funzioni disponibili</summary>
     <p>C normale (variabili, <code>double</code>, <code>if</code>, <code>for</code>, funzioni). <code>automazioni()</code> gira 10 volte al secondo: niente cicli lunghi o attese.
       I nomi tra virgolette sono quelli dei dispositivi sulla pagina. <code>#include &lt;math.h&gt;</code> per sqrt, fabs, ... I parametri tra [ ] sono facoltativi.</p>
     <table>
@@ -317,6 +345,12 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 <!-- Impostazioni -->
 <dialog id="setDlg"><div class="dlg">
   <h3>Impostazioni <button data-close aria-label="Chiudi">×</button></h3>
+  <section class="sect">
+    <h4>Lingua</h4>
+    <label>Lingua della pagina, su questo dispositivo <select id="langSel">
+      <option value="it">Italiano</option><option value="en">English</option>
+    </select></label>
+  </section>
   <section class="sect">
     <h4>WiFi</h4>
     <dl class="kv" id="wifiInfo"></dl>
@@ -406,6 +440,239 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
+// ---------------- Lingua ----------------
+// La pagina è scritta in italiano. EN traduce i testi: chiave = testo italiano esatto, {0} {1} = valori.
+// I testi fissi dell'HTML si traducono da soli (translateStatic); quelli disegnati dal codice passano da T().
+// I blocchi lunghi (aiuto, taratura) sono scritti due volte con data-l="it" / data-l="en".
+// I messaggi dell'ESP rete arrivano sempre in italiano (gli stessi vanno all'HMI): SRV li traduce con delle
+// espressioni regolari; un messaggio che non riconosce (es. un avviso() scritto dall'utente) resta com'è.
+let LANG = localStorage.getItem("lang") || (/^it\b/i.test(navigator.language || "it") ? "it" : "en");
+const EN = {
+  // intestazione, accesso, finestre
+  "Casa": "Home", "Entra": "Log in", "Collegamento": "Connection", "Aggiungi dispositivo": "Add device",
+  "Automazioni": "Automations", "Impostazioni": "Settings", "Chiudi": "Close", "Dispositivo": "Device",
+  "Nome": "Name", "Stanza": "Room", "es. Sala": "e.g. Living room", "Dopo un blackout": "After a power cut",
+  "Torna com'era": "Back as it was", "Spento": "Off", "Acceso": "On", "Visibile su Alexa": "Visible on Alexa",
+  "Taratura": "Calibration", "Indietro di un giro": "Back one turn", "Indietro di un quarto di giro": "Back a quarter turn",
+  "Indietro di poco": "Back a little", "Avanti di poco": "Forward a little", "Avanti di un quarto di giro": "Forward a quarter turn",
+  "Avanti di un giro": "Forward one turn", "−1 giro": "−1 turn", "+1 giro": "+1 turn",
+  "◀ ▶ = 1/32 di giro · ◀◀ ▶▶ = 1/4 · ±1 giro. Si possono premere più volte di fila: i passi si sommano.":
+    "◀ ▶ = 1/32 turn · ◀◀ ▶▶ = 1/4 · ±1 turn. They can be pressed several times in a row: the steps add up.",
+  "Qui è chiuso (0 %)": "Closed here (0 %)", "Qui è aperto (100 %)": "Open here (100 %)", "Finecorsa": "Limit switches",
+  "Nessuno: taratura a software": "None: software calibration", "Solo sul chiuso (switch su GPIO3)": "Closed end only (switch on GPIO3)",
+  "Chiuso (GPIO3) e aperto (GPIO10)": "Closed (GPIO3) and open (GPIO10)", "Inverti verso": "Reverse direction",
+  "Taratura automatica": "Automatic calibration", "Trova lo 0 % (finecorsa)": "Find 0 % (limit switch)", "Velocità": "Speed",
+  "Lenta": "Slow", "Media": "Medium", "Normale": "Normal", "Veloce": "Fast", "Massima": "Maximum",
+  "Ripristina la taratura di fabbrica": "Restore factory calibration", "Salva": "Save", "Rimuovi dispositivo": "Remove device",
+  "Tocca di nuovo per rimuovere (andrà riabbinato)": "Tap again to remove (it will have to be paired again)",
+  "Telecamera": "Camera", "Diretta": "Live", "Ferma diretta": "Stop live", "Archivio e impostazioni ›": "Archive and settings ›",
+  "Diretta non disponibile: forse la sta già guardando qualcun altro": "Live view not available: maybe someone else is already watching",
+  "Verifica": "Check", "Salva e attiva": "Save and run", "Annulla modifiche": "Discard changes",
+  // impostazioni
+  "Lingua": "Language", "Lingua della pagina, su questo dispositivo": "Page language, on this device",
+  "Cerca reti": "Scan networks", "Ricerca…": "Searching…", "Rete": "Network", "Collega": "Connect",
+  "Provincia (per alba e tramonto)": "Province (for sunrise and sunset)", "Latitudine": "Latitude", "Longitudine": "Longitude",
+  "Nome del luogo": "Place name", "es. Casa": "e.g. Home", "Salva posizione": "Save location", "— scegli —": "— choose —",
+  "Ventola": "Fan", "Funzionamento": "Mode", "Automatica (secondo la temperatura)": "Automatic (by temperature)",
+  "Sempre accesa": "Always on", "Spenta": "Off", "Accendi sopra (°C)": "On above (°C)", "Spegni sotto (°C)": "Off below (°C)",
+  "Usa Alexa in locale (i relè diventano luci per gli Echo di casa)": "Use Alexa locally (the relays become lights for the Echos at home)",
+  "Collega un Echo": "Link an Echo", "Basta così": "Done", "PIN di accesso": "Access PIN", "Attuale": "Current", "Nuovo": "New",
+  "Cambia PIN": "Change PIN", "Aggiornamento del firmware": "Firmware update", "Aggiorna": "Update", "Annulla": "Cancel",
+  "Esci da questo dispositivo": "Log out of this device",
+  // avvisi in alto
+  "Collegamento con la casa perso, riprovo…": "Connection to the house lost, retrying…",
+  "Non riesco a collegarmi al WiFi “{0}”.": "Cannot connect to the WiFi “{0}”.", "Controlla il WiFi": "Check the WiFi",
+  "WiFi di casa non ancora configurato.": "Home WiFi not set up yet.", "Configura": "Set up",
+  "Automazioni disattivate: l'ESP rete si è bloccata più volte. Correggi automazioni.cpp e ricarica il firmware.":
+    "Automations disabled: the ESP rete crashed several times. Fix automazioni.cpp and upload the firmware again.",
+  "Posizione della casa non impostata: alba e tramonto non disponibili.": "Home location not set: sunrise and sunset not available.",
+  "Imposta": "Set", "Automazioni della pagina ferme{0}: {1}.": "Page automations stopped{0}: {1}.", " (riga {0})": " (line {0})",
+  "Apri": "Open", "Dettagli": "Details",
+  // schede
+  "segnale ottimo": "excellent signal", "segnale buono": "good signal", "segnale debole": "weak signal", "segnale scarso": "poor signal",
+  "A batteria · {0}": "On battery · {0}", "Online · WiFi {0}": "Online · WiFi {0}", "Online · {0}": "Online · {0}",
+  "Non raggiungibile": "Unreachable", "In attesa di conferma…": "Waiting for confirmation…", "Non ancora sentito": "Not heard yet",
+  "Nessun dispositivo.": "No devices.", "Aggiungi il primo": "Add the first one", "Senza stanza": "No room", "Canale {0}": "Channel {0}",
+  "In attesa della prima lettura": "Waiting for the first reading", "In attesa della lettura": "Waiting for the reading",
+  "In attesa della posizione": "Waiting for the position", "Apre": "Opening", "Chiude": "Closing", "Chiuso": "Closed",
+  "Aperto": "Open", "Fermo": "Stopped", "Taratura automatica in corso…": "Automatic calibration in progress…",
+  "Posizione incerta: da ritarare": "Position uncertain: calibrate again", "Da tarare (⋯ → Taratura)": "Not calibrated (⋯ → Calibration)",
+  "Posizione di {0}": "Position of {0}", "Ferma": "Stop", "Apri {0}": "Open {0}", "Modifica {0}": "Edit {0}",
+  "In attesa del collegamento": "Waiting for the connection", "Movimento": "Motion", "Nessun movimento": "No motion",
+  " · scarica": " · low", "adesso": "now", "da {0} min": "for {0} min", "da {0} h": "for {0} h", "da {0} g": "for {0} d",
+  "Sonda": "Probe", "Pressione": "Pressure", "Luce": "Light", "Rumore": "Noise", "Aria": "Air",
+  "Relè {0} canali": "{0}-channel relay", "Relè": "Relay", "Temperatura e umidità": "Temperature and humidity", "Sensori": "Sensors",
+  "Motore passo-passo": "Stepper motor", "Sensore di movimento": "Motion sensor", "Contatto porta/finestra": "Door/window contact",
+  // abbinamento
+  "es. Luce cucina": "e.g. Kitchen light", "es. Cucina": "e.g. Kitchen", "Indietro": "Back", "Aggiungi": "Add",
+  "La ricerca è chiusa.": "The search is closed.", "Cerca di nuovo (60 s)": "Search again (60 s)", " · già “{0}”": " · already “{0}”",
+  "Aggiungi ›": "Add ›", "In ascolto…": "Listening…", "Smetti di cercare": "Stop searching",
+  "Accendi il nuovo dispositivo, oppure tieni premuto il suo tasto per 5 secondi.": "Switch on the new device, or hold its button for 5 seconds.",
+  "Ricerca attiva ancora per": "Searching for another",
+  // modifica
+  "Tipo": "Type", "Stato": "Status", "Posizione": "Position", "{0} % (passo {1} di {2})": "{0} % (step {1} of {2})",
+  " · verso invertito": " · direction reversed", "chiuso": "closed", "aperto": "open", "premuto": "pressed", "libero": "free",
+  " (non in uso)": " (not in use)", "Picco di rumore": "Noise peak", "Batteria": "Battery", " (scarica)": " (low)",
+  // WiFi, casa, ventola, Alexa
+  "non configurata": "not set up", "collegato ({0})": "connected ({0})", "non collegato": "not connected", "Indirizzo": "Address",
+  "MAC radio": "Radio MAC", "Accesa da": "Up for", "{0} g ": "{0} d ", "ultimo riavvio": "last restart", "Configurazione": "Setup",
+  "rete “{0}” attiva": "network “{0}” on", " · aperta": " · open", "Nessuna rete trovata.": "No networks found.",
+  "Collegamento con la casa perso: ricarica la pagina": "Connection to the house lost: reload the page",
+  "Invio… poi collegati al WiFi di casa e apri http://{0}": "Sending… then connect to the home WiFi and open http://{0}",
+  "Ora": "Time", "Posizione|casa": "Location", "Collegamento|ventola": "Wired to", "non ancora sincronizzata": "not synchronised yet", "non impostata": "not set", "Oggi": "Today",
+  "alba {0} · tramonto {1}": "sunrise {0} · sunset {1}", "disattivate (crash ripetuti)": "disabled (repeated crashes)", "attive": "on",
+  "Scegli una provincia o scrivi latitudine e longitudine": "Choose a province or type latitude and longitude",
+  "automatica": "automatic", "sempre accesa": "always on", "spenta": "off", "accesa": "on", "non disponibile": "not available",
+  "lettura in corso": "reading…", "GPIO{0} → modulo HW-517": "GPIO{0} → HW-517 module",
+  "La soglia di spegnimento deve stare almeno 3 °C sotto quella di accensione": "The off threshold must be at least 3 °C below the on threshold",
+  "Dimentica": "Forget", "In attesa degli Echo… {0}": "Waiting for the Echos… {0}",
+  "Adesso di' \"Alexa, cerca dispositivi\" (o dall'app Alexa: Dispositivi → + → Aggiungi dispositivo → Altro → Cerca). Gli Echo che cercano adesso vengono collegati.":
+    "Now say \"Alexa, discover devices\" (or in the Alexa app: Devices → + → Add Device → Other → Discover). The Echos that search now get linked.",
+  "Echo collegati (solo questi possono comandare i relè):": "Linked Echos (only these can control the relays):",
+  "Nessun Echo collegato: premi \"Collega un Echo\".": "No Echo linked: press \"Link an Echo\".",
+  // aggiornamento del firmware
+  "Pagina web": "Web page", "pagina web": "web page", "File: {0}": "File: {0}", "(si crea con: {0})": "(made with: {0})",
+  ". Il sensore lo riceve al prossimo risveglio (al massimo 5 minuti).": ". The sensor gets it at its next wake-up (5 minutes at most).",
+  "Caricamento del file per {0}: {1}%": "Uploading the file for {0}: {1}%", "In attesa che {0} si svegli…": "Waiting for {0} to wake up…",
+  "Aggiornamento di {0}: {1}%": "Updating {0}: {1}%", "Verifica del firmware su {0}…": "Checking the firmware on {0}…",
+  "Scegli il file .bin": "Choose the .bin file", "Caricamento del file: {0}%": "Uploading the file: {0}%",
+  "Scrittura e controllo…": "Writing and checking…", "Errore {0}": "Error {0}",
+  "Invio del file non riuscito: collegamento interrotto": "File upload failed: connection lost",
+  // automazioni della pagina
+  "Attive e in esecuzione.": "On and running.", "Ferme: riga {0}: {1}": "Stopped: line {0}: {1}", "Ferme: {0}": "Stopped: {0}",
+  "Non attive.": "Not running.", "Nessuna automazione salvata: scrivi e premi \"Salva e attiva\".": "No automations saved: write them and press \"Save and run\".",
+  "Caricamento…": "Loading…", "Non riesco a leggere le automazioni": "Cannot read the automations", "Salvataggio…": "Saving…",
+  "Verifica…": "Checking…", "Salvate e attive.": "Saved and running.",
+  "Nessun errore. (Verifica a secco: i comandi non sono partiti.)": "No errors. (Dry run: no commands were sent.)",
+  "Riga {0}: ": "Line {0}: ", "errore": "error", "Collegamento con l'ESP rete non riuscito": "Could not reach the ESP rete",
+};
+// "testo|contesto": stesso testo italiano con due traduzioni diverse; il contesto non si vede
+function T(s, ...a) {
+  const r = (LANG === "en" && EN[s] || s).replace(/\|.*$/, "");
+  return a.length ? r.replace(/\{(\d)\}/g, (_, k) => a[k]) : r;
+}
+// Messaggi dell'ESP rete (web.cpp, core.cpp, ota.cpp, auto_*.cpp, alexa.cpp, platform_enh.c)
+const SRV = [
+  [/^Ricerca delle reti fallita$/, "Network scan failed"],
+  [/^Dispositivo sconosciuto$/, "Unknown device"],
+  [/^Troppi dispositivi WiFi collegati$/, "Too many WiFi devices connected"],
+  [/^Scegli una rete$/, "Choose a network"],
+  [/^Salvato\. Mi riavvio e mi collego a "(.*)": poi apri (\S+)$/, 'Saved. Restarting and connecting to "$1": then open $2'],
+  [/^PIN attuale errato$/, "The current PIN is wrong"],
+  [/^Il nuovo PIN deve avere da 4 a 8 cifre$/, "The new PIN must have 4 to 8 digits"],
+  [/^Posizione salvata$/, "Location saved"],
+  [/^Coordinate non valide$/, "Invalid coordinates"],
+  [/^Ventola: impostazioni salvate$/, "Fan: settings saved"],
+  [/^Soglie non valide: .*/, "Invalid thresholds: off at least 3 °C below on, between 30 and 85 °C"],
+  [/^Comando sconosciuto$/, "Unknown command"],
+  [/^Troppi tentativi: riprova tra un minuto$/, "Too many attempts: try again in a minute"],
+  [/^PIN errato\. Troppi tentativi: riprova tra un minuto$/, "Wrong PIN. Too many attempts: try again in a minute"],
+  [/^PIN errato$/, "Wrong PIN"],
+  [/^PIN cambiato: accedi con il nuovo PIN$/, "PIN changed: log in with the new PIN"],
+  [/^PIN o accesso non valido$/, "Invalid PIN or access"],
+  // automazioni
+  [/^Automazioni: nessun dispositivo si chiama "(.*)"$/, 'Automations: no device is called "$1"'],
+  [/^Automazioni: "(.*)" non è un relè \(o non ha il canale (\d+)\)$/, 'Automations: "$1" is not a relay (or has no channel $2)'],
+  [/^Automazioni: "(.*)" non è un motore$/, 'Automations: "$1" is not a motor'],
+  [/^Automazioni: troppi accendi_per\(\) contemporanei$/, "Automations: too many accendi_per() at the same time"],
+  [/^Automazioni: troppi appena\(\)\/ogni\(\)\/cambiato\(\) \(massimo (\d+)\)$/, "Automations: too many appena()/ogni()/cambiato() (at most $1)"],
+  [/^Automazioni disattivate: l'ESP rete si è bloccata (\d+) volte di fila.*/, "Automations disabled: the ESP rete crashed $1 times in a row. Fix automazioni.cpp and upload again (pio run -e rete -t ota)"],
+  [/^Automazioni della pagina fermate: riga (\d+): (.*)$/, (_, r, e) => `Page automations stopped: line ${r}: ${tr(e)}`],
+  [/^Automazioni della pagina fermate: (.*)$/, (_, e) => `Page automations stopped: ${tr(e)}`],
+  [/^Automazioni della pagina salvate e attive$/, "Page automations saved and running"],
+  [/^Automazioni salvate ma non attive$/, "Automations saved but not running"],
+  [/^troppe istruzioni in un giro \(ciclo infinito\?\)$/, "too many instructions in one run (endless loop?)"],
+  [/^'(.*)' non esiste \(nome sbagliato o manca la dichiarazione\?\)$/, "'$1' does not exist (wrong name or missing declaration?)"],
+  [/^manca la funzione void automazioni\(\) \{ \.\.\. \}$/, "the function void automazioni() { ... } is missing"],
+  [/^troppi quando\(\)\/ogni\(\)\/cambiato\(\) \(massimo (\d+)\)$/, "too many quando()/ogni()/cambiato() (at most $1)"],
+  [/^avviso\(\): manca il valore per (.*)$/, "avviso(): missing value for $1"],
+  [/^accesso non valido o script troppo lungo$/, "invalid access or script too long"],
+  [/^memoria insufficiente$/i, "not enough memory"],
+  [/^errore sconosciuto$/, "unknown error"],
+  // Alexa
+  [/^Alexa attiva: ora collega un Echo$/, "Alexa on: now link an Echo"],
+  [/^Alexa spenta$/, "Alexa off"],
+  [/^Collegamento Alexa aperto per 5 minuti: .*/, 'Alexa linking open for 5 minutes: say "Alexa, discover devices"'],
+  // aggiornamento del firmware
+  [/^In attesa che (.*) si svegli \(.*\)$/, "Waiting for $1 to wake up (5 minutes at most; a contact or a PIR wakes up at once if you trigger it)"],
+  [/^(.*) aggiornat[ao] in (\d+) s: si riavvia$/, (_, n, s) => `${T(n)} updated in ${s} s: restarting`],
+  [/^(ESP rete|Pagina web) aggiornata: riavvio tra 2 secondi$/, (_, n) => `${T(n)} updated: restarting in 2 seconds`],
+  [/^Aggiornamento di (.*) non riuscito: (.*)$/, (_, n, w) => `Update of ${T(n)} failed: ${tr(w)}`],
+  [/^Aggiornamento rifiutato: (.*)$/, "Update refused: $1"],
+  [/^Errore di scrittura: (.*)$/, "Write error: $1"],
+  [/^Verifica fallita: (.*)$/, "Check failed: $1"],
+  [/^Il file non è un firmware di ESP-NOW Home .*/, "The file is not an ESP-NOW Home firmware that can be updated over the network (firmware.bin built with the OTA version)"],
+  [/^Il file non è un firmware per l'ESP rete \(ESP32-S3\)$/, "The file is not a firmware for the ESP rete (ESP32-S3)"],
+  [/^Questo è il firmware (.*), non (.*)$/, (_, a, b) => `This is the firmware ${role(a)}, not ${role(b)}`],
+  [/^(.*) è un dispositivo WiFi \(HMI\): si aggiorna da ESPHome$/, "$1 is a WiFi device (HMI): it is updated from ESPHome"],
+  [/^Questo firmware è per un nodo (.*), (.*) è un nodo (.*)$/, "This firmware is for a $1 node, $2 is a $3 node"],
+  [/^Questo firmware è per un sensore (a batteria|alimentato da USB), (.*) è (a batteria|alimentato da USB)(.*)$/,
+    (_, a, n, b, x) => `This firmware is for a ${a[0] === "a" ? "battery" : "USB-powered"} sensor, ${n} is ${b[0] === "a" ? "on battery (use the _batt environment)" : "USB-powered (use the environment without _batt)"}`],
+  [/^C'è già un aggiornamento in corso$/, "An update is already running"],
+  [/^Manca la lunghezza del file$/, "The file length is missing"],
+  [/^Indica il dispositivo: .*/, "Choose the device: dev=rete, fs, radio or the node id"],
+  [/^File troppo grande$/, "File too large"],
+  [/^File più lungo del previsto$/i, "File longer than expected"],
+  [/^File ricevuto: invio in corso$/, "File received: sending"],
+  [/^Nessun file ricevuto$/, "No file received"],
+  [/^Dispositivo rimosso$/i, "Device removed"],
+  [/^il dispositivo rifiuta l'aggiornamento .*/, "the device refuses the update (file too large or firmware without OTA: it must be loaded once with the cable)"],
+  [/^verifica fallita sul dispositivo: .*/, "check failed on the device: firmware damaged or for another chip"],
+  [/^errore di scrittura sul dispositivo$/, "write error on the device"],
+  [/^il dispositivo non risponde$/, "the device does not answer"],
+  [/^il sensore non si è svegliato$/, "the sensor did not wake up"],
+  [/^la radio non conosce il dispositivo$/, "the radio does not know the device"],
+  [/^la radio si è riavviata$/, "the radio restarted"],
+  [/^annullato( dalla console)?$/, (_, c) => c ? "cancelled from the console" : "cancelled"],
+  [/^trasferimento (interrotto|incompleto)$/, (_, w) => w === "interrotto" ? "transfer interrupted" : "transfer incomplete"],
+  // dispositivi (in fondo: "(.*) non risponde" prenderebbe anche i messaggi dell'aggiornamento)
+  [/^Coda verso la radio piena: comando non inviato$/, "Queue to the radio full: command not sent"],
+  [/^Finestra di abbinamento chiusa: riaprila$/, "Pairing window closed: open it again"],
+  [/^Dispositivo non valido$/, "Invalid device"],
+  [/^Registro pieno \(massimo (\d+) dispositivi\)$/, "Registry full (at most $1 devices)"],
+  [/^(.*) rimosso\. Per riabbinarlo resetta il sensore: .*/, "$1 removed. To pair it again reset the sensor: press RESET and right after hold BOOT for 5 s"],
+  [/^(.*) rimosso, ma non ha risposto: resettalo a mano \(tasto 5 s\)$/, "$1 removed, but it did not answer: reset it by hand (button 5 s)"],
+  [/^(.*) rimosso$/, "$1 removed"],
+  [/^(.*): canale (\d+) inesistente$/, "$1: channel $2 does not exist"],
+  [/^(.*): batteria scarica \((.*) V\)$/, "$1: battery low ($2 V)"],
+  [/^(.*): comando rifiutato \(codice (\d+)\)$/, "$1: command refused (code $2)"],
+  [/^(.*): troppi comandi in coda$/, "$1: too many queued commands"],
+  [/^(.*) non risponde$/, "$1 does not answer"],
+  // motivi dell'ultimo riavvio (web.cpp, wifiJson)
+  [/^sconosciuto$/, "unknown"], [/^accensione$/, "power on"], [/^pin esterno$/, "external pin"], [/^software$/, "software"],
+  [/^errore \(panic\)$/, "error (panic)"], [/^watchdog (interrupt|task)$/, "watchdog $1"], [/^deep sleep$/, "deep sleep"],
+  [/^calo di tensione$/, "brownout"], [/^altro$/, "other"],
+];
+function role(s) {
+  return {"dell'ESP rete": "of the ESP rete", "della radio": "of the radio", "di un nodo ESP32": "of an ESP32 node",
+          "di un nodo ESP-01S (ESP8266)": "of an ESP-01S node (ESP8266)", "sconosciuto": "unknown"}[s] || s;
+}
+function tr(s) {
+  if (LANG !== "en" || !s) return s;
+  for (const [re, rep] of SRV) if (re.test(s)) return s.replace(re, rep);
+  return s;
+}
+// testi fissi dell'HTML: si ricorda l'originale italiano di ogni testo e attributo, così si torna indietro
+const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#banners,#toasts,#pairBody,#casaProv";
+function translateStatic() {
+  document.documentElement.lang = LANG;
+  document.title = T("Casa");
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) {
+    if (n.parentElement.closest(SKIP)) continue;
+    const o = ORIG.get(n) ?? n.nodeValue, k = o.trim();
+    if (!k || !EN[k]) continue;
+    ORIG.set(n, o);
+    n.nodeValue = LANG === "en" ? o.replace(k, () => EN[k]) : o;
+  }
+  document.querySelectorAll("[title],[aria-label],[placeholder]").forEach(el => {
+    if (el.closest(SKIP)) return;
+    let o = ORIG.get(el);
+    if (!o) { o = {}; for (const a of ["title", "aria-label", "placeholder"]) if (el.hasAttribute(a)) o[a] = el.getAttribute(a); ORIG.set(el, o); }
+    for (const a in o) el.setAttribute(a, T(o[a]));
+  });
+}
+
 const S = { nodes: new Map(), pair: {open:false,left:0,found:[]}, wifi: {}, ota: {}, casa: {}, fan: {}, script: {}, alexa: {}, defaultPin: false, connected: false, authed: false };
 let ws, pairTimer, pairDeadline = 0, editId = 0, acceptN = -1, otaXhr = null;
 const pending = new Map();   // "id/ch" -> timeout
@@ -472,7 +739,7 @@ const handlers = {
     } else {
       S.authed = false;
       localStorage.removeItem("token");
-      showLogin(m.err || "");
+      showLogin(tr(m.err || ""));
     }
   },
   snapshot(m) {
@@ -510,7 +777,7 @@ const handlers = {
   fan(m) { S.fan = m.fan || {}; renderFan(); },
   alexa(m) { S.alexa = m.alexa || {}; alexaDeadline = Date.now() + (S.alexa.link || 0) * 1000; renderAlexa(); },
   script(m) { S.script = m.script || {}; renderBanners(); if ($("#autoDlg").open) autoShowState(); },
-  msg(m) { toast(m.text, m.error); },
+  msg(m) { toast(tr(m.text), m.error); },
 };
 
 // ---------------- Accesso ----------------
@@ -532,16 +799,16 @@ function renderAll() { renderBanners(); renderRooms(); renderPair(); renderWifi(
 
 function renderBanners() {
   const b = [];
-  if (!S.connected) b.push(`Collegamento con la casa perso, riprovo…`);
+  if (!S.connected) b.push(T("Collegamento con la casa perso, riprovo…"));
   else {
     if (S.wifi.ap && !S.wifi.connected) b.push(S.wifi.configured
-      ? `Non riesco a collegarmi al WiFi “${esc(S.wifi.ssid)}”. <button data-act="settings">Controlla il WiFi</button>`
-      : `WiFi di casa non ancora configurato. <button data-act="settings">Configura</button>`);
-    if (S.casa.auto === false) b.push(`Automazioni disattivate: l'ESP rete si è bloccata più volte. Correggi automazioni.cpp e ricarica il firmware.`);
-    if (S.casa.timeOk && S.casa.lat == null) b.push(`Posizione della casa non impostata: alba e tramonto non disponibili. <button data-act="settings">Imposta</button>`);
+      ? `${T("Non riesco a collegarmi al WiFi “{0}”.", esc(S.wifi.ssid))} <button data-act="settings">${T("Controlla il WiFi")}</button>`
+      : `${T("WiFi di casa non ancora configurato.")} <button data-act="settings">${T("Configura")}</button>`);
+    if (S.casa.auto === false) b.push(T("Automazioni disattivate: l'ESP rete si è bloccata più volte. Correggi automazioni.cpp e ricarica il firmware."));
+    if (S.casa.timeOk && S.casa.lat == null) b.push(`${T("Posizione della casa non impostata: alba e tramonto non disponibili.")} <button data-act="settings">${T("Imposta")}</button>`);
     if (S.script.salvato && !S.script.attivo && S.script.errore)
-      b.push(`Automazioni della pagina ferme${S.script.riga ? ` (riga ${S.script.riga})` : ""}: ${esc(S.script.errore)}. <button data-act="auto">Apri</button>`);
-    if (S.ota.active) b.push(`${esc(otaLine(S.ota))} <button data-act="settings">Dettagli</button>`);
+      b.push(`${T("Automazioni della pagina ferme{0}: {1}.", S.script.riga ? T(" (riga {0})", S.script.riga) : "", esc(tr(S.script.errore)))} <button data-act="auto">${T("Apri")}</button>`);
+    if (S.ota.active) b.push(`${esc(otaLine(S.ota))} <button data-act="settings">${T("Dettagli")}</button>`);
   }
   $("#banners").innerHTML = b.map(t => `<div class="banner">${t}</div>`).join("");
   $("#connDot").classList.toggle("on", S.connected && S.authed);
@@ -549,15 +816,15 @@ function renderBanners() {
 
 function signal(rssi) {
   if (rssi == null) return "";
-  return rssi > -60 ? "segnale ottimo" : rssi > -72 ? "segnale buono" : rssi > -82 ? "segnale debole" : "segnale scarso";
+  return T(rssi > -60 ? "segnale ottimo" : rssi > -72 ? "segnale buono" : rssi > -82 ? "segnale debole" : "segnale scarso");
 }
 
 function statusText(n) {
   switch (n.status) {
-    case "online": return [n.battery ? `A batteria · ${signal(n.rssi)}` : n.wifi ? `Online · WiFi ${signal(n.rssi)}` : `Online · ${signal(n.rssi)}`, false];
-    case "offline": return ["Non raggiungibile", true];
-    case "attesa": return ["In attesa di conferma…", false];
-    default: return ["Non ancora sentito", true];
+    case "online": return [T(n.battery ? "A batteria · {0}" : n.wifi ? "Online · WiFi {0}" : "Online · {0}", signal(n.rssi)), false];
+    case "offline": return [T("Non raggiungibile"), true];
+    case "attesa": return [T("In attesa di conferma…"), false];
+    default: return [T("Non ancora sentito"), true];
   }
 }
 
@@ -572,13 +839,13 @@ function renderRooms() {
   $("#roomList").innerHTML = names.filter(Boolean).map(r => `<option value="${esc(r)}">`).join("");
 
   if (!S.nodes.size) {
-    $("#rooms").innerHTML = `<div class="empty"><p>Nessun dispositivo.</p>
-      <button class="btn primary" data-act="add">Aggiungi il primo</button></div>`;
+    $("#rooms").innerHTML = `<div class="empty"><p>${T("Nessun dispositivo.")}</p>
+      <button class="btn primary" data-act="add">${T("Aggiungi il primo")}</button></div>`;
     return;
   }
   $("#rooms").innerHTML = names.map(r => {
     const list = rooms.get(r).sort((a, b) => a.name.localeCompare(b.name, "it"));
-    return `<h2>${esc(r || "Senza stanza")}</h2><div class="grid">${list.map(card).join("")}</div>`;
+    return `<h2>${esc(r || T("Senza stanza"))}</h2><div class="grid">${list.map(card).join("")}</div>`;
   }).join("");
 }
 
@@ -590,7 +857,7 @@ function card(n) {
     const on = n.on || [];
     const sw = ch => {
       const isOn = !!on[ch], p = pending.has(`${n.id}/${ch}`);
-      const label = n.channels > 1 ? `Canale ${ch + 1}` : (isOn ? "Acceso" : "Spento");
+      const label = n.channels > 1 ? T("Canale {0}", ch + 1) : T(isOn ? "Acceso" : "Spento");
       return `<button class="switch ${isOn ? "on" : ""} ${p ? "pending" : ""}" data-act="switch" data-id="${n.id}" data-ch="${ch}"
         ${usable && n.on ? "" : "disabled"} aria-pressed="${isOn}"><span>${label}</span><span class="knob"></span></button>`;
     };
@@ -601,53 +868,53 @@ function card(n) {
     body = n.temp != null
       ? `<div class="reading"><span class="big">${n.temp.toFixed(1)}<small>°C</small></span>
          <span class="big muted2">${Math.round(n.hum)}<small>%</small></span></div>`
-      : `<div class="status">In attesa della prima lettura</div>`;
+      : `<div class="status">${T("In attesa della prima lettura")}</div>`;
   } else if (n.typeId === 7) {
     // motore: posizione, cursore, Chiudi / Ferma / Apri
-    if (n.pos == null) body = `<div class="status">In attesa della posizione</div>`;
+    if (n.pos == null) body = `<div class="status">${T("In attesa della posizione")}</div>`;
     else {
-      const st = n.moving ? `${n.moving === 1 ? "Apre" : "Chiude"} → ${n.target} %` : n.pos === 0 ? "Chiuso" : n.pos === 100 ? "Aperto" : "Fermo";
-      const note = n.autocal ? `<div class="status">Taratura automatica in corso…</div>`
-                 : n.uncertain ? `<div class="status bad">Posizione incerta: da ritarare</div>`
-                 : !n.calibrated ? `<div class="status">Da tarare (⋯ → Taratura)</div>` : "";
+      const st = n.moving ? `${T(n.moving === 1 ? "Apre" : "Chiude")} → ${n.target} %` : T(n.pos === 0 ? "Chiuso" : n.pos === 100 ? "Aperto" : "Fermo");
+      const note = n.autocal ? `<div class="status">${T("Taratura automatica in corso…")}</div>`
+                 : n.uncertain ? `<div class="status bad">${T("Posizione incerta: da ritarare")}</div>`
+                 : !n.calibrated ? `<div class="status">${T("Da tarare (⋯ → Taratura)")}</div>` : "";
       const dis = usable ? "" : "disabled";
       body = `${note}<div class="motor">
         <div class="mtop"><span class="big">${n.pos}<small>%</small></span><span class="mstate">${st}</span></div>
-        <input type="range" class="mslider" min="0" max="100" step="1" value="${n.moving ? n.target : n.pos}" data-id="${n.id}" aria-label="Posizione di ${esc(n.name)}" ${dis}>
+        <input type="range" class="mslider" min="0" max="100" step="1" value="${n.moving ? n.target : n.pos}" data-id="${n.id}" aria-label="${T("Posizione di {0}", esc(n.name))}" ${dis}>
         <div class="mbtns">
-          <button class="btn" data-act="mmove" data-id="${n.id}" data-pct="0" ${dis} aria-label="Chiudi">▼</button>
-          <button class="btn" data-act="mstop" data-id="${n.id}" ${dis} aria-label="Ferma">■</button>
-          <button class="btn" data-act="mmove" data-id="${n.id}" data-pct="100" ${dis} aria-label="Apri">▲</button>
+          <button class="btn" data-act="mmove" data-id="${n.id}" data-pct="0" ${dis} aria-label="${T("Chiudi")}">▼</button>
+          <button class="btn" data-act="mstop" data-id="${n.id}" ${dis} aria-label="${T("Ferma")}">■</button>
+          <button class="btn" data-act="mmove" data-id="${n.id}" data-pct="100" ${dis} aria-label="${T("Apri")}">▲</button>
         </div></div>`;
     }
   } else if (n.typeId === 6) {
     // sensori riconosciuti da soli: temperatura e umidità in grande, le altre misure sotto
     const m = n.meas || {};
-    if (!Object.keys(m).length) body = `<div class="status">${n.kinds ? "In attesa della lettura" : "In attesa della prima lettura"}</div>`;
+    if (!Object.keys(m).length) body = `<div class="status">${T(n.kinds ? "In attesa della lettura" : "In attesa della prima lettura")}</div>`;
     else {
       let big = "";
       if (m.temp != null) big += `<span class="big">${m.temp.toFixed(1)}<small>°C</small></span>`;
       if (m.hum != null) big += `<span class="big muted2">${Math.round(m.hum)}<small>%</small></span>`;
-      const rows = MEAS_ROWS.filter(([k]) => m[k] != null).map(([k, label, fmt]) => `<dt>${label}</dt><dd>${fmt(m[k])}</dd>`).join("");
+      const rows = MEAS_ROWS.filter(([k]) => m[k] != null).map(([k, label, fmt]) => `<dt>${T(label)}</dt><dd>${fmt(m[k])}</dd>`).join("");
       body = (big ? `<div class="reading">${big}</div>` : "") + (rows ? `<dl class="meas${big ? "" : " alone"}">${rows}</dl>` : "");
     }
   } else if (n.typeId === 5) {
     body = n.ip && n.camKey
-      ? `<button class="camthumb" data-act="cam" data-id="${n.id}" aria-label="Apri ${esc(n.name)}"><img data-cam="${n.id}" alt="" src="${camUrl(n, "/foto.jpg", camT)}"></button>`
-      : `<div class="status">In attesa del collegamento</div>`;
+      ? `<button class="camthumb" data-act="cam" data-id="${n.id}" aria-label="${T("Apri {0}", esc(n.name))}"><img data-cam="${n.id}" alt="" src="${camUrl(n, "/foto.jpg", camT)}"></button>`
+      : `<div class="status">${T("In attesa del collegamento")}</div>`;
     if (n.active != null)
-      body += `<div class="binary ${n.active ? "on" : ""}" style="margin-top:8px"><span>${n.active ? "Movimento" : "Nessun movimento"}</span><small>${since(n.since + (Date.now() - n._t) / 1000)}</small></div>`;
+      body += `<div class="binary ${n.active ? "on" : ""}" style="margin-top:8px"><span>${T(n.active ? "Movimento" : "Nessun movimento")}</span><small>${since(n.since + (Date.now() - n._t) / 1000)}</small></div>`;
   } else if (n.typeId === 3 || n.typeId === 4) {
-    if (n.active == null) body = `<div class="status">In attesa della prima lettura</div>`;
+    if (n.active == null) body = `<div class="status">${T("In attesa della prima lettura")}</div>`;
     else {
-      const txt = n.typeId === 3 ? (n.active ? "Movimento" : "Nessun movimento") : (n.active ? "Aperto" : "Chiuso");
+      const txt = T(n.typeId === 3 ? (n.active ? "Movimento" : "Nessun movimento") : (n.active ? "Aperto" : "Chiuso"));
       body = `<div class="binary ${n.active ? "on" : ""}"><span>${txt}</span><small>${since(n.since + (Date.now() - n._t) / 1000)}</small></div>`;
     }
   }
-  if (n.batt) body += `<div class="batt ${n.lowBatt ? "low" : ""}">${battIcon} ${(n.batt / 1000).toFixed(2)} V${n.lowBatt ? " · scarica" : ""}</div>`;
+  if (n.batt) body += `<div class="batt ${n.lowBatt ? "low" : ""}">${battIcon} ${(n.batt / 1000).toFixed(2)} V${n.lowBatt ? T(" · scarica") : ""}</div>`;
   return `<div class="card ${usable ? "" : "unavailable"}">
     <div class="card-top"><div class="card-name">${esc(n.name)}</div>
-      <button class="more" data-act="edit" data-id="${n.id}" aria-label="Modifica ${esc(n.name)}">⋯</button></div>
+      <button class="more" data-act="edit" data-id="${n.id}" aria-label="${T("Modifica {0}", esc(n.name))}">⋯</button></div>
     <div class="status ${bad ? "bad" : ""}">${st}</div>${body}</div>`;
 }
 
@@ -656,10 +923,10 @@ const battIcon = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" st
 // "da 5 min": il server manda i secondi dall'ultimo cambio; si aggiorna con il tempo della pagina
 function since(s) {
   if (s == null) return "";
-  if (s < 60) return "adesso";
-  if (s < 3600) return `da ${Math.floor(s / 60)} min`;
-  if (s < 86400) return `da ${Math.floor(s / 3600)} h`;
-  return `da ${Math.floor(s / 86400)} g`;
+  if (s < 60) return T("adesso");
+  if (s < 3600) return T("da {0} min", Math.floor(s / 60));
+  if (s < 86400) return T("da {0} h", Math.floor(s / 3600));
+  return T("da {0} g", Math.floor(s / 86400));
 }
 
 // ---------------- Comandi sui relè ----------------
@@ -691,10 +958,10 @@ function renderPair() {
     if (!c) { acceptN = -1; return renderPair(); }
     body.innerHTML = `<form class="dlg" style="padding:0" id="acceptForm">
       <p class="muted">${esc(typeLabel(c.type, c.channels))} · ${esc(c.mac)}</p>
-      <label>Nome <input id="accName" maxlength="23" required value="${esc(c.known || "")}" placeholder="es. Luce cucina"></label>
-      <label>Stanza <input id="accRoom" maxlength="15" list="roomList" placeholder="es. Cucina"></label>
-      <div class="row"><button class="btn" type="button" data-act="accept-back">Indietro</button>
-      <button class="btn primary" type="submit">Aggiungi</button></div></form>`;
+      <label>${T("Nome")} <input id="accName" maxlength="23" required value="${esc(c.known || "")}" placeholder="${T("es. Luce cucina")}"></label>
+      <label>${T("Stanza")} <input id="accRoom" maxlength="15" list="roomList" placeholder="${T("es. Cucina")}"></label>
+      <div class="row"><button class="btn" type="button" data-act="accept-back">${T("Indietro")}</button>
+      <button class="btn primary" type="submit">${T("Aggiungi")}</button></div></form>`;
     $("#accName").focus();
     $("#acceptForm").onsubmit = e => {
       e.preventDefault();
@@ -705,18 +972,18 @@ function renderPair() {
     return;
   }
   if (!p.open) {
-    body.innerHTML = `<p class="muted">La ricerca è chiusa.</p>
-      <button class="btn primary" data-act="pair-start">Cerca di nuovo (60 s)</button>`;
+    body.innerHTML = `<p class="muted">${T("La ricerca è chiusa.")}</p>
+      <button class="btn primary" data-act="pair-start">${T("Cerca di nuovo (60 s)")}</button>`;
     return;
   }
   const found = p.found.length
     ? `<div class="list">${p.found.map(f => `<button class="item" data-act="accept" data-n="${f.n}">
-        <span class="grow">${esc(typeLabel(f.type, f.channels))}${f.known ? ` · già “${esc(f.known)}”` : ""}
-        <small>${esc(f.mac)} · ${signal(f.rssi)}</small></span><span>Aggiungi ›</span></button>`).join("")}</div>`
-    : `<p class="muted"><span class="spinner"></span>&nbsp; In ascolto…</p>`;
-  body.innerHTML = `<p class="muted">Accendi il nuovo dispositivo, oppure tieni premuto il suo tasto per 5 secondi.
-    Ricerca attiva ancora per <b class="countdown" id="pairLeft"></b>.</p>${found}
-    <button class="btn" data-act="pair-stop">Smetti di cercare</button>`;
+        <span class="grow">${esc(typeLabel(f.type, f.channels))}${f.known ? T(" · già “{0}”", esc(f.known)) : ""}
+        <small>${esc(f.mac)} · ${signal(f.rssi)}</small></span><span>${T("Aggiungi ›")}</span></button>`).join("")}</div>`
+    : `<p class="muted"><span class="spinner"></span>&nbsp; ${T("In ascolto…")}</p>`;
+  body.innerHTML = `<p class="muted">${T("Accendi il nuovo dispositivo, oppure tieni premuto il suo tasto per 5 secondi.")}
+    ${T("Ricerca attiva ancora per")} <b class="countdown" id="pairLeft"></b>.</p>${found}
+    <button class="btn" data-act="pair-stop">${T("Smetti di cercare")}</button>`;
   const tick = () => {
     const s = Math.max(0, Math.round((pairDeadline - Date.now()) / 1000));
     const el = $("#pairLeft"); if (el) el.textContent = `${s} s`;
@@ -733,8 +1000,8 @@ const MEAS_ROWS = [
   ["gas", "Aria", v => `${v.toFixed(0)} kΩ`],
 ];
 function typeLabel(t, ch) {
-  return t === "telecamera" ? "Telecamera" : t === "rele" ? (ch > 1 ? `Relè ${ch} canali` : "Relè") : t === "temp/umid" ? "Temperatura e umidità" : t === "sensori" ? "Sensori" : t === "motore" ? "Motore passo-passo"
-    : t === "PIR" ? "Sensore di movimento" : t === "contatto" ? "Contatto porta/finestra" : t;
+  return t === "telecamera" ? T("Telecamera") : t === "rele" ? (ch > 1 ? T("Relè {0} canali", ch) : T("Relè")) : t === "temp/umid" ? T("Temperatura e umidità") : t === "sensori" ? T("Sensori") : t === "motore" ? T("Motore passo-passo")
+    : t === "PIR" ? T("Sensore di movimento") : t === "contatto" ? T("Contatto porta/finestra") : t;
 }
 
 // ---------------- Modifica ----------------
@@ -756,21 +1023,22 @@ function openEdit(id) {
   $("#editPower").dataset.orig = n.powerOn || "";
   fillEditInfo(n);
   delete $("#removeBtn").dataset.armed;
-  $("#removeBtn").textContent = "Rimuovi dispositivo";
+  $("#removeBtn").textContent = T("Rimuovi dispositivo");
   $("#editDlg").showModal();
 }
 function fillEditInfo(n) {
   if (n.typeId === 7) {
     $("#autoCalBtn").disabled = !(n.ends & 1) || !!n.moving;
-    $("#autoCalBtn").textContent = n.ends === 3 ? "Taratura automatica" : "Trova lo 0 % (finecorsa)";
+    $("#autoCalBtn").textContent = T(n.ends === 3 ? "Taratura automatica" : "Trova lo 0 % (finecorsa)");
   }
-  $("#editInfo").innerHTML = `<dt>Tipo</dt><dd>${esc(typeLabel(n.type, n.channels))}</dd>
-    <dt>Stato</dt><dd>${esc(statusText(n)[0])}${n.rssi != null ? ` (${n.rssi} dBm)` : ""}</dd>
-    ${n.typeId === 7 && n.pos != null ? `<dt>Posizione</dt><dd>${n.pos} % (passo ${n.steps} di ${n.travel})${n.reversed ? " · verso invertito" : ""}</dd>
-      <dt>Switch</dt><dd>chiuso ${n.atClosed ? "<b>premuto</b>" : "libero"} · aperto ${n.atOpen ? "<b>premuto</b>" : "libero"}${n.ends ? "" : " (non in uso)"}</dd>` : ""}
-    ${n.sensors?.length ? `<dt>Sensori</dt><dd>${esc(n.sensors.join(", "))}</dd>` : ""}
-    ${n.meas?.soundPeak != null ? `<dt>Picco di rumore</dt><dd>${Math.round(n.meas.soundPeak)} / 100</dd>` : ""}
-    ${n.batt ? `<dt>Batteria</dt><dd>${(n.batt / 1000).toFixed(2)} V${n.lowBatt ? " (scarica)" : ""}</dd>` : ""}
+  const sw = on => on ? `<b>${T("premuto")}</b>` : T("libero");
+  $("#editInfo").innerHTML = `<dt>${T("Tipo")}</dt><dd>${esc(typeLabel(n.type, n.channels))}</dd>
+    <dt>${T("Stato")}</dt><dd>${esc(statusText(n)[0])}${n.rssi != null ? ` (${n.rssi} dBm)` : ""}</dd>
+    ${n.typeId === 7 && n.pos != null ? `<dt>${T("Posizione")}</dt><dd>${T("{0} % (passo {1} di {2})", n.pos, n.steps, n.travel)}${n.reversed ? T(" · verso invertito") : ""}</dd>
+      <dt>Switch</dt><dd>${T("chiuso")} ${sw(n.atClosed)} · ${T("aperto")} ${sw(n.atOpen)}${n.ends ? "" : T(" (non in uso)")}</dd>` : ""}
+    ${n.sensors?.length ? `<dt>${T("Sensori")}</dt><dd>${esc(n.sensors.join(", "))}</dd>` : ""}
+    ${n.meas?.soundPeak != null ? `<dt>${T("Picco di rumore")}</dt><dd>${Math.round(n.meas.soundPeak)} / 100</dd>` : ""}
+    ${n.batt ? `<dt>${T("Batteria")}</dt><dd>${(n.batt / 1000).toFixed(2)} V${n.lowBatt ? T(" (scarica)") : ""}</dd>` : ""}
     <dt>ID</dt><dd>${n.id}</dd><dt>MAC</dt><dd>${esc(n.mac)}</dd>`;
 }
 $("#editEnds").onchange = () => send({cmd: "calib", id: editId, what: "ends", value: +$("#editEnds").value});
@@ -789,8 +1057,8 @@ $("#removeBtn").onclick = () => {
   const b = $("#removeBtn");
   if (!b.dataset.armed) {
     b.dataset.armed = "1";
-    b.textContent = "Tocca di nuovo per rimuovere (andrà riabbinato)";
-    setTimeout(() => { delete b.dataset.armed; b.textContent = "Rimuovi dispositivo"; }, 4000);
+    b.textContent = T("Tocca di nuovo per rimuovere (andrà riabbinato)");
+    setTimeout(() => { delete b.dataset.armed; b.textContent = T("Rimuovi dispositivo"); }, 4000);
     return;
   }
   send({cmd:"remove", id: editId});
@@ -802,40 +1070,40 @@ function openSettings() { renderWifi(); renderAlexa(); fillCasa(); fillFan(); fi
 function renderWifi() {
   const w = S.wifi;
   if (!w) return;
-  let rows = `<dt>Rete</dt><dd>${w.configured ? esc(w.ssid) : "non configurata"}</dd>
-    <dt>Stato</dt><dd>${w.connected ? `collegato (${signal(w.rssi)})` : "non collegato"}</dd>`;
-  if (w.connected) rows += `<dt>Indirizzo</dt><dd>http://${esc(w.host)} · ${esc(w.ip)}</dd>`;
+  let rows = `<dt>${T("Rete")}</dt><dd>${w.configured ? esc(w.ssid) : T("non configurata")}</dd>
+    <dt>${T("Stato")}</dt><dd>${w.connected ? T("collegato ({0})", signal(w.rssi)) : T("non collegato")}</dd>`;
+  if (w.connected) rows += `<dt>${T("Indirizzo")}</dt><dd>http://${esc(w.host)} · ${esc(w.ip)}</dd>`;
   if (w.mac) rows += `<dt>MAC</dt><dd>${esc(w.mac)}</dd>`;
-  if (w.radioMac) rows += `<dt>MAC radio</dt><dd>${esc(w.radioMac)}</dd>`;
+  if (w.radioMac) rows += `<dt>${T("MAC radio")}</dt><dd>${esc(w.radioMac)}</dd>`;
   if (w.uptime != null) {
     const u = w.uptime, gg = Math.floor(u / 86400), hh = Math.floor(u % 86400 / 3600), mm = Math.floor(u % 3600 / 60);
-    rows += `<dt>Accesa da</dt><dd>${gg ? gg + " g " : ""}${hh} h ${mm} min · ultimo riavvio: ${esc(w.reset)}</dd>`;
+    rows += `<dt>${T("Accesa da")}</dt><dd>${gg ? T("{0} g ", gg) : ""}${hh} h ${mm} min · ${T("ultimo riavvio")}: ${esc(tr(w.reset))}</dd>`;
   }
-  if (w.ap) rows += `<dt>Configurazione</dt><dd>rete “${esc(w.apSsid)}” attiva</dd>`;
+  if (w.ap) rows += `<dt>${T("Configurazione")}</dt><dd>${T("rete “{0}” attiva", esc(w.apSsid))}</dd>`;
   $("#wifiInfo").innerHTML = rows;
   if (!$("#wifiSsid").value && w.ssid) $("#wifiSsid").value = w.ssid;
 }
 function renderNets(nets) {
   $("#scanBtn").disabled = false;
-  $("#scanBtn").textContent = "Cerca reti";
+  $("#scanBtn").textContent = T("Cerca reti");
   const seen = new Set();
   nets = nets.sort((a, b) => b.rssi - a.rssi).filter(n => !seen.has(n.ssid) && seen.add(n.ssid));
   $("#netList").innerHTML = nets.length ? nets.map(n => `<button type="button" class="item" data-act="net" data-ssid="${esc(n.ssid)}">
-    <span class="grow">${esc(n.ssid)}<small>${signal(n.rssi)}${n.lock ? "" : " · aperta"}</small></span></button>`).join("")
-    : `<p class="muted">Nessuna rete trovata.</p>`;
+    <span class="grow">${esc(n.ssid)}<small>${signal(n.rssi)}${n.lock ? "" : T(" · aperta")}</small></span></button>`).join("")
+    : `<p class="muted">${T("Nessuna rete trovata.")}</p>`;
 }
 $("#scanBtn").onclick = () => {
   $("#scanBtn").disabled = true;
-  $("#scanBtn").innerHTML = `<span class="spinner"></span>&nbsp; Ricerca…`;
+  $("#scanBtn").innerHTML = `<span class="spinner"></span>&nbsp; ${T("Ricerca…")}`;
   send({cmd:"wifi_scan"});
 };
 $("#wifiForm").onsubmit = e => {
   e.preventDefault();
   // niente confirm(): i mini-browser delle reti di configurazione spesso lo bloccano in silenzio
   const ssid = $("#wifiSsid").value.trim();
-  if (!S.connected) { toast("Collegamento con la casa perso: ricarica la pagina", true); return; }
+  if (!S.connected) { toast(T("Collegamento con la casa perso: ricarica la pagina"), true); return; }
   send({cmd:"wifi", ssid, pass: $("#wifiPass").value});
-  toast(`Invio… poi collegati al WiFi di casa e apri http://${S.wifi.host || "esp-now-home.local"}`);
+  toast(T("Invio… poi collegati al WiFi di casa e apri http://{0}", S.wifi.host || "esp-now-home.local"));
 };
 $("#pinForm").onsubmit = e => {
   e.preventDefault();
@@ -848,15 +1116,15 @@ $("#logoutBtn").onclick = () => { localStorage.removeItem("token"); location.rel
 const PROVINCE = [["Agrigento",37.311,13.576],["Alessandria",44.913,8.615],["Ancona",43.616,13.519],["Aosta",45.737,7.315],["Arezzo",43.463,11.880],["Ascoli Piceno",42.854,13.575],["Asti",44.900,8.207],["Avellino",40.914,14.790],["Bari",41.117,16.872],["Barletta-Andria-Trani",41.320,16.282],["Belluno",46.140,12.217],["Benevento",41.130,14.782],["Bergamo",45.698,9.677],["Biella",45.566,8.054],["Bologna",44.494,11.343],["Bolzano",46.498,11.354],["Brescia",45.541,10.211],["Brindisi",40.632,17.936],["Cagliari",39.223,9.122],["Caltanissetta",37.490,14.062],["Campobasso",41.561,14.668],["Caserta",41.073,14.333],["Catania",37.502,15.087],["Catanzaro",38.910,16.587],["Chieti",42.351,14.168],["Como",45.808,9.085],["Cosenza",39.298,16.254],["Cremona",45.133,10.023],["Crotone",39.081,17.127],["Cuneo",44.384,7.543],["Enna",37.567,14.279],["Fermo",43.160,13.716],["Ferrara",44.838,11.620],["Firenze",43.770,11.256],["Foggia",41.462,15.545],["Forlì-Cesena",44.222,12.041],["Frosinone",41.640,13.351],["Genova",44.405,8.946],["Gorizia",45.941,13.622],["Grosseto",42.760,11.114],["Imperia",43.889,8.039],["Isernia",41.596,14.233],["L'Aquila",42.350,13.399],["La Spezia",44.102,9.824],["Latina",41.468,12.904],["Lecce",40.352,18.172],["Lecco",45.856,9.398],["Livorno",43.548,10.311],["Lodi",45.314,9.503],["Lucca",43.843,10.505],["Macerata",43.300,13.453],["Mantova",45.156,10.791],["Massa-Carrara",44.036,10.141],["Matera",40.666,16.604],["Messina",38.193,15.554],["Milano",45.464,9.190],["Modena",44.647,10.925],["Monza e Brianza",45.584,9.274],["Napoli",40.852,14.268],["Novara",45.446,8.622],["Nuoro",40.321,9.331],["Oristano",39.904,8.592],["Padova",45.406,11.877],["Palermo",38.116,13.361],["Parma",44.801,10.328],["Pavia",45.185,9.159],["Perugia",43.112,12.389],["Pesaro e Urbino",43.910,12.913],["Pescara",42.464,14.214],["Piacenza",45.052,9.693],["Pisa",43.716,10.402],["Pistoia",43.933,10.917],["Pordenone",45.956,12.660],["Potenza",40.640,15.806],["Prato",43.880,11.097],["Ragusa",36.926,14.725],["Ravenna",44.418,12.204],["Reggio Calabria",38.111,15.648],["Reggio Emilia",44.698,10.631],["Rieti",42.404,12.857],["Rimini",44.059,12.568],["Roma",41.903,12.496],["Rovigo",45.070,11.790],["Salerno",40.682,14.768],["Sassari",40.727,8.560],["Savona",44.309,8.477],["Siena",43.318,11.331],["Siracusa",37.075,15.286],["Sondrio",46.170,9.871],["Sud Sardegna",39.167,8.522],["Taranto",40.464,17.247],["Teramo",42.659,13.704],["Terni",42.563,12.643],["Torino",45.070,7.687],["Trapani",38.018,12.514],["Trento",46.070,11.121],["Treviso",45.666,12.245],["Trieste",45.650,13.777],["Udine",46.063,13.235],["Varese",45.820,8.825],["Venezia",45.440,12.316],["Verbano-Cusio-Ossola",45.922,8.552],["Vercelli",45.320,8.419],["Verona",45.438,10.992],["Vibo Valentia",38.676,16.101],["Vicenza",45.546,11.535],["Viterbo",42.420,12.107]];
 function renderCasa() {
   const c = S.casa || {};
-  let rows = `<dt>Ora</dt><dd>${c.timeOk ? new Date(c.now * 1000).toLocaleString("it-IT", {dateStyle: "short", timeStyle: "short"}) : "non ancora sincronizzata"}</dd>`;
-  rows += `<dt>Posizione</dt><dd>${c.lat != null ? `${esc(c.label)} (${c.lat}, ${c.lon})` : "non impostata"}</dd>`;
-  if (c.sunrise) rows += `<dt>Oggi</dt><dd>alba ${c.sunrise} · tramonto ${c.sunset}</dd>`;
-  rows += `<dt>Automazioni</dt><dd>${c.auto === false ? "disattivate (crash ripetuti)" : "attive"}</dd>`;
+  let rows = `<dt>${T("Ora")}</dt><dd>${c.timeOk ? new Date(c.now * 1000).toLocaleString(LANG === "en" ? "en-GB" : "it-IT", {dateStyle: "short", timeStyle: "short"}) : T("non ancora sincronizzata")}</dd>`;
+  rows += `<dt>${T("Posizione|casa")}</dt><dd>${c.lat != null ? `${esc(c.label)} (${c.lat}, ${c.lon})` : T("non impostata")}</dd>`;
+  if (c.sunrise) rows += `<dt>${T("Oggi")}</dt><dd>${T("alba {0} · tramonto {1}", c.sunrise, c.sunset)}</dd>`;
+  rows += `<dt>${T("Automazioni")}</dt><dd>${T(c.auto === false ? "disattivate (crash ripetuti)" : "attive")}</dd>`;
   $("#casaInfo").innerHTML = rows;
 }
 function fillCasa() {
   const sel = $("#casaProv");
-  if (!sel.options.length) sel.innerHTML = `<option value="">— scegli —</option>` + PROVINCE.map((p, k) => `<option value="${k}">${esc(p[0])}</option>`).join("");
+  if (!sel.options.length) sel.innerHTML = `<option value="">${T("— scegli —")}</option>` + PROVINCE.map((p, k) => `<option value="${k}">${esc(p[0])}</option>`).join("");
   const c = S.casa || {};
   const k = PROVINCE.findIndex(p => p[0] === c.label);
   sel.value = k >= 0 ? k : "";
@@ -871,7 +1139,7 @@ $("#casaProv").onchange = () => {
 $("#casaForm").onsubmit = e => {
   e.preventDefault();
   const lat = parseFloat($("#casaLat").value.replace(",", ".")), lon = parseFloat($("#casaLon").value.replace(",", "."));
-  if (isNaN(lat) || isNaN(lon)) { toast("Scegli una provincia o scrivi latitudine e longitudine", true); return; }
+  if (isNaN(lat) || isNaN(lon)) { toast(T("Scegli una provincia o scrivi latitudine e longitudine"), true); return; }
   send({cmd:"casa", label: $("#casaLabel").value.trim(), lat, lon});
 };
 
@@ -879,10 +1147,10 @@ $("#casaForm").onsubmit = e => {
 const FAN_MODE = {auto: "automatica", on: "sempre accesa", off: "spenta"};
 function renderFan() {
   const f = S.fan || {};
-  if (f.mode == null) { $("#fanInfo").innerHTML = `<dt>Stato</dt><dd>non disponibile</dd>`; return; }
-  $("#fanInfo").innerHTML = `<dt>Chip</dt><dd>${f.temp != null ? f.temp.toFixed(1) + " °C" : "lettura in corso"}</dd>
-    <dt>Ventola</dt><dd>${f.on ? "accesa" : "spenta"} · ${FAN_MODE[f.mode] || f.mode}</dd>
-    <dt>Collegamento</dt><dd>GPIO${f.pin} → modulo HW-517</dd>`;
+  if (f.mode == null) { $("#fanInfo").innerHTML = `<dt>${T("Stato")}</dt><dd>${T("non disponibile")}</dd>`; return; }
+  $("#fanInfo").innerHTML = `<dt>Chip</dt><dd>${f.temp != null ? f.temp.toFixed(1) + " °C" : T("lettura in corso")}</dd>
+    <dt>${T("Ventola")}</dt><dd>${T(f.on ? "accesa" : "spenta")} · ${T(FAN_MODE[f.mode] || f.mode)}</dd>
+    <dt>${T("Collegamento|ventola")}</dt><dd>${T("GPIO{0} → modulo HW-517", f.pin)}</dd>`;
 }
 function fillFan() {
   const f = S.fan || {};
@@ -892,7 +1160,7 @@ function fillFan() {
 $("#fanForm").onsubmit = e => {
   e.preventDefault();
   const onC = parseFloat($("#fanOn").value), offC = parseFloat($("#fanOff").value);
-  if (isNaN(onC) || isNaN(offC) || offC > onC - 3) { toast("La soglia di spegnimento deve stare almeno 3 °C sotto quella di accensione", true); return; }
+  if (isNaN(onC) || isNaN(offC) || offC > onC - 3) { toast(T("La soglia di spegnimento deve stare almeno 3 °C sotto quella di accensione"), true); return; }
   send({cmd: "fan", mode: $("#fanMode").value, onC, offC});
 };
 
@@ -904,16 +1172,16 @@ function renderAlexa() {
   $("#alexaBody").classList.toggle("hidden", !a.on);
   const echos = a.echos || [];
   $("#alexaList").innerHTML = echos.map(ip => `<div class="item"><span class="grow">Echo ${esc(ip)}</span>
-    <button class="btn" type="button" data-act="alexa-forget" data-ip="${esc(ip)}">Dimentica</button></div>`).join("");
+    <button class="btn" type="button" data-act="alexa-forget" data-ip="${esc(ip)}">${T("Dimentica")}</button></div>`).join("");
   clearInterval(alexaTimer);
   const tick = () => {
     const left = Math.max(0, Math.round((alexaDeadline - Date.now()) / 1000));
     $("#alexaLink").disabled = left > 0;
     $("#alexaStop").classList.toggle("hidden", !left);
-    $("#alexaLink").textContent = left > 0 ? `In attesa degli Echo… ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "Collega un Echo";
-    $("#alexaInfo").textContent = left > 0
+    $("#alexaLink").textContent = left > 0 ? T("In attesa degli Echo… {0}", `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`) : T("Collega un Echo");
+    $("#alexaInfo").textContent = T(left > 0
       ? "Adesso di' \"Alexa, cerca dispositivi\" (o dall'app Alexa: Dispositivi → + → Aggiungi dispositivo → Altro → Cerca). Gli Echo che cercano adesso vengono collegati."
-      : echos.length ? "Echo collegati (solo questi possono comandare i relè):" : "Nessun Echo collegato: premi \"Collega un Echo\".";
+      : echos.length ? "Echo collegati (solo questi possono comandare i relè):" : "Nessun Echo collegato: premi \"Collega un Echo\".");
     if (!left) clearInterval(alexaTimer);
   };
   tick();
@@ -932,7 +1200,7 @@ function otaEnv(n) {
 function fillOtaDevices() {
   const sel = $("#otaDev"), keep = sel.value;
   const nodes = [...S.nodes.values()].filter(n => !n.wifi).sort((a, b) => a.name.localeCompare(b.name, "it"));
-  sel.innerHTML = `<option value="rete">ESP rete</option><option value="fs">Pagina web</option><option value="radio">Radio</option>`
+  sel.innerHTML = `<option value="rete">ESP rete</option><option value="fs">${T("Pagina web")}</option><option value="radio">Radio</option>`
     + nodes.map(n => `<option value="${n.id}">${esc(n.name)}${n.room ? ` · ${esc(n.room)}` : ""}</option>`).join("");
   if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
   otaHint();
@@ -940,20 +1208,20 @@ function fillOtaDevices() {
 function otaHint() {
   const v = $("#otaDev").value, n = S.nodes.get(+v);
   const file = v === "rete" ? ".pio/build/rete/firmware.bin"
-    : v === "fs" ? ".pio/build/rete/littlefs.bin (si crea con: pio run -e rete -t buildfs)"
+    : v === "fs" ? ".pio/build/rete/littlefs.bin " + T("(si crea con: {0})", "pio run -e rete -t buildfs")
     : v === "radio" ? ".pio/build/radio/firmware.bin"
     : n ? `.pio/build/${otaEnv(n)}/firmware.bin` : "";
-  let t = `File: ${file}`;
-  if (n && n.battery) t += ". Il sensore lo riceve al prossimo risveglio (al massimo 5 minuti).";
+  let t = T("File: {0}", file);
+  if (n && n.battery) t += T(". Il sensore lo riceve al prossimo risveglio (al massimo 5 minuti).");
   $("#otaHint").textContent = t;
 }
 function otaLine(o) {
-  const n = o.name || "";
+  const n = T(o.name || "");
   switch (o.phase) {
-    case "ricezione": return `Caricamento del file per ${n}: ${o.pct}%`;
-    case "attesa": return `In attesa che ${n} si svegli…`;
-    case "invio": return `Aggiornamento di ${n}: ${o.pct}%`;
-    case "verifica": return `Verifica del firmware su ${n}…`;
+    case "ricezione": return T("Caricamento del file per {0}: {1}%", n, o.pct);
+    case "attesa": return T("In attesa che {0} si svegli…", n);
+    case "invio": return T("Aggiornamento di {0}: {1}%", n, o.pct);
+    case "verifica": return T("Verifica del firmware su {0}…", n);
     default: return "";
   }
 }
@@ -970,7 +1238,7 @@ function renderOta() {
 $("#otaDev").onchange = otaHint;
 $("#otaBtn").onclick = () => {
   const f = $("#otaFile").files[0], dev = $("#otaDev").value;
-  if (!f) { toast("Scegli il file .bin", true); return; }
+  if (!f) { toast(T("Scegli il file .bin"), true); return; }
   const xhr = new XMLHttpRequest();
   otaXhr = xhr;
   xhr.open("POST", `/ota?dev=${encodeURIComponent(dev)}`);
@@ -980,17 +1248,17 @@ $("#otaBtn").onclick = () => {
     if (!e.lengthComputable) return;
     const p = Math.round(e.loaded * 100 / e.total);
     $("#otaBar").style.width = `${p}%`;
-    $("#otaText").textContent = p < 100 ? `Caricamento del file: ${p}%` : "Scrittura e controllo…";
+    $("#otaText").textContent = p < 100 ? T("Caricamento del file: {0}%", p) : T("Scrittura e controllo…");
   };
   const done = () => { otaXhr = null; $("#otaFile").value = ""; renderOta(); };
   xhr.onload = () => {
     let r = {};
     try { r = JSON.parse(xhr.responseText); } catch {}
-    toast(r.msg || `Errore ${xhr.status}`, xhr.status !== 200);
+    toast(tr(r.msg) || T("Errore {0}", xhr.status), xhr.status !== 200);
     done();
     if (xhr.status === 200 && dev === "fs") setTimeout(() => location.reload(), 8000);  // pagina nuova
   };
-  xhr.onerror = () => { toast("Invio del file non riuscito: collegamento interrotto", true); done(); };
+  xhr.onerror = () => { toast(T("Invio del file non riuscito: collegamento interrotto"), true); done(); };
   xhr.send(f);
   renderOta();
 };
@@ -1008,7 +1276,7 @@ function openCam(id) {
   if (!n || !n.ip) return;
   camId = id; camFlash = false;
   $("#camTitle").textContent = n.name;
-  $("#camArch").href = `http://${n.ip}/?k=${encodeURIComponent(n.camKey)}`;
+  $("#camArch").href = `http://${n.ip}/?k=${encodeURIComponent(n.camKey)}&lang=${LANG}`;
   $("#camFlash").classList.remove("on");
   $("#camNote").textContent = "";
   $("#camDlg").showModal();  // prima di setCamLive: camSnap() chiede la foto solo con la finestra aperta
@@ -1025,11 +1293,11 @@ function setCamLive(on) {
   const n = S.nodes.get(camId);
   camLive = on; clearTimeout(camTimer);
   $("#camLive").classList.toggle("on", on);
-  $("#camLive").textContent = on ? "Ferma diretta" : "Diretta";
+  $("#camLive").textContent = T(on ? "Ferma diretta" : "Diretta");
   const i = $("#camImg");
   if (on && n) {
     i.onload = null;
-    i.onerror = () => { setCamLive(false); $("#camNote").textContent = "Diretta non disponibile: forse la sta già guardando qualcun altro"; };
+    i.onerror = () => { setCamLive(false); $("#camNote").textContent = T("Diretta non disponibile: forse la sta già guardando qualcun altro"); };
     i.src = camUrl(n, "/stream");
   } else { i.src = ""; camSnap(); }
 }
@@ -1070,9 +1338,9 @@ function autoLines() {
 function autoMsg(text, cls) { const e = $("#autoState"); e.textContent = text; e.className = "autostate " + (cls || ""); }
 function autoShowState() {
   const s = S.script || {};
-  if (s.attivo) autoMsg("Attive e in esecuzione.", "ok");
-  else if (s.errore) autoMsg(`Ferme${s.riga ? `: riga ${s.riga}` : ""}: ${s.errore}`, "bad");
-  else autoMsg(s.salvato ? "Non attive." : "Nessuna automazione salvata: scrivi e premi \"Salva e attiva\".");
+  if (s.attivo) autoMsg(T("Attive e in esecuzione."), "ok");
+  else if (s.errore) autoMsg(s.riga ? T("Ferme: riga {0}: {1}", s.riga, tr(s.errore)) : T("Ferme: {0}", tr(s.errore)), "bad");
+  else autoMsg(T(s.salvato ? "Non attive." : "Nessuna automazione salvata: scrivi e premi \"Salva e attiva\"."));
 }
 function autoGoto(line) {
   autoErrLine = line || 0;
@@ -1088,7 +1356,7 @@ function autoGoto(line) {
 }
 async function openAuto() {
   $("#autoDlg").showModal();
-  autoMsg("Caricamento…");
+  autoMsg(T("Caricamento…"));
   try {
     const r = await fetch("/auto", {headers: authHdr()});
     if (!r.ok) throw new Error(r.status);
@@ -1097,26 +1365,26 @@ async function openAuto() {
     autoErrLine = 0;
     autoShowState();
     if (S.script.riga) autoGoto(S.script.riga); else autoLines();
-  } catch (e) { autoMsg("Non riesco a leggere le automazioni", "bad"); }
+  } catch (e) { autoMsg(T("Non riesco a leggere le automazioni"), "bad"); }
 }
 async function autoSend(salva) {
   const b1 = $("#autoCheck"), b2 = $("#autoSave");
   b1.disabled = b2.disabled = true;
-  autoMsg(salva ? "Salvataggio…" : "Verifica…");
+  autoMsg(T(salva ? "Salvataggio…" : "Verifica…"));
   try {
     const r = await fetch(`/auto?azione=${salva ? "salva" : "verifica"}`, {method: "POST", headers: {...authHdr(), "Content-Type": "text/plain"}, body: $("#autoSrc").value});
     const d = await r.json();
     if (d.stato) S.script = d.stato;
     if (d.ok) {
       autoGoto(0);
-      if (salva) { autoOrig = $("#autoSrc").value; autoMsg("Salvate e attive.", "ok"); }
-      else autoMsg("Nessun errore. (Verifica a secco: i comandi non sono partiti.)", "ok");
+      if (salva) { autoOrig = $("#autoSrc").value; autoMsg(T("Salvate e attive."), "ok"); }
+      else autoMsg(T("Nessun errore. (Verifica a secco: i comandi non sono partiti.)"), "ok");
     } else {
-      autoMsg(`${d.riga ? `Riga ${d.riga}: ` : ""}${d.errore || "errore"}`, "bad");
+      autoMsg(`${d.riga ? T("Riga {0}: ", d.riga) : ""}${tr(d.errore) || T("errore")}`, "bad");
       autoGoto(d.riga);
     }
     renderBanners();
-  } catch (e) { autoMsg("Collegamento con l'ESP rete non riuscito", "bad"); }
+  } catch (e) { autoMsg(T("Collegamento con l'ESP rete non riuscito"), "bad"); }
   b1.disabled = b2.disabled = false;
 }
 $("#autoSrc").addEventListener("input", () => { if (autoErrLine) autoErrLine = 0; autoLines(); });
@@ -1178,6 +1446,22 @@ $("#pairDlg").addEventListener("close", () => { clearInterval(pairTimer); accept
 // chiusura toccando fuori dalla finestra
 document.querySelectorAll("dialog").forEach(d => d.addEventListener("click", e => { if (e.target === d) d.close(); }));
 
+// scelta della lingua (Impostazioni → Lingua): vale per questo browser
+function applyLang() {
+  translateStatic();
+  $("#langSel").value = LANG;
+  if (!$("#scanBtn").disabled) $("#scanBtn").textContent = T("Cerca reti");
+  $("#camLive").textContent = T(camLive ? "Ferma diretta" : "Diretta");
+  const p0 = $("#casaProv").options[0]; if (p0) p0.textContent = T("— scegli —");
+  renderBanners();
+  if (!S.authed) return;
+  renderRooms(); renderPair(); renderWifi(); renderOta(); renderCasa(); renderFan(); renderAlexa(); fillOtaDevices();
+  const n = S.nodes.get(editId);
+  if (n && $("#editDlg").open) { fillEditInfo(n); if (!$("#removeBtn").dataset.armed) $("#removeBtn").textContent = T("Rimuovi dispositivo"); }
+  if ($("#autoDlg").open) autoShowState();
+}
+$("#langSel").onchange = () => { LANG = $("#langSel").value; localStorage.setItem("lang", LANG); applyLang(); };
+applyLang();
 connect();
 // "da X min" dei sensori: ridisegno ogni 30 s (non mentre si sta usando una finestra)
 setInterval(() => { if (S.authed && !document.querySelector("dialog[open]")) renderRooms(); }, 30000);

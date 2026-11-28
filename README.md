@@ -7,6 +7,8 @@
 
 # ESP-NOW Home
 
+🇮🇹 Italiano · 🇬🇧 [English](README.en.md)
+
 Sistema domotico **completamente locale**, solo hardware ESP32: un'alternativa a Tuya Smart senza cloud.
 Relè, sensori e telecamere si comandano da pagina web, pannello touch e Alexa. Tutto resta in casa: niente
 account, niente server esterni, funziona anche senza internet.
@@ -96,7 +98,8 @@ Le schermate si rifanno con `python3 tools/screenshot.py . docs/screenshot` (ESP
 - **HMI**: componente esterno per ESPHome (cartella `hmi/`).
 - **Scatola** stampabile in 3D per ESP rete, radio, ventola e UPS 18650 (`case/`, OpenSCAD).
 
-**Come montarlo e usarlo** (collegamenti, primo avvio, automazioni): [manuale utente](docs/manuale.md).
+**Come montarlo e usarlo** (collegamenti, primo avvio, automazioni): [manuale utente](docs/manuale.md)
+([English](docs/manual.en.md)).
 
 Tutte le decisioni, i dettagli dei protocolli e lo stato delle fasi sono in [`CLAUDE.md`](CLAUDE.md).
 
@@ -111,4 +114,4 @@ pio run -e rete -t ota         # poi senza cavo (PIN: variabile ENH_PIN o quello
 pio run -e rete -t otafs       # pagina web
 ```
 
-Lingua del progetto: italiano.
+Lingua del progetto: italiano. La pagina web si può vedere anche in inglese (⚙ → Lingua).

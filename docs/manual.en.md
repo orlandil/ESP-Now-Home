@@ -1,0 +1,600 @@
+# ESP-NOW Home — User manual
+
+🇮🇹 [Italiano](manuale.md) · 🇬🇧 English
+
+How to build, wire and use the system. For the technical details (protocols, design choices) see
+[`CLAUDE.en.md`](../CLAUDE.en.md).
+
+The web page and the camera page can be switched to English: **⚙ → Lingua → English** (chapter 12). The HMI panel
+and the serial console stay in Italian. This manual gives the Italian labels in **bold**, followed by their meaning in
+brackets: with the page in English you will see the text in brackets.
+
+**Contents**
+1. [How the system is built](#1-how-the-system-is-built)
+2. [What you need](#2-what-you-need)
+3. [Uploading the firmware](#3-uploading-the-firmware)
+4. [ESP radio + ESP rete (the core of the system)](#4-esp-radio--esp-rete-the-core-of-the-system)
+5. [Relay node](#5-relay-node)
+6. [Sensors node (detects its sensors by itself)](#6-sensors-node-detects-its-sensors-by-itself)
+7. [Motion sensor (PIR) and door contact](#7-motion-sensor-pir-and-door-contact)
+8. [Motor node (stepper)](#8-motor-node-stepper)
+9. [Battery power](#9-battery-power)
+10. [Camera](#10-camera)
+11. [Adding a device](#11-adding-a-device)
+12. [The web page and the phone app](#12-the-web-page-and-the-phone-app)
+13. [The HMI panel (ESPHome)](#13-the-hmi-panel-esphome)
+14. [Automations](#14-automations)
+15. [Alexa](#15-alexa)
+16. [Access from outside the home](#16-access-from-outside-the-home)
+17. [Updating the firmware over the air](#17-updating-the-firmware-over-the-air)
+18. [Pin summary](#18-pin-summary)
+19. [Common problems](#19-common-problems)
+
+---
+
+## 1. How the system is built
+
+```
+  NODES (relays, sensors)       ESP radio            ESP rete              who uses it
+ ┌──────────────────┐        ┌───────────┐  cable ┌────────────┐  WiFi   web page / app
+ │ ESP32-C3         │ ESP-NOW│  ESP32    │◀──────▶│  ESP32-S3  │◀──────▶ HMI panel
+ │ relays, sensors, │◀──────▶│ radio only│  UART  │ registry,  │         Alexa
+ │ PIR, contacts    │        └───────────┘        │ page,      │◀──────▶ cameras
+ └──────────────────┘                             │ automations│
+                                                  └────────────┘
+```
+
+- The **nodes** talk only by radio (ESP-NOW, encrypted) to the **ESP radio**: they do not use the home WiFi, they
+  answer in a few milliseconds and last a long time on battery.
+- The **ESP radio** passes everything to the **ESP rete** ("network ESP") over three wires.
+- The **ESP rete** is the only board on the home WiFi: it keeps the device list, runs the automations and serves
+  the web page, the panel and Alexa.
+- The **cameras** are on WiFi (images are too heavy for ESP-NOW).
+
+Everything works without internet too.
+
+## 2. What you need
+
+| Part | Recommended board | Notes |
+|---|---|---|
+| ESP rete | ESP32-S3 N16R8 (e.g. YD-ESP32-S3, ESP32-S3 CAM without camera, or DevKitC-1) | 16 MB flash, 8 MB PSRAM |
+| ESP radio | classic ESP32 (DevKit / WROOM) | |
+| Nodes | ESP32-C3 (Super Mini for sensors, DevKitM-1 for relays) | |
+| Cheap relays | "ESP-01S Relay" module (ESP8266) | dedicated firmware, single-channel relay only |
+| Camera | ESP32-S3-CAM N16R8 with OV3660/OV2640 and microSD | |
+| Power | 5 V USB for radio + ESP rete (one power supply for both is fine) | |
+
+## 3. Uploading the firmware
+
+You need [PlatformIO](https://platformio.org/) (in VS Code). Each board has its own **environment** in
+`platformio.ini`:
+
+| Board | Environment |
+|---|---|
+| ESP rete | `rete` (+ `otafs` for the web page) |
+| ESP radio | `radio` |
+| Relay node | `nodo_rele` |
+| ESP-01S relay | `nodo_esp01s` |
+| Sensors node | `nodo_sensori` (USB powered) · `nodo_sensori_batt` (battery) |
+| Motor node | `nodo_motore` |
+| PIR | `nodo_pir` · `nodo_pir_batt` |
+| Door contact | `nodo_contatto` · on battery: the `reed_batt/` project |
+| Camera | `camera_s3` |
+
+**The first time, with the USB cable:**
+```
+pio run -e rete -t upload          # firmware
+pio run -e rete -t uploadfs        # web page (ESP rete only)
+```
+From the second time on, updates go over the air (chapter 17).
+
+> If the board does not enter upload mode: hold **BOOT**, press and release **RST**, release BOOT.
+
+## 4. ESP radio + ESP rete (the core of the system)
+
+### Wiring the two boards
+
+Three wires, **crossed** (the TX of one goes to the RX of the other):
+
+```
+   ESP radio (ESP32)                 ESP rete (ESP32-S3)
+  ┌─────────────────┐               ┌─────────────────┐
+  │          GPIO17 ├─── TX ──▶ RX ─┤ GPIO18          │
+  │          GPIO16 ├─── RX ◀── TX ─┤ GPIO17          │
+  │             GND ├───────────────┤ GND             │
+  │              5V ├───┐       ┌───┤ 5V              │
+  └─────────────────┘   │       │   └─────────────────┘
+                        └── 5 V ┘   (one USB power supply for both is fine)
+```
+
+The **TX/RX** pins printed on the boards stay free: they are used for uploading and for the serial monitor.
+
+### First start of the ESP rete
+
+1. Power the ESP rete: it does not know your WiFi yet and turns on its own network **`ESP-NOW-Home`**
+   (password **`espnowhome`**).
+2. Connect with your phone: the configuration page opens by itself (otherwise open `http://192.168.4.1`).
+3. Log in with the default PIN **`1234`**, choose your home network, type the password, **Collega** (connect).
+4. The ESP rete restarts on the home WiFi. From then on the page is at **`http://esp-now-home.local`**
+   (or at the IP address the router gives it: it is worth **reserving** it in the router so it does not change).
+5. Change the PIN from **Impostazioni → PIN di accesso** (Settings → access PIN).
+
+If the home WiFi is unavailable for more than 30 s, the `ESP-NOW-Home` network turns on again by itself so you can
+reconfigure it.
+
+### Enclosure fan (optional)
+
+A small fan (5 V or 12 V) driven by the internal temperature of the ESP rete, through an **HW-517** MOSFET module:
+
+```
+  ESP rete                  HW-517 module                fan
+ ┌─────────┐              ┌───────────────┐
+ │ GPIO21  ├──────────────┤ SIG (IN)      │
+ │ GND     ├──────────────┤ GND           │
+ └─────────┘              │         OUT+  ├──── red   (+)
+   fan power supply       │         OUT−  ├──── black (−)
+   5 V or 12 V  (+) ──────┤ VIN+          │
+                (−) ──────┤ VIN−          │
+                          └───────────────┘
+```
+- **5 V** fan: VIN+ from the board's 5 V.
+- **12 V** fan: a separate 12 V supply, with its **−** joined to the GND of the ESP rete.
+
+It is set from **Impostazioni → Ventola** (Settings → Fan): automatic (by default on above **55 °C**, off below
+**47 °C**), always on, or off. There you also see the chip temperature: with the box closed, watch how high it goes
+and adjust the thresholds. Try **Sempre accesa** (always on): if the fan stops instead, the module works the other
+way round (change `FAN_ACTIVE_HIGH` in `src/rete/ventola.h`).
+
+### Status LED
+
+The colour LED of the ESP rete (on the board, visible through the enclosure lid) shows how the system is doing:
+
+| LED | Meaning |
+|---|---|
+| Green, slowly "breathing" every 10 s | All good |
+| Light blue, blinking | Pairing window open ("Aggiungi dispositivo", add device) |
+| Yellow, slow | Automations disabled after 3 restarts caused by errors (see chapter 14) |
+| Red, breathing | The radio does not answer: check the 3 UART wires and the radio's power |
+| Blue, slow | No WiFi: the "ESP-NOW-Home" configuration network is on |
+| Purple, fast | Firmware update in progress |
+
+### The enclosure
+
+The 3D-printable design is in `case/scatola_principale.scad` (open it with [OpenSCAD](https://openscad.org); in
+the *Customizer* panel you choose what to show or export). Inside: ESP rete and radio on a 90 × 70 mm perfboard
+(plugged into female headers, so they can be removed), the HW-517 fan module and an LX-2BUPS UPS with two 18650
+cells, which keeps the system running for a few hours during a power cut. The 50 mm fan is in the lid, which simply
+rests on the box. The antennas of the two boards stick out of the perfboard, on opposite sides of the enclosure.
+
+## 5. Relay node
+
+An ESP32-C3 DevKitM-1 board + a relay module (preferably with an optocoupler).
+
+```
+   ESP32-C3                      1-channel relay module
+  ┌──────────┐                 ┌──────────────────────┐
+  │  GPIO4   ├─────────────────┤ IN                   │      ┌── lamp / load
+  │  5V      ├─────────────────┤ VCC         COM  ────┼──────┤
+  │  GND     ├─────────────────┤ GND         NO   ────┼──────┘  (NO = open at rest)
+  └──────────┘                 └──────────────────────┘
+       BOOT button (GPIO9): short press = on/off · held 5 s = forget the pairing
+```
+
+- More channels: in `platformio.ini` add to the environment `build_flags = -DNODE_TYPE=1 -DRELAY_PINS=4,5,6,7`.
+- Module that switches on with the pin **low**: add `-DRELAY_ACTIVE=LOW`.
+- After a power cut the relay goes back to **how it was**, **off** or **on**: chosen in **Modifica** (edit) on the
+  page.
+
+> ⚠️ **230 V**: mains wires go only on the relay's COM/NO terminals, inside a closed box.
+> If you are not experienced, have an electrician do it.
+
+### ESP-01S relay module (ESP8266)
+
+The cheap "ESP-01S Relay" modules (the relay base board the ESP-01S plugs into) have a dedicated firmware,
+environment `nodo_esp01s`. On the page they appear as a normal single-channel relay.
+
+```
+   "ESP-01S Relay" base board                 ESP-01S plugged on top
+  ┌───────────────────────────────┐          (relay driven by GPIO0)
+  │ VCC  5 V ◀── 5 V power supply │
+  │ GND      ◀── GND              │          blue LED (GPIO2): blinks until
+  │ COM  ──┐                      │          the module is paired
+  │ NO   ──┴── lamp / load        │
+  └───────────────────────────────┘
+```
+
+1. **First upload** with a USB adapter for ESP-01 (the ones with a "PROG/UART" switch; without the switch, GPIO0
+   must be connected to GND while powering it up). Take the ESP-01S off the relay board:
+   `pio run -e nodo_esp01s -t upload`. Then put it back on the board.
+2. At power-on the blue LED blinks: on the page **Aggiungi dispositivo** (add device) and confirm as for the other
+   nodes.
+3. Later updates arrive over the air: `pio run -e nodo_esp01s -t ota` or from the page.
+
+- The module **has no buttons**. To make it forget the pairing: **power it on and off 3 times in a row**, staying
+  on for less than 5 s each time; at the third power-on the LED blinks. It is usually not needed: when you remove
+  the device from the page, the module notices by itself.
+- The relay switches on with GPIO0 low (tested with the "ESP-01S Relay" board). If yours does the opposite of what
+  the page shows: add `-DRELAY_ACTIVE=HIGH` to the environment's `build_flags`.
+- A button can be added on GPIO3 (RX) to GND with `-DBUTTON_PIN=3`: short = toggle, 5 s = forget.
+- Some old boards for the "ESP-01" (not S) drive the relay through a microcontroller with serial commands: this
+  firmware does not work with those.
+- Mains power only: the ESP-01S cannot sleep on battery.
+
+## 6. Sensors node (detects its sensors by itself)
+
+An **ESP32-C3 Super Mini** board, environment `nodo_sensori` (or `nodo_sensori_batt`). At power-on the node
+**looks for** the connected sensors **by itself**: you can also connect several together.
+
+| Sensor | Measures | Connected to |
+|---|---|---|
+| AHT10, AHT20 | temperature, humidity | I2C |
+| SHT30/31, SHT40/41/45 | temperature, humidity (more accurate) | I2C |
+| HTU21D, SHT21, Si7021 | temperature, humidity | I2C |
+| BMP280 | temperature, pressure | I2C |
+| BME280 | temperature, humidity, pressure | I2C |
+| BME680 | temperature, humidity, pressure, air quality | I2C |
+| BH1750 | light (lux) | I2C |
+| SCD40, SCD41 | CO₂ (USB power only: too power-hungry for a battery) | I2C |
+| DS18B20 | temperature (also as a waterproof probe) | single wire, GPIO10 |
+| DHT22, DHT11 | temperature, humidity | single wire, GPIO10 |
+| MAX4466 | noise (level 0-100) | analogue, GPIO1 |
+
+### I2C sensors (all on the same 4 wires)
+
+```
+   ESP32-C3 Super Mini            I2C sensor (e.g. AHT20+BMP280)
+  ┌───────────────┐             ┌──────────────┐
+  │  3V3          ├─────────────┤ VCC (VIN)    │
+  │  GND          ├─────────────┤ GND          │
+  │  GPIO6 (SDA)  ├─────────────┤ SDA          │
+  │  GPIO7 (SCL)  ├─────────────┤ SCL          │
+  └───────────────┘             └──────────────┘
+```
+
+Several I2C sensors: **in parallel** on the same wires (VCC to VCC, SDA to SDA, ...):
+
+```
+  3V3  ──┬──────────┬──────────┐
+  GND  ──┼──┬───────┼──┬───────┼──┐
+  SDA  ──┼──┼──┬────┼──┼──┬────┼──┼──┐
+  SCL  ──┼──┼──┼──┬─┼──┼──┼──┬─┼──┼──┼──┐
+        AHT20      BH1750      SCD40
+```
+
+### DS18B20 or DHT22 (single wire)
+
+A **4.7 kΩ** resistor is needed between the data wire and 3.3 V (many modules already have it).
+Only **one type** goes on this pin: either DS18B20 or DHT.
+
+```
+   ESP32-C3                        DS18B20 (probe)          DHT22
+  ┌──────────┐                   ┌──────────────┐        ┌──────────┐
+  │  3V3     ├───┬───────────────┤ VCC (red)    │   or   │ VCC (+)  │
+  │          │  [4.7 kΩ]         │              │        │          │
+  │  GPIO10  ├───┴───────────────┤ DATA (yellow)│        │ DATA     │
+  │  GND     ├───────────────────┤ GND (black)  │        │ GND (−)  │
+  └──────────┘                   └──────────────┘        └──────────┘
+```
+
+If another temperature sensor is already present, the DS18B20 becomes the **probe** (second temperature: e.g.
+water, soil, outdoors on a cable).
+
+### MAX4466 microphone (noise)
+
+```
+   ESP32-C3                MAX4466
+  ┌──────────┐           ┌──────────┐
+  │  3V3     ├───────────┤ VCC      │
+  │  GND     ├───────────┤ GND      │
+  │  GPIO1   ├───────────┤ OUT      │
+  └──────────┘           └──────────┘
+```
+The level goes from 0 (silence) to 100 (full scale): these are not real decibels, but they work for automations
+(e.g. "loud noise at night"). The trimmer on the back of the module sets the sensitivity.
+
+### Checking what it found
+
+Connect the node to the PC and open the serial monitor (`pio device monitor`): at start-up it prints for example
+```
+Cerco i sensori...
+Sensori: AHT20(0x38) BMP280(0x76) DS18B20
+21.4 °C (AHT20)  48.0 % (AHT20)  1016.3 hPa (BMP280)  11.6 °C sonda (DS18B20)
+```
+("Looking for sensors... Sensors: ..."). On the page, in the device's **Modifica** (edit), the **Sensori** (sensors)
+row says which chips it is using. Type `stato` (status) in the serial monitor to read them again.
+
+> Sensors are searched **at power-on**: after adding or removing one, press **RESET**.
+
+## 7. Motion sensor (PIR) and door contact
+
+An ESP32-C3 Super Mini board. The signal goes on **GPIO3** (on battery it wakes the board: GPIO0-5 are needed).
+
+```
+   PIR (AM312)                          reed contact (door/window)
+  ┌──────────┐     ┌──────────┐        ┌──────────┐
+  │ VCC      ├─────┤ 3V3      │        │ GPIO3    ├────┐
+  │ OUT      ├─────┤ GPIO3    │        │          │   ═╪═  reed (closes near the magnet)
+  │ GND      ├─────┤ GND      │        │ GND      ├────┘
+  └──────────┘     └──────────┘        └──────────┘
+                    ESP32-C3              ESP32-C3
+```
+- PIR: 1 = motion. Contact: door closed = magnet near = reed closed; door open = **Aperto** (open).
+- The reed needs no resistors: the firmware uses the internal one (also in deep sleep).
+
+## 8. Motor node (stepper)
+
+Drives a small **5 V 28BYJ-48** motor with its **ULN2003** driver board: light curtains or blinds, valves,
+feeders, a louvre to aim. An ESP32-C3 Super Mini board, environment `nodo_motore`.
+
+```
+   ESP32-C3 Super Mini           ULN2003 driver                28BYJ-48
+  ┌───────────────┐            ┌─────────────────┐
+  │  GPIO4        ├────────────┤ IN1             │          (white 5-wire
+  │  GPIO5        ├────────────┤ IN2       motor ├══════════ plug)
+  │  GPIO6        ├────────────┤ IN3             │
+  │  GPIO7        ├────────────┤ IN4             │
+  │  GND          ├─────┬──────┤ −               │
+  └───────────────┘     │  ┌───┤ + (5 V)         │
+                        │  │   └─────────────────┘
+   5 V power supply  (−)┘  └(+)    (also the board's 5V, if the supply can give ~250 mA more)
+```
+- At rest the coils are off: the motor does not heat up or draw current (the gearbox holds the position).
+- Movement with **constant acceleration**: it starts and stops smoothly, also with ■.
+
+**End-stop switches (optional)**: "normally open" microswitches that close when the mechanism presses them.
+
+```
+   ESP32-C3                 closed switch (0 %)           open switch (100 %)
+  ┌──────────┐
+  │  GPIO3   ├──────────────┐
+  │  GPIO10  ├──────────────┼──────────────┐
+  │  GND     ├────────┐    ═╪═ (COM / NO)  ═╪═ (COM / NO)
+  └──────────┘        └─────┴──────────────┘
+```
+They are enabled from the page (**⋯ → Taratura → Finecorsa**, calibration → end stops), without reprogramming:
+- **Nessuno** (none): software calibration (below).
+- **Solo sul chiuso** (closed side only): going to 0 % the motor keeps moving slowly until it touches the switch.
+  This way it finds its position again by itself, even after a power cut. The **Trova lo 0 % (finecorsa)** button
+  (find 0 %) takes it slowly onto the switch; the travel is then calibrated with **Qui è aperto** (open is here).
+- **Chiuso e aperto** (closed and open): as above on 100 % too, and **automatic calibration** is available. The
+  motor goes **slowly** to the closed switch, then to the open one, and measures the travel by itself.
+
+In normal use with end stops, the motor runs at the chosen speed until shortly before the end, then **approaches**
+the switch slowly. In **Modifica** the **Switch** row shows live whether they are pressed (even when not in use):
+press them by hand to check the wiring before enabling them.
+
+**Calibration** (once, from the page: **⋯ → Taratura**):
+1. With **−1 giro ◀◀ ◀ ▶ ▶▶ +1 giro** (−1 turn … +1 turn) move the motor to where it should be **closed** →
+   **Qui è chiuso (0 %)** (closed is here). The buttons can be pressed several times in a row: the steps add up;
+   the travel has no limit.
+2. Move it to where it should be **open** → **Qui è aperto (100 %)**. If you moved it "backwards", the direction
+   is reversed automatically.
+3. Choose the **velocità** (speed); above "Veloce" (fast) the 28BYJ-48 may lose steps under load.
+4. With both end stops: check with **◀** that the motor goes towards closed (otherwise **Inverti verso**, reverse
+   direction), then **Taratura automatica** (automatic calibration).
+
+**Use**: on the device card, the position in %, the slider (the motor starts when you release it) and **▼ ■ ▲**
+(close, stop, open). The node's **BOOT** button: short press = go to the other end (or stop if it is moving). With
+Alexa (Italian voice commands in this setup): "Alexa, apri / chiudi Tenda", "Alexa, imposta Tenda al 30 %".
+
+If power is lost while the motor is moving, the position becomes **uncertain** (the card says so): with the closed
+end stop it fixes itself at power-on (slowly), otherwise repeat the calibration.
+
+## 9. Battery power
+
+`*_batt` environments: the node sleeps (deep sleep), wakes up, measures, sends and goes back to sleep.
+
+```
+   LiPo / 18650 battery (3.7 V)
+      (+) ──┬────────────────────────▶ 5V pin of the Super Mini (regulator input)
+            │
+          [1 MΩ]
+            ├────────────────────────▶ GPIO4  (battery measurement)
+          [1 MΩ]    ┌── 100 nF ──┐
+            │       │            │
+      (−) ──┴───────┴────────────┴───▶ GND
+```
+- The page shows the voltage; below **3.4 V** it warns that the battery is low.
+- **Remove the red power LED** of the Super Mini: on its own it draws ~1 mA (it drains the battery in a few weeks).
+- Sensors: one reading per minute, sent if something changed and in any case every 5 minutes. Offline after 16
+  minutes of silence.
+- **Forgetting the pairing** on battery: press **RESET**, then within 1 second hold **BOOT** for 5 seconds.
+
+## 10. Camera
+
+ESP32-S3-CAM N16R8, environment `camera_s3`. USB power is enough (the camera and microSD pins are already on the
+board). It joins the WiFi like the ESP rete: the first time it turns on the **`ESP-NOW-Home-Cam`** network
+(password `espnowhome`) to choose the home WiFi.
+
+Then it is added like the other devices (chapter 11). On the page: preview, **diretta** (live view), flash (white
+LED) and **Archivio e impostazioni** (archive and settings: snapshots saved on the microSD, interval, motion
+detection with the area to watch).
+
+## 11. Adding a device
+
+1. On the page press **+** (**Aggiungi dispositivo**, add device): the search stays open for **60 seconds**.
+2. Power the new device (or, if it was already paired, hold its **BOOT** button **for 5 seconds**).
+3. It appears in the list with its type and signal: press **Aggiungi ›** (add), choose a **name** and a **room**.
+4. Done: from now on its messages are encrypted with a key of its own.
+
+Devices switched on outside the 60 seconds are ignored (nobody can add themselves).
+
+**Removing**: **⋯** on the device → **Rimuovi dispositivo** (remove device; tap twice to confirm).
+A battery node must then be reset by hand (RESET + BOOT 5 s) before it can be paired again.
+
+## 12. The web page and the phone app
+
+- Address: **`http://esp-now-home.local`** or the IP of the ESP rete. You log in with the PIN; the browser
+  remembers it.
+- Devices are grouped by **room**; **⋯** on each opens name, room, details (and calibration for motors).
+  - **Relay**: tap the switch. **Sensors**: temperature and humidity in large type, the other measurements below.
+  - **Motor**: position in %, slider (starts when you release it), **▼ ■ ▲** = close, stop, open.
+  - **Camera**: preview; tap it for the live view and the archive.
+- **</>** at the top: the automations. **⚙**: settings (language, WiFi, home, fan, Alexa, PIN, updates).
+- **Language**: *Impostazioni → Lingua* (Settings → Language) → Italiano or English. It applies to the browser where
+  you choose it (each one can have its own); by default it follows the browser's language. The messages from the
+  ESP rete are translated too. The camera page, opened from "Archive and settings", takes the same language (and has
+  its own choice in *Settings*). The HMI panel and the serial console stay in Italian.
+- The **dot** next to "Casa" (home) is green while the page is connected to the ESP rete and **blinks** at every
+  message (at least every 5 seconds). If it stops blinking the connection is lost: the page reconnects by itself.
+
+**As an app on the phone** (icon on the Home screen, opens full screen):
+- **iPhone**: open the **IP** address in Safari → *Share* → *Add to Home Screen*.
+- **Android**: in Chrome, menu ⋮ → *Add to Home screen*. For full screen, once only:
+  `chrome://flags` → *Insecure origins treated as secure* → type `http://<ESP rete IP>` → *Enabled*
+  → restart Chrome → menu ⋮ → *Install app*.
+
+Use the **IP** and not `esp-now-home.local`: that way the app also works away from home (chapter 16).
+
+## 13. The HMI panel (ESPHome)
+
+ESPHome touch panels (for example a Guition ESP32-S3 480×480 with LVGL) connect to the ESP rete through the
+component in [`hmi/`](../hmi): they show the devices in **slots** and can add new ones from the display.
+
+The package is designed for panels built with *esphome-modular-lvgl-buttons* (it needs `hmi_slots.h` and the
+`main_config_page` page); in other ESPHome projects the `espnow_home` component can be used on its own.
+
+**Installation** (in Home Assistant, folder `/config/esphome/`):
+1. Copy `hmi/components/espnow_home/` among the external components of the panel project, and `hmi/pages/`,
+   `hmi/buttons/`, `hmi/custom_components/` to their places.
+2. In the panel file include the `pages/espnow_home.yaml` package with the variables:
+   ```yaml
+   packages:
+     espnow_home: !include
+       file: pages/espnow_home.yaml
+       vars:
+         enh_host: esp-now-home.local     # or the IP of the ESP rete
+         enh_pin: !secret espnow_home_pin
+         enh_room: Sala                   # room of the devices added from this panel
+   ```
+3. In `secrets.yaml`: `espnow_home_pin: "1234"` (the page PIN, in quotes). Compile and upload from ESPHome.
+
+**Use**:
+- Long press on a slot → choose a device: the ESP-NOW Home ones are named **"ESP · name"**.
+- **Relay**: tap = on/off. **Sensors**: one slot per measurement (temperature, humidity, pressure, light, CO₂, ...).
+- **Motor**: the slot shows the position under the icon ("apre 35 %", opening 35 %); a tap takes it to the other
+  end, or stops it if it is moving. There is also a "posizione" (position) sensor slot.
+- **Cameras**: tap = image.
+- **Config → Aggiungi** (add): search for and pair a new device from the panel.
+- Optional: `enh_relay` exposes the panel's own relay as an ESP-NOW Home device.
+
+## 14. Automations
+
+They are written in a simplified C directly from the page (**</>**), then **Verifica** (check) and **Salva e
+attiva** (save and enable). They run on the ESP rete 10 times per second. Devices are referred to **by their
+name**. The function names are Italian; the table below translates them.
+
+```c
+// Corridor: on motion, if it is dark, light on for 3 minutes
+if (quando(movimento("PIR corridoio")) && buio(0))
+  accendi_per("Luce corridoio", 180);
+
+// Garden lights: from sunset to 23:30
+if (quando(dopo_tramonto(0))) accendi("Luci giardino");
+if (alle(23, 30)) spegni("Luci giardino");
+
+// Door open at night: warning on the page
+if (quando(aperto("Porta ingresso")) && tra(23, 0, 6, 0))
+  avviso("Porta aperta alle %02d:%02d", ora(), minuto());
+
+// Humid bathroom: extractor fan
+if (umidita("Clima bagno") > 70) accendi("Aspiratore");
+if (umidita("Clima bagno") < 60) spegni("Aspiratore");
+
+// Curtain: half open in the morning, closed at sunset
+if (alle(8, 0)) muovi("Tenda soggiorno", 50);
+if (quando(dopo_tramonto(0))) muovi("Tenda soggiorno", 0);
+
+// Stale air (SCD40 sensor): warning
+if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
+```
+
+| Function | What it does |
+|---|---|
+| `temperatura(n)` `umidita(n)` `pressione(n)` `luce(n)` `co2(n)` `rumore(n)` `temperatura_sonda(n)` `batteria(n)` | readings: temperature, humidity, pressure, light, CO₂, noise, probe temperature, battery (if the value is missing, `isnan(value)` is true) |
+| `acceso(n)` `spento(n)` `aperto(n)` `chiuso(n)` `movimento(n)` `online(n)` | true/false: on, off, open, closed, motion, online |
+| `accendi(n)` `spegni(n)` `commuta(n)` `accendi_per(n, secondi)` | commands: switch on, off, toggle, on for N seconds (the channel is an optional second number: `accendi("Luci", 1)`) |
+| `muovi(n, pct)` `ferma(n)` `posizione(n)` `in_movimento(n)` | stepper motor: move, stop, position (0-100 %), moving |
+| `avviso("text", ...)` | message on the page (like `printf`) |
+| `ora()` `minuto()` `giorno_settimana()` `alle(h, m)` `tra(h1, m1, h2, m2)` | time: hour, minute, weekday, at h:m, between two times |
+| `buio(min)` `giorno(min)` `dopo_alba(min)` `dopo_tramonto(min)` | sun: dark, daylight, after sunrise, after sunset (needs the location in **Impostazioni → Casa**) |
+| `quando(condition)` | true **once**, when the condition becomes true |
+| `ogni(secondi)` `cambiato(valore)` | repeat every N seconds / notice changes |
+
+The full list is in the editor's **aiuto** (help). An error shows the line; if an automation crashes the board three
+times in a row, the automations disable themselves (warning on the page) until you fix them.
+
+## 15. Alexa
+
+Alexa sees relays and motors as **lights** (for a motor, the brightness is the position), without skills and
+without the cloud.
+1. **Impostazioni → Alexa**: enable it, then **Collega un Echo** (link an Echo; the window stays open 5 minutes).
+2. In the Alexa app: *Devices → + → Add Device → Light → Other → Discover devices*.
+3. "Alexa, turn on Living room light". A relay is hidden from Alexa in **Modifica → Visibile su Alexa** (visible on
+   Alexa).
+
+## 16. Access from outside the home
+
+No port open on the router: a **VPN** is used. The recommended way is **Tailscale** installed on an always-on
+computer at home (for example as a Home Assistant add-on) in *subnet router* mode (it announces the home network,
+e.g. `192.168.1.0/24`). On the phone: Tailscale app on → open the **IP** of the ESP rete. `.local` names do not work
+from outside.
+
+## 17. Updating the firmware over the air
+
+- **From the page**: **Impostazioni → Aggiornamento del firmware** (firmware update) → choose the device and the
+  `.bin` file (it is in `.pio/build/<environment>/firmware.bin`) → **Aggiorna** (update).
+- **From PlatformIO**:
+  ```
+  pio run -e rete -t ota              # ESP rete
+  pio run -e rete -t otafs            # web page (then reload it in the browser)
+  pio run -e radio -t ota             # ESP radio
+  pio run -e nodo_sensori -t ota      # a node (if there is more than one: --upload-port <id or name>)
+  pio run -e nodo_esp01s -t ota       # ESP-01S relay
+  pio run -e camera_s3 -t ota         # camera
+  ```
+  Address and PIN: `custom_ota_host` / `custom_ota_pin` in `platformio.ini`, or the `ENH_HOST` / `ENH_PIN`
+  variables.
+- The ESP rete refuses a firmware of the wrong kind (e.g. a relay's firmware on a sensor, or an ESP32 node's
+  firmware on an ESP-01S module).
+- Typical duration: ESP rete ~30 s, radio ~45 s, ESP32-C3 node ~1 minute, ESP-01S relay ~20 s.
+- Battery nodes receive the update at their next wake-up and stay awake until it is finished.
+
+## 18. Pin summary
+
+| Board | Pin | Use |
+|---|---|---|
+| **ESP rete** (ESP32-S3) | GPIO17 → / GPIO18 ← | UART to the radio (TX / RX) |
+| | GPIO21 | fan (HW-517 module) |
+| | GPIO48 | status LED (RGB) |
+| | GPIO2 | board LED (off) |
+| **ESP radio** (ESP32) | GPIO17 → / GPIO16 ← | UART to the ESP rete (TX / RX) |
+| **Relay node** (C3 DevKitM-1) | GPIO4 (or `RELAY_PINS`) | relay |
+| | GPIO9 (BOOT) | button: short = toggle, 5 s = forget |
+| **ESP-01S relay** (ESP8266) | GPIO0 | relay (on the base board) |
+| | GPIO2 | blue LED: blinks when not paired |
+| | GPIO3 (optional) | button with `-DBUTTON_PIN=3` |
+| **Sensors node** (C3 Super Mini) | GPIO6 / GPIO7 | I2C SDA / SCL |
+| | GPIO10 | DS18B20 or DHT (with 4.7 kΩ to 3.3 V) |
+| | GPIO1 | MAX4466 |
+| | GPIO4 | battery (1 MΩ + 1 MΩ divider) |
+| | GPIO9 (BOOT) | 5 s = forget the pairing |
+| **Motor node** (C3 Super Mini) | GPIO4, 5, 6, 7 | IN1-IN4 of the ULN2003 driver |
+| | GPIO3 / GPIO10 (optional) | closed / open end stop, to GND |
+| | GPIO9 (BOOT) | short = other end / stop, 5 s = forget |
+| **PIR / contact** (C3 Super Mini) | GPIO3 | PIR output / reed to GND |
+| | GPIO4 | battery (divider) |
+
+## 19. Common problems
+
+| Problem | What to do |
+|---|---|
+| The dot next to "Casa" is grey or does not blink | connection to the ESP rete lost: wait a few seconds (it reconnects by itself), then reload |
+| `esp-now-home.local` does not open | use the IP; in Firefox with "DNS over HTTPS" `.local` names do not work |
+| The page does not refresh after an update | reload it (on a phone: close and reopen the app) |
+| The new device does not appear | search open (60 s)? Is the node already paired? Hold BOOT 5 s and try again |
+| A node is "Non raggiungibile" (unreachable) | power, distance from the radio; on battery check the voltage |
+| The sensors node does not find a sensor | SDA/SCL swapped? 3.3 V power? Press RESET after connecting |
+| After a restart the S3 does not come back (garbage on the serial) | remove and restore power |
+| Forgotten PIN | connect the ESP rete to the PC, serial monitor: `pin 5678` sets a new PIN |
+| The status LED breathes red | the radio does not answer: check the UART wires and the radio's power |

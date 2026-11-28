@@ -1,5 +1,7 @@
 # ESP-NOW Home — contesto del progetto
 
+🇮🇹 Italiano · 🇬🇧 [English](CLAUDE.en.md)
+
 Sistema domotico **completamente locale**, alternativa a Tuya Smart, **solo hardware ESP32** (sistema "monomarca").
 Prospetto completo: https://claude.ai/artifact/SaNFa6Yw6xBhHJG6HgFpik (documento Claude Docs, rifatto il 2026-11-28; da aggiornare quando cambia lo stato)
 Lingua del progetto: italiano (commenti, UI, documentazione).
@@ -58,6 +60,20 @@ libreria condivisa in `lib/protocol`.
 **Manuale utente** (2026-11-28, richiesto dall'utente): `docs/manuale.md` (collegamenti con schemi a caratteri, pin,
 primo avvio, abbinamento, automazioni, OTA). **Va aggiornato insieme al codice** quando cambiano pin, collegamenti,
 procedure o funzioni delle automazioni.
+
+**Documentazione in inglese** (2026-11-28, richiesta dell'utente): ogni file di documentazione ha un gemello `.en.md`
+accanto (README.en.md, docs/manual.en.md, CLAUDE.en.md, logo/, lib/picoc/, case/modelli/), con il link all'altra lingua
+in testa. **Quando si cambia un file italiano si aggiorna anche quello inglese.** Commenti e nomi restano italiani.
+
+**Pagine web in due lingue** (2026-11-28, richiesta dell'utente): la pagina dell'ESP rete e quella della telecamera
+si possono vedere in italiano o in inglese (*Impostazioni → Lingua*, salvata nel browser in localStorage "lang"; di
+serie la lingua del browser; la pagina dell'ESP rete la passa alla telecamera con `&lang=` nel link). Il sorgente
+resta scritto in italiano: dizionario `EN` (chiave = testo italiano esatto, `{0}` = valori, `"testo|contesto"` per
+due traduzioni dello stesso testo), testi fissi tradotti da soli (`translateStatic`), testi del codice con `T()`,
+blocchi lunghi doppi con `data-l="it"/"en"`. Il firmware manda gli avvisi sempre in italiano (gli stessi vanno
+all'HMI): la pagina li traduce con le espressioni regolari di `SRV` / `tr()`. **Quando si aggiunge o cambia un testo
+della pagina o un messaggio dell'ESP rete (notify, msgTo, reqFail, otaAbort...) si aggiorna anche EN o SRV.**
+HMI e console seriale restano in italiano.
 
 ### Logo (2026-11-28, scelto dall'utente)
 - Cartella `logo/` (descrizione in logo/README.md, generatore `logo/genera.py` con Space Grotesk Bold in tracciati).
@@ -245,8 +261,8 @@ procedure o funzioni delle automazioni.
   disattivate (banner sulla pagina, `casa` in console) finché non si carica un firmware nuovo; azzerato dopo 2 min OK.
 - Casa (`src/rete/casa.*`): posizione in NVS "casa" (label, lat, lon) scelta dalla pagina (Impostazioni → Casa: 107
   province con le coordinate del capoluogo, o lat/lon precise); NTP (pool.ntp.org, time.inrim.it) con TZ
-  CET-1CEST,M3.5.0,M10.5.0/3; alba/tramonto con l'algoritmo dell'Almanac for Computers (zenit 90,833°), verificato per
-  Modena (25/11: 07:25 / 16:41). WebSocket: comando `casa`, evento `casa` (anche nello snapshot, con `auto`).
+  CET-1CEST,M3.5.0,M10.5.0/3; alba/tramonto con l'algoritmo dell'Almanac for Computers (zenit 90,833°), verificato con una
+  città del nord Italia (25/11: 07:25 / 16:41). WebSocket: comando `casa`, evento `casa` (anche nello snapshot, con `auto`).
 - **Automazioni dalla pagina (2026-11-27, provate sull'ESP rete)**: C interpretato con PicoC v2.3.2 (BSD-3) in
   `lib/picoc` (modifiche `#ifdef ENH_HOST`: solo ctype/math/stdbool/string, limite di istruzioni per giro
   `PicocStepBudget`, divisione intera per zero → errore, build -std=gnu11; vedi lib/picoc/README.md). Strato in
@@ -359,7 +375,7 @@ Fatto e provato su hardware: protocollo e radio, ESP rete (registro, abbinamento
 (anche dalla pagina), HMI su due pannelli, automazioni (C++ e dalla pagina), casa/NTP/alba-tramonto, telecamera S3
 (diretta, archivio, abbinamento), Alexa in locale, accesso remoto con Tailscale, contatto reed a batteria,
 nodo motore passo-passo (Super Mini, primo caricamento via USB su /dev/ttyACM0, taratura dalla pagina),
-relè ESP-01S (firmware dedicato ESP8266, OTA incluso), OTA a finestra verso i nodi.
+relè ESP-01S (firmware dedicato ESP8266, OTA incluso), OTA a finestra verso i nodi, LED di stato.
 Prove fatte: stress 10000 comandi in 70 s senza perdite (latenza media 6,6 ms); OTA radio ~44 s, nodo C3 64 s (1 MB), ESP-01S 22 s (320 KB).
 Fatto ma non ancora provato con l'hardware vero: nodo sensori, PIR, ventola, app sul telefono, movimento
 della telecamera.
@@ -391,9 +407,9 @@ della telecamera.
   Scatola ~116 × 138 × 46 mm. Da verificare: ingombro dei portabatterie (ups_base), altezza dei pettini femmina.
 - **MiCS-5524** (sensore di gas CO/VOC, uscita analogica + pin di riscaldamento): è il "mcs5524" chiesto all'inizio,
   scambiato per l'SCD40/41. Va aggiunto al nodo sensori (ADC, riconoscimento difficile: forse scelta da build_flags).
-- Case stampati in 3D: inventario ricevuto il 2026-11-28 (in CLAUDE.local.md, senza misure): servono le misure
-  delle schede scelte; OpenSCAD (da installare) → 3MF/STL,
-  la prima stampa di ogni case è una prova.
+- Altri case stampati in 3D (nodi, motore, telecamera): inventario in CLAUDE.local.md, misure e foto in case/;
+  modelli STEP delle schede in case/modelli/ (solo sul PC, fonti nel README). OpenSCAD → 3MF/STL; la prima stampa
+  di ogni case è una prova.
 - **OTA ancora più veloce** (interessa all'utente). Fatto il 2026-11-28: finestra di 4 pezzi verso i nodi (C3 da 95
   a 64 s, ESP-01S da 34 a 22 s). Restano: rate ESP-NOW più alto (oggi 1 Mbps, meno portata), pezzi più grandi con
   ESP-NOW v2 (len di MsgHeader e dell'UART è 1 byte: va cambiato il formato), radio con la scrittura in flash fuori

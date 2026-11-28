@@ -364,7 +364,9 @@ static esp_err_t hWifiSave(httpd_req_t* r) {
   httpd_resp_set_type(r, "text/html; charset=utf-8");
   httpd_resp_sendstr(r, "<meta charset=utf-8><body style='font-family:sans-serif;padding:20px'>"
                         "<h3>Salvato.</h3><p>La telecamera si riavvia e si collega al WiFi di casa. Poi apri "
-                        "<b>http://" CAM_HOSTNAME ".local</b> (o il suo IP) dal WiFi di casa.</p>");
+                        "<b>http://" CAM_HOSTNAME ".local</b> (o il suo IP) dal WiFi di casa.</p>"
+                        "<h3>Saved.</h3><p>The camera restarts and connects to the home WiFi. Then open "
+                        "<b>http://" CAM_HOSTNAME ".local</b> (or its IP) from the home WiFi.</p>");
   wifiSalva(s.c_str(), p.c_str());  // riavvia
   return ESP_OK;
 }

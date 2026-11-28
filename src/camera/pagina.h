@@ -1,5 +1,7 @@
 // Telecamera — pagine incorporate nel firmware (per la prova dal browser; la pagina vera sarà quella dell'ESP rete).
 // La chiave d'accesso, se c'è, si passa nell'indirizzo: http://esp-now-home-cam.local/?k=...
+// Lingua: italiano o inglese, scelta in Impostazioni o con ?lang=it|en (la pagina dell'ESP rete la passa nel link);
+// resta salvata nel browser. Come nella pagina dell'ESP rete: chiave = testo italiano, i testi fissi si traducono da soli.
 #pragma once
 
 static const char PAGINA[] = R"HTML(<!DOCTYPE html>
@@ -53,6 +55,7 @@ input[type=range]{width:100%;padding:0}label{display:flex;flex-direction:column;
 
 <h2>Impostazioni</h2>
 <div class="card"><div class="grid">
+  <label>Lingua<select id="cLang"><option value="it">Italiano</option><option value="en">English</option></select></label>
   <label>Una foto ogni<select id="cInt"><option value="0">mai (solo diretta)</option><option value="5">5 s</option><option value="10">10 s</option><option value="30">30 s</option><option value="60">1 min</option><option value="300">5 min</option><option value="600">10 min</option></select></label>
   <label>Tieni le foto per<select id="cGio"><option value="0">finché c'è spazio</option><option value="3">3 giorni</option><option value="7">7 giorni</option><option value="14">14 giorni</option><option value="30">30 giorni</option><option value="90">90 giorni</option></select></label>
   <label>Risoluzione<select id="cRis"><option value="10">640×480</option><option value="11">800×600</option><option value="12">1024×768</option><option value="13">1280×720</option><option value="14">1280×1024</option><option value="15">1600×1200</option></select></label>
@@ -78,6 +81,42 @@ input[type=range]{width:100%;padding:0}label{display:flex;flex-direction:column;
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
+// ---- lingua ----
+const LQ=new URLSearchParams(location.search).get("lang");
+if(LQ==="it"||LQ==="en")localStorage.setItem("lang",LQ);
+let LANG=localStorage.getItem("lang")||(/^it\b/i.test(navigator.language||"it")?"it":"en");
+const EN={"Telecamera":"Camera","Foto":"Photo","● Movimento":"● Motion","Diretta":"Live","● Diretta":"● Live","Ferma diretta":"Stop live",
+"Archivio":"Archive","Movimenti":"Motion events","Riproduci":"Play","Pausa":"Pause","5 foto/s":"5 photos/s","10 foto/s":"10 photos/s",
+"2 foto/s":"2 photos/s","Impostazioni":"Settings","Lingua":"Language","Una foto ogni":"One photo every","mai (solo diretta)":"never (live only)",
+"Tieni le foto per":"Keep photos for","finché c'è spazio":"while there is space","3 giorni":"3 days","7 giorni":"7 days","14 giorni":"14 days",
+"30 giorni":"30 days","90 giorni":"90 days","Risoluzione":"Resolution","Qualità":"Quality","alta (foto più pesanti)":"high (bigger photos)",
+"media":"medium","bassa (più leggere)":"low (smaller)","Orientamento":"Orientation","normale":"normal","capovolta (180°)":"upside down (180°)",
+"Le modifiche valgono subito.":"Changes apply at once.","Cambia WiFi":"Change WiFi","Movimento":"Motion","Rileva il movimento":"Detect motion",
+"no":"no","sì (confronto tra le foto)":"yes (comparing photos)","Sensibilità":"Sensitivity","1 (poca)":"1 (low)","10 (tanta)":"10 (high)",
+"Raffica fino a":"Burst until","10 s dopo l'ultimo movimento":"10 s after the last motion","30 s dopo l'ultimo movimento":"30 s after the last motion",
+"1 min dopo l'ultimo movimento":"1 min after the last motion","2 min dopo l'ultimo movimento":"2 min after the last motion",
+"Foto nella raffica":"Photos in the burst","2 al secondo":"2 per second","1 al secondo":"1 per second",
+"Zona controllata: tocca i riquadri per escluderli o includerli (per esempio una finestra con gli alberi o una tenda).":
+"Watched area: tap the squares to leave them out or put them back (for example a window with trees or a curtain).","Tutta":"All",
+"Diretta non disponibile (forse la sta già guardando qualcun altro)":"Live view not available (maybe someone else is already watching)",
+"ora non ancora sincronizzata":"time not synchronised yet","microSD assente":"no microSD","CAMERA NON AVVIATA · ":"CAMERA NOT STARTED · ",
+"PSRAM assente: massimo 640×480 · ":"no PSRAM: 640×480 at most · ","{0} foto salvate dall'avvio":"{0} photos saved since start-up",
+"Chiave mancante o errata: apri la pagina con ?k=<chiave>":"Key missing or wrong: open the page with ?k=<key>",
+"Telecamera non raggiungibile":"Camera unreachable","Rilevamento spento":"Detection off",
+"Cambiamento adesso: {0}% della zona · scatta sopra {1}%":"Change now: {0}% of the area · triggers above {1}%",
+" · MOVIMENTO IN CORSO":" · MOTION NOW","{0} movimenti dall'avvio":"{0} motion events since start-up","nessuna foto salvata":"no photos saved",
+"Scegli un'ora":"Choose an hour","Movimento delle {0}: {1} foto":"Motion at {0}: {1} photos","{0} foto":"{0} photos"};
+function T(s,...a){const r=LANG==="en"&&EN[s]||s;return a.length?r.replace(/\{(\d)\}/g,(_,k)=>a[k]):r;}
+const ORIG=new WeakMap();
+function traduci(){
+  document.documentElement.lang=LANG; document.title=T("Telecamera"); $("#cLang").value=LANG;
+  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  for(let n;(n=w.nextNode());){
+    if(n.parentElement.closest("script,style,#stato,#mInfo,#archInfo,#ore,#eventi,#giorno,#archT"))continue;
+    const o=ORIG.get(n)??n.nodeValue,k=o.trim(); if(!k||!EN[k])continue;
+    ORIG.set(n,o); n.nodeValue=LANG==="en"?o.replace(k,()=>EN[k]):o;
+  }
+}
 const K=new URLSearchParams(location.search).get("k")||localStorage.getItem("camk")||"";
 if(K)localStorage.setItem("camk",K);
 const q=(p,extra="")=>p+(p.includes("?")?"&":"?")+(K?"k="+encodeURIComponent(K):"")+extra;
@@ -88,10 +127,10 @@ let live=false,snapTimer=0,flash=false,files=[],day="",hour="",ev="",playTimer=0
 function snap(){ if(live)return; const i=$("#live"); i.onload=i.onerror=()=>{snapTimer=setTimeout(snap,2000)}; i.src=q("/foto.jpg","&t="+Date.now()); }
 function setLive(on){
   live=on; clearTimeout(snapTimer);
-  $("#bLive").classList.toggle("on",on); $("#bLive").textContent=on?"Ferma diretta":"Diretta";
-  $("#badge").textContent=on?"● Diretta":"Foto";
+  $("#bLive").classList.toggle("on",on); $("#bLive").textContent=T(on?"Ferma diretta":"Diretta");
+  $("#badge").textContent=T(on?"● Diretta":"Foto");
   const i=$("#live");
-  if(on){ i.onload=null; i.onerror=()=>{setLive(false); $("#stato").textContent="Diretta non disponibile (forse la sta già guardando qualcun altro)";}; i.src=q("http://"+location.hostname+":81/stream"); }
+  if(on){ i.onload=null; i.onerror=()=>{setLive(false); $("#stato").textContent=T("Diretta non disponibile (forse la sta già guardando qualcun altro)");}; i.src=q("http://"+location.hostname+":81/stream"); }
   else { i.src=""; snap(); }
 }
 $("#bLive").onclick=()=>setLive(!live);
@@ -101,11 +140,11 @@ document.addEventListener("visibilitychange",()=>{ if(document.hidden&&live)setL
 // ---- stato e impostazioni ----
 function stato(){
   api("/api/stato").then(s=>{
-    const ora=s.oraOk?new Date(s.ora*1000).toLocaleString("it-IT"):"ora non ancora sincronizzata";
-    const sd=s.sd.ok?`microSD ${s.sd.usata} / ${s.sd.totale} MB`:"microSD assente";
+    const ora=s.oraOk?new Date(s.ora*1000).toLocaleString(LANG==="en"?"en-GB":"it-IT"):T("ora non ancora sincronizzata");
+    const sd=s.sd.ok?`microSD ${s.sd.usata} / ${s.sd.totale} MB`:T("microSD assente");
     $("#bFlash").style.display=s.flash===false?"none":"";
-    const cam=!s.camera.ok?"CAMERA NON AVVIATA · ":s.camera.psram?"":"PSRAM assente: massimo 640×480 · ";
-    $("#stato").textContent=`${cam}${ora} · ${sd} · ${s.salvate} foto salvate dall'avvio${s.rssi!=null?` · WiFi ${s.rssi} dBm`:""}`;
+    const cam=!s.camera.ok?T("CAMERA NON AVVIATA · "):s.camera.psram?"":T("PSRAM assente: massimo 640×480 · ");
+    $("#stato").textContent=`${cam}${ora} · ${sd} · ${T("{0} foto salvate dall'avvio",s.salvate)}${s.rssi!=null?` · WiFi ${s.rssi} dBm`:""}`;
     movStato(s.movimento);
     for(const [id,k] of [["#mAtt","attivo"],["#mSens","sens"],["#mDur","durata"],["#mFps","fps"]]){
       const el=$(id); if(document.activeElement===el)continue;
@@ -118,7 +157,7 @@ function stato(){
       if(![...el.options].some(o=>o.value==s.cfg[k])) el.add(new Option(String(s.cfg[k]),s.cfg[k]));
       el.value=s.cfg[k];
     }
-  }).catch(e=>{ $("#stato").textContent=e.message=="401"?"Chiave mancante o errata: apri la pagina con ?k=<chiave>":"Telecamera non raggiungibile"; });
+  }).catch(e=>{ $("#stato").textContent=T(e.message=="401"?"Chiave mancante o errata: apri la pagina con ?k=<chiave>":"Telecamera non raggiungibile"); });
 }
 for(const [id,k] of [["#cInt","intervallo"],["#cGio","giorni"],["#cRis","risoluzione"],["#cQua","qualita"],["#cCap","capovolta"]])
   $(id).onchange=()=>api(`/api/config?${k}=${$(id).value}`).then(stato);
@@ -126,8 +165,8 @@ for(const [id,k] of [["#cInt","intervallo"],["#cGio","giorni"],["#cRis","risoluz
 // ---- movimento ----
 function movStato(m){
   $("#movBadge").style.display=m.inCorso?"block":"none";
-  $("#mInfo").textContent=!m.attivo?"Rilevamento spento":
-    `Cambiamento adesso: ${m.livello.toFixed(1)}% della zona · scatta sopra ${m.soglia.toFixed(1)}%${m.inCorso?" · MOVIMENTO IN CORSO":""} · ${m.eventi} movimenti dall'avvio`;
+  $("#mInfo").textContent=!m.attivo?T("Rilevamento spento"):
+    `${T("Cambiamento adesso: {0}% della zona · scatta sopra {1}%",m.livello.toFixed(1),m.soglia.toFixed(1))}${m.inCorso?T(" · MOVIMENTO IN CORSO"):""} · ${T("{0} movimenti dall'avvio",m.eventi)}`;
   const max=Math.max(10,m.soglia*3);
   $("#mLiv").style.width=Math.min(100,m.livello/max*100)+"%";
   $("#mSog").style.left=Math.min(100,m.soglia/max*100)+"%";
@@ -153,7 +192,7 @@ const fmtDay=g=>`${g.slice(6,8)}/${g.slice(4,6)}/${g.slice(0,4)}`;
 function giorni(){
   api("/api/giorni").then(g=>{
     const sel=$("#giorno"); const keep=sel.value;
-    sel.innerHTML=g.length?g.map(x=>`<option value="${x}">${fmtDay(x)}</option>`).join(""):"<option value=''>nessuna foto salvata</option>";
+    sel.innerHTML=g.length?g.map(x=>`<option value="${x}">${fmtDay(x)}</option>`).join(""):`<option value=''>${T("nessuna foto salvata")}</option>`;
     if(g.includes(keep))sel.value=keep;
     if(sel.value&&sel.value!==day)ore(sel.value); else if(day)listaEventi(day);
   }).catch(()=>{});
@@ -173,7 +212,7 @@ function ore(g){
   listaEventi(g);
   api("/api/ore?giorno="+g).then(h=>{
     $("#ore").innerHTML=h.map(x=>`<button data-h="${x.ora}">${x.ora}:00 <span class="muted">(${x.n})</span></button>`).join("");
-    $("#archInfo").textContent=h.length?"Scegli un'ora":"";
+    $("#archInfo").textContent=h.length?T("Scegli un'ora"):"";
   });
 }
 $("#ore").onclick=e=>{const b=e.target.closest("[data-h]"); if(b)apriOra(b.dataset.h);};
@@ -187,7 +226,7 @@ function apriEvento(e){
   api(`/api/evento?giorno=${day}&ora=${e}`).then(f=>{
     files=f; $("#player").style.display=f.length?"":"none";
     $("#pos").max=Math.max(0,f.length-1); $("#pos").value=0; mostra(0);
-    $("#archInfo").textContent=`Movimento delle ${e.slice(0,2)}:${e.slice(2,4)}:${e.slice(4,6)}: ${f.length} foto`;
+    $("#archInfo").textContent=T("Movimento delle {0}: {1} foto",`${e.slice(0,2)}:${e.slice(2,4)}:${e.slice(4,6)}`,f.length);
   });
 }
 function apriOra(h){
@@ -195,7 +234,7 @@ function apriOra(h){
   api(`/api/foto?giorno=${day}&ora=${h}`).then(f=>{
     files=f; $("#player").style.display=f.length?"":"none";
     $("#pos").max=Math.max(0,f.length-1); $("#pos").value=0; mostra(0);
-    $("#archInfo").textContent=`${f.length} foto`;
+    $("#archInfo").textContent=T("{0} foto",f.length);
   });
 }
 function mostra(k){
@@ -208,13 +247,14 @@ function mostra(k){
 $("#pos").oninput=()=>mostra(+$("#pos").value);
 $("#bPrev").onclick=()=>{stop();mostra(+$("#pos").value-1);};
 $("#bNext").onclick=()=>{stop();mostra(+$("#pos").value+1);};
-function stop(){clearTimeout(playTimer);playTimer=0;$("#bPlay").textContent="Riproduci";$("#bPlay").classList.remove("on");}
+function stop(){clearTimeout(playTimer);playTimer=0;$("#bPlay").textContent=T("Riproduci");$("#bPlay").classList.remove("on");}
 function passo(){ const k=+$("#pos").value+1; if(k>=files.length){stop();return;}
   const i=$("#arch"); i.onload=()=>{ if(playTimer)playTimer=setTimeout(passo,+$("#vel").value); }; mostra(k); }
 $("#bPlay").onclick=()=>{ if(playTimer){stop();return;} if(+$("#pos").value>=files.length-1)mostra(0);
-  $("#bPlay").textContent="Pausa"; $("#bPlay").classList.add("on"); playTimer=setTimeout(passo,10); };
+  $("#bPlay").textContent=T("Pausa"); $("#bPlay").classList.add("on"); playTimer=setTimeout(passo,10); };
 
-snap(); stato(); giorni(); zFoto();
+$("#cLang").onchange=()=>{ LANG=$("#cLang").value; localStorage.setItem("lang",LANG); traduci(); setLive(live); stop(); stato(); if(day)ore(day); giorni(); };
+traduci(); snap(); stato(); giorni(); zFoto();
 setInterval(stato,10000); setInterval(giorni,60000);
 </script></body></html>)HTML";
 
@@ -225,18 +265,19 @@ static const char PAGINA_WIFI[] = R"HTML(<!DOCTYPE html>
 input,button,select{font:inherit;width:100%;padding:11px;margin:6px 0;border-radius:10px;border:1px solid #2b2f37;background:#1c1f25;color:inherit}
 button{background:#f0b04f;color:#1b1d21;font-weight:600;border:0}.n{display:block;width:100%;text-align:left;background:#1c1f25;color:inherit;border:1px solid #2b2f37;font-weight:400}
 p{color:#9097a3;font-size:14px}</style></head><body><main>
-<h2>WiFi della telecamera</h2>
-<p>Scegli il WiFi di casa. La telecamera si riavvia e si collega; poi la trovi su http://esp-now-home-cam.local</p>
-<button type="button" id="scan">Cerca reti</button><div id="nets"></div>
+<h2>WiFi della telecamera <span style="font-weight:400;color:#9097a3">· Camera WiFi</span></h2>
+<p>Scegli il WiFi di casa. La telecamera si riavvia e si collega; poi la trovi su http://esp-now-home-cam.local<br>
+<i>Choose the home WiFi. The camera restarts and connects; then you find it at http://esp-now-home-cam.local</i></p>
+<button type="button" id="scan">Cerca reti · Scan networks</button><div id="nets"></div>
 <form method="post" action="/api/wifi">
-<input name="ssid" id="ssid" placeholder="Nome della rete" required>
+<input name="ssid" id="ssid" placeholder="Nome della rete · Network name" required>
 <input name="pass" type="password" placeholder="Password">
-<button type="submit">Collega</button></form>
+<button type="submit">Collega · Connect</button></form>
 <script>
 const K=new URLSearchParams(location.search).get("k")||localStorage.getItem("camk")||"";
-document.getElementById("scan").onclick=()=>{const b=document.getElementById("scan");b.textContent="Ricerca…";
-fetch("/api/reti"+(K?"?k="+encodeURIComponent(K):"")).then(r=>r.json()).then(n=>{b.textContent="Cerca reti";
+document.getElementById("scan").onclick=()=>{const b=document.getElementById("scan");b.textContent="Ricerca… · Searching…";
+fetch("/api/reti"+(K?"?k="+encodeURIComponent(K):"")).then(r=>r.json()).then(n=>{b.textContent="Cerca reti · Scan networks";
 const seen=new Set();document.getElementById("nets").innerHTML=n.sort((a,b)=>b.rssi-a.rssi).filter(x=>!seen.has(x.ssid)&&seen.add(x.ssid))
-.map(x=>`<button type=button class=n onclick="document.getElementById('ssid').value=this.dataset.s" data-s="${x.ssid.replace(/"/g,'&quot;')}">${x.ssid.replace(/</g,'&lt;')} (${x.rssi} dBm)</button>`).join("")||"<p>Nessuna rete trovata</p>";})
-.catch(()=>b.textContent="Cerca reti");};
+.map(x=>`<button type=button class=n onclick="document.getElementById('ssid').value=this.dataset.s" data-s="${x.ssid.replace(/"/g,'&quot;')}">${x.ssid.replace(/</g,'&lt;')} (${x.rssi} dBm)</button>`).join("")||"<p>Nessuna rete trovata · No networks found</p>";})
+.catch(()=>b.textContent="Cerca reti · Scan networks");};
 </script></main></body></html>)HTML";

@@ -1,5 +1,7 @@
 # PicoC dentro l'ESP rete
 
+🇮🇹 Italiano · 🇬🇧 [English](README.en.md)
+
 Interprete C di PicoC v2.3.2 (https://github.com/jpoirier/picoc, licenza BSD-3, vedi src/LICENSE), usato per le
 automazioni modificabili dalla pagina web (src/rete/auto_script.c).
 

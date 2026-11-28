@@ -1,5 +1,7 @@
 # Logo di ESP-NOW Home
 
+🇮🇹 Italiano · 🇬🇧 [English](README.en.md)
+
 La casa è fatta di nodi collegati; il nodo arancio al centro è l'ESP rete. Il simbolo WiFi chiude il nome.
 
 | File | Uso |
