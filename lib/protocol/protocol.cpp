@@ -106,6 +106,7 @@ const char* nodeTypeName(uint8_t t) {
     case NODE_CONTACT: return "contatto";
     case NODE_CAMERA: return "telecamera";
     case NODE_SENSORS: return "sensori";
+    case NODE_MOTOR: return "motore";
     default: return "?";
   }
 }

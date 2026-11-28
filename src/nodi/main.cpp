@@ -1,5 +1,5 @@
-// ESP-NOW Home — firmware "nodi" (nodo relè).
-// NODE_TYPE (platformio.ini): 1 = relè. I sensori (fase 4) sono in src/sensori.
+// ESP-NOW Home — firmware "nodi": nodo relè (NODE_TYPE 1) e nodo motore passo-passo (NODE_TYPE 7, vedi motore.h).
+// I sensori sono in src/sensori.
 //
 // Collegamenti predefiniti (ESP32-C3 DevKitM-1), modificabili con build_flags:
 //   RELAY_PINS    GPIO dei relè, separati da virgola     (predefinito 4)
@@ -79,9 +79,10 @@ static void setChannel(uint8_t ch, bool on) {
   stateDirty = true;
 }
 
-static void persistRelays() { prefs.putUChar("mask", mask); }
+static void persistState() { prefs.putUChar("mask", mask); }
+static void hwPoll() {}
 
-static void relayBegin() {
+static void hwBegin() {
   powerOn = prefs.getUChar("poweron", POWER_ON_LAST);
   uint8_t saved = prefs.getUChar("mask", 0);
   uint8_t all = (1 << NCH) - 1;
@@ -90,7 +91,7 @@ static void relayBegin() {
   applyRelays();
 }
 
-static void printRelays() {
+static void printState() {
   Serial.print("rele':");
   for (uint8_t c = 0; c < NCH; c++) Serial.printf(" ch%u=%s", c, (mask >> c) & 1 ? "ON" : "off");
   Serial.printf("  dopo blackout: %s\n", powerOn == 0 ? "off" : powerOn == 1 ? "on" : "ultimo");
@@ -125,11 +126,30 @@ static uint8_t buildState(uint8_t* out) {
   return sizeof(s);
 }
 
+static void buttonShort() {
+  setChannel(0, !(mask & 1));
+  persistState();
+  printState();
+}
+
+static bool consoleCmd(const char* cmd, const char* a1) {
+  if (strcmp(cmd, "on") && strcmp(cmd, "off") && strcmp(cmd, "toggle")) return false;
+  uint8_t ch = a1 ? atoi(a1) : 0;
+  if (ch >= NCH) { Serial.println("canale non valido"); return true; }
+  setChannel(ch, !strcmp(cmd, "toggle") ? !((mask >> ch) & 1) : !strcmp(cmd, "on"));
+  persistState();
+  printState();
+  return true;
+}
+#define CONSOLE_HELP "comandi: stato, azzera, reset, on|off|toggle [ch]"
+
 static const HelloPayload helloInfo = {NODE_RELAY, NCH, CAP_BUTTON, FW_VERSION};
 static const char FW_ID[] = ENH_FW_ID("nodo", NODE_TYPE, 0);
 
+#elif NODE_TYPE == 7
+#include "motore.h"
 #else
-#error "src/nodi e' solo per i rele' (NODE_TYPE=1): i sensori sono in src/sensori"
+#error "src/nodi: NODE_TYPE 1 (rele') o 7 (motore); i sensori sono in src/sensori"
 #endif
 
 // ============================================================
@@ -235,7 +255,7 @@ static void handlePacket(RxPacket& p) {
     sendAck(h.seq, lastResult);  // subito, prima delle scritture in flash
     stats.cmds++;
     prefs.putUInt("rxseq", lastRxSeq);
-    persistRelays();
+    persistState();
     if (c.code == CMD_UNPAIR) unpair();
     return;
   }
@@ -264,13 +284,7 @@ static void serviceButton() {
   } else if (!now && pressed) {
     pressed = false;
     uint32_t held = millis() - since;
-    if (!longDone && held >= 30) {
-#if NODE_TYPE == 1
-      setChannel(0, !(mask & 1));
-      persistRelays();
-      printRelays();
-#endif
-    }
+    if (!longDone && held >= 30) buttonShort();
   }
 }
 
@@ -285,7 +299,7 @@ static void handleLine(char* line) {
     Serial.printf("tipo %s, %s", nodeTypeName(helloInfo.nodeType), pairing.id ? "abbinato" : "NON abbinato");
     if (pairing.id) Serial.printf(" (id %u, radio %s)", pairing.id, macStr(pairing.radioMac));
     Serial.println();
-    printRelays();
+    printState();
     Serial.printf("comandi eseguiti %u, duplicati %u, replay scartati %u, autenticazione fallita %u, "
                   "STATE confermati %u, STATE persi %u\n",
                   stats.cmds, stats.dups, stats.replay, stats.authFail, stats.stateOk, stats.stateFail);
@@ -294,16 +308,8 @@ static void handleLine(char* line) {
     Serial.println("contatori azzerati");
   } else if (!strcmp(cmd, "reset")) {
     unpair();
-  } else if (!strcmp(cmd, "on") || !strcmp(cmd, "off") || !strcmp(cmd, "toggle")) {
-#if NODE_TYPE == 1
-    uint8_t ch = a1 ? atoi(a1) : 0;
-    if (ch >= NCH) { Serial.println("canale non valido"); return; }
-    setChannel(ch, !strcmp(cmd, "toggle") ? !((mask >> ch) & 1) : !strcmp(cmd, "on"));
-    persistRelays();
-    printRelays();
-#endif
-  } else {
-    Serial.println("comandi: stato, azzera, reset, on|off|toggle [ch]");
+  } else if (!consoleCmd(cmd, a1)) {
+    Serial.println(CONSOLE_HELP);
   }
 }
 
@@ -327,7 +333,7 @@ void setup() {
   Serial.printf("\nESP-NOW Home: nodo %s\n%s\n", nodeTypeName(helloInfo.nodeType), FW_ID);
 
   prefs.begin("nodo", false);
-  relayBegin();  // prima di tutto: i relè tornano allo stato giusto anche senza radio
+  hwBegin();  // prima di tutto: relè allo stato giusto / motore fermo, anche senza radio
   pinMode(BUTTON_PIN, INPUT_PULLUP);
   seqCounter.begin("nodoseq");
 
@@ -338,7 +344,7 @@ void setup() {
 
   if (prefs.getBytesLength("pairing") == sizeof(pairing)) prefs.getBytes("pairing", &pairing, sizeof(pairing));
   lastRxSeq = prefs.getUInt("rxseq", 0);
-  printRelays();
+  printState();
   if (pairing.id) onPaired();
   else Serial.println("Non abbinato: invio HELLO ogni 3 s (apri 'abbina' sulla radio).");
 }
@@ -368,6 +374,7 @@ void loop() {
     if (!tx.busy && millis() - lastHeartbeat >= HEARTBEAT_MS) sendHeartbeat();
   }
 
+  hwPoll();
   serviceButton();
   readSerial();
   otaRxPoll();

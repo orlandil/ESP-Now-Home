@@ -22,6 +22,8 @@ nodes = [
   dict(id=9, name="Meteo giardino", room="Esterno", type="sensori", typeId=6, channels=1, status="online", rssi=-74, ago=160, temp=7.8, hum=81,
        meas=dict(temp=7.8, hum=81, press=1015.9, lux=1240, temp2=11.6), sensors=["SHT4x", "BMP280", "BH1750", "DS18B20"], battery=True, batt=3350, lowBatt=True),
   dict(id=10, name="Luci giardino", room="Esterno", type="rele", typeId=1, channels=1, status="online", rssi=-70, ago=25, on=[False], powerOn="spento", alexa=True),
+  dict(id=12, name="Tenda soggiorno", room="Soggiorno", type="motore", typeId=7, channels=1, status="online", rssi=-56, ago=5,
+       pos=35, target=80, moving=1, calibrated=True, uncertain=False, endstop=False, steps=5017, travel=14336, speed=600, alexa=True),
   dict(id=11, name="Abat-jour", room="Studio", type="rele", typeId=1, channels=1, status="offline", alexa=True),
 ]
 for n in nodes: n["mac"] = mac(n["id"])

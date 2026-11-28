@@ -73,6 +73,12 @@ bool  movimento(const char* nome);
 bool  online(const char* nome);
 long  da_quanto(const char* nome);
 
+// motore (nodo passo-passo): posizione 0-100 %
+void  muovi(const char* nome, int pct);     // va alla posizione (non rimanda il comando se ci sta già andando)
+void  ferma(const char* nome);
+float posizione(const char* nome);          // 0-100, NAN se non disponibile
+bool  in_movimento(const char* nome);
+
 // comandi
 void accendi(const char* nome, int ch = 0);
 void spegni(const char* nome, int ch = 0);

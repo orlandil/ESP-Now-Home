@@ -24,7 +24,7 @@ namespace esphome::espnow_home {
 static const char *const TAG = "espnow_home";
 
 // Stessi valori di lib/protocol/protocol.h di ESP-NOW Home
-enum : uint8_t { NODE_RELAY = 1, NODE_TEMP_HUM = 2, NODE_PIR = 3, NODE_CONTACT = 4, NODE_CAMERA = 5, NODE_SENSORS = 6 };
+enum : uint8_t { NODE_RELAY = 1, NODE_TEMP_HUM = 2, NODE_PIR = 3, NODE_CONTACT = 4, NODE_CAMERA = 5, NODE_SENSORS = 6, NODE_MOTOR = 7 };
 
 // Misure del nodo "sensori": chiave, nome nello slot, formato
 struct MeasInfo { const char *key, *label, *fmt; };
@@ -438,6 +438,11 @@ static void parse_node(JsonObjectConst o, EnhNode &n) {
   n.has_th = o["temp"].is<float>();
   n.temp = o["temp"] | 0.0f;
   n.hum = o["hum"] | 0.0f;
+  if (n.type == NODE_MOTOR && o["pos"].is<int>()) {   // motore: interruttore "aperto (non chiuso) / chiuso"
+    n.has_relay = true;
+    n.channels = 1;
+    n.mask = (o["pos"].as<int>() > 0 || (o["moving"] | 0) == 1) ? 1 : 0;
+  }
   n.meas.clear();
   for (JsonPairConst kv : o["meas"].as<JsonObjectConst>()) n.meas.emplace_back(kv.key().c_str(), kv.value().as<float>());
   for (JsonVariantConst k : o["kinds"].as<JsonArrayConst>()) n.meas.emplace_back(std::string(k | ""), NAN);
@@ -564,7 +569,9 @@ void EspNowHome::rebuild_lists_() {
   for (const EnhNode *n : sorted) {
     std::string base = "enh:" + std::to_string(n->id) + "/";
     std::string name = PREFIX + n->name;
-    if (n->type == NODE_RELAY) {
+    if (n->type == NODE_MOTOR) {
+      add(tn, ti, name, base + "0");
+    } else if (n->type == NODE_RELAY) {
       for (int ch = 0; ch < n->channels; ch++)
         add(tn, ti, n->channels > 1 ? name + " " + std::to_string(ch + 1) : name, base + std::to_string(ch));
     } else if (n->type == NODE_TEMP_HUM) {

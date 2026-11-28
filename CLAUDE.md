@@ -18,7 +18,7 @@ Nodi ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / HMI 
   È "stupida": inoltra, gestisce ACK e ritrasmissioni; le decisioni le prende l'ESP rete.
 - **ESP rete** (ESP32-S3 N16R8): registro dispositivi, abbinamento, automazioni,
   pagina web (LittleFS) e WebSocket. Collegato al WiFi di casa.
-- **HMI**: stesso display, libreria grafica e stile dei progetti `hmi_sala` dell'utente. Collegato via WiFi (WebSocket).
+- **HMI**: i pannelli ESPHome dell'utente (`hmi_sala`, `hmi_laboratorio`) con un componente esterno (vedi "HMI").
 - **Telecamere**: ESP32-S3 con camera (OV2640, OV5640 se serve dettaglio), PSRAM e microSD
   (es. Seeed XIAO ESP32S3 Sense, Freenove ESP32-S3 CAM). Su WiFi, NON ESP-NOW.
   Foto JPEG ogni X s su microSD (cartelle giorno/ora, cancellazione automatica dei giorni vecchi),
@@ -45,10 +45,10 @@ Nodi ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / HMI 
 4. Radio invia PAIR_OK con ID e chiave → da lì comunicazione cifrata.
 5. HELLO fuori dalla finestra di 60 s ignorati.
 
-### Dispositivi iniziali
-Relè 1 canale e multicanale (tasto fisico locale, stato dopo blackout configurabile),
-temperatura/umidità (SHT31 o AHT20), PIR (AM312), contatto reed. Sensori: invio su variazione
-(es. 0,3 °C) e comunque ogni 5 min; tensione batteria con avviso.
+### Tipi di dispositivo (NodeType in protocol.h)
+1 relè (anche multicanale, tasto locale, stato dopo blackout) · 2 temp/umid (vecchio, solo letto dall'ESP rete) ·
+3 PIR (AM312) · 4 contatto reed · 5 telecamera (WiFi) · 6 sensori riconosciuti da soli · 7 motore passo-passo.
+Sensori: invio su variazione e comunque ogni 5 min; tensione della batteria con avviso.
 
 ### Ambiente
 PlatformIO + framework Arduino (core 3.x tramite pioarduino), un ambiente per scheda in `platformio.ini`,
@@ -140,8 +140,27 @@ procedure o funzioni delle automazioni.
   fondo scala (non dB), medio e picco nel periodo. Invio su variazione (0,3 °C, 2 %, 0,5 hPa, 10 % luce, 50 ppm,
   5 punti di rumore) e ogni 5 min. ESP rete: rt.meas[], Node.measKinds (da spare, persistente), JSON `meas`, `sensors`,
   `kinds`; temp/hum anche come prima. Automazioni: pressione, luce, co2, rumore, rumore_picco, aria, temperatura_sonda
-  (anche in PicoC). HMI: slot per ogni misura (enh:<id>/t|h|press|lux|co2|sound|gas|temp2), **non ancora compilato
-  con ESPHome**. Compilato (USB e batteria), pagina provata con l'ESP rete simulato; sensori veri da provare.
+  (anche in PicoC). HMI: slot per ogni misura (enh:<id>/t|h|press|lux|co2|sound|gas|temp2), compilato dall'utente
+  con ESPHome il 2026-11-28: OK. Pagina provata con l'ESP rete simulato; sensori veri da provare.
+
+### Nodo motore (NODE_MOTOR = 7, 2026-11-28, compilato, da provare con il motore)
+- `src/nodi/motore.h` (incluso da src/nodi/main.cpp, che ha gli agganci hwBegin/hwPoll/execCmd/buildState/printState/
+  persistState/buttonShort/consoleCmd anche per il relè), ambiente `nodo_motore` (C3 Super Mini).
+  28BYJ-48 + ULN2003: IN1-IN4 su GPIO4,5,6,7 (`MOTOR_PINS`), finecorsa facoltativo sullo 0 % (`-DENDSTOP_PIN=3`, verso GND).
+- Mezzo passo (4096/giro), passi da esp_timer one-shot (non dal loop), rampa 200 → velocità (predefinita 600 passi/s,
+  50-1000) in 300 passi, bobine spente da fermo. Posizione in NVS a ogni arresto; flag "moving" in NVS durante il moto:
+  se manca la corrente → posizione incerta (con finecorsa: all'avvio torna sullo 0 % da solo).
+- Comandi: CMD_MOVE (0-100 %), CMD_STOP (frenata di ~40 passi), CMD_JOG (canale = verso, valore × 16 passi, senza
+  limiti), CMD_CALIB (CAL_ZERO "qui è chiuso", CAL_MAX "qui è aperto": fissa la corsa e inverte il verso se è dall'altra
+  parte, CAL_SPEED, CAL_RESET). CMD_SET 1/0 = apri/chiudi del tutto, CMD_TOGGLE = all'altro capo o stop (tasto BOOT,
+  HMI, Alexa acceso/spento). MotorState: pct, target, moving (0/1 apre/2 chiude), flags, pos, travel, speed; STATE
+  ogni secondo durante il moto.
+- ESP rete: rt.motor, JSON pos/target/moving/calibrated/uncertain/endstop/steps/travel/speed; WebSocket move {id,pct},
+  stop, jog {id,steps}, calib {id,what,value}; radioSync chiede lo stato anche ai motori. Automazioni muovi(n, pct)
+  (non rimanda se ci sta già andando, max un invio ogni 5 s), ferma, posizione (NAN), in_movimento (anche PicoC).
+  Alexa: luce dimmerabile, bri = posizione ("imposta la tenda al 30 %"), on/off = apri/chiudi.
+- Pagina: scheda con percentuale, stato, cursore (comando al rilascio), ▼ ■ ▲; Modifica → Taratura (◀◀ ◀ ▶ ▶▶ = ±1024/
+  ±128 passi, "Qui è chiuso", "Qui è aperto", velocità, ripristino). HMI: interruttore (aperto se pct > 0).
 
 ### Aggiornamento del firmware senza cavo (OTA)
 - Da PlatformIO (`tools/ota.py`, custom target): `pio run -e <ambiente> -t ota`, pagina `pio run -e rete -t otafs`.
@@ -179,7 +198,7 @@ procedure o funzioni delle automazioni.
   dell'utente; nel laboratorio è anche il relè della caldaia (gestione_termostato.yaml).
 - PIN in `secrets.yaml` di HA: `espnow_home_pin` (tra virgolette). ESP rete cercata come `esp-now-home.local` con mDNS asincrono
   a ogni ricollegamento (segue i cambi di IP); un IP scritto in enh_host funziona lo stesso.
-- Prova di compilazione locale: ESPHome 2026.11.1 in un venv temporaneo, secrets finti.
+- Prova di compilazione locale: ESPHome 2026.11.1 in un venv temporaneo, secrets finti. L'utente compila da HA.
 
 ### Automazioni e casa (fase 6, prima parte)
 - Scelta dell'utente: automazioni **scritte in C++** (calcoli liberi, es. differenza tra due sensori), non regole a menu.
@@ -277,105 +296,63 @@ procedure o funzioni delle automazioni.
 - Da remoto i nomi .local (mDNS) non si risolvono: usare gli IP (in CLAUDE.local.md).
 - Da fare: prenotazione DHCP nel router per ESP rete, telecamera ed Echo; spegnere l'OpenVPN del router se non serve.
 
-## Piano per fasi (stato)
-1. [x] **Protocollo e radio** — libreria comune, ESP radio, nodo relè comandato da monitor seriale.
-   Provata su hardware il 2026-11-24: abbinamento e comandi OK; stress 10000 comandi in 70 s senza perdite
-   (latenza min 4,4 / media 6,6 / max 47 ms); nodo spento → OFFLINE dopo 185 s, riacceso → subito online senza riabbinare.
-2. [x] ESP rete — UART, registro, abbinamento. Provata su hardware il 2026-11-24: abbinamento dall'ESP rete, comandi, stress,
-   riavvio dell'ESP rete (registro e stato conservati) e della radio (risincronizzata senza riabbinare).
-3. [x] Pagina web — WebSocket, stanze, comandi, abbinamento. Provata su hardware il 2026-11-24: configurazione WiFi
-   dalla rete ESP-NOW-Home, comandi sincronizzati su più dispositivi, abbinamento/modifica/rimozione, offline, riconnessione
-   dopo riavvio, cambio PIN. Nota: Firefox con DNS su HTTPS non risolve .local (eccezione "local" o usare l'IP).
-4. [~] Sensori — T/U, PIR, contatto, batteria (codice scritto e compilato, sensori non ancora disponibili).
-   Provato il 2026-11-25: radio + rete aggiornate, relè ancora abbinato (registro convertito); `nodo_contatto` da USB con
-   un filo GPIO3⇄GND: abbinamento e Chiuso/Aperto sulla pagina OK.
-   2026-11-26: `nodo_contatto_batt` (da reed_batt/, deep sleep, pull-up interno, reed tra GPIO3 e GND) OTA e stato
-   Aperto/Chiuso OK, automazione porta → "Prova" (quando/aperto/chiuso) OK.
-   Da provare: PIR e i sensori del nodo "sensori" (riconoscimento automatico) quando arrivano, versioni `_batt`;
-   `board_upload.after_reset = watchdog-reset` nell'ambiente rete (prima dopo il caricamento serviva il tasto reset).
-   Il prospetto pubblicato non è ancora aggiornato con la fase 4.
-4b. [x] OTA per tutte le schede. Provato il 2026-11-25: `nodo_contatto_batt` aggiornato via OTA in 94 s (~11 KB/s).
-   Primo tentativo fermo al 59%: la radio ha perso la UART (riavvio? causa non trovata) e dopo il riavvio teneva i pezzi
-   in coda aspettando il risveglio del nodo → ora i pezzi dopo BEGIN partono sempre (`otaFollowUp` nella radio).
-   OTA dell'ESP rete OK (28 s). otafs: 2 fallimenti su 3 ("Nessun file ricevuto") → gara tra task sul controllo
-   "trasferimento fermo" (millis() letto prima di lastData aggiornato dall'altro core, differenza senza segno enorme):
-   corretto con confronto con segno (`upStalled()` in web.cpp): riprovato il 2026-11-25, tutto OK.
-   2026-11-27/28: radio via OTA in 43 s (~23 KB/s), relè "Prova" in 93-103 s, poi comandi OK. Dopo il primo OTA del
-   relè l'ESP rete risultava riavviata (causa non trovata; al secondo tentativo nessun riavvio). Per capirlo la pagina
-   ora mostra in Informazioni "Accesa da" e il motivo dell'ultimo riavvio (wifiJson: uptime, reset, heap); dopo un
-   riavvio dell'OTA (watchdog RTC) il motivo risulta "accensione". OTA dalla pagina web (relè) provato dall'utente il 2026-11-28: OK. Possibile accelerazione futura
-   (ESP-NOW v2 con pacchetti più grandi o più pezzi in volo).
-5. [x] HMI — integrazione nel progetto ESPHome `hmi_sala`. Provata il 2026-11-25: collegamento (mDNS), ricerca e abbinamento
-   del relè del pannello dal display, dispositivi ESP negli slot, comandi slot ↔ pagina web sincronizzati, riconnessione.
-6. [~] Automazioni (C++), casa (posizione, NTP, alba/tramonto): scritte e compilate il 2026-11-25. ← **SI PARTE DA QUI**
-   Provato il 2026-11-26: firmware caricato, NTP sincronizzato, posizione Modena, alba 07:27 / tramonto 16:40.
-   Automazione porta aperta/chiusa → relè provata OK. Da provare: tramonto, accendi_per, avviso, protezione crash.
-   Telecamera, passo 1 (firmware da sola): provato il 2026-11-26 sulla ESP32-CAM. OTA della camera OK, log remoto
-   /api/log, riavvio automatico della camera. La PSRAM della scheda "buona" è intermittente (memory test fallito anche
-   collegata al PC) → ripiego senza PSRAM: 640×480, un buffer in DRAM (funziona, salva sulla microSD). WiFi pessimo
-   (-83 dBm, 30% di pacchetti persi contro 0% dell'ESP rete): foto e diretta non arrivano. Sospetto: antenna
-   (resistenza 0 Ω su u.FL senza antenna esterna). Da provare vicino al router / con antenna esterna. Consigliata
-   comunque una ESP32-S3 CAM N16R8.
-   Poi: telecamera passo 2 (integrazione), accesso remoto.
-   Telecamera passo 1 e 2 completati e provati il 2026-11-27.
-   Automazioni modificabili dalla pagina: fatte e provate il 2026-11-27.
-   **Per ripartire**: prova e taratura del movimento della telecamera, telecamere di HA in sola
-   lettura, prenotazioni DHCP (accesso remoto con Tailscale fatto il 2026-11-28); automazioni dell'utente (tramonto, accendi_per).
+### Riavvio affidabile (`lib/protocol/riavvio.h`, riavvia())
+- ESP32-S3 N16R8 (ESP rete, telecamera S3): dopo esp_restart() a volte non ripartivano (caratteri a caso sulla seriale,
+  serviva togliere corrente). Si usa il watchdog RTC come `esptool --after watchdog-reset` (registri scritti a mano).
+  NON il deep sleep: con CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP il bootloader riparte con il firmware vecchio.
+  ESP_RST_WDT non conta come crash per le automazioni.
+- Dal 2026-11-28 anche ESP32 (radio) e C3 (nodi, ota_rx, UNPAIR dei sensori), per prevenzione: HAL `wdt_hal`
+  (RWDT, WDT_STAGE_ACTION_RESET_RTC, ~13 ms), se non scatta entro 500 ms → ESP.restart(). Provato sulla radio
+  (due OTA di fila, il secondo riavviato con il codice nuovo: ripartita, relè comandato attraverso di lei).
+
+### Altre funzioni (2026-11-28)
+- **App sul telefono = PWA** (scelta "senza complicazioni"): `data/manifest.json` (nome "ESP-NOW Home", breve "Casa",
+  icone icona-app-192/512) + meta apple-mobile-web-app-*; "Aggiungi a schermata Home" dall'indirizzo IP. Niente
+  service worker (serve HTTPS). Al ritorno in primo piano dopo > 20 s la pagina rifà il WebSocket. Android in HTTP:
+  a tutto schermo solo con chrome://flags → "Insecure origins treated as secure".
+- **Ventola della scatola** (`src/rete/ventola.*`): GPIO21 → modulo MOSFET HW-517, ventolina 3 cm 5 V o 12 V, pin alto
+  = accesa (`FAN_ACTIVE_HIGH`, da verificare). Temperatura interna dell'S3 (`temperatureRead()`, media mobile ogni 2 s).
+  Automatica 55/47 °C (almeno 1 min accesa), sempre accesa, spenta; NVS "fan"; sensore muto → accesa. Pagina:
+  Impostazioni → Ventola. WebSocket `fan`. A scheda all'aria: ~44 °C. La radio (ESP32) non ha un sensore affidabile.
+
+## Stato (2026-11-28)
+Fatto e provato su hardware: protocollo e radio, ESP rete (registro, abbinamento), pagina web, OTA di tutte le schede
+(anche dalla pagina), HMI su due pannelli, automazioni (C++ e dalla pagina), casa/NTP/alba-tramonto, telecamera S3
+(diretta, archivio, abbinamento), Alexa in locale, accesso remoto con Tailscale, contatto reed a batteria.
+Prove fatte: stress 10000 comandi in 70 s senza perdite (latenza media 6,6 ms); OTA radio ~43 s, nodo C3 ~95 s.
+Fatto ma non ancora provato con l'hardware vero: nodo sensori, nodo motore, PIR, ventola, app sul telefono, movimento
+della telecamera.
 
 ## Punti aperti
-- **Riavvio delle ESP32-S3 N16R8 (ESP rete, telecamera S3)**: dopo esp_restart() a volte non ripartono (si bloccano con
-  caratteri a caso sulla seriale; serve togliere corrente). `lib/protocol/riavvio.h` riavvia(): watchdog RTC come
-  esptool watchdog-reset (NON deep sleep: con CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP il bootloader al risveglio
-  riparte con il firmware vecchio e ignora l'OTA). ESP rete aggiornata e provata il 2026-11-27. Telecamera S3 aggiornata il
-  2026-11-27 (tolta e ridata corrente una volta) e poi riavviata via OTA senza problemi. ESP_RST_WDT non conta come
-  crash. ota_rx (nodi C3/radio ESP32) usa ancora ESP.restart().
-- microSD sull'ESP rete: possibile (scheda uguale a quella della telecamera o lettore SD esterno) per registro eventi,
-  storico sensori, copie degli script. Solo se servirà.
-- **Idee dell'utente per dopo**: (1) app iOS/Android con logo e un po' di diagnostica per la pagina (PWA con icona
-  "Aggiungi a schermata Home", oppure app WebView; iOS nativa richiede un account sviluppatore Apple);
-  (2) Alexa: FATTA in locale (vedi "Alexa in locale").
-  (1) **App = PWA (2026-11-28, scelta "senza complicazioni")**: `data/manifest.json` (nome "ESP-NOW Home", breve "Casa",
-  icone icona-app-192/512, standalone) + meta apple-mobile-web-app-*; "Aggiungi a schermata Home" dall'indirizzo IP.
-  Nessun service worker (serve HTTPS). Al ritorno in primo piano dopo > 20 s la pagina rifà il WebSocket.
-  iPhone: Safari → Condividi → Aggiungi alla schermata Home (a tutto schermo anche in HTTP). Android/Chrome in HTTP:
-  solo collegamento con la barra del browser; per l'app a tutto schermo chrome://flags → "Insecure origins treated as
-  secure" con l'indirizzo dell'ESP rete. Caricata sull'ESP rete, da provare dall'utente sul telefono.
-- **Ventola della scatola (FATTA il 2026-11-28, da collegare)**: `src/rete/ventola.*` sull'ESP rete. GPIO21 → modulo
-  HW-517 (SIG/IN), GND in comune; ventolina 3 cm da 5 V o 12 V sull'uscita del modulo. Pin alto = accesa
-  (`FAN_ACTIVE_HIGH`; verificare con il modulo vero). Sensore interno dell'S3 (`temperatureRead()`, media mobile, ogni
-  2 s). Automatica: accesa sopra 55 °C, spenta sotto 47 °C, minimo 1 min accesa; oppure sempre accesa / spenta. NVS "fan".
-  Sensore muto in automatico → accesa. Pagina: Impostazioni → Ventola (temperatura del chip, stato, soglie).
-  WebSocket `fan` / evento `fan`. Misurato a scheda all'aria: 43,8 °C. Soglie da tarare a scatola chiusa.
-  La radio (ESP32 classico) non ha un sensore affidabile: la sua temperatura non viene letta.
-- **Nodo attuatore con motore passo-passo** (richiesta dell'utente 2026-11-28, da fare): nuovo tipo di nodo ESP-NOW che
-  muove un **28BYJ-48 5 V** (driver ULN2003, 4 fili IN1-IN4 + 5 V a parte). Idee: comandi "vai a posizione %" /
-  passi relativi / stop, velocità e corsa (passi per giro ~4096 in mezzo passo) configurabili, azzeramento (finecorsa
-  facoltativo o posizione salvata in NVS), bobine spente da fermo (scalda e consuma), stato con posizione e "in
-  movimento", automazioni (`muovi("Tenda", 50)`), Alexa come luce dimmerabile (luminosità = posizione %).
-  Usi: tende/tapparelle leggere, valvole, mangiatoie, puntamento.
-- **Case stampati in 3D per i dispositivi** (2026-11-28): contenitori per nodi, sensori, ESP radio + ESP rete,
-  telecamere. Si parte **dopo che l'utente avrà dato l'inventario** di tutto l'hardware che ha in casa (schede, sensori,
-  batterie, alimentatori, con le misure). Strada prevista: modelli parametrici OpenSCAD (`sudo apt install openscad`,
-  non ancora installato) esportati in 3MF/STL; la prima stampa di ogni case è una prova da correggere.
-- (FATTO il 2026-11-27, vedi "Automazioni dalla pagina") **Automazioni modificabili dalla pagina web**: oggi automazioni.cpp si modifica sul PC
-  e si carica con `pio run -e rete -t ota`. Il C++ non si compila sull'ESP: strade possibili da valutare insieme —
-  (a) editor nella pagina + compilazione su un PC/Raspberry Pi con PlatformIO (o un servizio di build) che poi fa l'OTA;
-  (b) interprete di script sull'ESP rete (es. Berry, Lua, mJS/Elk o un C ridotto tipo PicoC) con le stesse funzioni di
-  auto_api.h: modifiche immediate senza compilare, ma linguaggio diverso dal C++ e più lento.
-- **"Flash" della scheda ESP rete**: la scheda (stessa famiglia della telecamera S3) non ha un flash; quasi certamente era
-  il LED RGB SK6812 su GPIO48 rimasto acceso dopo il riavvio via software. Dal 2026-11-27 src/rete/main.cpp spegne
-  all'avvio GPIO48 (rgbLedWrite) e il LED su GPIO2. Da verificare al prossimo OTA.
-- Reed a batteria isolato: FATTO il 2026-11-26. `reed_batt/platformio.ini` (core_dir ~/.platformio-reed, ~12 GB, sorgenti
-  ../src e ../lib, ota.py), comando `pio run -d reed_batt -t ota` (o -t upload / device monitor -d reed_batt);
-  nodo_contatto_batt tolto dal platformio.ini principale. Prima compilazione ~1 h (PC da 8 GB: meglio non compilare altro
-  in parallelo, altrimenti "internal compiler error"; dopo un blocco, rm -rf reed_batt/.pio/build).
-- ESP8266 / ESP-01S come nodi: servirebbe un porting (SDK, ESP-NOW e cifratura diversi; ESP-01S ha 2 GPIO e non si
-  sveglia da pin senza modifiche). Eventualmente più avanti, solo come nodi alimentati da rete.
-- Modello, risoluzione e libreria grafica del display di `hmi_sala` (serve il codice esistente).
-- Telecamere: quante, interne/esterne, intervallo tra le foto. Le due di HA (sala ed esterna, foto su :8081)
-  restano come sono (l'utente non vuole caricarle di più): eventualmente solo lette dall'ESP rete.
-  ESP32-CAM AI-Thinker dell'utente provata il 2026-11-26 con `camera_test` (src/camera_test, basetta MB):
-  **PSRAM difettosa** (memory test: 25, poi 124694 scritture su 131072 fallite). Consigliata una ESP32-S3 CAM N16R8.
-  Seconda ESP32-CAM (ESP32-D0WD-V3 rev 3.1, flash 4 MB) provata lo stesso giorno: PSRAM OK 4 MB, camera **OV3660** OK
-  (800x600), microSD OK (4 GB FAT32, lettura/scrittura). Scheda completamente funzionante: prima telecamera.
-- Scheda esatta per ESP radio e per i nodi.
+**Da provare (l'utente, quando ha l'hardware)**
+- Nodo sensori con i sensori veri (riga "Sensori: ..." del monitor seriale), anche `_batt`; PIR.
+- Nodo motore con 28BYJ-48 + ULN2003: taratura, velocità, finecorsa, Alexa "al 30 %".
+- Ventola: verso del modulo HW-517 ("Sempre accesa"), soglie a scatola chiusa.
+- App sul telefono (iPhone / Android). Movimento della telecamera: sensibilità, raffica, automazione.
+- Automazioni: tramonto, accendi_per, avviso, protezione crash. LED RGB dell'ESP rete spento dopo un OTA.
+- Collegamento della batteria della Super Mini (manuale: + al pin 5V): confermare con il reed a batteria.
+
+**Da fare (software)**
+- Telecamere di HA (sala ed esterna, foto su :8081; IP in CLAUDE.local.md) in sola lettura nella pagina, senza
+  caricarle di più.
+- Prospetto pubblicato (artifact in testa a questo file): fermo alla fase 3, da rifare.
+- Case stampati in 3D: **dopo l'inventario dell'hardware** dell'utente (con le misure); OpenSCAD (da installare) → 3MF/STL,
+  la prima stampa di ogni case è una prova.
+- Possibili: velocità della ventola (PWM, se l'HW-517 lo regge), OTA più veloce (ESP-NOW v2 o più pezzi in volo),
+  PAIR_OK con ECDH invece della chiave in chiaro.
+
+**Da fare (l'utente, rete di casa)**
+- Prenotazione DHCP nel router per ESP rete, telecamera ed Echo (l'app usa l'IP). Spegnere l'OpenVPN del router se non serve.
+
+**Da decidere quando servirà**
+- Schede definitive per radio e nodi. Quante telecamere, interne/esterne, intervallo delle foto.
+- microSD sull'ESP rete (storico sensori, registro eventi, copie degli script).
+- ESP8266 / ESP-01S come nodi (porting: SDK, ESP-NOW e cifratura diversi; solo nodi alimentati da rete).
+
+**Note pratiche**
+- Reed a batteria in progetto separato `reed_batt/` (custom_sdkconfig: core_dir ~/.platformio-reed, ~12 GB, prima
+  compilazione ~1 h; `pio run -d reed_batt -t ota`). PC da 8 GB: non compilare altro in parallelo ("internal compiler
+  error"; dopo un blocco rm -rf reed_batt/.pio/build).
+- Hardware provato: ESP32-CAM AI-Thinker con PSRAM difettosa (scartata); seconda ESP32-CAM OK (OV3660, 4 MB PSRAM) ma
+  WiFi scarso; telecamera definitiva ESP32-S3-CAM N16R8.
+- Firefox con DNS su HTTPS non risolve i nomi .local: usare l'IP.

@@ -11,16 +11,17 @@ Come montare, collegare e usare il sistema. Per i dettagli tecnici (protocolli, 
 5. [Nodo relè](#5-nodo-relè)
 6. [Nodo sensori (riconosce da solo i sensori)](#6-nodo-sensori-riconosce-da-solo-i-sensori)
 7. [Sensore di movimento (PIR) e contatto porta](#7-sensore-di-movimento-pir-e-contatto-porta)
-8. [Alimentazione a batteria](#8-alimentazione-a-batteria)
-9. [Telecamera](#9-telecamera)
-10. [Aggiungere un dispositivo](#10-aggiungere-un-dispositivo)
-11. [La pagina web e l'app sul telefono](#11-la-pagina-web-e-lapp-sul-telefono)
-12. [Automazioni](#12-automazioni)
-13. [Alexa](#13-alexa)
-14. [Accesso da fuori casa](#14-accesso-da-fuori-casa)
-15. [Aggiornare il firmware senza cavo](#15-aggiornare-il-firmware-senza-cavo)
-16. [Riepilogo dei pin](#16-riepilogo-dei-pin)
-17. [Problemi comuni](#17-problemi-comuni)
+8. [Nodo motore (passo-passo)](#8-nodo-motore-passo-passo)
+9. [Alimentazione a batteria](#9-alimentazione-a-batteria)
+10. [Telecamera](#10-telecamera)
+11. [Aggiungere un dispositivo](#11-aggiungere-un-dispositivo)
+12. [La pagina web e l'app sul telefono](#12-la-pagina-web-e-lapp-sul-telefono)
+13. [Automazioni](#13-automazioni)
+14. [Alexa](#14-alexa)
+15. [Accesso da fuori casa](#15-accesso-da-fuori-casa)
+16. [Aggiornare il firmware senza cavo](#16-aggiornare-il-firmware-senza-cavo)
+17. [Riepilogo dei pin](#17-riepilogo-dei-pin)
+18. [Problemi comuni](#18-problemi-comuni)
 
 ---
 
@@ -65,6 +66,7 @@ Serve [PlatformIO](https://platformio.org/) (in VS Code). Ogni scheda ha il suo 
 | ESP radio | `radio` |
 | Nodo relè | `nodo_rele` |
 | Nodo sensori | `nodo_sensori` (da USB) · `nodo_sensori_batt` (a batteria) |
+| Nodo motore | `nodo_motore` |
 | PIR | `nodo_pir` · `nodo_pir_batt` |
 | Contatto porta | `nodo_contatto` · a batteria: progetto `reed_batt/` |
 | Telecamera | `camera_s3` |
@@ -74,7 +76,7 @@ Serve [PlatformIO](https://platformio.org/) (in VS Code). Ogni scheda ha il suo 
 pio run -e rete -t upload          # firmware
 pio run -e rete -t uploadfs        # pagina web (solo ESP rete)
 ```
-Dalla seconda volta si aggiorna senza cavo (capitolo 15).
+Dalla seconda volta si aggiorna senza cavo (capitolo 16).
 
 > Se la scheda non entra in caricamento: tieni premuto **BOOT**, premi e rilascia **RST**, rilascia BOOT.
 
@@ -255,7 +257,41 @@ Scheda ESP32-C3 Super Mini. Il segnale va su **GPIO3** (a batteria sveglia la sc
 - PIR: 1 = movimento. Contatto: porta chiusa = magnete vicino = reed chiuso; porta aperta = **Aperto**.
 - Il reed non ha bisogno di resistenze: il firmware usa quella interna (anche in deep sleep).
 
-## 8. Alimentazione a batteria
+## 8. Nodo motore (passo-passo)
+
+Muove un motorino **28BYJ-48 da 5 V** con la sua schedina **ULN2003**: tende o tapparelle leggere, valvole,
+mangiatoie, una persiana da puntare. Scheda ESP32-C3 Super Mini, ambiente `nodo_motore`.
+
+```
+   ESP32-C3 Super Mini           driver ULN2003                28BYJ-48
+  ┌───────────────┐            ┌─────────────────┐
+  │  GPIO4        ├────────────┤ IN1             │          (spina bianca
+  │  GPIO5        ├────────────┤ IN2       motor ├══════════ a 5 fili)
+  │  GPIO6        ├────────────┤ IN3             │
+  │  GPIO7        ├────────────┤ IN4             │
+  │  GND          ├─────┬──────┤ −               │
+  └───────────────┘     │  ┌───┤ + (5 V)         │
+                        │  │   └─────────────────┘
+   alimentatore 5 V  (−)┘  └(+)    (anche il 5V della scheda, se l'alimentatore regge ~250 mA in più)
+```
+- Facoltativo: un **finecorsa** (microswitch) sulla posizione chiusa, tra **GPIO3** e GND, con
+  `build_flags = -DNODE_TYPE=7 -DENDSTOP_PIN=3`. Serve a ritrovare la posizione dopo un blackout a motore in moto.
+- Da fermo le bobine sono spente: il motore non scalda e non consuma (il riduttore tiene la posizione).
+
+**Taratura** (una volta, dalla pagina: *⋯ → Taratura*):
+1. Con **◀◀ ◀ ▶ ▶▶** porta il motore dove deve stare **chiuso** → **Qui è chiuso (0 %)**.
+2. Portalo dove deve stare **aperto** → **Qui è aperto (100 %)**. Se l'hai portato "all'indietro", il verso si
+   inverte da solo.
+3. Scegli la **velocità** (oltre "Veloce" il 28BYJ-48 può perdere passi se fa fatica).
+
+**Uso**: sulla scheda del dispositivo la posizione in %, il cursore (il motore parte quando lo rilasci) e
+**▼ ■ ▲** (chiudi, ferma, apri). Il tasto **BOOT** del nodo: pressione breve = va all'altro capo (o si ferma se
+si sta muovendo). Con Alexa: "Alexa, apri / chiudi Tenda", "Alexa, imposta Tenda al 30 %".
+
+Se manca la corrente mentre il motore si muove, la posizione diventa **incerta** (lo dice la scheda): con il
+finecorsa si risistema da solo all'accensione, altrimenti rifai la taratura.
+
+## 9. Alimentazione a batteria
 
 Ambienti `*_batt`: il nodo dorme (deep sleep), si sveglia, misura, invia e torna a dormire.
 
@@ -274,17 +310,17 @@ Ambienti `*_batt`: il nodo dorme (deep sleep), si sveglia, misura, invia e torna
 - Sensori: una lettura al minuto, invio se cambia qualcosa e comunque ogni 5 minuti. Offline dopo 16 minuti di silenzio.
 - **Dimenticare l'abbinamento** a batteria: premi **RESET**, poi entro 1 secondo tieni premuto **BOOT** per 5 secondi.
 
-## 9. Telecamera
+## 10. Telecamera
 
 ESP32-S3-CAM N16R8, ambiente `camera_s3`. Basta l'alimentazione USB (i pin della camera e della microSD sono già
 sulla scheda). Si collega al WiFi come l'ESP rete: la prima volta accende la rete **`ESP-NOW-Home-Cam`**
 (password `espnowhome`) per scegliere il WiFi di casa.
 
-Poi si aggiunge come gli altri dispositivi (capitolo 10). Sulla pagina: anteprima, **diretta**, flash (LED bianco)
+Poi si aggiunge come gli altri dispositivi (capitolo 11). Sulla pagina: anteprima, **diretta**, flash (LED bianco)
 e **Archivio e impostazioni** (foto salvate sulla microSD, intervallo, rilevamento del movimento con la zona da
 controllare).
 
-## 10. Aggiungere un dispositivo
+## 11. Aggiungere un dispositivo
 
 1. Sulla pagina premi **+** (*Aggiungi dispositivo*): la ricerca resta aperta **60 secondi**.
 2. Accendi il dispositivo nuovo (oppure, se era già abbinato, tieni premuto il suo tasto **BOOT per 5 secondi**).
@@ -296,7 +332,7 @@ Dispositivi accesi fuori dai 60 secondi vengono ignorati (nessuno può aggiunger
 **Rimuovere**: *⋯* sul dispositivo → *Rimuovi dispositivo* (tocca due volte per confermare).
 Un nodo a batteria va poi resettato a mano (RESET + BOOT 5 s) per poterlo riabbinare.
 
-## 11. La pagina web e l'app sul telefono
+## 12. La pagina web e l'app sul telefono
 
 - Indirizzo: **`http://esp-now-home.local`** oppure l'IP dell'ESP rete. Si entra con il PIN; il browser lo ricorda.
 - I dispositivi sono divisi per **stanza**. Tocca un relè per accenderlo/spegnerlo; *⋯* per nome, stanza, dettagli.
@@ -308,9 +344,9 @@ Un nodo a batteria va poi resettato a mano (RESET + BOOT 5 s) per poterlo riabbi
   `chrome://flags` → *Insecure origins treated as secure* → scrivi `http://<IP dell'ESP rete>` → *Enabled*
   → riavvia Chrome → menu ⋮ → *Installa app*.
 
-Usa l'**IP** e non `esp-now-home.local`: così l'app funziona anche da fuori casa (capitolo 14).
+Usa l'**IP** e non `esp-now-home.local`: così l'app funziona anche da fuori casa (capitolo 15).
 
-## 12. Automazioni
+## 13. Automazioni
 
 Si scrivono in un C semplificato direttamente dalla pagina (**</>**), poi *Verifica* e *Salva e attiva*.
 Girano sull'ESP rete 10 volte al secondo. Ci si riferisce ai dispositivi **con il loro nome**.
@@ -332,6 +368,10 @@ if (quando(aperto("Porta ingresso")) && tra(23, 0, 6, 0))
 if (umidita("Clima bagno") > 70) accendi("Aspiratore");
 if (umidita("Clima bagno") < 60) spegni("Aspiratore");
 
+// Tenda: si apre a metà al mattino, si chiude al tramonto
+if (alle(8, 0)) muovi("Tenda soggiorno", 50);
+if (quando(dopo_tramonto(0))) muovi("Tenda soggiorno", 0);
+
 // Aria viziata (sensore SCD40): avviso
 if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
 ```
@@ -341,6 +381,7 @@ if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
 | `temperatura(n)` `umidita(n)` `pressione(n)` `luce(n)` `co2(n)` `rumore(n)` `temperatura_sonda(n)` `batteria(n)` | letture (se manca il dato: `isnan(valore)` è vero) |
 | `acceso(n)` `spento(n)` `aperto(n)` `chiuso(n)` `movimento(n)` `online(n)` | vero/falso |
 | `accendi(n)` `spegni(n)` `commuta(n)` `accendi_per(n, secondi)` | comandi (il canale è un secondo numero facoltativo: `accendi("Luci", 1)`) |
+| `muovi(n, pct)` `ferma(n)` `posizione(n)` `in_movimento(n)` | motore passo-passo (posizione 0-100 %) |
 | `avviso("testo", ...)` | messaggio sulla pagina (come `printf`) |
 | `ora()` `minuto()` `giorno_settimana()` `alle(h, m)` `tra(h1, m1, h2, m2)` | tempo |
 | `buio(min)` `giorno(min)` `dopo_alba(min)` `dopo_tramonto(min)` | sole (serve la posizione in *Impostazioni → Casa*) |
@@ -350,21 +391,21 @@ if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
 L'elenco completo è nell'**aiuto** dell'editor. Un errore mostra la riga; se un'automazione blocca la scheda per
 tre volte di fila, le automazioni si disattivano da sole (avviso sulla pagina) finché non le correggi.
 
-## 13. Alexa
+## 14. Alexa
 
-Alexa vede i relè come **luci**, senza skill e senza cloud.
+Alexa vede i relè e i motori come **luci** (per un motore la luminosità è la posizione), senza skill e senza cloud.
 1. *Impostazioni → Alexa*: attiva, poi **Collega un Echo** (la finestra resta aperta 5 minuti).
 2. Nell'app Alexa: *Dispositivi → + → Aggiungi dispositivo → Luce → Altro → Cerca dispositivi*.
 3. "Alexa, accendi Luce soggiorno". Un relè si nasconde ad Alexa da *Modifica → Visibile su Alexa*.
 
-## 14. Accesso da fuori casa
+## 15. Accesso da fuori casa
 
 Nessuna porta aperta sul router: si usa una **VPN**. La strada consigliata è **Tailscale** installato su un
 computer sempre acceso di casa (per esempio come app di Home Assistant) in modalità *subnet router*
 (annuncia la rete di casa, es. `192.168.1.0/24`). Sul telefono: app Tailscale accesa → apri l'**IP** dell'ESP rete.
 I nomi `.local` da fuori non funzionano.
 
-## 15. Aggiornare il firmware senza cavo
+## 16. Aggiornare il firmware senza cavo
 
 - **Dalla pagina**: *Impostazioni → Aggiornamento del firmware* → scegli il dispositivo e il file `.bin`
   (si trova in `.pio/build/<ambiente>/firmware.bin`) → **Aggiorna**.
@@ -380,7 +421,7 @@ I nomi `.local` da fuori non funzionano.
 - L'ESP rete rifiuta un firmware del tipo sbagliato (es. quello di un relè su un sensore).
 - I nodi a batteria ricevono l'aggiornamento al risveglio successivo e restano svegli finché non finisce.
 
-## 16. Riepilogo dei pin
+## 17. Riepilogo dei pin
 
 | Scheda | Pin | Uso |
 |---|---|---|
@@ -395,10 +436,13 @@ I nomi `.local` da fuori non funzionano.
 | | GPIO1 | MAX4466 |
 | | GPIO4 | batteria (partitore 1 MΩ + 1 MΩ) |
 | | GPIO9 (BOOT) | 5 s = dimentica l'abbinamento |
+| **Nodo motore** (C3 Super Mini) | GPIO4, 5, 6, 7 | IN1-IN4 del driver ULN2003 |
+| | GPIO3 (facoltativo) | finecorsa sulla posizione chiusa, verso GND |
+| | GPIO9 (BOOT) | breve = altro capo / ferma, 5 s = dimentica |
 | **PIR / contatto** (C3 Super Mini) | GPIO3 | uscita PIR / reed verso GND |
 | | GPIO4 | batteria (partitore) |
 
-## 17. Problemi comuni
+## 18. Problemi comuni
 
 | Problema | Cosa fare |
 |---|---|

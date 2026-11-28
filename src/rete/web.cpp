@@ -11,7 +11,7 @@
 // Poi solo variazioni: {"evt":"node",...}, {"evt":"removed","id":7}, {"evt":"pair",...},
 // {"evt":"wifi",...}, {"evt":"msg","error":true,"text":"..."}.
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
-// ota_abort, fan {"mode","onC","offC"} (ventola.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}
+// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), fan {"mode","onC","offC"} (ventola.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}
 // (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Aggiornamenti: {"evt":"ota","ota":{...}} (vedi otaStatusJson()).
 // {"cmd":"auth","pin":"...","session":false}: accesso senza creare un token (HMI, che ha il PIN nella sua configurazione).
 //
@@ -186,6 +186,18 @@ static void nodeJson(JsonObject o, int i) {
     o["temp"] = rt[i].temp_c100 / 100.0;
     o["hum"] = rt[i].hum_c100 / 100.0;
   }
+  if (rt[i].hasMotor) {
+    const MotorState& m = rt[i].motor;
+    o["pos"] = m.pct;
+    o["target"] = m.target;
+    o["moving"] = m.moving;             // 0 fermo, 1 apre, 2 chiude
+    o["calibrated"] = (bool)(m.flags & MF_CALIBRATED);
+    o["uncertain"] = (bool)(m.flags & MF_UNCERTAIN);
+    o["endstop"] = (bool)(m.flags & MF_ENDSTOP);
+    o["steps"] = m.pos;
+    o["travel"] = m.travel;
+    o["speed"] = m.speed;
+  }
   if (rt[i].measMask) {   // nodo "sensori": tutte le misure + i chip trovati; temp/hum anche come i vecchi nodi
     JsonObject m = o["meas"].to<JsonObject>();
     JsonArray chips = o["sensors"].to<JsonArray>();
@@ -209,7 +221,7 @@ static void nodeJson(JsonObject o, int i) {
     o["since"] = (millis() - rt[i].changedAt) / 1000;  // secondi dall'ultimo cambio
   }
   if (nodeOnBattery(i)) o["battery"] = true;
-  if (n.type == NODE_RELAY) o["alexa"] = !(n.opts & OPT_NO_ALEXA);
+  if (n.type == NODE_RELAY || n.type == NODE_MOTOR) o["alexa"] = !(n.opts & OPT_NO_ALEXA);
   if (nodeOnWifi(i)) {
     o["wifi"] = true;
     if (rt[i].ip) o["ip"] = IPAddress(rt[i].ip).toString();
@@ -638,6 +650,21 @@ static void handleCmd(uint32_t client, const char* text) {
   } else if (!strcmp(cmd, "get")) {
     int i = nodeFromJson(client, d);
     if (i >= 0) nodeGet(i);
+  } else if (!strcmp(cmd, "move")) {          // motore: {"id", "pct"}
+    int i = nodeFromJson(client, d);
+    if (i >= 0) nodeMove(i, constrain(d["pct"] | 0, 0, 100));
+  } else if (!strcmp(cmd, "stop")) {
+    int i = nodeFromJson(client, d);
+    if (i >= 0) nodeStop(i);
+  } else if (!strcmp(cmd, "jog")) {           // {"id", "steps"} (anche negativi)
+    int i = nodeFromJson(client, d);
+    if (i >= 0) nodeJog(i, d["steps"] | 0);
+  } else if (!strcmp(cmd, "calib")) {         // {"id", "what": "zero"|"max"|"speed"|"reset", "value"}
+    int i = nodeFromJson(client, d);
+    const char* w = d["what"] | "";
+    int what = !strcmp(w, "zero") ? CAL_ZERO : !strcmp(w, "max") ? CAL_MAX : !strcmp(w, "speed") ? CAL_SPEED
+             : !strcmp(w, "reset") ? CAL_RESET : -1;
+    if (i >= 0 && what >= 0) nodeCalib(i, what, d["value"] | 0);
   } else if (!strcmp(cmd, "blackout")) {
     int i = nodeFromJson(client, d);
     const char* m = d["mode"] | "";

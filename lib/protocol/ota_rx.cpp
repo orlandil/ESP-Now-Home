@@ -1,4 +1,5 @@
 #include "ota_rx.h"
+#include "riavvio.h"
 #include <Arduino.h>
 #include <Update.h>
 #include "protocol.h"
@@ -92,6 +93,6 @@ void otaRxPoll() {
   if (state == OTA_RX_DONE && millis() - lastActivity > 1000) {
     Serial.println("Riavvio con il nuovo firmware.");
     Serial.flush();
-    ESP.restart();
+    riavvia();  // vedi riavvio.h
   }
 }

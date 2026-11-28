@@ -41,6 +41,8 @@ struct NodeRt {
   bool       hasTH;      // temperatura/umidità
   int16_t    temp_c100;
   uint16_t   hum_c100;
+  bool       hasMotor;   // nodo motore
+  MotorState motor;
   uint16_t   measMask;   // nodo "sensori": bit k = misura k presente in meas[k]
   int32_t    meas[M_COUNT];
   uint8_t    measChip[M_COUNT];
@@ -76,6 +78,11 @@ bool nodeSet(int i, uint8_t ch, bool on);
 bool nodeToggle(int i, uint8_t ch);
 bool nodeGet(int i);
 bool nodePowerOn(int i, uint8_t mode);  // PowerOn
+// motore (NODE_MOTOR)
+bool nodeMove(int i, uint8_t pct);      // 0-100 %
+bool nodeStop(int i);
+bool nodeJog(int i, int steps);         // passi (anche negativi), senza limiti: per la taratura
+bool nodeCalib(int i, uint8_t what, uint8_t value = 0);  // MotorCalib
 bool nodeRemove(int i);
 void nodeEdit(int i, const char* name, const char* room);
 void nodeSetAlexa(int i, bool visible);

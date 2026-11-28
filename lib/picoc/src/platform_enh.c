@@ -7,6 +7,7 @@
  *   int acceso(nome[, ch]), spento(nome[, ch]), aperto(nome), chiuso(nome), movimento(nome), online(nome)
  *   int da_quanto(nome)
  *   void accendi(nome[, ch]), spegni(nome[, ch]), commuta(nome[, ch]), accendi_per(nome, secondi[, ch])
+ *   void muovi(nome, pct), ferma(nome); double posizione(nome); int in_movimento(nome)   (nodo motore)
  *   void avviso(formato, ...)              %d %i %u %ld %f %.1f %s %c %%
  *   int ora_valida(), ora(), minuto(), giorno_settimana(), alle(h, m), tra(h1, m1, h2, m2)
  *   int dopo_alba([min]), dopo_tramonto([min]), buio([min]), giorno([min]), minuti_alba(), minuti_tramonto()
@@ -159,6 +160,10 @@ static void Cmovimento(struct ParseState *P, struct Value *R, struct Value **A, 
 static void Conline(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->Integer = enh_online(NOME(0)); }
 static void Cda_quanto(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->Integer = (int)enh_da_quanto(NOME(0)); }
 static void Caccendi(struct ParseState *P, struct Value *R, struct Value **A, int N) { if (!dryRun) enh_accendi(NOME(0), OPT(1, 1, 0)); }
+static void Cmuovi(struct ParseState *P, struct Value *R, struct Value **A, int N) { if (!dryRun) enh_muovi(NOME(0), A[1]->Val->Integer); }
+static void Cferma(struct ParseState *P, struct Value *R, struct Value **A, int N) { if (!dryRun) enh_ferma(NOME(0)); }
+static void Cposizione(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->FP = enh_posizione(NOME(0)); }
+static void Cin_movimento(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->Integer = enh_in_movimento(NOME(0)); }
 static void Cspegni(struct ParseState *P, struct Value *R, struct Value **A, int N) { if (!dryRun) enh_spegni(NOME(0), OPT(1, 1, 0)); }
 static void Ccommuta(struct ParseState *P, struct Value *R, struct Value **A, int N) { if (!dryRun) enh_commuta(NOME(0), OPT(1, 1, 0)); }
 static void Caccendi_per(struct ParseState *P, struct Value *R, struct Value **A, int N)
@@ -243,6 +248,10 @@ static struct LibraryFunction EnhFunctions[] = {
     {Conline, "int online(char *);"},
     {Cda_quanto, "int da_quanto(char *);"},
     {Caccendi, "void accendi(char *, ...);"},
+    {Cmuovi, "void muovi(char *, int);"},
+    {Cferma, "void ferma(char *);"},
+    {Cposizione, "double posizione(char *);"},
+    {Cin_movimento, "int in_movimento(char *);"},
     {Cspegni, "void spegni(char *, ...);"},
     {Ccommuta, "void commuta(char *, ...);"},
     {Caccendi_per, "void accendi_per(char *, int, ...);"},

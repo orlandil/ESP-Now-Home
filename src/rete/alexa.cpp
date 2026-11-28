@@ -19,7 +19,7 @@ static bool udpOn = false;
 static QueueHandle_t cmdQueue;
 static char macHex[13];               // MAC dell'ESP rete senza ':' (bridge id)
 
-struct AlexaCmd { uint16_t id; uint8_t ch; uint8_t on; };
+struct AlexaCmd { uint16_t id; uint8_t ch; uint8_t on; int16_t bri; };   // bri -1 = solo acceso/spento
 
 static bool linking() { return linkUntil && (int32_t)(linkUntil - millis()) > 0; }
 
@@ -45,15 +45,21 @@ static bool allowed(uint32_t ip) {
 // Luci: ogni canale di un relè visibile. id Hue = id del nodo * 10 + canale
 // ============================================================
 static bool visible(int i) {
-  return nodes[i].id && nodes[i].confirmed && nodes[i].type == NODE_RELAY && !(nodes[i].opts & OPT_NO_ALEXA);
+  return nodes[i].id && nodes[i].confirmed && (nodes[i].type == NODE_RELAY || nodes[i].type == NODE_MOTOR) &&
+         !(nodes[i].opts & OPT_NO_ALEXA);
 }
 
 static void lightJson(JsonObject o, int i, int ch) {
   const Node& n = nodes[i];
   JsonObject st = o["state"].to<JsonObject>();
-  bool on = rt[i].hasRelay && ((rt[i].relay.mask >> ch) & 1);
-  st["on"] = on;
-  st["bri"] = 254;
+  if (n.type == NODE_MOTOR) {   // motore: luminosità = posizione (acceso = non chiuso)
+    uint8_t pct = rt[i].hasMotor ? rt[i].motor.pct : 0;
+    st["on"] = pct > 0;
+    st["bri"] = max(1, pct * 254 / 100);
+  } else {
+    st["on"] = rt[i].hasRelay && ((rt[i].relay.mask >> ch) & 1);
+    st["bri"] = 254;
+  }
   st["alert"] = "none";
   st["mode"] = "homeautomation";
   st["reachable"] = rt[i].online;
@@ -185,11 +191,16 @@ class HueHandler : public AsyncWebHandler {
         }
       JsonDocument body;
       bool on = true;
-      if (!deserializeJson(body, txt)) on = body["on"] | true;
-      AlexaCmd c = {(uint16_t)nodes[i].id, (uint8_t)ch, (uint8_t)on};
+      int bri = -1;
+      if (!deserializeJson(body, txt)) {
+        on = body["on"] | true;
+        if (body["bri"].is<int>()) bri = constrain(body["bri"].as<int>(), 0, 254);
+      }
+      AlexaCmd c = {(uint16_t)nodes[i].id, (uint8_t)ch, (uint8_t)on, (int16_t)bri};
       xQueueSend(cmdQueue, &c, 0);
-      JsonObject ok = d.add<JsonObject>()["success"].to<JsonObject>();
-      ok["/lights/" + String(id) + "/state/on"] = on;
+      JsonArray res = d.to<JsonArray>();
+      res.add<JsonObject>()["success"].to<JsonObject>()["/lights/" + String(id) + "/state/on"] = on;
+      if (bri >= 0) res.add<JsonObject>()["success"].to<JsonObject>()["/lights/" + String(id) + "/state/bri"] = bri;
       sendJson(r, 200, d);
       return;
     }
@@ -234,7 +245,9 @@ void alexaPoll() {
   AlexaCmd c;
   while (xQueueReceive(cmdQueue, &c, 0) == pdTRUE) {
     int i = findById(c.id);
-    if (i >= 0) nodeSet(i, c.ch, c.on);
+    if (i < 0) continue;
+    if (nodes[i].type == NODE_MOTOR && c.bri >= 0) nodeMove(i, (c.bri * 100 + 127) / 254);   // "al 30 %"
+    else nodeSet(i, c.ch, c.on);
   }
   if (enabled && !udpOn && WiFi.isConnected()) {
     udpOn = udp.listenMulticast(IPAddress(239, 255, 255, 250), 1900);

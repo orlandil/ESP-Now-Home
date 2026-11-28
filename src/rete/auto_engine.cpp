@@ -147,6 +147,38 @@ void commuta(const char* n, int ch) {
   if (i >= 0 && relayOk(i, ch) && rt[i].online) nodeToggle(i, ch);
 }
 
+// ---------------- Motore ----------------
+static struct { bool valid; uint8_t pct; uint32_t at; } mpend[MAX_PEERS];
+static bool motorOkAuto(int i) {
+  if (nodes[i].type == NODE_MOTOR) return true;
+  static uint16_t warned = 0;
+  if (warned != nodes[i].id) { warned = nodes[i].id; notify(true, "Automazioni: \"%s\" non è un motore", nodes[i].name); }
+  return false;
+}
+void muovi(const char* n, int pct) {
+  int i = find(n);
+  if (i < 0 || !motorOkAuto(i) || !rt[i].online) return;
+  pct = constrain(pct, 0, 100);
+  const MotorState& m = rt[i].motor;
+  if (rt[i].hasMotor && (m.moving ? m.target : m.pct) == pct) { mpend[i].valid = false; return; }   // già lì o ci sta andando
+  auto& p = mpend[i];
+  if (p.valid && p.pct == pct && millis() - p.at < RESEND_MS) return;
+  nodeMove(i, pct);
+  p = {true, (uint8_t)pct, millis()};
+}
+void ferma(const char* n) {
+  int i = find(n);
+  if (i >= 0 && motorOkAuto(i) && rt[i].online && rt[i].hasMotor && rt[i].motor.moving) nodeStop(i);
+}
+float posizione(const char* n) {
+  int i = find(n);
+  return i >= 0 && rt[i].online && rt[i].hasMotor ? rt[i].motor.pct : NAN;
+}
+bool in_movimento(const char* n) {
+  int i = find(n);
+  return i >= 0 && rt[i].online && rt[i].hasMotor && rt[i].motor.moving;
+}
+
 void accendi_per(const char* n, uint32_t secondi, int ch) {
   int i = find(n);
   if (i < 0 || !relayOk(i, ch)) return;
@@ -318,6 +350,10 @@ void autoPoll() {
 extern "C" {
 double enh_temperatura(const char* n) { return temperatura(n); }
 double enh_umidita(const char* n) { return umidita(n); }
+void enh_muovi(const char* n, int pct) { muovi(n, pct); }
+void enh_ferma(const char* n) { ferma(n); }
+double enh_posizione(const char* n) { return posizione(n); }
+int enh_in_movimento(const char* n) { return in_movimento(n); }
 double enh_pressione(const char* n) { return pressione(n); }
 double enh_luce(const char* n) { return luce(n); }
 double enh_co2(const char* n) { return co2(n); }

@@ -80,6 +80,14 @@ h2{font-size:15px;font-weight:600;color:var(--muted);text-transform:uppercase;le
 .big{font-size:30px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1}
 .big small{font-size:15px;font-weight:500;margin-left:2px;color:var(--muted)}
 .muted2{color:var(--muted)}
+.motor{margin-top:auto;display:flex;flex-direction:column;gap:8px}
+.mtop{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.mstate{font-size:13px;color:var(--muted)}
+.mslider{width:100%;accent-color:var(--accent);margin:0}
+.mbtns{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.mbtns .btn{padding:8px 0}
+.jog{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.jog .btn{padding:9px 0}
 .meas{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:8px 0 0;font-size:14px;font-variant-numeric:tabular-nums}
 .meas.alone{margin-top:auto}
 .meas dt{color:var(--muted)}.meas dd{margin:0;text-align:right}
@@ -218,6 +226,26 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     </select>
   </label>
   <label class="check" id="editAlexaWrap"><input type="checkbox" id="editAlexa"> Visibile su Alexa</label>
+  <section class="sect hidden" id="editMotor">
+    <h4>Taratura</h4>
+    <p class="muted">1. Porta il motore dove deve stare <b>chiuso</b> e premi "Qui è chiuso".<br>
+      2. Portalo dove deve stare <b>aperto</b> e premi "Qui è aperto". Il verso si sistema da solo.</p>
+    <div class="jog">
+      <button type="button" class="btn" data-act="jog" data-steps="-1024" aria-label="Indietro di un quarto di giro">◀◀</button>
+      <button type="button" class="btn" data-act="jog" data-steps="-128" aria-label="Indietro di poco">◀</button>
+      <button type="button" class="btn" data-act="jog" data-steps="128" aria-label="Avanti di poco">▶</button>
+      <button type="button" class="btn" data-act="jog" data-steps="1024" aria-label="Avanti di un quarto di giro">▶▶</button>
+    </div>
+    <div class="row">
+      <button type="button" class="btn" data-act="calib" data-what="zero">Qui è chiuso (0 %)</button>
+      <button type="button" class="btn" data-act="calib" data-what="max">Qui è aperto (100 %)</button>
+    </div>
+    <label>Velocità <select id="editSpeed">
+      <option value="20">Lenta</option><option value="40">Media</option><option value="60">Normale</option>
+      <option value="80">Veloce</option><option value="100">Massima</option>
+    </select></label>
+    <button type="button" class="btn" data-act="calib" data-what="reset">Ripristina la taratura di fabbrica</button>
+  </section>
   <dl class="kv" id="editInfo"></dl>
   <button class="btn primary" type="submit">Salva</button>
   <button class="btn danger" type="button" id="removeBtn">Rimuovi dispositivo</button>
@@ -249,6 +277,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     <p>C normale (variabili, <code>double</code>, <code>if</code>, <code>for</code>, funzioni). <code>automazioni()</code> gira 10 volte al secondo: niente cicli lunghi o attese.
       I nomi tra virgolette sono quelli dei dispositivi sulla pagina. <code>#include &lt;math.h&gt;</code> per sqrt, fabs, ... I parametri tra [ ] sono facoltativi.</p>
     <table>
+      <tr><td><code>muovi(n, pct)</code> <code>ferma(n)</code> <code>posizione(n)</code> <code>in_movimento(n)</code></td><td>motore passo-passo: posizione 0-100 %</td></tr>
       <tr><td><code>temperatura(n)</code> <code>umidita(n)</code> <code>batteria(n)</code> <code>pressione(n)</code> (hPa) <code>luce(n)</code> (lux) <code>co2(n)</code> (ppm) <code>rumore(n)</code> <code>rumore_picco(n)</code> (0-100) <code>aria(n)</code> (kΩ, BME680) <code>temperatura_sonda(n)</code> (DS18B20)</td><td>valori (double); se manca il dato: <code>isnan(valore)</code> è vero</td></tr>
       <tr><td><code>acceso(n[,ch])</code> <code>spento(n[,ch])</code> <code>aperto(n)</code> <code>chiuso(n)</code> <code>movimento(n)</code> (PIR o telecamera) <code>online(n)</code></td><td>vero/falso (falso se il dispositivo non risponde)</td></tr>
       <tr><td><code>da_quanto(n)</code></td><td>secondi dall'ultimo cambio di un contatto o PIR</td></tr>
@@ -537,6 +566,23 @@ function card(n) {
       ? `<div class="reading"><span class="big">${n.temp.toFixed(1)}<small>°C</small></span>
          <span class="big muted2">${Math.round(n.hum)}<small>%</small></span></div>`
       : `<div class="status">In attesa della prima lettura</div>`;
+  } else if (n.typeId === 7) {
+    // motore: posizione, cursore, Chiudi / Ferma / Apri
+    if (n.pos == null) body = `<div class="status">In attesa della posizione</div>`;
+    else {
+      const st = n.moving ? `${n.moving === 1 ? "Apre" : "Chiude"} → ${n.target} %` : n.pos === 0 ? "Chiuso" : n.pos === 100 ? "Aperto" : "Fermo";
+      const note = n.uncertain ? `<div class="status bad">Posizione incerta: da ritarare</div>`
+                 : !n.calibrated ? `<div class="status">Da tarare (⋯ → Taratura)</div>` : "";
+      const dis = usable ? "" : "disabled";
+      body = `${note}<div class="motor">
+        <div class="mtop"><span class="big">${n.pos}<small>%</small></span><span class="mstate">${st}</span></div>
+        <input type="range" class="mslider" min="0" max="100" step="1" value="${n.moving ? n.target : n.pos}" data-id="${n.id}" aria-label="Posizione di ${esc(n.name)}" ${dis}>
+        <div class="mbtns">
+          <button class="btn" data-act="mmove" data-id="${n.id}" data-pct="0" ${dis} aria-label="Chiudi">▼</button>
+          <button class="btn" data-act="mstop" data-id="${n.id}" ${dis} aria-label="Ferma">■</button>
+          <button class="btn" data-act="mmove" data-id="${n.id}" data-pct="100" ${dis} aria-label="Apri">▲</button>
+        </div></div>`;
+    }
   } else if (n.typeId === 6) {
     // sensori riconosciuti da soli: temperatura e umidità in grande, le altre misure sotto
     const m = n.meas || {};
@@ -650,7 +696,7 @@ const MEAS_ROWS = [
   ["gas", "Aria", v => `${v.toFixed(0)} kΩ`],
 ];
 function typeLabel(t, ch) {
-  return t === "telecamera" ? "Telecamera" : t === "rele" ? (ch > 1 ? `Relè ${ch} canali` : "Relè") : t === "temp/umid" ? "Temperatura e umidità" : t === "sensori" ? "Sensori"
+  return t === "telecamera" ? "Telecamera" : t === "rele" ? (ch > 1 ? `Relè ${ch} canali` : "Relè") : t === "temp/umid" ? "Temperatura e umidità" : t === "sensori" ? "Sensori" : t === "motore" ? "Motore passo-passo"
     : t === "PIR" ? "Sensore di movimento" : t === "contatto" ? "Contatto porta/finestra" : t;
 }
 
@@ -663,7 +709,9 @@ function openEdit(id) {
   $("#editName").value = n.name;
   $("#editRoom").value = n.room;
   $("#editPowerWrap").classList.toggle("hidden", n.typeId !== 1);
-  $("#editAlexaWrap").classList.toggle("hidden", n.typeId !== 1 || !S.alexa.on);
+  $("#editAlexaWrap").classList.toggle("hidden", (n.typeId !== 1 && n.typeId !== 7) || !S.alexa.on);
+  $("#editMotor").classList.toggle("hidden", n.typeId !== 7);
+  if (n.typeId === 7) $("#editSpeed").value = String([20, 40, 60, 80, 100].reduce((a, b) => Math.abs(b * 10 - (n.speed || 600)) < Math.abs(a * 10 - (n.speed || 600)) ? b : a));
   $("#editAlexa").checked = n.alexa !== false;
   $("#editAlexa").dataset.orig = n.alexa !== false ? "1" : "0";
   $("#editPower").value = n.powerOn || "ultimo";
@@ -676,18 +724,20 @@ function openEdit(id) {
 function fillEditInfo(n) {
   $("#editInfo").innerHTML = `<dt>Tipo</dt><dd>${esc(typeLabel(n.type, n.channels))}</dd>
     <dt>Stato</dt><dd>${esc(statusText(n)[0])}${n.rssi != null ? ` (${n.rssi} dBm)` : ""}</dd>
+    ${n.typeId === 7 && n.pos != null ? `<dt>Posizione</dt><dd>${n.pos} % (passo ${n.steps} di ${n.travel})${n.endstop ? " · finecorsa" : ""}</dd>` : ""}
     ${n.sensors?.length ? `<dt>Sensori</dt><dd>${esc(n.sensors.join(", "))}</dd>` : ""}
     ${n.meas?.soundPeak != null ? `<dt>Picco di rumore</dt><dd>${Math.round(n.meas.soundPeak)} / 100</dd>` : ""}
     ${n.batt ? `<dt>Batteria</dt><dd>${(n.batt / 1000).toFixed(2)} V${n.lowBatt ? " (scarica)" : ""}</dd>` : ""}
     <dt>ID</dt><dd>${n.id}</dd><dt>MAC</dt><dd>${esc(n.mac)}</dd>`;
 }
+$("#editSpeed").onchange = () => send({cmd: "calib", id: editId, what: "speed", value: +$("#editSpeed").value});
 $("#editForm").onsubmit = e => {
   e.preventDefault();
   send({cmd:"edit", id: editId, name: $("#editName").value.trim(), room: $("#editRoom").value.trim()});
   const pw = $("#editPower").value;
   if (S.nodes.get(editId)?.typeId === 1 && pw !== $("#editPower").dataset.orig) send({cmd:"blackout", id: editId, mode: pw});
   const ax = $("#editAlexa").checked ? "1" : "0";
-  if (S.nodes.get(editId)?.typeId === 1 && ax !== $("#editAlexa").dataset.orig) send({cmd:"alexa_dev", id: editId, visible: ax === "1"});
+  if ([1, 7].includes(S.nodes.get(editId)?.typeId) && ax !== $("#editAlexa").dataset.orig) send({cmd:"alexa_dev", id: editId, visible: ax === "1"});
   $("#editDlg").close();
 };
 // conferma con un secondo tocco (niente confirm(), vedi sopra)
@@ -1057,6 +1107,10 @@ document.addEventListener("click", e => {
   const id = +el.dataset.id;
   switch (el.dataset.act) {
     case "switch": toggleSwitch(id, +el.dataset.ch); break;
+    case "mmove": send({cmd: "move", id, pct: +el.dataset.pct}); break;
+    case "mstop": send({cmd: "stop", id}); break;
+    case "jog": send({cmd: "jog", id: editId, steps: +el.dataset.steps}); break;
+    case "calib": send({cmd: "calib", id: editId, what: el.dataset.what}); break;
     case "edit": openEdit(id); break;
     case "cam": openCam(id); break;
     case "add": openPair(); break;
@@ -1069,6 +1123,10 @@ document.addEventListener("click", e => {
     case "accept-back": acceptN = -1; renderPair(); break;
     case "net": $("#wifiSsid").value = el.dataset.ssid; $("#wifiPass").focus(); break;
   }
+});
+// cursore del motore: comando al rilascio
+document.addEventListener("change", e => {
+  if (e.target.classList.contains("mslider")) send({cmd: "move", id: +e.target.dataset.id, pct: +e.target.value});
 });
 $("#addBtn").onclick = openPair;
 $("#setBtn").onclick = openSettings;

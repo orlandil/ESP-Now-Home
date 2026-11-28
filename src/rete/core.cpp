@@ -162,7 +162,7 @@ void radioSync() {
   for (int i = 0; i < MAX_PEERS; i++) if (nodes[i].id) sendPeerSet(i);
   sendPeerSync();
   for (int i = 0; i < MAX_PEERS; i++)
-    if (nodes[i].id && nodes[i].confirmed && nodes[i].type == NODE_RELAY && !nodeOnWifi(i))
+    if (nodes[i].id && nodes[i].confirmed && (nodes[i].type == NODE_RELAY || nodes[i].type == NODE_MOTOR) && !nodeOnWifi(i))
       sendCmd(i, CMD_GET, 0, 0, TAG_SILENT);
 }
 
@@ -198,6 +198,19 @@ bool nodePowerOn(int i, uint8_t mode) {
   if (mode > POWER_ON_LAST) return false;
   return sendCmd(i, CMD_POWER_ON, 0, mode, newTag());
 }
+
+static bool motorOk(int i) {
+  if (nodes[i].type == NODE_MOTOR) return true;
+  notify(true, "%s non è un motore", nodes[i].name);
+  return false;
+}
+bool nodeMove(int i, uint8_t pct) { return motorOk(i) && pct <= 100 && sendCmd(i, CMD_MOVE, 0, pct, newTag()); }
+bool nodeStop(int i) { return motorOk(i) && sendCmd(i, CMD_STOP, 0, 0, newTag()); }
+bool nodeJog(int i, int steps) {
+  int v = min(255, max(1, abs(steps) / 16));
+  return motorOk(i) && sendCmd(i, CMD_JOG, steps < 0, v, newTag());
+}
+bool nodeCalib(int i, uint8_t what, uint8_t value) { return motorOk(i) && sendCmd(i, CMD_CALIB, what, value, newTag()); }
 
 bool nodeRemove(int i) {
   if (nodeOnBattery(i)) {
@@ -589,6 +602,14 @@ static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
             printRelay(i);
             uiNodeChanged(i);
           }
+        } else if (nodes[i].type == NODE_MOTOR && plen == sizeof(MotorState)) {
+          memcpy(&rt[i].motor, pl, sizeof(MotorState));
+          rt[i].hasMotor = true;
+          const MotorState& m = rt[i].motor;
+          if (coreVerbose || !m.moving)
+            Serial.printf("[nodo %u %s] motore %u %%%s\n", nodes[i].id, nodes[i].name, m.pct,
+                          m.moving ? (m.moving == 1 ? " (apre)" : " (chiude)") : "");
+          uiNodeChanged(i);
         } else if (sensorState(i, pl, plen)) {
           uiNodeChanged(i);
         } else if (coreVerbose) {

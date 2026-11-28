@@ -28,6 +28,7 @@
 #include "espnow_link.h"
 #include "seq_counter.h"
 #include "ota_rx.h"
+#include "riavvio.h"
 
 #ifndef NODE_TYPE
 #error "Definisci NODE_TYPE: 6 sensori, 3 PIR, 4 contatto"
@@ -437,7 +438,7 @@ static void batteryCycle() {
       next = FAIL_RETRY_S;
     }
   }
-  if (!pairing.id) { esp_restart(); }      // UNPAIR ricevuto: si riparte con gli HELLO
+  if (!pairing.id) riavvia();              // UNPAIR ricevuto: si riparte con gli HELLO (vedi riavvio.h)
 
 #if IS_BINARY
   // se il pin è cambiato durante l'invio ci si risveglia subito

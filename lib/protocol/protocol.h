@@ -43,6 +43,7 @@ enum NodeType : uint8_t {
   NODE_CONTACT   = 4,
   NODE_CAMERA    = 5,  // telecamera (dispositivo WiFi, non ESP-NOW)
   NODE_SENSORS   = 6,  // sensori riconosciuti da soli (SensorsState: elenco di misure)
+  NODE_MOTOR     = 7,  // motore passo-passo (28BYJ-48 + ULN2003): tende, valvole... (MotorState)
 };
 
 // Direzione del messaggio: entra nel nonce, così radio e nodo non riusano mai lo stesso nonce
@@ -81,6 +82,18 @@ enum CmdCode : uint8_t {
   CMD_GET      = 3,  // chiede uno STATE
   CMD_POWER_ON = 4,  // value = PowerOn
   CMD_UNPAIR   = 5,  // il nodo dimentica l'abbinamento
+  // motore (NODE_MOTOR). Anche CMD_SET (1 = apri del tutto, 0 = chiudi) e CMD_TOGGLE (fermo: va all'altro capo;
+  // in movimento: si ferma) funzionano, così tasto, HMI e Alexa lo trattano come un interruttore.
+  CMD_MOVE     = 6,  // value = posizione 0-100 %
+  CMD_STOP     = 7,
+  CMD_JOG      = 8,  // channel 0 = avanti, 1 = indietro; value = passi / 16 (senza limiti: per la taratura)
+  CMD_CALIB    = 9,  // channel: MotorCalib; value = velocità per CAL_SPEED
+};
+enum MotorCalib : uint8_t {
+  CAL_ZERO  = 0,     // la posizione attuale è 0 % (chiuso)
+  CAL_MAX   = 1,     // la posizione attuale è 100 % (aperto): fissa la corsa (se è dall'altra parte inverte il verso)
+  CAL_SPEED = 2,     // value = velocità in passi/s / 10 (5-100)
+  CAL_RESET = 3,     // taratura di fabbrica (corsa = 1 giro)
 };
 
 struct __attribute__((packed)) CmdPayload {
@@ -144,6 +157,23 @@ struct __attribute__((packed)) SensorsState {
 const char* measKey(uint8_t kind);    // nome nel JSON: "temp", "hum", "press", ...
 float measValue(uint8_t kind, int32_t v);   // nell'unità mostrata: °C, %, hPa, lux, ppm, %, %, kΩ, °C
 const char* chipName(uint8_t chip);   // "AHT20", "BMP280", ...
+
+// ---------------- Nodo motore (NODE_MOTOR) ----------------
+enum MotorFlags : uint8_t {
+  MF_CALIBRATED = 0x01,   // corsa tarata dall'utente
+  MF_UNCERTAIN  = 0x02,   // spento durante un movimento: la posizione potrebbe essere sbagliata (ritaràre o finecorsa)
+  MF_ENDSTOP    = 0x04,   // c'è un finecorsa sullo 0 %
+  MF_REVERSED   = 0x08,   // verso invertito dalla taratura
+};
+struct __attribute__((packed)) MotorState {
+  uint8_t  pct;       // posizione attuale 0-100 %
+  uint8_t  target;    // dove sta andando
+  uint8_t  moving;    // 0 fermo, 1 verso il 100 %, 2 verso lo 0 %
+  uint8_t  flags;     // MotorFlags
+  int32_t  pos;       // passi (mezzo passo) dallo 0 %
+  int32_t  travel;    // passi tra 0 % e 100 %
+  uint16_t speed;     // passi al secondo
+};
 
 // PIR (1 = movimento) e contatto (1 = aperto)
 struct __attribute__((packed)) BinaryState {

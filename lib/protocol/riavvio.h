@@ -1,4 +1,6 @@
-// Riavvio affidabile per le schede ESP32-S3 con PSRAM octal (N16R8: ESP rete, telecamera S3).
+// Riavvio affidabile per tutte le schede del progetto.
+// Nato per le ESP32-S3 con PSRAM octal (N16R8: ESP rete, telecamera S3); dal 2026-11-28 anche radio (ESP32) e nodi
+// (ESP32-C3), per prevenzione: lì esp_restart() non ha mai dato problemi.
 //
 // Dopo esp_restart() a volte non ripartono (si bloccano scrivendo caratteri a caso sulla seriale, serve togliere
 // corrente). Il deep sleep breve non va bene: con CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP il bootloader al
@@ -22,9 +24,20 @@ inline void riavvia() {
   while (true) {}
 }
 #else
+// ESP32 e ESP32-C3: stesso principio con la HAL del watchdog RTC (reset completo, anche della memoria RTC: dopo
+// un aggiornamento o un disabbinamento si riparte "a freddo"). Se il watchdog non scatta, riavvio normale.
+#include "hal/wdt_hal.h"
+
 inline void riavvia() {
   Serial.flush();
   delay(50);
-  ESP.restart();
+  wdt_hal_context_t w = RWDT_HAL_CONTEXT_DEFAULT();
+  wdt_hal_write_protect_disable(&w);
+  wdt_hal_config_stage(&w, WDT_STAGE0, 2000, WDT_STAGE_ACTION_RESET_RTC);   // ~13 ms di clock lento
+  wdt_hal_enable(&w);
+  wdt_hal_write_protect_enable(&w);
+  uint32_t t0 = millis();
+  while (millis() - t0 < 500) {}
+  ESP.restart();   // rete di sicurezza
 }
 #endif
