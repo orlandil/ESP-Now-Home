@@ -66,7 +66,8 @@ static volatile bool    mSlowSeek = false;    // ricerca lenta (posizione dello 
 static int32_t  mTravel = STEPS_PER_REV;
 static uint16_t mSpeed = SPEED_DEFAULT;
 static uint8_t  mEnds = 0;                    // finecorsa in uso (END_CLOSED | END_OPEN)
-static uint8_t  mAuto = 0;                    // taratura automatica: 1 = verso il chiuso, 2 = verso l'aperto
+static uint8_t  mAuto = 0;                    // taratura automatica: 1 = verso il chiuso, 2 = verso l'aperto,
+                                              // 3 = solo ricerca dello 0 % (c'è solo il finecorsa del chiuso)
 static bool     mReversed = false, mCalibrated = false, mUncertain = false, mUserStop = false;
 static int32_t  mStartPos = 0;
 static uint8_t  mPhase = 0;
@@ -222,7 +223,10 @@ static void hwPoll() {
     mSeek = SEEK_NONE;
     if (s && mHit) {
       mUncertain = false;
-      if (mAuto == 1) {                    // taratura automatica: sul chiuso, ora verso l'aperto
+      if (mAuto == 3) {                    // solo lo zero: fatto
+        mAuto = 0;
+        Serial.println("Zero trovato sul finecorsa del chiuso");
+      } else if (mAuto == 1) {             // taratura automatica: sul chiuso, ora verso l'aperto
         mAuto = 2;
         Serial.println("Taratura automatica: chiuso trovato, vado verso l'aperto");
         mWasRunning = false;
@@ -311,10 +315,10 @@ static uint8_t execCmd(const CmdPayload& c) {
         case CAL_REVERSE:
           mReversed = !mReversed;
           break;
-        case CAL_AUTO:
-          if (mEnds != (END_CLOSED | END_OPEN)) return ACK_ERR_ARG;   // servono tutti e due gli switch
-          mAuto = 1;
-          Serial.println("Taratura automatica: cerco il finecorsa del chiuso");
+        case CAL_AUTO:   // con i due switch: zero e corsa; con il solo switch del chiuso: solo lo zero
+          if (!(mEnds & END_CLOSED)) return ACK_ERR_ARG;
+          mAuto = (mEnds & END_OPEN) ? 1 : 3;
+          Serial.println("Taratura automatica: cerco piano il finecorsa del chiuso");
           seek(SEEK_CLOSED, SEEK_MAX, true);
           stateDirty = true;
           return ACK_OK;

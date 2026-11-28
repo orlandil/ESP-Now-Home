@@ -96,7 +96,8 @@ enum MotorCalib : uint8_t {
   CAL_SPEED = 2,     // value = velocità in passi/s / 10 (5-100)
   CAL_RESET = 3,     // taratura di fabbrica (corsa = 1 giro, niente finecorsa)
   CAL_ENDS  = 4,     // value = finecorsa fisici usati: bit 0 = sul chiuso (0 %), bit 1 = sull'aperto (100 %)
-  CAL_AUTO  = 5,     // taratura automatica (servono tutti e due i finecorsa): chiuso -> aperto, misura la corsa
+  CAL_AUTO  = 5,     // taratura automatica: con i due finecorsa chiuso -> aperto (zero e corsa); con il solo
+                     // finecorsa del chiuso trova solo lo 0 %
   CAL_REVERSE = 6,   // inverte il verso di rotazione
 };
 

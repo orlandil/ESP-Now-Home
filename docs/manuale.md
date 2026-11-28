@@ -290,7 +290,8 @@ mangiatoie, una persiana da puntare. Scheda ESP32-C3 Super Mini, ambiente `nodo_
 Si attivano dalla pagina (*⋯ → Taratura → Finecorsa*), senza riprogrammare:
 - **Nessuno**: taratura a software (sotto).
 - **Solo sul chiuso**: andando allo 0 % il motore prosegue piano finché non tocca lo switch. Così ritrova la posizione
-  da solo, anche dopo un blackout.
+  da solo, anche dopo un blackout. Il pulsante **Trova lo 0 % (finecorsa)** lo porta piano sullo switch; la corsa si
+  tara poi con **Qui è aperto**.
 - **Chiuso e aperto**: come sopra anche sul 100 %, e c'è la **taratura automatica**. Il motore va **piano** sullo switch
   del chiuso, poi su quello dell'aperto, e misura la corsa da solo.
 

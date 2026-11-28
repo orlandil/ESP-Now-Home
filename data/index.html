@@ -234,8 +234,8 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     <h4>Taratura</h4>
     <p class="muted">1. Porta il motore dove deve stare <b>chiuso</b> e premi "Qui è chiuso".<br>
       2. Portalo dove deve stare <b>aperto</b> e premi "Qui è aperto". Il verso si sistema da solo.<br>
-      Con i due finecorsa basta "Taratura automatica" (prima controlla con ◀ che il motore vada verso il chiuso,
-      altrimenti "Inverti verso").</p>
+      Con i due finecorsa basta "Taratura automatica"; con il solo finecorsa del chiuso "Trova lo 0 %" e poi
+      "Qui è aperto". Prima controlla con ◀ che il motore vada verso il chiuso, altrimenti "Inverti verso".</p>
     <div class="jog">
       <button type="button" class="btn" data-act="jog" data-steps="-4096" aria-label="Indietro di un giro">−1 giro</button>
       <button type="button" class="btn" data-act="jog" data-steps="-1024" aria-label="Indietro di un quarto di giro">◀◀</button>
@@ -760,7 +760,10 @@ function openEdit(id) {
   $("#editDlg").showModal();
 }
 function fillEditInfo(n) {
-  if (n.typeId === 7) $("#autoCalBtn").disabled = n.ends !== 3 || !!n.moving;
+  if (n.typeId === 7) {
+    $("#autoCalBtn").disabled = !(n.ends & 1) || !!n.moving;
+    $("#autoCalBtn").textContent = n.ends === 3 ? "Taratura automatica" : "Trova lo 0 % (finecorsa)";
+  }
   $("#editInfo").innerHTML = `<dt>Tipo</dt><dd>${esc(typeLabel(n.type, n.channels))}</dd>
     <dt>Stato</dt><dd>${esc(statusText(n)[0])}${n.rssi != null ? ` (${n.rssi} dBm)` : ""}</dd>
     ${n.typeId === 7 && n.pos != null ? `<dt>Posizione</dt><dd>${n.pos} % (passo ${n.steps} di ${n.travel})${n.reversed ? " · verso invertito" : ""}</dd>
