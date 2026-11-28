@@ -1,0 +1,411 @@
+# ESP-NOW Home — Manuale utente
+
+Come montare, collegare e usare il sistema. Per i dettagli tecnici (protocolli, scelte di progetto) vedi
+[`CLAUDE.md`](../CLAUDE.md).
+
+**Indice**
+1. [Come è fatto il sistema](#1-come-è-fatto-il-sistema)
+2. [Cosa serve](#2-cosa-serve)
+3. [Caricare il firmware](#3-caricare-il-firmware)
+4. [ESP radio + ESP rete (il centro del sistema)](#4-esp-radio--esp-rete-il-centro-del-sistema)
+5. [Nodo relè](#5-nodo-relè)
+6. [Nodo sensori (riconosce da solo i sensori)](#6-nodo-sensori-riconosce-da-solo-i-sensori)
+7. [Sensore di movimento (PIR) e contatto porta](#7-sensore-di-movimento-pir-e-contatto-porta)
+8. [Alimentazione a batteria](#8-alimentazione-a-batteria)
+9. [Telecamera](#9-telecamera)
+10. [Aggiungere un dispositivo](#10-aggiungere-un-dispositivo)
+11. [La pagina web e l'app sul telefono](#11-la-pagina-web-e-lapp-sul-telefono)
+12. [Automazioni](#12-automazioni)
+13. [Alexa](#13-alexa)
+14. [Accesso da fuori casa](#14-accesso-da-fuori-casa)
+15. [Aggiornare il firmware senza cavo](#15-aggiornare-il-firmware-senza-cavo)
+16. [Riepilogo dei pin](#16-riepilogo-dei-pin)
+17. [Problemi comuni](#17-problemi-comuni)
+
+---
+
+## 1. Come è fatto il sistema
+
+```
+  NODI (relè, sensori)          ESP radio            ESP rete              chi lo usa
+ ┌──────────────────┐        ┌───────────┐  cavo  ┌────────────┐  WiFi   pagina web / app
+ │ ESP32-C3         │ ESP-NOW│  ESP32    │◀──────▶│  ESP32-S3  │◀──────▶ pannello HMI
+ │ relè, sensori,   │◀──────▶│ solo radio│  UART  │ registro,  │         Alexa
+ │ PIR, contatti    │        └───────────┘        │ pagina,    │◀──────▶ telecamere
+ └──────────────────┘                             │ automazioni│
+                                                  └────────────┘
+```
+
+- I **nodi** parlano solo via radio (ESP-NOW, cifrato) con l'**ESP radio**: non usano il WiFi di casa,
+  rispondono in pochi millisecondi e a batteria durano a lungo.
+- L'**ESP radio** passa tutto all'**ESP rete** con tre fili.
+- L'**ESP rete** è l'unica scheda sul WiFi di casa: tiene l'elenco dei dispositivi, fa girare le automazioni e
+  offre la pagina web, il pannello e Alexa.
+- Le **telecamere** sono sul WiFi (le immagini sono troppo pesanti per ESP-NOW).
+
+Tutto funziona anche senza internet.
+
+## 2. Cosa serve
+
+| Parte | Scheda consigliata | Note |
+|---|---|---|
+| ESP rete | ESP32-S3 N16R8 (es. ESP32-S3 CAM senza camera, o DevKitC-1) | 16 MB flash, 8 MB PSRAM |
+| ESP radio | ESP32 classico (DevKit / WROOM) | |
+| Nodi | ESP32-C3 (Super Mini per i sensori, DevKitM-1 per i relè) | |
+| Telecamera | ESP32-S3-CAM N16R8 con OV3660/OV2640 e microSD | |
+| Alimentazione | 5 V USB per radio + rete (anche un solo alimentatore) | |
+
+## 3. Caricare il firmware
+
+Serve [PlatformIO](https://platformio.org/) (in VS Code). Ogni scheda ha il suo **ambiente** in `platformio.ini`:
+
+| Scheda | Ambiente |
+|---|---|
+| ESP rete | `rete` (+ `otafs` per la pagina web) |
+| ESP radio | `radio` |
+| Nodo relè | `nodo_rele` |
+| Nodo sensori | `nodo_sensori` (da USB) · `nodo_sensori_batt` (a batteria) |
+| PIR | `nodo_pir` · `nodo_pir_batt` |
+| Contatto porta | `nodo_contatto` · a batteria: progetto `reed_batt/` |
+| Telecamera | `camera_s3` |
+
+**La prima volta con il cavo USB:**
+```
+pio run -e rete -t upload          # firmware
+pio run -e rete -t uploadfs        # pagina web (solo ESP rete)
+```
+Dalla seconda volta si aggiorna senza cavo (capitolo 15).
+
+> Se la scheda non entra in caricamento: tieni premuto **BOOT**, premi e rilascia **RST**, rilascia BOOT.
+
+## 4. ESP radio + ESP rete (il centro del sistema)
+
+### Collegamento tra le due schede
+
+Tre fili, **incrociati** (il TX di una va nell'RX dell'altra):
+
+```
+   ESP radio (ESP32)                 ESP rete (ESP32-S3)
+  ┌─────────────────┐               ┌─────────────────┐
+  │          GPIO17 ├─── TX ──▶ RX ─┤ GPIO18          │
+  │          GPIO16 ├─── RX ◀── TX ─┤ GPIO17          │
+  │             GND ├───────────────┤ GND             │
+  │              5V ├───┐       ┌───┤ 5V              │
+  └─────────────────┘   │       │   └─────────────────┘
+                        └── 5 V ┘   (un alimentatore USB per tutte e due va bene)
+```
+
+I pin stampati **TX/RX** delle schede restano liberi: servono per il caricamento e il monitor seriale.
+
+### Primo avvio dell'ESP rete
+
+1. Accendi l'ESP rete: non conosce ancora il tuo WiFi e accende la sua rete **`ESP-NOW-Home`**
+   (password **`espnowhome`**).
+2. Collegati con il telefono: si apre da sola la pagina di configurazione (altrimenti apri `http://192.168.4.1`).
+3. Entra con il PIN predefinito **`1234`**, scegli la rete di casa, scrivi la password, **Collega**.
+4. L'ESP rete si riavvia sul WiFi di casa. Da lì la pagina è su **`http://esp-now-home.local`**
+   (o sull'indirizzo IP che il router le dà: conviene **prenotarlo** nel router, così non cambia).
+5. Cambia il PIN da *Impostazioni → PIN di accesso*.
+
+Se il WiFi di casa non va per più di 30 s, la rete `ESP-NOW-Home` si riaccende da sola per riconfigurarla.
+
+### Ventola della scatola (facoltativa)
+
+Una ventolina da 3 cm (5 V o 12 V) comandata dalla temperatura interna dell'ESP rete, con un modulo MOSFET
+**HW-517**:
+
+```
+  ESP rete                  modulo HW-517                ventola
+ ┌─────────┐              ┌───────────────┐
+ │ GPIO21  ├──────────────┤ SIG (IN)      │
+ │ GND     ├──────────────┤ GND           │
+ └─────────┘              │         OUT+  ├──── rosso (+)
+   alimentazione ventola  │         OUT−  ├──── nero  (−)
+   5 V o 12 V  (+) ───────┤ VIN+          │
+               (−) ───────┤ VIN−          │
+                          └───────────────┘
+```
+- Ventola da **5 V**: VIN+ dal 5 V della scheda.
+- Ventola da **12 V**: alimentatore da 12 V a parte, con il suo **−** unito al GND dell'ESP rete.
+
+Si regola da *Impostazioni → Ventola*: automatica (di serie accesa sopra **55 °C**, spenta sotto **47 °C**),
+sempre accesa o spenta. Lì vedi anche la temperatura del chip: a scatola chiusa guarda quanto sale e sistema le soglie.
+Prova "Sempre accesa": se invece la ventola si ferma, il modulo va al contrario (va cambiato `FAN_ACTIVE_HIGH`
+in `src/rete/ventola.h`).
+
+## 5. Nodo relè
+
+Scheda ESP32-C3 DevKitM-1 + un modulo relè (meglio se con optoisolatore).
+
+```
+   ESP32-C3                      modulo relè 1 canale
+  ┌──────────┐                 ┌──────────────────────┐
+  │  GPIO4   ├─────────────────┤ IN                   │      ┌── lampada / carico
+  │  5V      ├─────────────────┤ VCC         COM  ────┼──────┤
+  │  GND     ├─────────────────┤ GND         NO   ────┼──────┘  (NO = aperto a riposo)
+  └──────────┘                 └──────────────────────┘
+       tasto BOOT (GPIO9): pressione breve = accendi/spegni · tenuto 5 s = dimentica l'abbinamento
+```
+
+- Più canali: in `platformio.ini` aggiungi all'ambiente `build_flags = -DNODE_TYPE=1 -DRELAY_PINS=4,5,6,7`.
+- Modulo che si accende con il pin **basso**: aggiungi `-DRELAY_ACTIVE=LOW`.
+- Dopo un blackout il relè torna **com'era**, **spento** o **acceso**: si sceglie in *Modifica* sulla pagina.
+
+> ⚠️ **230 V**: i fili della rete elettrica vanno solo sui morsetti COM/NO del relè, in una scatola chiusa.
+> Se non sei pratico, fallo fare a un elettricista.
+
+## 6. Nodo sensori (riconosce da solo i sensori)
+
+Scheda **ESP32-C3 Super Mini**, ambiente `nodo_sensori` (o `nodo_sensori_batt`). All'accensione il nodo
+**cerca da solo** i sensori collegati: puoi metterne anche più di uno insieme.
+
+| Sensore | Misura | Dove si collega |
+|---|---|---|
+| AHT10, AHT20 | temperatura, umidità | I2C |
+| SHT30/31, SHT40/41/45 | temperatura, umidità (più precisi) | I2C |
+| HTU21D, SHT21, Si7021 | temperatura, umidità | I2C |
+| BMP280 | temperatura, pressione | I2C |
+| BME280 | temperatura, umidità, pressione | I2C |
+| BME680 | temperatura, umidità, pressione, qualità dell'aria | I2C |
+| BH1750 | luce (lux) | I2C |
+| SCD40, SCD41 | CO₂ (solo da USB: a batteria consuma troppo) | I2C |
+| DS18B20 | temperatura (anche sonda impermeabile) | filo singolo, GPIO10 |
+| DHT22, DHT11 | temperatura, umidità | filo singolo, GPIO10 |
+| MAX4466 | rumore (livello 0-100) | analogico, GPIO1 |
+
+### Sensori I2C (tutti sugli stessi 4 fili)
+
+```
+   ESP32-C3 Super Mini            sensore I2C (es. AHT20+BMP280)
+  ┌───────────────┐             ┌──────────────┐
+  │  3V3          ├─────────────┤ VCC (VIN)    │
+  │  GND          ├─────────────┤ GND          │
+  │  GPIO6 (SDA)  ├─────────────┤ SDA          │
+  │  GPIO7 (SCL)  ├─────────────┤ SCL          │
+  └───────────────┘             └──────────────┘
+```
+
+Più sensori I2C: **in parallelo** sugli stessi fili (VCC con VCC, SDA con SDA, ...):
+
+```
+  3V3  ──┬──────────┬──────────┐
+  GND  ──┼──┬───────┼──┬───────┼──┐
+  SDA  ──┼──┼──┬────┼──┼──┬────┼──┼──┐
+  SCL  ──┼──┼──┼──┬─┼──┼──┼──┬─┼──┼──┼──┐
+        AHT20      BH1750      SCD40
+```
+
+### DS18B20 o DHT22 (filo singolo)
+
+Serve una resistenza da **4,7 kΩ** tra il filo dati e 3,3 V (molti moduli ce l'hanno già).
+Su questo pin va **un solo tipo**: o DS18B20 o DHT.
+
+```
+   ESP32-C3                        DS18B20 (sonda)          DHT22
+  ┌──────────┐                   ┌──────────────┐        ┌──────────┐
+  │  3V3     ├───┬───────────────┤ VCC (rosso)  │   o    │ VCC (+)  │
+  │          │  [4,7 kΩ]         │              │        │          │
+  │  GPIO10  ├───┴───────────────┤ DATA (giallo)│        │ DATA     │
+  │  GND     ├───────────────────┤ GND (nero)   │        │ GND (−)  │
+  └──────────┘                   └──────────────┘        └──────────┘
+```
+
+Se c'è già un altro sensore di temperatura, il DS18B20 diventa la **sonda** (seconda temperatura: es. acqua,
+terreno, esterno con il cavo).
+
+### Microfono MAX4466 (rumore)
+
+```
+   ESP32-C3                MAX4466
+  ┌──────────┐           ┌──────────┐
+  │  3V3     ├───────────┤ VCC      │
+  │  GND     ├───────────┤ GND      │
+  │  GPIO1   ├───────────┤ OUT      │
+  └──────────┘           └──────────┘
+```
+Il livello va da 0 (silenzio) a 100 (fondo scala): non sono decibel veri, ma servono per le automazioni
+(es. "rumore forte di notte"). Il trimmer sul retro del modulo regola la sensibilità.
+
+### Verificare cosa ha trovato
+
+Collega il nodo al PC e apri il monitor seriale (`pio device monitor`): all'avvio stampa per esempio
+```
+Cerco i sensori...
+Sensori: AHT20(0x38) BMP280(0x76) DS18B20
+21.4 °C (AHT20)  48.0 % (AHT20)  1016.3 hPa (BMP280)  11.6 °C sonda (DS18B20)
+```
+Sulla pagina, in *Modifica* del dispositivo, la riga **Sensori** dice quali chip sta usando.
+Scrivi `stato` nel monitor seriale per rifare la lettura.
+
+> I sensori si cercano **all'accensione**: dopo averne aggiunto o tolto uno, premi **RESET**.
+
+## 7. Sensore di movimento (PIR) e contatto porta
+
+Scheda ESP32-C3 Super Mini. Il segnale va su **GPIO3** (a batteria sveglia la scheda: servono GPIO0-5).
+
+```
+   PIR (AM312)                          contatto reed (porta/finestra)
+  ┌──────────┐     ┌──────────┐        ┌──────────┐
+  │ VCC      ├─────┤ 3V3      │        │ GPIO3    ├────┐
+  │ OUT      ├─────┤ GPIO3    │        │          │   ═╪═  reed (si chiude con il magnete)
+  │ GND      ├─────┤ GND      │        │ GND      ├────┘
+  └──────────┘     └──────────┘        └──────────┘
+                    ESP32-C3              ESP32-C3
+```
+- PIR: 1 = movimento. Contatto: porta chiusa = magnete vicino = reed chiuso; porta aperta = **Aperto**.
+- Il reed non ha bisogno di resistenze: il firmware usa quella interna (anche in deep sleep).
+
+## 8. Alimentazione a batteria
+
+Ambienti `*_batt`: il nodo dorme (deep sleep), si sveglia, misura, invia e torna a dormire.
+
+```
+   batteria LiPo / 18650 (3,7 V)
+      (+) ──┬────────────────────────▶ pin 5V della Super Mini (ingresso del regolatore)
+            │
+          [1 MΩ]
+            ├────────────────────────▶ GPIO4  (misura della batteria)
+          [1 MΩ]    ┌── 100 nF ──┐
+            │       │            │
+      (−) ──┴───────┴────────────┴───▶ GND
+```
+- La pagina mostra la tensione; sotto **3,4 V** avvisa che è scarica.
+- **Togli il LED rosso** di alimentazione della Super Mini: da solo consuma ~1 mA (svuota la batteria in poche settimane).
+- Sensori: una lettura al minuto, invio se cambia qualcosa e comunque ogni 5 minuti. Offline dopo 16 minuti di silenzio.
+- **Dimenticare l'abbinamento** a batteria: premi **RESET**, poi entro 1 secondo tieni premuto **BOOT** per 5 secondi.
+
+## 9. Telecamera
+
+ESP32-S3-CAM N16R8, ambiente `camera_s3`. Basta l'alimentazione USB (i pin della camera e della microSD sono già
+sulla scheda). Si collega al WiFi come l'ESP rete: la prima volta accende la rete **`ESP-NOW-Home-Cam`**
+(password `espnowhome`) per scegliere il WiFi di casa.
+
+Poi si aggiunge come gli altri dispositivi (capitolo 10). Sulla pagina: anteprima, **diretta**, flash (LED bianco)
+e **Archivio e impostazioni** (foto salvate sulla microSD, intervallo, rilevamento del movimento con la zona da
+controllare).
+
+## 10. Aggiungere un dispositivo
+
+1. Sulla pagina premi **+** (*Aggiungi dispositivo*): la ricerca resta aperta **60 secondi**.
+2. Accendi il dispositivo nuovo (oppure, se era già abbinato, tieni premuto il suo tasto **BOOT per 5 secondi**).
+3. Compare nell'elenco con tipo e segnale: premi **Aggiungi ›**, scegli **nome** e **stanza**.
+4. Fatto: da qui i messaggi sono cifrati con una chiave solo sua.
+
+Dispositivi accesi fuori dai 60 secondi vengono ignorati (nessuno può aggiungersi da solo).
+
+**Rimuovere**: *⋯* sul dispositivo → *Rimuovi dispositivo* (tocca due volte per confermare).
+Un nodo a batteria va poi resettato a mano (RESET + BOOT 5 s) per poterlo riabbinare.
+
+## 11. La pagina web e l'app sul telefono
+
+- Indirizzo: **`http://esp-now-home.local`** oppure l'IP dell'ESP rete. Si entra con il PIN; il browser lo ricorda.
+- I dispositivi sono divisi per **stanza**. Tocca un relè per accenderlo/spegnerlo; *⋯* per nome, stanza, dettagli.
+- **</>** in alto: le automazioni. **⚙** : impostazioni (WiFi, casa, ventola, Alexa, PIN, aggiornamenti).
+
+**Come app sul telefono** (icona sulla schermata Home, si apre a tutto schermo):
+- **iPhone**: apri l'indirizzo **IP** in Safari → *Condividi* → *Aggiungi alla schermata Home*.
+- **Android**: in Chrome menu ⋮ → *Aggiungi a schermata Home*. Per averla a tutto schermo, una volta sola:
+  `chrome://flags` → *Insecure origins treated as secure* → scrivi `http://<IP dell'ESP rete>` → *Enabled*
+  → riavvia Chrome → menu ⋮ → *Installa app*.
+
+Usa l'**IP** e non `esp-now-home.local`: così l'app funziona anche da fuori casa (capitolo 14).
+
+## 12. Automazioni
+
+Si scrivono in un C semplificato direttamente dalla pagina (**</>**), poi *Verifica* e *Salva e attiva*.
+Girano sull'ESP rete 10 volte al secondo. Ci si riferisce ai dispositivi **con il loro nome**.
+
+```c
+// Corridoio: con il movimento, se è buio, luce accesa per 3 minuti
+if (quando(movimento("PIR corridoio")) && buio(0))
+  accendi_per("Luce corridoio", 180);
+
+// Luci del giardino: dal tramonto alle 23:30
+if (quando(dopo_tramonto(0))) accendi("Luci giardino");
+if (alle(23, 30)) spegni("Luci giardino");
+
+// Porta aperta di notte: avviso sulla pagina
+if (quando(aperto("Porta ingresso")) && tra(23, 0, 6, 0))
+  avviso("Porta aperta alle %02d:%02d", ora(), minuto());
+
+// Bagno umido: aspiratore
+if (umidita("Clima bagno") > 70) accendi("Aspiratore");
+if (umidita("Clima bagno") < 60) spegni("Aspiratore");
+
+// Aria viziata (sensore SCD40): avviso
+if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
+```
+
+| Funzione | Cosa fa |
+|---|---|
+| `temperatura(n)` `umidita(n)` `pressione(n)` `luce(n)` `co2(n)` `rumore(n)` `temperatura_sonda(n)` `batteria(n)` | letture (se manca il dato: `isnan(valore)` è vero) |
+| `acceso(n)` `spento(n)` `aperto(n)` `chiuso(n)` `movimento(n)` `online(n)` | vero/falso |
+| `accendi(n)` `spegni(n)` `commuta(n)` `accendi_per(n, secondi)` | comandi (il canale è un secondo numero facoltativo: `accendi("Luci", 1)`) |
+| `avviso("testo", ...)` | messaggio sulla pagina (come `printf`) |
+| `ora()` `minuto()` `giorno_settimana()` `alle(h, m)` `tra(h1, m1, h2, m2)` | tempo |
+| `buio(min)` `giorno(min)` `dopo_alba(min)` `dopo_tramonto(min)` | sole (serve la posizione in *Impostazioni → Casa*) |
+| `quando(condizione)` | vero **una volta** quando la condizione diventa vera |
+| `ogni(secondi)` `cambiato(valore)` | ripetere / accorgersi dei cambiamenti |
+
+L'elenco completo è nell'**aiuto** dell'editor. Un errore mostra la riga; se un'automazione blocca la scheda per
+tre volte di fila, le automazioni si disattivano da sole (avviso sulla pagina) finché non le correggi.
+
+## 13. Alexa
+
+Alexa vede i relè come **luci**, senza skill e senza cloud.
+1. *Impostazioni → Alexa*: attiva, poi **Collega un Echo** (la finestra resta aperta 5 minuti).
+2. Nell'app Alexa: *Dispositivi → + → Aggiungi dispositivo → Luce → Altro → Cerca dispositivi*.
+3. "Alexa, accendi Luce soggiorno". Un relè si nasconde ad Alexa da *Modifica → Visibile su Alexa*.
+
+## 14. Accesso da fuori casa
+
+Nessuna porta aperta sul router: si usa una **VPN**. La strada consigliata è **Tailscale** installato su un
+computer sempre acceso di casa (per esempio come app di Home Assistant) in modalità *subnet router*
+(annuncia la rete di casa, es. `192.168.1.0/24`). Sul telefono: app Tailscale accesa → apri l'**IP** dell'ESP rete.
+I nomi `.local` da fuori non funzionano.
+
+## 15. Aggiornare il firmware senza cavo
+
+- **Dalla pagina**: *Impostazioni → Aggiornamento del firmware* → scegli il dispositivo e il file `.bin`
+  (si trova in `.pio/build/<ambiente>/firmware.bin`) → **Aggiorna**.
+- **Da PlatformIO**:
+  ```
+  pio run -e rete -t ota              # ESP rete
+  pio run -e rete -t otafs            # pagina web (poi ricaricala nel browser)
+  pio run -e radio -t ota             # ESP radio
+  pio run -e nodo_sensori -t ota      # un nodo (se ce n'è più d'uno: --upload-port <id o nome>)
+  pio run -e camera_s3 -t ota         # telecamera
+  ```
+  Indirizzo e PIN: `custom_ota_host` / `custom_ota_pin` in `platformio.ini`, oppure le variabili `ENH_HOST` / `ENH_PIN`.
+- L'ESP rete rifiuta un firmware del tipo sbagliato (es. quello di un relè su un sensore).
+- I nodi a batteria ricevono l'aggiornamento al risveglio successivo e restano svegli finché non finisce.
+
+## 16. Riepilogo dei pin
+
+| Scheda | Pin | Uso |
+|---|---|---|
+| **ESP rete** (ESP32-S3) | GPIO17 → / GPIO18 ← | UART verso la radio (TX / RX) |
+| | GPIO21 | ventola (modulo HW-517) |
+| | GPIO48, GPIO2 | LED della scheda (spenti all'avvio) |
+| **ESP radio** (ESP32) | GPIO17 → / GPIO16 ← | UART verso l'ESP rete (TX / RX) |
+| **Nodo relè** (C3 DevKitM-1) | GPIO4 (o `RELAY_PINS`) | relè |
+| | GPIO9 (BOOT) | tasto: breve = commuta, 5 s = dimentica |
+| **Nodo sensori** (C3 Super Mini) | GPIO6 / GPIO7 | I2C SDA / SCL |
+| | GPIO10 | DS18B20 o DHT (con 4,7 kΩ verso 3,3 V) |
+| | GPIO1 | MAX4466 |
+| | GPIO4 | batteria (partitore 1 MΩ + 1 MΩ) |
+| | GPIO9 (BOOT) | 5 s = dimentica l'abbinamento |
+| **PIR / contatto** (C3 Super Mini) | GPIO3 | uscita PIR / reed verso GND |
+| | GPIO4 | batteria (partitore) |
+
+## 17. Problemi comuni
+
+| Problema | Cosa fare |
+|---|---|
+| `esp-now-home.local` non si apre | usa l'IP; su Firefox con "DNS su HTTPS" i nomi `.local` non vanno |
+| La pagina non si aggiorna dopo un aggiornamento | ricaricala (su telefono: chiudi e riapri l'app) |
+| Il dispositivo nuovo non compare | ricerca aperta (60 s)? Il nodo è già abbinato? Tieni BOOT 5 s e riprova |
+| Un nodo è "Non raggiungibile" | alimentazione, distanza dalla radio; a batteria guarda la tensione |
+| Il nodo sensori non trova un sensore | fili SDA/SCL invertiti? Alimentazione 3,3 V? Premi RESET dopo aver collegato |
+| Dopo un riavvio la S3 non riparte (caratteri strani sulla seriale) | togli e ridai corrente |
+| PIN dimenticato | collega l'ESP rete al PC, monitor seriale: `pin 5678` imposta un PIN nuovo |

@@ -54,6 +54,10 @@ temperatura/umidità (SHT31 o AHT20), PIR (AM312), contatto reed. Sensori: invio
 PlatformIO + framework Arduino (core 3.x tramite pioarduino), un ambiente per scheda in `platformio.ini`,
 libreria condivisa in `lib/protocol`.
 
+**Manuale utente** (2026-11-28, richiesto dall'utente): `docs/manuale.md` (collegamenti con schemi a caratteri, pin,
+primo avvio, abbinamento, automazioni, OTA). **Va aggiornato insieme al codice** quando cambiano pin, collegamenti,
+procedure o funzioni delle automazioni.
+
 ### Logo (2026-11-28, scelto dall'utente)
 - Cartella `logo/` (descrizione in logo/README.md, generatore `logo/genera.py` con Space Grotesk Bold in tracciati).
   Simbolo = "rete di nodi a forma di casa" (5 nodi blu petrolio, ESP rete arancio al centro), **invariato**; nome

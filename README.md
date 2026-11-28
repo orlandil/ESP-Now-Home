@@ -93,6 +93,8 @@ Le schermate si rifanno con `python3 tools/screenshot.py . docs/screenshot` (ESP
   le foto, raffiche.
 - **HMI**: componente esterno per ESPHome (cartella `hmi/`).
 
+**Come montarlo e usarlo** (collegamenti, primo avvio, automazioni): [manuale utente](docs/manuale.md).
+
 Tutte le decisioni, i dettagli dei protocolli e lo stato delle fasi sono in [`CLAUDE.md`](CLAUDE.md).
 
 ## Compilare
