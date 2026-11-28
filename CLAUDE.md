@@ -54,6 +54,14 @@ temperatura/umidità (SHT31 o AHT20), PIR (AM312), contatto reed. Sensori: invio
 PlatformIO + framework Arduino (core 3.x tramite pioarduino), un ambiente per scheda in `platformio.ini`,
 libreria condivisa in `lib/protocol`.
 
+### Logo (2026-11-28, scelto dall'utente)
+- Cartella `logo/` (descrizione in logo/README.md, generatore `logo/genera.py` con Space Grotesk Bold in tracciati).
+  Simbolo = "rete di nodi a forma di casa" (5 nodi blu petrolio, ESP rete arancio al centro), **invariato**; nome
+  "ESP-NOW Home" con il simbolo WiFi dritto **sulla riga** (appoggiato alla linea di base, alto come le maiuscole),
+  simbolo **all'inizio** della scritta. Colori: blu petrolio #0E7C86 (scuro #3FB8C1), arancio #F28C28, testo #14272A.
+- Pagina web coerente: favicon/apple-touch-icon in `data/`, simbolo nell'intestazione, logo completo nell'accesso,
+  neutri tendenti al blu petrolio, arancio = acceso, blu petrolio = pulsanti principali.
+
 ### Dettagli fissati nella fase 1 (codice in `lib/protocol`)
 - Messaggio: `MsgHeader` 9 byte in chiaro (autenticato come AAD) | payload | tag GCM 8 byte.
   HELLO e PAIR_OK in chiaro, tutto il resto **AES-128-GCM** tramite API PSA Crypto
@@ -304,6 +312,10 @@ libreria condivisa in `lib/protocol`.
 - **Idee dell'utente per dopo**: (1) app iOS/Android con logo e un po' di diagnostica per la pagina (PWA con icona
   "Aggiungi a schermata Home", oppure app WebView; iOS nativa richiede un account sviluppatore Apple);
   (2) Alexa: FATTA in locale (vedi "Alexa in locale"). L'app (1) la facciamo per ultima.
+- **Case stampati in 3D per i dispositivi** (2026-11-28): contenitori per nodi, sensori, ESP radio + ESP rete,
+  telecamere. Si parte **dopo che l'utente avrà dato l'inventario** di tutto l'hardware che ha in casa (schede, sensori,
+  batterie, alimentatori, con le misure). Strada prevista: modelli parametrici OpenSCAD (`sudo apt install openscad`,
+  non ancora installato) esportati in 3MF/STL; la prima stampa di ogni case è una prova da correggere.
 - (FATTO il 2026-11-27, vedi "Automazioni dalla pagina") **Automazioni modificabili dalla pagina web**: oggi automazioni.cpp si modifica sul PC
   e si carica con `pio run -e rete -t ota`. Il C++ non si compila sull'ESP: strade possibili da valutare insieme —
   (a) editor nella pagina + compilazione su un PC/Raspberry Pi con PlatformIO (o un servizio di build) che poi fa l'OTA;

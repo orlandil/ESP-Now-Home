@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="logo/logo-scuro.svg">
+    <img src="logo/logo.svg" alt="ESP-NOW Home" width="420">
+  </picture>
+</p>
+
 # ESP-NOW Home
 
 Sistema domotico **completamente locale**, solo hardware ESP32: un'alternativa a Tuya Smart senza cloud.
