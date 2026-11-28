@@ -328,6 +328,24 @@ static bool sensorState(int i, const uint8_t* pl, uint8_t len) {
     r.hum_c100 = s.hum_c100;
     setBattery(i, s.batt_mV);
     Serial.printf("[nodo %u %s] %.2f °C  %.1f %%", nodes[i].id, nodes[i].name, s.temp_c100 / 100.0, s.hum_c100 / 100.0);
+  } else if (t == NODE_SENSORS && len >= SENSORS_STATE_LEN(0)) {
+    SensorsState s;
+    memset(&s, 0, sizeof(s));
+    memcpy(&s, pl, min((size_t)len, sizeof(s)));
+    uint8_t cnt = min((uint8_t)s.count, (uint8_t)MAX_MEASURES);
+    if (len < SENSORS_STATE_LEN(cnt)) return false;
+    r.measMask = 0;
+    Serial.printf("[nodo %u %s]", nodes[i].id, nodes[i].name);
+    for (int k = 0; k < cnt; k++) {
+      uint8_t kind = s.m[k].kind;
+      if (!kind || kind >= M_COUNT) continue;
+      r.meas[kind] = s.m[k].value;
+      r.measChip[kind] = s.m[k].chip;
+      r.measMask |= 1 << kind;
+      Serial.printf(" %s=%.1f(%s)", measKey(kind), measValue(kind, s.m[k].value), chipName(s.m[k].chip));
+    }
+    if (nodes[i].measKinds != r.measMask) { nodes[i].measKinds = r.measMask; saveNodes(); }
+    setBattery(i, s.batt_mV);
   } else if ((t == NODE_PIR || t == NODE_CONTACT) && len == sizeof(BinaryState)) {
     BinaryState s;
     memcpy(&s, pl, sizeof(s));
@@ -343,6 +361,15 @@ static bool sensorState(int i, const uint8_t* pl, uint8_t len) {
   if (r.batt_mV) Serial.printf("  batteria %.2f V", r.batt_mV / 1000.0);
   Serial.println();
   return true;
+}
+
+float nodeMeasure(int i, uint8_t kind) {
+  if (i < 0 || kind >= M_COUNT) return NAN;
+  const NodeRt& r = rt[i];
+  if (r.measMask & (1 << kind)) return measValue(kind, r.meas[kind]);
+  if (r.hasTH && kind == M_TEMP) return r.temp_c100 / 100.0f;
+  if (r.hasTH && kind == M_HUM) return r.hum_c100 / 100.0f;
+  return NAN;
 }
 
 static void touch(int i, int8_t rssi) {

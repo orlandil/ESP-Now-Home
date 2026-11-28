@@ -12,13 +12,15 @@ def mac(i): return f"24:6F:28:1A:{i:02X}:{(i*37)%256:02X}"
 nodes = [
   dict(id=1, name="Luce soggiorno", room="Soggiorno", type="rele", typeId=1, channels=1, status="online", rssi=-52, ago=12, on=[True], powerOn="ultimo", alexa=True),
   dict(id=2, name="Lampada lettura", room="Soggiorno", type="rele", typeId=1, channels=1, status="online", rssi=-61, ago=40, on=[False], powerOn="spento", alexa=True),
-  dict(id=3, name="Temperatura soggiorno", room="Soggiorno", type="temp/umid", typeId=2, channels=1, status="online", rssi=-58, ago=95, temp=21.4, hum=48, battery=True, batt=3950, lowBatt=False),
+  dict(id=3, name="Clima soggiorno", room="Soggiorno", type="sensori", typeId=6, channels=1, status="online", rssi=-58, ago=95, temp=21.4, hum=48,
+       meas=dict(temp=21.4, hum=48, press=1016.3, co2=640, sound=12), sensors=["AHT20", "BMP280", "SCD4x", "MAX4466"]),
   dict(id=4, name="Luci cucina", room="Cucina", type="rele", typeId=1, channels=2, status="online", rssi=-49, ago=8, on=[True, False], powerOn="ultimo", alexa=True),
   dict(id=5, name="Finestra cucina", room="Cucina", type="contatto", typeId=4, channels=1, status="online", rssi=-66, ago=210, active=False, since=5400, battery=True, batt=3810, lowBatt=False),
   dict(id=6, name="Porta ingresso", room="Ingresso", type="contatto", typeId=4, channels=1, status="online", rssi=-55, ago=30, active=True, since=42, battery=True, batt=3700, lowBatt=False),
   dict(id=7, name="Movimento corridoio", room="Ingresso", type="PIR", typeId=3, channels=1, status="online", rssi=-63, ago=15, active=True, since=4),
   dict(id=8, name="Telecamera ingresso", room="Ingresso", type="telecamera", typeId=5, channels=0, status="online", rssi=-50, ago=20, wifi=True, ip="192.168.1.51", camKey="0123456789abcdef0123456789abcdef", active=False, since=600),
-  dict(id=9, name="Temperatura esterna", room="Esterno", type="temp/umid", typeId=2, channels=1, status="online", rssi=-74, ago=160, temp=7.8, hum=81, battery=True, batt=3350, lowBatt=True),
+  dict(id=9, name="Meteo giardino", room="Esterno", type="sensori", typeId=6, channels=1, status="online", rssi=-74, ago=160, temp=7.8, hum=81,
+       meas=dict(temp=7.8, hum=81, press=1015.9, lux=1240, temp2=11.6), sensors=["SHT4x", "BMP280", "BH1750", "DS18B20"], battery=True, batt=3350, lowBatt=True),
   dict(id=10, name="Luci giardino", room="Esterno", type="rele", typeId=1, channels=1, status="online", rssi=-70, ago=25, on=[False], powerOn="spento", alexa=True),
   dict(id=11, name="Abat-jour", room="Studio", type="rele", typeId=1, channels=1, status="offline", alexa=True),
 ]
@@ -33,7 +35,7 @@ snapshot = dict(evt="snapshot", nodes=nodes,
   alexa=dict(on=True, echos=["192.168.1.60"]),
   fan=dict(temp=48.3, on=False, mode="auto", onC=55, offC=47, pin=21))
 pair_open = dict(evt="pair", pair=dict(open=True, left=47, found=[
-  dict(n=0, mac="24:6F:28:1A:20:A4", type="temp/umid", channels=1, rssi=-57),
+  dict(n=0, mac="24:6F:28:1A:20:A4", type="sensori", channels=1, rssi=-57),
   dict(n=1, mac="24:6F:28:1A:21:C9", type="rele", channels=4, rssi=-64)]))
 
 SCRIPT = """// Automazioni di casa: girano sull'ESP rete 10 volte al secondo.
@@ -52,8 +54,8 @@ if (quando(dopo_tramonto(0))) accendi("Luci giardino");
 if (alle(23, 30)) spegni("Luci giardino");
 
 // Fuori fa freddo: avviso una volta sola
-if (quando(temperatura("Temperatura esterna") < 3))
-  avviso("Fuori %.1f gradi: attenzione al ghiaccio", temperatura("Temperatura esterna"));
+if (quando(temperatura("Meteo giardino") < 3))
+  avviso("Fuori %.1f gradi: attenzione al ghiaccio", temperatura("Meteo giardino"));
 """
 
 def camera_jpeg():

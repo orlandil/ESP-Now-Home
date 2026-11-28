@@ -82,7 +82,8 @@ Le schermate si rifanno con `python3 tools/screenshot.py . docs/screenshot` (ESP
 
 ## Le schede
 
-- **Nodi ESP-NOW**: relè (anche multicanale, tasto locale), temperatura/umidità, PIR, contatto porta; a batteria
+- **Nodi ESP-NOW**: relè (anche multicanale, tasto locale), PIR, contatto porta e un nodo "sensori" che riconosce da
+  solo quelli collegati (AHT10/20, SHT3x/4x, HTU21D, BMP280, BME280/680, BH1750, SCD40/41, DS18B20, DHT22, MAX4466); a batteria
   con deep sleep. Messaggi cifrati AES-128-GCM con contatore anti-replay.
 - **ESP radio** (ESP32): solo ESP-NOW, inoltra all'ESP rete via UART.
 - **ESP rete** (ESP32-S3): registro, abbinamento, pagina web (WebSocket, PIN), automazioni in C++ o scritte dalla
@@ -96,7 +97,7 @@ Tutte le decisioni, i dettagli dei protocolli e lo stato delle fasi sono in [`CL
 
 ## Compilare
 PlatformIO + framework Arduino (core 3.x tramite pioarduino), un ambiente per scheda in `platformio.ini`
-(`radio`, `rete`, `nodo_rele`, `nodo_temp`, `nodo_pir`, `nodo_contatto`, `camera_s3`, ...). Il sensore porta a
+(`radio`, `rete`, `nodo_rele`, `nodo_sensori`, `nodo_pir`, `nodo_contatto`, `camera_s3`, ...). Il sensore porta a
 batteria è un progetto a parte in `reed_batt/`.
 
 ```

@@ -42,6 +42,7 @@ enum NodeType : uint8_t {
   NODE_PIR       = 3,
   NODE_CONTACT   = 4,
   NODE_CAMERA    = 5,  // telecamera (dispositivo WiFi, non ESP-NOW)
+  NODE_SENSORS   = 6,  // sensori riconosciuti da soli (SensorsState: elenco di misure)
 };
 
 // Direzione del messaggio: entra nel nonce, così radio e nodo non riusano mai lo stesso nonce
@@ -108,6 +109,41 @@ struct __attribute__((packed)) TempHumState {
   uint16_t hum_c100;   // %UR × 100
   uint16_t batt_mV;    // 0 = alimentato da rete
 };
+
+// ---------------- Nodo "sensori" (NODE_SENSORS): sensori riconosciuti all'avvio ----------------
+// Lo STATE è un elenco di misure; ogni misura dice anche da quale chip viene. Una misura per tipo
+// (il nodo sceglie il sensore migliore se due misurano la stessa cosa, es. AHT20 + BMP280).
+enum MeasKind : uint8_t {
+  M_TEMP = 1,       // °C × 100
+  M_HUM,            // %UR × 100
+  M_PRESS,          // Pa (hPa × 100)
+  M_LUX,            // lux × 10
+  M_CO2,            // ppm
+  M_SOUND,          // rumore: livello medio, % del fondo scala × 10 (non calibrato in dB)
+  M_SOUND_PEAK,     // rumore: picco nel periodo, % × 10
+  M_GAS,            // BME680: resistenza del gas in ohm (più alta = aria più pulita)
+  M_TEMP2,          // seconda temperatura (sonda DS18B20 quando c'è già un altro sensore di temperatura)
+  M_COUNT
+};
+enum SensorChip : uint8_t {
+  CHIP_NONE = 0, CHIP_AHT10, CHIP_AHT20, CHIP_BMP280, CHIP_BME280, CHIP_BME680, CHIP_SHT3X, CHIP_SHT4X,
+  CHIP_HTU21D, CHIP_BH1750, CHIP_SCD4X, CHIP_DS18B20, CHIP_DHT22, CHIP_DHT11, CHIP_MAX4466, CHIP_COUNT
+};
+struct __attribute__((packed)) Measure {
+  uint8_t kind;     // MeasKind
+  uint8_t chip;     // SensorChip
+  int32_t value;    // nell'unità di MeasKind
+};
+#define MAX_MEASURES (M_COUNT - 1)
+struct __attribute__((packed)) SensorsState {
+  uint16_t batt_mV;    // 0 = alimentato da rete
+  uint8_t  count;
+  Measure  m[MAX_MEASURES];  // se ne inviano solo `count`
+};
+#define SENSORS_STATE_LEN(n) (3 + (n) * sizeof(Measure))
+const char* measKey(uint8_t kind);    // nome nel JSON: "temp", "hum", "press", ...
+float measValue(uint8_t kind, int32_t v);   // nell'unità mostrata: °C, %, hPa, lux, ppm, %, %, kΩ, °C
+const char* chipName(uint8_t chip);   // "AHT20", "BMP280", ...
 
 // PIR (1 = movimento) e contatto (1 = aperto)
 struct __attribute__((packed)) BinaryState {

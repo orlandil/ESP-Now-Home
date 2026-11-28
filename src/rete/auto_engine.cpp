@@ -53,14 +53,19 @@ static int find(const char* name) {
 // ============================================================
 // Letture
 // ============================================================
-float temperatura(const char* n) {
+static float misura(const char* n, uint8_t kind) {
   int i = find(n);
-  return i >= 0 && rt[i].online && rt[i].hasTH ? rt[i].temp_c100 / 100.0f : NAN;
+  return i >= 0 && rt[i].online ? nodeMeasure(i, kind) : NAN;
 }
-float umidita(const char* n) {
-  int i = find(n);
-  return i >= 0 && rt[i].online && rt[i].hasTH ? rt[i].hum_c100 / 100.0f : NAN;
-}
+float temperatura(const char* n) { return misura(n, M_TEMP); }
+float umidita(const char* n) { return misura(n, M_HUM); }
+float pressione(const char* n) { return misura(n, M_PRESS); }
+float luce(const char* n) { return misura(n, M_LUX); }
+float co2(const char* n) { return misura(n, M_CO2); }
+float rumore(const char* n) { return misura(n, M_SOUND); }
+float rumore_picco(const char* n) { return misura(n, M_SOUND_PEAK); }
+float aria(const char* n) { return misura(n, M_GAS); }
+float temperatura_sonda(const char* n) { return misura(n, M_TEMP2); }
 float batteria(const char* n) {
   int i = find(n);
   return i >= 0 && rt[i].batt_mV ? rt[i].batt_mV / 1000.0f : NAN;
@@ -313,6 +318,13 @@ void autoPoll() {
 extern "C" {
 double enh_temperatura(const char* n) { return temperatura(n); }
 double enh_umidita(const char* n) { return umidita(n); }
+double enh_pressione(const char* n) { return pressione(n); }
+double enh_luce(const char* n) { return luce(n); }
+double enh_co2(const char* n) { return co2(n); }
+double enh_rumore(const char* n) { return rumore(n); }
+double enh_rumore_picco(const char* n) { return rumore_picco(n); }
+double enh_aria(const char* n) { return aria(n); }
+double enh_temperatura_sonda(const char* n) { return temperatura_sonda(n); }
 double enh_batteria(const char* n) { return batteria(n); }
 int enh_acceso(const char* n, int ch) { return acceso(n, ch); }
 int enh_spento(const char* n, int ch) { return spento(n, ch); }

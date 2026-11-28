@@ -6,7 +6,8 @@
 //
 // Per gli slot dell'HMI (hmi_slots.h) espone:
 //   - elenchi "nomi\n..." e "id\n..." dei comandi (relè) e dei sensori, nel formato dei roller LVGL;
-//     id = "enh:<nodo>/<canale>" per i relè, "enh:<nodo>/t|h|b" per temperatura, umidità, contatto/PIR
+//     id = "enh:<nodo>/<canale>" per i relè, "enh:<nodo>/t|h|b" per temperatura, umidità, contatto/PIR,
+//     "enh:<nodo>/press|lux|co2|sound|gas|temp2" per le altre misure del nodo "sensori"
 //   - state_of(id): "on" / "off" / "unavailable" per i relè, testo pronto ("21.4 °C", "Aperto") per i sensori
 //   - toggle(id)
 // Abbinamento dal display: pair_start(), pair_options(), pair_accept().
@@ -33,6 +34,9 @@ struct EnhNode {
   uint8_t mask = 0;
   bool has_th = false;
   float temp = 0, hum = 0;
+  // nodo "sensori" (tipo 6): misure per chiave ("temp", "hum", "press", "lux", "co2", "sound", "gas", "temp2");
+  // NAN = misura nota ma non ancora letta dopo un riavvio dell'ESP rete
+  std::vector<std::pair<std::string, float>> meas;
   bool has_bin = false, active = false;
   uint16_t batt = 0;
   std::string ip, cam_key;  // dispositivi WiFi / telecamere

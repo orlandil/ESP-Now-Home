@@ -1,14 +1,16 @@
 // ESP-NOW Home — firmware dei sensori (fase 4), ESP32-C3 Super Mini.
-// NODE_TYPE (platformio.ini): 2 = temperatura/umidità (AHT20), 3 = PIR (AM312), 4 = contatto reed.
+// NODE_TYPE (platformio.ini): 6 = sensori riconosciuti da soli (vedi rileva.h), 3 = PIR (AM312), 4 = contatto reed.
+// (Il vecchio tipo 2, solo AHT20, è sostituito dal 6: l'ESP rete continua a capire i nodi di tipo 2.)
 // BATTERY = 0: sempre acceso (USB), legge di continuo, heartbeat ogni 60 s, risponde subito ai comandi.
 // BATTERY = 1: deep sleep. Si sveglia, legge, invia solo se serve, ascolta 100 ms i comandi in coda, dorme.
-//   T/U: lettura ogni 60 s, invio se cambia di 0,3 °C o 2 % e comunque ogni 5 min.
+//   Sensori: lettura ogni 60 s (da USB ogni 10 s), invio se una misura cambia abbastanza (0,3 °C, 2 %, 0,5 hPa,
+//   10 % di luce, 50 ppm di CO2, 5 punti di rumore) e comunque ogni 5 min.
 //   PIR/contatto: si sveglia quando il pin cambia livello e comunque ogni 5 min.
 // Aggiornamento del firmware via ESP-NOW dall'ESP rete (MSG_OTA, vedi ota_rx.h). A batteria arriva al
 // primo risveglio dopo la richiesta: il sensore resta sveglio finché l'aggiornamento non finisce.
 //
 // Collegamenti predefiniti (modificabili con build_flags):
-//   AHT20         SDA = GPIO6, SCL = GPIO7, VCC 3,3 V
+//   Sensori       vedi rileva.h: I2C SDA = GPIO6 / SCL = GPIO7, DS18B20 o DHT su GPIO10, MAX4466 su GPIO1
 //   PIR / reed    SENSOR_PIN = GPIO3 (deve essere GPIO0-5: sono gli unici che svegliano il C3)
 //                 PIR: uscita del modulo sul pin (1 = movimento).
 //                 Reed: tra pin e GND (chiuso = 0, aperto = 1), basta così: si usa il pull-up interno (~45 kΩ),
@@ -28,10 +30,10 @@
 #include "ota_rx.h"
 
 #ifndef NODE_TYPE
-#error "Definisci NODE_TYPE: 2 temperatura/umidita', 3 PIR, 4 contatto"
+#error "Definisci NODE_TYPE: 6 sensori, 3 PIR, 4 contatto"
 #endif
-#if NODE_TYPE < 2 || NODE_TYPE > 4
-#error "src/sensori gestisce NODE_TYPE 2, 3, 4 (i rele' sono in src/nodi)"
+#if NODE_TYPE != 3 && NODE_TYPE != 4 && NODE_TYPE != 6
+#error "src/sensori gestisce NODE_TYPE 3, 4, 6 (i rele' sono in src/nodi)"
 #endif
 #ifndef BATTERY
 #define BATTERY 0
@@ -63,19 +65,14 @@
 #endif
 
 #define IS_BINARY        (NODE_TYPE == 3 || NODE_TYPE == 4)
-#define READ_EVERY_MS    (BATTERY ? 60000 : 10000)  // lettura T/U
-#define TEMP_DELTA       30                          // 0,30 °C (centesimi)
-#define HUM_DELTA        200                         // 2,00 %
+#define READ_EVERY_MS    (BATTERY ? 60000 : 10000)  // lettura dei sensori (tipo 6)
 #define HELLO_EVERY_MS   3000
 #define UNPAIRED_AWAKE_MS 180000                     // a batteria: HELLO per 3 min, poi dorme fino al RESET
 #define RESET_WINDOW_MS  1000                        // a batteria: tempo per iniziare a premere BOOT dopo il RESET
 #define FAIL_RETRY_S     30                          // a batteria: invio fallito, si riprova tra 30 s
 
-#if NODE_TYPE == 2
-#include <Wire.h>
-#include <Adafruit_AHTX0.h>
-static Adafruit_AHTX0 aht;
-static bool ahtOk = false;
+#if NODE_TYPE == 6
+#include "rileva.h"
 #endif
 
 // ---------------- Abbinamento (NVS, come il nodo relè) ----------------
@@ -97,8 +94,8 @@ static bool linkUp = false;
 RTC_DATA_ATTR static SeqRtc seqRtc;
 RTC_DATA_ATTR static struct {
   uint32_t magic;
-  int16_t  temp;
-  uint16_t hum;
+  int32_t  val[M_COUNT];   // tipo 6: ultimo valore inviato per ogni misura
+  uint16_t kinds;          // tipo 6: bit k = misura k inviata
   uint8_t  active;
   uint32_t sentAtS;   // orologio RTC, secondi
 } last;
@@ -117,10 +114,10 @@ static uint32_t nowS() {
 // ============================================================
 struct Reading {
   bool     ok;
-  int16_t  temp;
-  uint16_t hum;
   uint8_t  active;
   uint16_t batt;
+  uint8_t  n;                   // tipo 6: misure lette
+  Measure  m[MAX_MEASURES];
 };
 
 static uint16_t readBattery() {
@@ -130,11 +127,9 @@ static uint16_t readBattery() {
   return (uint16_t)(sum / 8 * BATT_DIVIDER);
 }
 
-static void sensorBegin() {
-#if NODE_TYPE == 2
-  Wire.begin(SDA_PIN, SCL_PIN);
-  ahtOk = aht.begin(&Wire);
-  if (!ahtOk) Serial.println("ERRORE: AHT20 non trovato (controlla SDA/SCL)");
+static void sensorBegin(bool cold) {
+#if NODE_TYPE == 6
+  sensorsBegin(BATTERY, cold);
 #else
   gpio_hold_dis((gpio_num_t)SENSOR_PIN);  // tenuto fermo durante il deep sleep (vedi sleepNow)
   pinMode(SENSOR_PIN, SENSOR_PULLUP ? INPUT_PULLUP : INPUT);
@@ -144,12 +139,9 @@ static void sensorBegin() {
 static Reading readSensor() {
   Reading r = {};
   r.batt = readBattery();
-#if NODE_TYPE == 2
-  if (!ahtOk) return r;
-  sensors_event_t h, t;
-  if (!aht.getEvent(&h, &t)) return r;
-  r.temp = (int16_t)lroundf(t.temperature * 100);
-  r.hum = (uint16_t)lroundf(h.relative_humidity * 100);
+#if NODE_TYPE == 6
+  r.n = sensorsRead(r.m);
+  if (!r.n) return r;
 #else
   // antirimbalzo (reed): due letture uguali a 30 ms di distanza
   uint8_t a = digitalRead(SENSOR_PIN);
@@ -169,8 +161,23 @@ static bool shouldSend(const Reading& r) {
   if (!r.ok) return false;
   if (last.magic != LAST_MAGIC || stateRequested) return true;
   if (nowS() - last.sentAtS >= SENSOR_REPORT_MS / 1000) return true;
-#if NODE_TYPE == 2
-  return abs(r.temp - last.temp) >= TEMP_DELTA || abs((int)r.hum - (int)last.hum) >= HUM_DELTA;
+#if NODE_TYPE == 6
+  uint16_t kinds = 0;
+  for (int k = 0; k < r.n; k++) {
+    const Measure& m = r.m[k];
+    kinds |= 1 << m.kind;
+    int32_t old = last.val[m.kind], d = abs(m.value - old);
+    switch (m.kind) {
+      case M_TEMP: case M_TEMP2: if (d >= 30) return true; break;        // 0,3 °C
+      case M_HUM: if (d >= 200) return true; break;                       // 2 %
+      case M_PRESS: if (d >= 50) return true; break;                      // 0,5 hPa
+      case M_LUX: if (d >= max((int32_t)50, abs(old) / 10)) return true; break;   // 10 % (almeno 5 lux)
+      case M_CO2: if (d >= 50) return true; break;                        // 50 ppm
+      case M_SOUND: if (d >= 50) return true; break;                      // 5 punti
+      case M_GAS: if (d >= max((int32_t)1000, abs(old) / 10)) return true; break;
+    }
+  }
+  return kinds != last.kinds;
 #else
   return r.active != last.active;
 #endif
@@ -178,16 +185,20 @@ static bool shouldSend(const Reading& r) {
 
 static void remember(const Reading& r) {
   last.magic = LAST_MAGIC;
-  last.temp = r.temp;
-  last.hum = r.hum;
+#if NODE_TYPE == 6
+  last.kinds = 0;
+  for (int k = 0; k < r.n; k++) { last.val[r.m[k].kind] = r.m[k].value; last.kinds |= 1 << r.m[k].kind; }
+#endif
   last.active = r.active;
   last.sentAtS = nowS();
 }
 
 static void printReading(const Reading& r) {
   if (!r.ok) { Serial.println("lettura fallita"); return; }
-#if NODE_TYPE == 2
-  Serial.printf("%.2f °C  %.1f %%", r.temp / 100.0, r.hum / 100.0);
+#if NODE_TYPE == 6
+  static const char* unit[] = {"", "°C", "%", "hPa", "lux", "ppm", "% rumore", "% picco", "kΩ gas", "°C sonda"};
+  for (int k = 0; k < r.n; k++)
+    Serial.printf("%s%.1f %s (%s)", k ? "  " : "", measValue(r.m[k].kind, r.m[k].value), unit[r.m[k].kind], chipName(r.m[k].chip));
 #elif NODE_TYPE == 3
   Serial.print(r.active ? "MOVIMENTO" : "nessun movimento");
 #else
@@ -299,13 +310,17 @@ static void listen(uint32_t ms) {
 static bool sendState(const Reading& r) {
   uint8_t pl[MAX_PAYLOAD];
   uint8_t n;
-#if NODE_TYPE == 2
-  TempHumState s = {r.temp, r.hum, r.batt};
+#if NODE_TYPE == 6
+  SensorsState s;
+  s.batt_mV = r.batt;
+  s.count = r.n;
+  memcpy(s.m, r.m, r.n * sizeof(Measure));
+  n = SENSORS_STATE_LEN(r.n);
 #else
   BinaryState s = {r.active, r.batt};
-#endif
-  memcpy(pl, &s, sizeof(s));
   n = sizeof(s);
+#endif
+  memcpy(pl, &s, n);
 
   ensureLink();
   stateRequested = false;
@@ -406,7 +421,7 @@ static void batteryCycle() {
     }
   }
 
-  sensorBegin();
+  sensorBegin(cold);
   Reading r = readSensor();
   if (cold) printReading(r);
   uint32_t next = IS_BINARY ? SENSOR_REPORT_MS / 1000 : READ_EVERY_MS / 1000;
@@ -480,6 +495,9 @@ static void readSerial() {
       Serial.printf("sensore %s, %s", typeName(), pairing.id ? "abbinato" : "NON abbinato");
       if (pairing.id) Serial.printf(" (id %u)", pairing.id);
       Serial.print("\nlettura: ");
+#if NODE_TYPE == 6
+      sensorsPrintFound();
+#endif
       printReading(readSensor());
     } else if (!strcmp(line, "reset")) {
       unpair();
@@ -496,7 +514,7 @@ void setup() {
   loadPairing();
   seqCounter.begin("nodoseq");
   pinMode(BUTTON_PIN, INPUT_PULLUP);
-  sensorBegin();
+  sensorBegin(true);
   ensureLink();
   last.magic = 0;
   cur = readSensor();
@@ -511,8 +529,12 @@ void loop() {
   if (!pairing.id) {
     if (millis() - lastHello >= HELLO_EVERY_MS) { sendHello(); lastHello = millis(); }
   } else {
-#if NODE_TYPE == 2
-    if (millis() - lastRead >= READ_EVERY_MS || !cur.ok) { cur = readSensor(); lastRead = millis(); }
+#if NODE_TYPE == 6
+    // niente letture durante un aggiornamento (alcune bloccano per qualche centinaio di ms)
+    if (!otaRxBusy()) {
+      sensorsTick();
+      if (millis() - lastRead >= READ_EVERY_MS || (!cur.ok && millis() - lastRead >= 2000)) { cur = readSensor(); lastRead = millis(); }
+    }
 #else
     if (digitalRead(SENSOR_PIN) != cur.active || !cur.ok) cur = readSensor();  // antirimbalzo dentro
 #endif

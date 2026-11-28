@@ -186,6 +186,24 @@ static void nodeJson(JsonObject o, int i) {
     o["temp"] = rt[i].temp_c100 / 100.0;
     o["hum"] = rt[i].hum_c100 / 100.0;
   }
+  if (rt[i].measMask) {   // nodo "sensori": tutte le misure + i chip trovati; temp/hum anche come i vecchi nodi
+    JsonObject m = o["meas"].to<JsonObject>();
+    JsonArray chips = o["sensors"].to<JsonArray>();
+    uint32_t seen = 0;
+    for (uint8_t k = 1; k < M_COUNT; k++) {
+      if (!(rt[i].measMask & (1 << k))) continue;
+      float v = measValue(k, rt[i].meas[k]);
+      v = k == M_CO2 ? roundf(v) : k == M_TEMP || k == M_TEMP2 ? roundf(v * 100) / 100 : roundf(v * 10) / 10;
+      m[measKey(k)] = v;
+      if (k == M_TEMP) o["temp"] = v;
+      if (k == M_HUM) o["hum"] = v;
+      uint8_t c = rt[i].measChip[k];
+      if (c < 32 && !(seen & (1u << c))) { seen |= 1u << c; chips.add(chipName(c)); }
+    }
+  } else if (n.type == NODE_SENSORS && n.measKinds) {   // prima del primo STATE dopo un riavvio: solo i tipi
+    JsonArray kinds = o["kinds"].to<JsonArray>();
+    for (uint8_t k = 1; k < M_COUNT; k++) if (n.measKinds & (1 << k)) kinds.add(measKey(k));
+  }
   if (rt[i].hasBin) {
     o["active"] = rt[i].active;
     o["since"] = (millis() - rt[i].changedAt) / 1000;  // secondi dall'ultimo cambio

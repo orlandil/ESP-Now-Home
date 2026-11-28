@@ -23,7 +23,8 @@ struct Node {
   char     room[ROOM_LEN];
   uint8_t  caps;         // Caps dall'HELLO (CAP_BATTERY = dorme, comandi in coda)
   uint8_t  opts;         // NodeOpts (scelte dell'utente)
-  uint8_t  spare[6];     // riserva: aggiungere campi qui senza cambiare la dimensione salvata
+  uint16_t measKinds;    // nodo "sensori": bit k = misura MeasKind k vista (per HMI e pagina prima del primo STATE)
+  uint8_t  spare[4];     // riserva: aggiungere campi qui senza cambiare la dimensione salvata
 };
 
 enum NodeOpts : uint8_t {
@@ -40,6 +41,9 @@ struct NodeRt {
   bool       hasTH;      // temperatura/umidità
   int16_t    temp_c100;
   uint16_t   hum_c100;
+  uint16_t   measMask;   // nodo "sensori": bit k = misura k presente in meas[k]
+  int32_t    meas[M_COUNT];
+  uint8_t    measChip[M_COUNT];
   bool       hasBin;     // PIR (1 = movimento) / contatto (1 = aperto)
   bool       active;
   uint32_t   changedAt;  // millis dell'ultimo cambio di active
@@ -62,6 +66,8 @@ void corePoll();
 
 int findById(uint16_t id);
 const char* nodeStatus(int i);          // "online", "offline", "attesa", "mai"
+// Misura di un sensore (MeasKind) nell'unità mostrata, NAN se non c'è (anche per i vecchi nodi T/U, tipo 2)
+float nodeMeasure(int i, uint8_t kind);
 inline bool nodeOnBattery(int i) { return nodes[i].caps & CAP_BATTERY; }
 inline bool nodeOnWifi(int i) { return nodes[i].caps & CAP_WIFI; }
 

@@ -10,6 +10,13 @@ extern "C" {
 /* ---- implementate dall'ESP rete (auto_engine.cpp) ---- */
 double enh_temperatura(const char *nome);
 double enh_umidita(const char *nome);
+double enh_pressione(const char *nome);
+double enh_luce(const char *nome);
+double enh_co2(const char *nome);
+double enh_rumore(const char *nome);
+double enh_rumore_picco(const char *nome);
+double enh_aria(const char *nome);
+double enh_temperatura_sonda(const char *nome);
 double enh_batteria(const char *nome);
 int    enh_acceso(const char *nome, int ch);
 int    enh_spento(const char *nome, int ch);

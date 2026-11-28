@@ -2,7 +2,8 @@
  *
  * Lo script dell'utente definisce void automazioni(), chiamata 10 volte al secondo come in automazioni.cpp.
  * Funzioni disponibili (stessi nomi e significato di src/rete/auto_api.h; i parametri tra [] sono facoltativi):
- *   double temperatura(nome), umidita(nome), batteria(nome)
+ *   double temperatura(nome), umidita(nome), batteria(nome), pressione(nome), luce(nome), co2(nome), rumore(nome),
+ *          rumore_picco(nome), aria(nome), temperatura_sonda(nome)
  *   int acceso(nome[, ch]), spento(nome[, ch]), aperto(nome), chiuso(nome), movimento(nome), online(nome)
  *   int da_quanto(nome)
  *   void accendi(nome[, ch]), spegni(nome[, ch]), commuta(nome[, ch]), accendi_per(nome, secondi[, ch])
@@ -143,6 +144,13 @@ static int argInt(struct Value *v) { return v->Typ->Base == TypeFP ? (int)v->Val
 static void Ctemperatura(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->FP = enh_temperatura(NOME(0)); }
 static void Cumidita(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->FP = enh_umidita(NOME(0)); }
 static void Cbatteria(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->FP = enh_batteria(NOME(0)); }
+static void Cpressione(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->FP = enh_pressione(NOME(0)); }
+static void Cluce(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->FP = enh_luce(NOME(0)); }
+static void Cco2(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->FP = enh_co2(NOME(0)); }
+static void Crumore(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->FP = enh_rumore(NOME(0)); }
+static void Crumore_picco(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->FP = enh_rumore_picco(NOME(0)); }
+static void Caria(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->FP = enh_aria(NOME(0)); }
+static void Ctemperatura_sonda(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->FP = enh_temperatura_sonda(NOME(0)); }
 static void Cacceso(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->Integer = enh_acceso(NOME(0), OPT(1, 1, 0)); }
 static void Cspento(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->Integer = enh_spento(NOME(0), OPT(1, 1, 0)); }
 static void Caperto(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->Integer = enh_aperto(NOME(0)); }
@@ -220,6 +228,13 @@ static struct LibraryFunction EnhFunctions[] = {
     {Ctemperatura, "double temperatura(char *);"},
     {Cumidita, "double umidita(char *);"},
     {Cbatteria, "double batteria(char *);"},
+    {Cpressione, "double pressione(char *);"},
+    {Cluce, "double luce(char *);"},
+    {Cco2, "double co2(char *);"},
+    {Crumore, "double rumore(char *);"},
+    {Crumore_picco, "double rumore_picco(char *);"},
+    {Caria, "double aria(char *);"},
+    {Ctemperatura_sonda, "double temperatura_sonda(char *);"},
     {Cacceso, "int acceso(char *, ...);"},
     {Cspento, "int spento(char *, ...);"},
     {Caperto, "int aperto(char *);"},

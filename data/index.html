@@ -80,7 +80,10 @@ h2{font-size:15px;font-weight:600;color:var(--muted);text-transform:uppercase;le
 .big{font-size:30px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1}
 .big small{font-size:15px;font-weight:500;margin-left:2px;color:var(--muted)}
 .muted2{color:var(--muted)}
-.binary{margin-top:auto;border-radius:10px;padding:9px 12px;background:var(--bg);display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-weight:600}
+.meas{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:8px 0 0;font-size:14px;font-variant-numeric:tabular-nums}
+.meas.alone{margin-top:auto}
+.meas dt{color:var(--muted)}.meas dd{margin:0;text-align:right}
+.binary{margin-top:auto;border-radius:10px;padding:9px 12px;background:var(--bg);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 8px;font-weight:600}
 .binary.on{background:var(--accent);color:var(--accent-text)}
 .binary small{font-weight:400;font-size:13px;opacity:.75}
 .batt{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px}
@@ -246,7 +249,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     <p>C normale (variabili, <code>double</code>, <code>if</code>, <code>for</code>, funzioni). <code>automazioni()</code> gira 10 volte al secondo: niente cicli lunghi o attese.
       I nomi tra virgolette sono quelli dei dispositivi sulla pagina. <code>#include &lt;math.h&gt;</code> per sqrt, fabs, ... I parametri tra [ ] sono facoltativi.</p>
     <table>
-      <tr><td><code>temperatura(n)</code> <code>umidita(n)</code> <code>batteria(n)</code></td><td>valori (double); se manca il dato: <code>isnan(valore)</code> è vero</td></tr>
+      <tr><td><code>temperatura(n)</code> <code>umidita(n)</code> <code>batteria(n)</code> <code>pressione(n)</code> (hPa) <code>luce(n)</code> (lux) <code>co2(n)</code> (ppm) <code>rumore(n)</code> <code>rumore_picco(n)</code> (0-100) <code>aria(n)</code> (kΩ, BME680) <code>temperatura_sonda(n)</code> (DS18B20)</td><td>valori (double); se manca il dato: <code>isnan(valore)</code> è vero</td></tr>
       <tr><td><code>acceso(n[,ch])</code> <code>spento(n[,ch])</code> <code>aperto(n)</code> <code>chiuso(n)</code> <code>movimento(n)</code> (PIR o telecamera) <code>online(n)</code></td><td>vero/falso (falso se il dispositivo non risponde)</td></tr>
       <tr><td><code>da_quanto(n)</code></td><td>secondi dall'ultimo cambio di un contatto o PIR</td></tr>
       <tr><td><code>accendi(n[,ch])</code> <code>spegni(n[,ch])</code></td><td>partono solo se serve: si possono chiamare a ogni giro</td></tr>
@@ -534,6 +537,17 @@ function card(n) {
       ? `<div class="reading"><span class="big">${n.temp.toFixed(1)}<small>°C</small></span>
          <span class="big muted2">${Math.round(n.hum)}<small>%</small></span></div>`
       : `<div class="status">In attesa della prima lettura</div>`;
+  } else if (n.typeId === 6) {
+    // sensori riconosciuti da soli: temperatura e umidità in grande, le altre misure sotto
+    const m = n.meas || {};
+    if (!Object.keys(m).length) body = `<div class="status">${n.kinds ? "In attesa della lettura" : "In attesa della prima lettura"}</div>`;
+    else {
+      let big = "";
+      if (m.temp != null) big += `<span class="big">${m.temp.toFixed(1)}<small>°C</small></span>`;
+      if (m.hum != null) big += `<span class="big muted2">${Math.round(m.hum)}<small>%</small></span>`;
+      const rows = MEAS_ROWS.filter(([k]) => m[k] != null).map(([k, label, fmt]) => `<dt>${label}</dt><dd>${fmt(m[k])}</dd>`).join("");
+      body = (big ? `<div class="reading">${big}</div>` : "") + (rows ? `<dl class="meas${big ? "" : " alone"}">${rows}</dl>` : "");
+    }
   } else if (n.typeId === 5) {
     body = n.ip && n.camKey
       ? `<button class="camthumb" data-act="cam" data-id="${n.id}" aria-label="Apri ${esc(n.name)}"><img data-cam="${n.id}" alt="" src="${camUrl(n, "/foto.jpg", camT)}"></button>`
@@ -626,8 +640,17 @@ function renderPair() {
   };
   tick(); pairTimer = setInterval(tick, 1000);
 }
+// misure del nodo "sensori" oltre a temperatura e umidità: [chiave, etichetta, formato]
+const MEAS_ROWS = [
+  ["temp2", "Sonda", v => `${v.toFixed(1)} °C`],
+  ["press", "Pressione", v => `${v.toFixed(1)} hPa`],
+  ["lux", "Luce", v => `${v < 10 ? v.toFixed(1) : Math.round(v)} lux`],
+  ["co2", "CO₂", v => `${Math.round(v)} ppm`],
+  ["sound", "Rumore", v => `${Math.round(v)} / 100`],
+  ["gas", "Aria", v => `${v.toFixed(0)} kΩ`],
+];
 function typeLabel(t, ch) {
-  return t === "telecamera" ? "Telecamera" : t === "rele" ? (ch > 1 ? `Relè ${ch} canali` : "Relè") : t === "temp/umid" ? "Temperatura e umidità"
+  return t === "telecamera" ? "Telecamera" : t === "rele" ? (ch > 1 ? `Relè ${ch} canali` : "Relè") : t === "temp/umid" ? "Temperatura e umidità" : t === "sensori" ? "Sensori"
     : t === "PIR" ? "Sensore di movimento" : t === "contatto" ? "Contatto porta/finestra" : t;
 }
 
@@ -653,6 +676,8 @@ function openEdit(id) {
 function fillEditInfo(n) {
   $("#editInfo").innerHTML = `<dt>Tipo</dt><dd>${esc(typeLabel(n.type, n.channels))}</dd>
     <dt>Stato</dt><dd>${esc(statusText(n)[0])}${n.rssi != null ? ` (${n.rssi} dBm)` : ""}</dd>
+    ${n.sensors?.length ? `<dt>Sensori</dt><dd>${esc(n.sensors.join(", "))}</dd>` : ""}
+    ${n.meas?.soundPeak != null ? `<dt>Picco di rumore</dt><dd>${Math.round(n.meas.soundPeak)} / 100</dd>` : ""}
     ${n.batt ? `<dt>Batteria</dt><dd>${(n.batt / 1000).toFixed(2)} V${n.lowBatt ? " (scarica)" : ""}</dd>` : ""}
     <dt>ID</dt><dd>${n.id}</dd><dt>MAC</dt><dd>${esc(n.mac)}</dd>`;
 }

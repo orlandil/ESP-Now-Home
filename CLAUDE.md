@@ -111,7 +111,7 @@ libreria condivisa in `lib/protocol`.
 
 ### Dettagli fissati nella fase 4
 - Sensori in `src/sensori` (i relè restano in `src/nodi`), scheda `nologo_esp32c3_super_mini` (seriale su USB nativa).
-  Ambienti: nodo_temp, nodo_pir, nodo_contatto (USB, sempre accesi) e *_batt (deep sleep). Collegamenti in testa al file:
+  Ambienti: nodo_sensori, nodo_pir, nodo_contatto (USB, sempre accesi) e *_batt (deep sleep). Collegamenti in testa al file:
   AHT20 SDA 6 / SCL 7, PIR o reed su GPIO3 (solo GPIO0-5 svegliano il C3), batteria su GPIO4 con partitore 1 MΩ+1 MΩ.
 - Payload: TempHumState (T/U), BinaryState (PIR 1 = movimento, contatto 1 = aperto), batt_mV (0 = da rete).
   T/U: invio se ±0,3 °C o ±2 % e comunque ogni 5 min. Batteria scarica sotto 3,4 V (avviso sulla pagina).
@@ -125,6 +125,19 @@ libreria condivisa in `lib/protocol`.
   (gpio_pullup_en + gpio_hold_en prima del sonno, gpio_hold_dis al risveglio; ~70 µA a porta chiusa).
   Con 1 MΩ esterno: `-DSENSOR_PULLUP=0`. Rimozione di un nodo a batteria: tolto subito dal registro (va resettato a mano).
 - Super Mini a batteria: il LED rosso di alimentazione consuma ~1 mA, va tolto.
+- **Nodo "sensori" (NODE_SENSORS = 6, 2026-11-28)**, sostituisce nodo_temp (tipo 2, che l'ESP rete capisce ancora):
+  `src/sensori/rileva.*` riconosce all'avvio (a batteria solo all'avvio a freddo, elenco in RTC) tutti i sensori
+  collegati: I2C (GPIO6/7) AHT10/AHT20 (distinti dal CRC), SHT3x/SHT4x (0x44: serial 0x89 con CRC = SHT4x),
+  HTU21D/SHT21/Si7021 (registro utente), BMP280/BME280/BME680 (registro 0xD0), BH1750, SCD40/41 (non a batteria);
+  GPIO10 DS18B20 o DHT22/DHT11; GPIO1 MAX4466 (uscita a metà alimentazione anche con pull-up/pull-down).
+  Chip semplici con I2C diretto + CRC, Bosch/DS18B20/DHT con le librerie Adafruit/Dallas.
+  SensorsState = batt | count | Measure{kind, chip, int32}; una misura per tipo con priorità (SHT4x > SHT3x > HTU21D >
+  AHT > BME > ...); DS18B20 con un altro sensore di temperatura = M_TEMP2 ("sonda"). Rumore = valore efficace in % del
+  fondo scala (non dB), medio e picco nel periodo. Invio su variazione (0,3 °C, 2 %, 0,5 hPa, 10 % luce, 50 ppm,
+  5 punti di rumore) e ogni 5 min. ESP rete: rt.meas[], Node.measKinds (da spare, persistente), JSON `meas`, `sensors`,
+  `kinds`; temp/hum anche come prima. Automazioni: pressione, luce, co2, rumore, rumore_picco, aria, temperatura_sonda
+  (anche in PicoC). HMI: slot per ogni misura (enh:<id>/t|h|press|lux|co2|sound|gas|temp2), **non ancora compilato
+  con ESPHome**. Compilato (USB e batteria), pagina provata con l'ESP rete simulato; sensori veri da provare.
 
 ### Aggiornamento del firmware senza cavo (OTA)
 - Da PlatformIO (`tools/ota.py`, custom target): `pio run -e <ambiente> -t ota`, pagina `pio run -e rete -t otafs`.
@@ -274,7 +287,7 @@ libreria condivisa in `lib/protocol`.
    un filo GPIO3⇄GND: abbinamento e Chiuso/Aperto sulla pagina OK.
    2026-11-26: `nodo_contatto_batt` (da reed_batt/, deep sleep, pull-up interno, reed tra GPIO3 e GND) OTA e stato
    Aperto/Chiuso OK, automazione porta → "Prova" (quando/aperto/chiuso) OK.
-   Da provare: PIR e AHT20 quando arrivano, versioni `_batt`;
+   Da provare: PIR e i sensori del nodo "sensori" (riconoscimento automatico) quando arrivano, versioni `_batt`;
    `board_upload.after_reset = watchdog-reset` nell'ambiente rete (prima dopo il caricamento serviva il tasto reset).
    Il prospetto pubblicato non è ancora aggiornato con la fase 4.
 4b. [x] OTA per tutte le schede. Provato il 2026-11-25: `nodo_contatto_batt` aggiornato via OTA in 94 s (~11 KB/s).
@@ -330,6 +343,12 @@ libreria condivisa in `lib/protocol`.
   Sensore muto in automatico → accesa. Pagina: Impostazioni → Ventola (temperatura del chip, stato, soglie).
   WebSocket `fan` / evento `fan`. Misurato a scheda all'aria: 43,8 °C. Soglie da tarare a scatola chiusa.
   La radio (ESP32 classico) non ha un sensore affidabile: la sua temperatura non viene letta.
+- **Nodo attuatore con motore passo-passo** (richiesta dell'utente 2026-11-28, da fare): nuovo tipo di nodo ESP-NOW che
+  muove un **28BYJ-48 5 V** (driver ULN2003, 4 fili IN1-IN4 + 5 V a parte). Idee: comandi "vai a posizione %" /
+  passi relativi / stop, velocità e corsa (passi per giro ~4096 in mezzo passo) configurabili, azzeramento (finecorsa
+  facoltativo o posizione salvata in NVS), bobine spente da fermo (scalda e consuma), stato con posizione e "in
+  movimento", automazioni (`muovi("Tenda", 50)`), Alexa come luce dimmerabile (luminosità = posizione %).
+  Usi: tende/tapparelle leggere, valvole, mangiatoie, puntamento.
 - **Case stampati in 3D per i dispositivi** (2026-11-28): contenitori per nodi, sensori, ESP radio + ESP rete,
   telecamere. Si parte **dopo che l'utente avrà dato l'inventario** di tutto l'hardware che ha in casa (schede, sensori,
   batterie, alimentatori, con le misure). Strada prevista: modelli parametrici OpenSCAD (`sudo apt install openscad`,

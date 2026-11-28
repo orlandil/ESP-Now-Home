@@ -6,6 +6,7 @@
 #include "esphome/components/wifi/wifi_component.h"
 
 #include <ArduinoJson.h>
+#include <cmath>
 #include <esp_random.h>
 #include <fcntl.h>
 #include <lwip/netdb.h>
@@ -23,7 +24,16 @@ namespace esphome::espnow_home {
 static const char *const TAG = "espnow_home";
 
 // Stessi valori di lib/protocol/protocol.h di ESP-NOW Home
-enum : uint8_t { NODE_RELAY = 1, NODE_TEMP_HUM = 2, NODE_PIR = 3, NODE_CONTACT = 4, NODE_CAMERA = 5 };
+enum : uint8_t { NODE_RELAY = 1, NODE_TEMP_HUM = 2, NODE_PIR = 3, NODE_CONTACT = 4, NODE_CAMERA = 5, NODE_SENSORS = 6 };
+
+// Misure del nodo "sensori": chiave, nome nello slot, formato
+struct MeasInfo { const char *key, *label, *fmt; };
+static const MeasInfo MEAS[] = {
+    {"temp", " temperatura", "%.1f \xC2\xB0" "C"}, {"hum", " umidit\xC3\xA0", "%.0f %%"},
+    {"temp2", " sonda", "%.1f \xC2\xB0" "C"},      {"press", " pressione", "%.0f hPa"},
+    {"lux", " luce", "%.0f lux"},                {"co2", " CO2", "%.0f ppm"},
+    {"sound", " rumore", "%.0f/100"},            {"gas", " aria", "%.0f k\xCE\xA9"},
+};
 enum : uint8_t { CMD_SET = 1, CMD_TOGGLE = 2, CMD_GET = 3, CMD_POWER_ON = 4, CMD_UNPAIR = 5 };
 enum : uint8_t { ACK_OK = 0, ACK_ERR_CMD = 1, ACK_ERR_ARG = 2 };
 enum : uint8_t { POWER_ON_OFF = 0, POWER_ON_ON = 1, POWER_ON_LAST = 2 };
@@ -428,6 +438,9 @@ static void parse_node(JsonObjectConst o, EnhNode &n) {
   n.has_th = o["temp"].is<float>();
   n.temp = o["temp"] | 0.0f;
   n.hum = o["hum"] | 0.0f;
+  n.meas.clear();
+  for (JsonPairConst kv : o["meas"].as<JsonObjectConst>()) n.meas.emplace_back(kv.key().c_str(), kv.value().as<float>());
+  for (JsonVariantConst k : o["kinds"].as<JsonArrayConst>()) n.meas.emplace_back(std::string(k | ""), NAN);
   n.has_bin = o["active"].is<bool>();
   n.active = o["active"] | false;
   n.batt = o["batt"] | 0;
@@ -557,6 +570,10 @@ void EspNowHome::rebuild_lists_() {
     } else if (n->type == NODE_TEMP_HUM) {
       add(sn, si, name + " temperatura", base + "t");
       add(sn, si, name + " umidit\xC3\xA0", base + "h");
+    } else if (n->type == NODE_SENSORS) {
+      for (const MeasInfo &mi : MEAS)
+        for (const auto &m : n->meas)
+          if (m.first == mi.key) add(sn, si, name + mi.label, base + (m.first == "temp" ? "t" : m.first == "hum" ? "h" : m.first));
     } else if (n->type == NODE_PIR || n->type == NODE_CONTACT) {
       add(sn, si, name, base + "b");
     } else if (n->type == NODE_CAMERA) {
@@ -592,6 +609,17 @@ std::string EspNowHome::state_of(const std::string &entity) const {
     int ch = atoi(part.c_str());
     if (!n->has_relay || ch >= n->channels) return "unavailable";
     return (n->mask >> ch) & 1 ? "on" : "off";
+  }
+  if (n->type == NODE_SENSORS) {
+    std::string key = part == "t" ? "temp" : part == "h" ? "hum" : part;
+    for (const MeasInfo &mi : MEAS)
+      if (key == mi.key)
+        for (const auto &m : n->meas)
+          if (m.first == key && !std::isnan(m.second)) {
+            snprintf(buf, sizeof(buf), mi.fmt, m.second);
+            return buf;
+          }
+    return "unavailable";
   }
   if (part == "t" && n->has_th) {
     snprintf(buf, sizeof(buf), "%.1f \xC2\xB0" "C", n->temp);

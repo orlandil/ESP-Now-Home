@@ -56,6 +56,14 @@
 // letture
 float temperatura(const char* nome);
 float umidita(const char* nome);
+// nodo "sensori" (sensori riconosciuti da soli): NAN se il nodo non ha quella misura
+float pressione(const char* nome);          // hPa
+float luce(const char* nome);               // lux
+float co2(const char* nome);                // ppm (SCD40/41)
+float rumore(const char* nome);             // livello medio 0-100 (MAX4466, non calibrato in dB)
+float rumore_picco(const char* nome);       // picco 0-100 nel periodo
+float aria(const char* nome);               // BME680: resistenza del gas in kΩ (più alta = aria più pulita)
+float temperatura_sonda(const char* nome);  // DS18B20 quando sul nodo c'è anche un altro sensore di temperatura
 float batteria(const char* nome);
 bool  acceso(const char* nome, int ch = 0);
 bool  spento(const char* nome, int ch = 0);
