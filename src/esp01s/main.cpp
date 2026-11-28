@@ -1,0 +1,361 @@
+// ESP-NOW Home — firmware dedicato ai moduli relè per ESP-01S (ESP8266, 1 MB di flash).
+// Si comporta come un nodo relè (NODE_TYPE 1) a un canale: stessi messaggi, stessa cifratura, stessa pagina.
+// Ha un firmware a sé perché l'ESP8266 ha ESP-NOW, cifratura e memoria diverse dall'ESP32 (vedi esp8266.h).
+//
+// Collegamenti del modulo "ESP-01S Relay" (modificabili con build_flags):
+//   RELAY_PIN     GPIO del relè                                 (predefinito 0)
+//   RELAY_ACTIVE  livello che accende il relè                   (predefinito LOW, provato; se è al contrario: HIGH)
+//   LED_PIN       LED blu dell'ESP-01S, acceso a livello basso  (predefinito 2; -1 = non usato)
+//                 lampeggia finché il nodo non è abbinato, poi resta spento
+//   BUTTON_PIN    tasto facoltativo verso GND                   (predefinito -1 = nessun tasto; il modulo non ne ha)
+//                 pressione breve = commuta, 5 s = dimentica l'abbinamento
+// Senza tasto: per dimenticare l'abbinamento si accende e spegne il modulo 3 volte di fila, restando acceso
+// meno di 5 s ogni volta (alla terza accensione il LED lampeggia: è pronto per "Aggiungi dispositivo").
+// Aggiornamento del firmware via ESP-NOW dall'ESP rete come gli altri nodi (MSG_OTA).
+#include <Arduino.h>
+#include "protocol.h"
+#include "esp8266.h"
+
+#ifndef RELAY_PIN
+#define RELAY_PIN 0
+#endif
+#ifndef RELAY_ACTIVE
+#define RELAY_ACTIVE LOW
+#endif
+#ifndef LED_PIN
+#define LED_PIN 2
+#endif
+#ifndef BUTTON_PIN
+#define BUTTON_PIN -1
+#endif
+
+#define HELLO_EVERY_MS  3000
+#define STATE_RETRY_MS  10000
+#define QUICK_BOOT_MS   5000   // acceso meno di così = accensione "rapida" (3 di fila = reset abbinamento)
+#define QUICK_BOOTS     3
+
+static const char FW_ID[] = ENH_FW_ID("nodo8266", 1, 0);
+static const HelloPayload helloInfo = {NODE_RELAY, 1, (uint8_t)(CAP_ESP8266 | (BUTTON_PIN >= 0 ? CAP_BUTTON : 0)),
+                                       FW_VERSION};
+
+// ---------------- Stato salvato (LittleFS) ----------------
+struct Pairing {
+  uint16_t id;           // 0 = non abbinato
+  uint8_t  radioMac[6];
+  uint8_t  key[KEY_LEN];
+};
+static Pairing pairing;
+static uint32_t lastRxSeq = 0;
+static uint8_t  lastResult = ACK_OK;
+static uint32_t seqCur = 0, seqReserved = 0;
+
+static bool relayOn = false;
+static uint8_t powerOn = POWER_ON_LAST;
+
+static struct {
+  bool busy;
+  uint8_t buf[ESPNOW_MAX_LEN];
+  uint8_t len;
+  uint32_t seq, sentAt;
+  uint8_t attempts;
+} tx;
+static bool stateDirty = false;
+static uint32_t stateRetryAt = 0, lastHeartbeat = 0, lastHello = 0;
+static bool quickBootCleared = false;
+
+// Contatore di sequenza che non si ripete mai: in flash solo il limite del blocco riservato (come SeqCounter)
+static uint32_t nextSeq() {
+  if (++seqCur >= seqReserved) {
+    seqReserved = seqCur + SEQ_BLOCK;
+    storeWrite("seqres", &seqReserved, sizeof(seqReserved));
+  }
+  return seqCur;
+}
+
+// ---------------- Relè ----------------
+static void applyRelay() { digitalWrite(RELAY_PIN, relayOn ? RELAY_ACTIVE : !RELAY_ACTIVE); }
+
+static void setRelay(bool on) {
+  if (on == relayOn) return;
+  relayOn = on;
+  applyRelay();
+  stateDirty = true;
+}
+
+static void persistRelay() {
+  uint8_t v = relayOn;
+  storeWrite("rele", &v, 1);
+}
+
+static void printState() {
+  Serial.printf("rele': %s  dopo blackout: %s\n", relayOn ? "ON" : "off",
+                powerOn == 0 ? "off" : powerOn == 1 ? "on" : "ultimo");
+}
+
+static uint8_t execCmd(const CmdPayload& c) {
+  switch (c.code) {
+    case CMD_SET:
+      if (c.channel) return ACK_ERR_ARG;
+      setRelay(c.value);
+      return ACK_OK;
+    case CMD_TOGGLE:
+      if (c.channel) return ACK_ERR_ARG;
+      setRelay(!relayOn);
+      return ACK_OK;
+    case CMD_GET:
+      stateDirty = true;
+      return ACK_OK;
+    case CMD_POWER_ON:
+      if (c.value > POWER_ON_LAST) return ACK_ERR_ARG;
+      powerOn = c.value;
+      storeWrite("poweron", &powerOn, 1);
+      stateDirty = true;
+      return ACK_OK;
+  }
+  return ACK_ERR_CMD;
+}
+
+// ---------------- Invio ----------------
+static void sendAck(uint32_t seq, uint8_t result) {
+  AckPayload a = {result};
+  uint8_t buf[ESPNOW_MAX_LEN];
+  size_t n = protoBuild(buf, MSG_ACK, pairing.id, seq, &a, sizeof(a), pairing.key, DIR_FROM_NODE);
+  if (n) linkSend(pairing.radioMac, buf, n);
+}
+
+static void sendState() {
+  RelayState s = {1, (uint8_t)(relayOn ? 1 : 0), powerOn};
+  stateDirty = false;
+  tx.seq = nextSeq();
+  tx.len = protoBuild(tx.buf, MSG_STATE, pairing.id, tx.seq, &s, sizeof(s), pairing.key, DIR_FROM_NODE);
+  if (!tx.len) return;
+  tx.busy = true;
+  tx.attempts = 1;
+  tx.sentAt = millis();
+  linkSend(pairing.radioMac, tx.buf, tx.len);
+}
+
+static void sendHeartbeat() {
+  HeartbeatPayload hb = {millis() / 1000, 0, FW_VERSION};
+  uint8_t buf[ESPNOW_MAX_LEN];
+  size_t n = protoBuild(buf, MSG_HEARTBEAT, pairing.id, nextSeq(), &hb, sizeof(hb), pairing.key, DIR_FROM_NODE);
+  if (n) linkSend(pairing.radioMac, buf, n);
+  lastHeartbeat = millis();
+}
+
+static void sendHello() {
+  uint8_t buf[ESPNOW_MAX_LEN];
+  size_t n = protoBuild(buf, MSG_HELLO, 0, 0, &helloInfo, sizeof(helloInfo), nullptr, DIR_FROM_NODE);
+  linkSend(BROADCAST_MAC, buf, n);
+  lastHello = millis();
+}
+
+// ---------------- Abbinamento ----------------
+static void unpair() {
+  memset(&pairing, 0, sizeof(pairing));
+  storeRemove("pairing");
+  lastRxSeq = 0;
+  storeWrite("rxseq", &lastRxSeq, sizeof(lastRxSeq));
+  tx.busy = false;
+  Serial.println("Abbinamento cancellato: invio HELLO ogni 3 s (\"Aggiungi dispositivo\" dalla pagina).");
+  lastHello = millis() - HELLO_EVERY_MS;
+}
+
+static void onPaired() {
+  linkAddPeer(pairing.radioMac);
+  Serial.printf("Abbinato: id %u, radio %s\n", pairing.id, macStr(pairing.radioMac));
+  stateDirty = true;
+  lastHeartbeat = millis() - HEARTBEAT_MS;
+}
+
+// ---------------- Ricezione ----------------
+static void handlePacket(RxPacket& p) {
+  const MsgHeader* hp = protoCheck(p.data, p.len);
+  if (!hp) return;
+  MsgHeader h = *hp;
+  uint8_t* pl = protoPayload(p.data);
+
+  if (h.type == MSG_PAIR_OK) {
+    if (pairing.id || h.len != sizeof(PairOkPayload)) return;
+    PairOkPayload po;
+    memcpy(&po, pl, sizeof(po));
+    if (!po.nodeId) return;
+    pairing.id = po.nodeId;
+    memcpy(pairing.radioMac, p.mac, 6);
+    memcpy(pairing.key, po.key, KEY_LEN);
+    storeWrite("pairing", &pairing, sizeof(pairing));
+    onPaired();
+    return;
+  }
+
+  if (!pairing.id || !protoIsEncrypted(h.type)) return;
+  if (h.nodeId != pairing.id || memcmp(p.mac, pairing.radioMac, 6) != 0) return;
+  if (!protoDecrypt(p.data, p.len, pairing.key, DIR_TO_NODE)) return;
+
+  if (h.type == MSG_ACK) {
+    if (tx.busy && h.seq == tx.seq) tx.busy = false;
+    return;
+  }
+
+  if (h.type == MSG_CMD && h.len == sizeof(CmdPayload)) {
+    if (h.seq < lastRxSeq) return;                                       // replay
+    if (h.seq == lastRxSeq) { sendAck(h.seq, lastResult); return; }      // ACK perso: lo rimando
+    CmdPayload c;
+    memcpy(&c, pl, sizeof(c));
+    lastRxSeq = h.seq;
+    lastResult = c.code == CMD_UNPAIR ? ACK_OK : execCmd(c);
+    sendAck(h.seq, lastResult);  // subito, prima delle scritture in flash
+    storeWrite("rxseq", &lastRxSeq, sizeof(lastRxSeq));
+    persistRelay();
+    if (c.code == CMD_UNPAIR) unpair();
+    return;
+  }
+
+  if (h.type == MSG_OTA && h.len >= 1) {
+    if (h.seq < lastRxSeq) return;
+    if (h.seq == lastRxSeq) { sendAck(h.seq, lastResult); return; }
+    lastRxSeq = h.seq;
+    lastResult = otaRxHandle(pl, h.len);
+    sendAck(h.seq, lastResult);
+    if (pl[0] != OTA_DATA) storeWrite("rxseq", &lastRxSeq, sizeof(lastRxSeq));
+  }
+}
+
+// ---------------- Tasto facoltativo, LED, console ----------------
+static void serviceButton() {
+#if BUTTON_PIN >= 0
+  static bool pressed = false, longDone = false;
+  static uint32_t since = 0;
+  bool now = digitalRead(BUTTON_PIN) == LOW;
+  if (now && !pressed) { pressed = true; longDone = false; since = millis(); }
+  else if (now && pressed && !longDone && millis() - since >= HOLD_RESET_MS) { longDone = true; unpair(); }
+  else if (!now && pressed) {
+    pressed = false;
+    if (!longDone && millis() - since >= 30) { setRelay(!relayOn); persistRelay(); printState(); }
+  }
+#endif
+}
+
+static void serviceLed() {
+#if LED_PIN >= 0
+  bool on = !pairing.id && (millis() / 250) % 2;   // lampeggia finché non è abbinato
+  digitalWrite(LED_PIN, on ? LOW : HIGH);
+#endif
+}
+
+static void readSerial() {
+  static char line[32];
+  static size_t n = 0;
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c != '\r' && c != '\n') { if (n < sizeof(line) - 1) line[n++] = c; continue; }
+    if (!n) continue;
+    line[n] = 0;
+    n = 0;
+    if (!strcmp(line, "stato")) {
+      Serial.printf("%s", pairing.id ? "abbinato" : "NON abbinato");
+      if (pairing.id) Serial.printf(" (id %u, radio %s)", pairing.id, macStr(pairing.radioMac));
+      Serial.println();
+      printState();
+    } else if (!strcmp(line, "reset")) unpair();
+    else if (!strcmp(line, "on") || !strcmp(line, "off") || !strcmp(line, "toggle")) {
+      setRelay(!strcmp(line, "toggle") ? !relayOn : !strcmp(line, "on"));
+      persistRelay();
+      printState();
+    } else Serial.println("comandi: stato, reset, on, off, toggle");
+  }
+}
+
+// ============================================================
+// GPIO0 è alto all'accensione (se no l'ESP8266 parte in modalità di caricamento): sulla basetta alto = relè spento.
+// preinit() gira prima di tutto il resto (prima dell'avvio del sistema e di setup()): fissa subito il pin su
+// "spento", poi setup() rimette il relè com'era.
+extern "C" void preinit() {
+  digitalWrite(RELAY_PIN, !RELAY_ACTIVE);
+  pinMode(RELAY_PIN, OUTPUT);
+}
+
+void setup() {
+  // prima di tutto il relè allo stato giusto, anche senza radio
+  storeBegin();
+  storeRead("poweron", &powerOn, 1);
+  uint8_t saved = 0;
+  storeRead("rele", &saved, 1);
+  relayOn = powerOn == POWER_ON_ON ? true : powerOn == POWER_ON_OFF ? false : saved;
+  pinMode(RELAY_PIN, OUTPUT);
+  applyRelay();
+#if LED_PIN >= 0
+  pinMode(LED_PIN, OUTPUT);
+  digitalWrite(LED_PIN, HIGH);
+#endif
+#if BUTTON_PIN == 3
+  Serial.begin(115200, SERIAL_8N1, SERIAL_TX_ONLY);  // GPIO3 (RX) fa da tasto: solo log, niente console
+#else
+  Serial.begin(115200);
+#endif
+#if BUTTON_PIN >= 0
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
+#endif
+  Serial.printf("\nESP-NOW Home: nodo rele' ESP-01S\n%s\n", FW_ID);
+
+  storeRead("seqres", &seqReserved, sizeof(seqReserved));
+  seqCur = seqReserved;  // si riparte dal blocco successivo: mai un numero già usato
+  seqReserved = seqCur + SEQ_BLOCK;
+  storeWrite("seqres", &seqReserved, sizeof(seqReserved));
+
+  if (!storeRead("pairing", &pairing, sizeof(pairing))) memset(&pairing, 0, sizeof(pairing));
+  storeRead("rxseq", &lastRxSeq, sizeof(lastRxSeq));
+
+  // accensioni rapide di fila: alla terza si dimentica l'abbinamento
+  uint8_t boots = 0;
+  storeRead("boots", &boots, 1);
+  boots++;
+  if (boots >= QUICK_BOOTS) {
+    boots = 0;
+    if (pairing.id) { Serial.println("3 accensioni rapide di fila."); unpair(); }
+  }
+  storeWrite("boots", &boots, 1);
+
+  if (!linkBegin()) {
+    Serial.println("ERRORE: ESP-NOW non avviato");
+    while (true) delay(1000);
+  }
+  printState();
+  if (pairing.id) onPaired();
+  else Serial.println("Non abbinato: invio HELLO ogni 3 s (\"Aggiungi dispositivo\" dalla pagina).");
+}
+
+void loop() {
+  RxPacket p;
+  while (linkReceive(p)) handlePacket(p);
+
+  if (!quickBootCleared && millis() > QUICK_BOOT_MS) {
+    uint8_t zero = 0;
+    storeWrite("boots", &zero, 1);
+    quickBootCleared = true;
+  }
+
+  if (!pairing.id) {
+    if (millis() - lastHello >= HELLO_EVERY_MS) sendHello();
+  } else {
+    if (tx.busy && millis() - tx.sentAt >= ACK_TIMEOUT_MS) {
+      if (tx.attempts <= MAX_RETRIES) {
+        tx.attempts++;
+        tx.sentAt = millis();
+        linkSend(pairing.radioMac, tx.buf, tx.len);
+      } else {
+        tx.busy = false;
+        stateDirty = true;
+        stateRetryAt = millis() + STATE_RETRY_MS;
+      }
+    }
+    if (!tx.busy && stateDirty && (int32_t)(millis() - stateRetryAt) >= 0) sendState();
+    if (!tx.busy && millis() - lastHeartbeat >= HEARTBEAT_MS) sendHeartbeat();
+  }
+
+  serviceButton();
+  serviceLed();
+  readSerial();
+  otaRxPoll();
+  delay(1);
+}

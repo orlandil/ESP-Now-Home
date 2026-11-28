@@ -54,6 +54,7 @@ Tutto funziona anche senza internet.
 | ESP rete | ESP32-S3 N16R8 (es. ESP32-S3 CAM senza camera, o DevKitC-1) | 16 MB flash, 8 MB PSRAM |
 | ESP radio | ESP32 classico (DevKit / WROOM) | |
 | Nodi | ESP32-C3 (Super Mini per i sensori, DevKitM-1 per i relè) | |
+| Relè economici | modulo "ESP-01S Relay" (ESP8266) | firmware dedicato, solo relè a un canale |
 | Telecamera | ESP32-S3-CAM N16R8 con OV3660/OV2640 e microSD | |
 | Alimentazione | 5 V USB per radio + rete (anche un solo alimentatore) | |
 
@@ -156,6 +157,37 @@ Scheda ESP32-C3 DevKitM-1 + un modulo relè (meglio se con optoisolatore).
 
 > ⚠️ **230 V**: i fili della rete elettrica vanno solo sui morsetti COM/NO del relè, in una scatola chiusa.
 > Se non sei pratico, fallo fare a un elettricista.
+
+### Modulo relè ESP-01S (ESP8266)
+
+I moduli economici "ESP-01S Relay" (la basetta con il relè su cui si innesta l'ESP-01S) hanno un firmware
+dedicato, ambiente `nodo_esp01s`. Sulla pagina compaiono come un normale relè a un canale.
+
+```
+   basetta "ESP-01S Relay"                    ESP-01S innestato sopra
+  ┌───────────────────────────────┐          (relè comandato da GPIO0)
+  │ VCC  5 V ◀── alimentatore 5 V │
+  │ GND      ◀── GND              │          LED blu (GPIO2): lampeggia finché
+  │ COM  ──┐                      │          il modulo non è abbinato
+  │ NO   ──┴── lampada / carico   │
+  └───────────────────────────────┘
+```
+
+1. **Primo caricamento** con un adattatore USB per ESP-01 (quelli con il deviatore "PROG/UART"; senza deviatore
+   GPIO0 va collegato a GND mentre si dà corrente). L'ESP-01S si toglie dalla basetta del relè:
+   `pio run -e nodo_esp01s -t upload`. Poi si rimette sulla basetta.
+2. All'accensione il LED blu lampeggia: dalla pagina **Aggiungi dispositivo** e si conferma come per gli altri nodi.
+3. Gli aggiornamenti successivi arrivano senza cavo: `pio run -e nodo_esp01s -t ota` o dalla pagina.
+
+- Il modulo **non ha tasti**. Per fargli dimenticare l'abbinamento: **accendi e spegni 3 volte di fila**, restando
+  acceso meno di 5 s ogni volta; alla terza accensione il LED lampeggia. Di solito non serve: rimuovendo il
+  dispositivo dalla pagina il modulo se ne accorge da solo.
+- Il relè si accende con GPIO0 basso (provato con la basetta "ESP-01S Relay"). Se il tuo fa il contrario di
+  quello che mostra la pagina: aggiungi `-DRELAY_ACTIVE=HIGH` ai `build_flags` dell'ambiente.
+- Un tasto si può aggiungere su GPIO3 (RX) verso GND con `-DBUTTON_PIN=3`: breve = commuta, 5 s = dimentica.
+- Alcune basette vecchie per "ESP-01" (non S) comandano il relè con un microcontrollore e comandi seriali:
+  con quelle questo firmware non funziona.
+- Solo alimentazione da rete: l'ESP-01S non può dormire a batteria.
 
 ## 6. Nodo sensori (riconosce da solo i sensori)
 
@@ -477,10 +509,13 @@ I nomi `.local` da fuori non funzionano.
   pio run -e rete -t otafs            # pagina web (poi ricaricala nel browser)
   pio run -e radio -t ota             # ESP radio
   pio run -e nodo_sensori -t ota      # un nodo (se ce n'è più d'uno: --upload-port <id o nome>)
+  pio run -e nodo_esp01s -t ota       # relè ESP-01S
   pio run -e camera_s3 -t ota         # telecamera
   ```
   Indirizzo e PIN: `custom_ota_host` / `custom_ota_pin` in `platformio.ini`, oppure le variabili `ENH_HOST` / `ENH_PIN`.
-- L'ESP rete rifiuta un firmware del tipo sbagliato (es. quello di un relè su un sensore).
+- L'ESP rete rifiuta un firmware del tipo sbagliato (es. quello di un relè su un sensore, o quello di un nodo ESP32
+  su un modulo ESP-01S).
+- Durata indicativa: ESP rete ~30 s, radio ~45 s, nodo ESP32-C3 ~1 minuto, relè ESP-01S ~20 s.
 - I nodi a batteria ricevono l'aggiornamento al risveglio successivo e restano svegli finché non finisce.
 
 ## 18. Riepilogo dei pin
@@ -493,6 +528,9 @@ I nomi `.local` da fuori non funzionano.
 | **ESP radio** (ESP32) | GPIO17 → / GPIO16 ← | UART verso l'ESP rete (TX / RX) |
 | **Nodo relè** (C3 DevKitM-1) | GPIO4 (o `RELAY_PINS`) | relè |
 | | GPIO9 (BOOT) | tasto: breve = commuta, 5 s = dimentica |
+| **Relè ESP-01S** (ESP8266) | GPIO0 | relè (sulla basetta) |
+| | GPIO2 | LED blu: lampeggia se non abbinato |
+| | GPIO3 (facoltativo) | tasto con `-DBUTTON_PIN=3` |
 | **Nodo sensori** (C3 Super Mini) | GPIO6 / GPIO7 | I2C SDA / SCL |
 | | GPIO10 | DS18B20 o DHT (con 4,7 kΩ verso 3,3 V) |
 | | GPIO1 | MAX4466 |

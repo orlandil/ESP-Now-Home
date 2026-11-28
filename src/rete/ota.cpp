@@ -8,6 +8,16 @@
 #define OTA_WAKE_TIMEOUT_MS (20UL * 60000)   // nodo a batteria: attesa massima del risveglio
 #define OTA_MAX_RETRIES    10
 #define OTA_BEGIN_RETRIES  2                 // a batteria ogni tentativo aspetta fino a 3 risvegli
+// Pezzi in volo (finestra): l'ESP rete non aspetta la conferma di un pezzo per mandare il successivo.
+// La radio li tiene in coda (TX_QUEUE_LEN = 8 per nodo, metà lasciata ai comandi) e li inoltra al nodo uno alla
+// volta appena arriva l'ACK; verso la radio stessa la coda è quella dell'UART. Un pezzo non confermato fa ripartire
+// l'invio dall'ultimo pezzo confermato: i dispositivi rispondono OK ai pezzi già scritti e rifiutano (ACK_ERR_ARG,
+// senza danni) quelli che arrivano prima del loro turno.
+#define OTA_WIN_NODE       4
+// Verso la radio un pezzo alla volta: scrive nella flash mentre riceve, e durante la cancellazione di un settore
+// non conferma i pacchetti UART successivi (provato con 8 in volo: 151 s invece di 43).
+#define OTA_WIN_RADIO      1
+#define OTA_WIN_MAX        8
 
 enum Phase : uint8_t { PH_IDLE, PH_RECV, PH_WAIT, PH_SEND, PH_CHECK, PH_OK, PH_ERR };
 static const char* const PHASE_NAME[] = {"", "ricezione", "attesa", "invio", "verifica", "ok", "errore"};
@@ -22,12 +32,15 @@ static struct {
   uint8_t* img;
   size_t size;
   uint8_t md5[16];
-  // pezzo in volo
+  // messaggio in volo (BEGIN / END / ABORT: uno alla volta)
   uint8_t op;
-  size_t offset;
-  uint16_t chunk, tag;
+  uint16_t tag;
   uint32_t sentAt, startedAt;
   uint8_t retries;
+  // pezzi di dati in volo (finestra, dal più vecchio)
+  size_t acked, next;                // confermato fin qui / prossimo da mandare
+  struct { uint16_t tag, len; uint32_t off, sentAt; } fl[OTA_WIN_MAX];
+  uint8_t flHead, flCount;
   // avanzamento e messaggi
   volatile size_t done, total;
   char msg[140];
@@ -104,7 +117,8 @@ bool FwIdScanner::parse() {
 static const char* roleName(const char* role) {
   if (!strcmp(role, "rete")) return "dell'ESP rete";
   if (!strcmp(role, "radio")) return "della radio";
-  if (!strcmp(role, "nodo")) return "di un nodo";
+  if (!strcmp(role, "nodo")) return "di un nodo ESP32";
+  if (!strcmp(role, "nodo8266")) return "di un nodo ESP-01S (ESP8266)";
   return "sconosciuto";
 }
 
@@ -115,7 +129,9 @@ bool otaCheckId(const FwIdScanner& s, OtaTarget t, int nodeIdx, char* err, size_
     return false;
   }
   const FwId& id = s.id();
-  const char* want = t == OTA_RETE ? "rete" : t == OTA_RADIO ? "radio" : "nodo";
+  const char* want = t == OTA_RETE    ? "rete"
+                     : t == OTA_RADIO ? "radio"
+                     : (nodes[nodeIdx].caps & CAP_ESP8266) ? "nodo8266" : "nodo";
   if (strcmp(id.role, want)) {
     snprintf(err, errLen, "Questo è il firmware %s, non %s", roleName(id.role), roleName(want));
     return false;
@@ -221,13 +237,6 @@ static void sendOp(uint8_t op) {
     memcpy(b.md5, st.md5, 16);
     memcpy(pkt + 1, &b, sizeof(b));
     n += sizeof(b);
-  } else if (op == OTA_DATA) {
-    size_t max = st.target == OTA_NODE ? OTA_NODE_CHUNK : OTA_RADIO_CHUNK;
-    st.chunk = min(max, st.size - st.offset);
-    uint32_t off = st.offset;
-    memcpy(pkt + 1, &off, 4);
-    memcpy(pkt + 5, st.img + st.offset, st.chunk);
-    n += 4 + st.chunk;
   }
   st.op = op;
   st.tag = OTA_TAG_BIT | (++tagCounter & 0x7FFF);
@@ -242,13 +251,86 @@ static void sendOp(uint8_t op) {
   if (!radioSend(st.target == OTA_NODE ? U_NODE_OTA : U_RADIO_OTA, out, h + n)) st.sentAt -= OTA_TIMEOUT_MS;
 }
 
+// Manda il prossimo pezzo di dati. false = coda UART piena (si riprova al giro dopo, vedi otaPoll)
+static bool sendChunk() {
+  uint8_t out[ULINK_MAX_DATA];
+  bool node = st.target == OTA_NODE;
+  size_t h = node ? sizeof(UNodeOta) : 2;
+  uint16_t len = min((size_t)(node ? OTA_NODE_CHUNK : OTA_RADIO_CHUNK), st.size - st.next);
+  uint32_t off = st.next;
+  uint16_t tag = OTA_TAG_BIT | (++tagCounter & 0x7FFF);
+  uint8_t* pkt = out + h;
+  pkt[0] = OTA_DATA;
+  memcpy(pkt + 1, &off, 4);
+  memcpy(pkt + 5, st.img + off, len);
+  if (node) {
+    UNodeOta u = {st.nodeId, tag};
+    memcpy(out, &u, sizeof(u));
+  } else {
+    memcpy(out, &tag, 2);
+  }
+  if (!radioSend(node ? U_NODE_OTA : U_RADIO_OTA, out, h + 5 + len)) return false;
+  auto& f = st.fl[(st.flHead + st.flCount) % OTA_WIN_MAX];
+  f.tag = tag;
+  f.len = len;
+  f.off = off;
+  f.sentAt = millis();
+  st.flCount++;
+  st.next += len;
+  return true;
+}
+
+static void fillWindow() {
+  uint8_t win = st.target == OTA_NODE ? OTA_WIN_NODE : OTA_WIN_RADIO;
+  while (st.flCount < win && st.next < st.size && sendChunk()) {}
+}
+
+static void startData() {
+  st.op = OTA_DATA;
+  st.acked = st.next = 0;
+  st.flHead = st.flCount = 0;
+  fillWindow();
+}
+
+// Un pezzo non è stato confermato: si riparte dall'ultimo confermato. I pezzi ancora in coda sulla radio
+// arrivano lo stesso al dispositivo (innocui); le loro conferme non corrispondono più a nessun pezzo in volo.
+static void rewind(const char* why) {
+  if (++st.retries > OTA_MAX_RETRIES) { otaAbort("il dispositivo non risponde"); return; }
+  if (coreVerbose) Serial.printf("OTA: riparto da %u (%s, tentativo %u)\n", (unsigned)st.acked, why, st.retries);
+  st.flHead = st.flCount = 0;
+  st.next = st.acked;
+  fillWindow();
+}
+
+// Esito di un pezzo di dati. delivered = il dispositivo ha risposto (result = AckResult).
+static void onChunk(uint16_t tag, bool delivered, uint8_t result) {
+  if (!st.flCount || st.fl[st.flHead].tag != tag) return;  // pezzo di prima di una ripartenza
+  if (!delivered || result == ACK_ERR_ARG) { rewind(delivered ? "pezzo fuori posto" : "nessuna conferma"); return; }
+  if (result != ACK_OK) { otaAbort("errore di scrittura sul dispositivo"); return; }
+  st.acked = st.fl[st.flHead].off + st.fl[st.flHead].len;
+  st.flHead = (st.flHead + 1) % OTA_WIN_MAX;
+  st.flCount--;
+  st.retries = 0;
+  st.done = st.acked;
+  st.dirty = true;
+  uint8_t pct = (uint64_t)st.acked * 100 / st.size;
+  if (pct / 10 != st.lastPrintPct / 10) Serial.printf("OTA %s: %u%%\n", st.name, pct);
+  st.lastPrintPct = pct;
+  if (st.acked >= st.size) {
+    setPhase(PH_CHECK);
+    sendOp(OTA_END);
+  } else {
+    fillWindow();
+  }
+}
+
 static void retry() {
   uint8_t max = st.op == OTA_BEGIN ? OTA_BEGIN_RETRIES : OTA_MAX_RETRIES;
   if (++st.retries > max) {
     otaAbort(st.op == OTA_BEGIN && st.phase == PH_WAIT ? "il sensore non si è svegliato" : "il dispositivo non risponde");
     return;
   }
-  if (coreVerbose) Serial.printf("OTA: ritrasmetto (op %u, offset %u, tentativo %u)\n", st.op, (unsigned)st.offset, st.retries);
+  if (coreVerbose) Serial.printf("OTA: ritrasmetto (op %u, offset %u, tentativo %u)\n", st.op, (unsigned)st.acked, st.retries);
   sendOp(st.op);
 }
 
@@ -268,24 +350,8 @@ static void onAck(bool delivered, uint8_t result) {
     case OTA_BEGIN:
       if (st.phase == PH_WAIT) st.startedAt = millis();  // da qui si contano i secondi dell'invio
       setPhase(PH_SEND);
-      st.offset = 0;
-      sendOp(OTA_DATA);
+      startData();
       break;
-    case OTA_DATA: {
-      st.offset += st.chunk;
-      st.done = st.offset;
-      st.dirty = true;
-      uint8_t pct = (uint64_t)st.offset * 100 / st.size;
-      if (pct / 10 != st.lastPrintPct / 10) Serial.printf("OTA %s: %u%%\n", st.name, pct);
-      st.lastPrintPct = pct;
-      if (st.offset >= st.size) {
-        setPhase(PH_CHECK);
-        sendOp(OTA_END);
-      } else {
-        sendOp(OTA_DATA);
-      }
-      break;
-    }
     case OTA_END:
       finish(true, "%s aggiornat%s in %u s: si riavvia", st.name, st.target == OTA_RADIO ? "a" : "o",
              (unsigned)((millis() - st.startedAt) / 1000));
@@ -303,7 +369,8 @@ void otaStart(OtaTarget t, int nodeIdx, uint8_t* img, size_t size) {
   st.size = size;
   st.total = size;
   st.done = 0;
-  st.offset = 0;
+  st.acked = st.next = 0;
+  st.flHead = st.flCount = 0;
   st.retries = 0;
   st.lastPrintPct = 0;
   st.startedAt = millis();
@@ -333,7 +400,13 @@ void otaAbort(const char* why) {
 }
 
 void otaOnResult(const UResult& r) {
-  if (!active() || st.phase < PH_WAIT || r.tag != st.tag) return;  // conferme vecchie (ritrasmissioni)
+  if (!active() || st.phase < PH_WAIT) return;
+  if (st.op == OTA_DATA) {
+    if (r.status == RES_UNKNOWN_ID) otaAbort("la radio non conosce il dispositivo");
+    else onChunk(r.tag, r.status == RES_OK, r.ackResult);  // nessun ACK o coda piena: si riparte
+    return;
+  }
+  if (r.tag != st.tag) return;  // conferme vecchie (ritrasmissioni)
   switch (r.status) {
     case RES_OK: onAck(true, r.ackResult); break;
     case RES_UNKNOWN_ID: otaAbort("la radio non conosce il dispositivo"); break;
@@ -342,22 +415,28 @@ void otaOnResult(const UResult& r) {
 }
 
 void otaOnRadioRes(const URadioOtaRes& r) {
-  if (!active() || st.target != OTA_RADIO || r.tag != st.tag) return;
+  if (!active() || st.target != OTA_RADIO) return;
+  if (st.op == OTA_DATA) { onChunk(r.tag, true, r.result); return; }
+  if (r.tag != st.tag) return;
   onAck(true, r.result);
 }
 
 void otaOnRadioReady() {
   if (!active() || st.phase < PH_WAIT) return;
   if (st.target == OTA_RADIO) { otaAbort("la radio si è riavviata"); return; }
-  // la radio ha perso la coda: il pezzo in volo si rimanda subito
-  if (st.target == OTA_NODE) sendOp(st.op);
+  // la radio ha perso la coda: si rimanda subito quello che era in volo
+  if (st.op == OTA_DATA) rewind("radio riavviata");
+  else sendOp(st.op);
 }
 
 void otaPoll() {
   if (active() && st.phase >= PH_WAIT && st.target == OTA_NODE && findById(st.nodeId) < 0) {
     otaAbort("dispositivo rimosso");
   }
-  if (active() && st.phase >= PH_WAIT) {
+  if (active() && st.phase >= PH_WAIT && st.op == OTA_DATA) {
+    if (st.flCount && millis() - st.fl[st.flHead].sentAt > OTA_TIMEOUT_MS) rewind("tempo scaduto");
+    else fillWindow();  // coda UART piena al giro prima
+  } else if (active() && st.phase >= PH_WAIT) {
     uint32_t limit = st.phase == PH_WAIT ? OTA_WAKE_TIMEOUT_MS : st.op == OTA_END ? OTA_END_TIMEOUT_MS : OTA_TIMEOUT_MS;
     if (millis() - st.sentAt > limit) onAck(false, 0);
   }

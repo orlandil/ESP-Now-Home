@@ -62,7 +62,8 @@ static_assert(sizeof(MsgHeader) == 9, "MsgHeader deve essere di 9 byte");
 
 // ---------------- Payload ----------------
 // CAP_WIFI: dispositivo collegato al WebSocket dell'ESP rete invece che alla radio (es. il relè dell'HMI)
-enum Caps : uint8_t { CAP_BATTERY = 0x01, CAP_BUTTON = 0x02, CAP_WIFI = 0x04 };
+// CAP_ESP8266: nodo ESP8266 (modulo relè ESP-01S, src/esp01s): l'OTA accetta solo firmware "nodo8266"
+enum Caps : uint8_t { CAP_BATTERY = 0x01, CAP_BUTTON = 0x02, CAP_WIFI = 0x04, CAP_ESP8266 = 0x08 };
 
 struct __attribute__((packed)) HelloPayload {
   uint8_t  nodeType;  // NodeType

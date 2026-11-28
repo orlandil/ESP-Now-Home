@@ -75,11 +75,12 @@ def http(method, host, path, pin=None, data=None, timeout=15):
                        "custom_ota_host o in ENH_HOST." % (host, getattr(e, "reason", e)))
 
 
-def choose_node(host, pin, node_type, battery):
+def choose_node(host, pin, node_type, battery, esp8266=False):
     wanted = os.environ.get("ENH_ID") or env.subst("$UPLOAD_PORT").strip()
     nodes = http("GET", host, "/ota/devices", pin).get("nodes", [])
     nodes = [n for n in nodes if not n.get("wifi")]  # dispositivi WiFi (HMI): si aggiornano da ESPHome
-    same = [n for n in nodes if n["typeId"] == node_type and bool(n["battery"]) == battery]
+    same = [n for n in nodes if n["typeId"] == node_type and bool(n["battery"]) == battery
+            and bool(n.get("esp8266")) == esp8266]
     if wanted:
         for n in nodes:
             if str(n["id"]) == wanted or n["name"].lower() == wanted.lower():
@@ -209,7 +210,7 @@ def ota_firmware(target, source, env):
             upload(path, "radio", "Radio", host, pin)
         elif "NODE_TYPE" in d:
             battery = d.get("BATTERY", "0") == "1"
-            n = choose_node(host, pin, int(d["NODE_TYPE"]), battery)
+            n = choose_node(host, pin, int(d["NODE_TYPE"]), battery, "ESP01S" in d)
             upload(path, str(n["id"]), "Nodo %d \"%s\"" % (n["id"], n["name"]), host, pin, battery)
         else:
             raise OtaError("l'ambiente %s non si aggiorna via rete" % name)

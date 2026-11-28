@@ -227,6 +227,7 @@ static void nodeJson(JsonObject o, int i) {
     o["since"] = (millis() - rt[i].changedAt) / 1000;  // secondi dall'ultimo cambio
   }
   if (nodeOnBattery(i)) o["battery"] = true;
+  if (nodes[i].caps & CAP_ESP8266) o["esp8266"] = true;
   if (n.type == NODE_RELAY || n.type == NODE_MOTOR) o["alexa"] = !(n.opts & OPT_NO_ALEXA);
   if (nodeOnWifi(i)) {
     o["wifi"] = true;
@@ -1018,6 +1019,7 @@ static void onOtaDevices(AsyncWebServerRequest* req) {
     o["type"] = nodeTypeName(nodes[i].type);
     o["typeId"] = nodes[i].type;
     o["battery"] = nodeOnBattery(i);
+    o["esp8266"] = (bool)(nodes[i].caps & CAP_ESP8266);
     o["wifi"] = nodeOnWifi(i);
     o["status"] = nodeStatus(i);
     if (nodes[i].type == NODE_CAMERA) {  // per tools/ota.py: indirizzo e chiave della telecamera

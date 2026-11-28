@@ -19,3 +19,6 @@ compile_commands.json
 reed_batt/.dummy/
 __pycache__/
 CLAUDE.local.md
+
+# file di blocco di LibreOffice
+.~lock.*#

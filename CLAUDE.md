@@ -1,7 +1,7 @@
 # ESP-NOW Home — contesto del progetto
 
 Sistema domotico **completamente locale**, alternativa a Tuya Smart, **solo hardware ESP32** (sistema "monomarca").
-Prospetto completo (sempre aggiornato): https://claude.ai/artifact/SaNFa6Yw6xBhHJG6HgFpik
+Prospetto completo: https://claude.ai/artifact/SaNFa6Yw6xBhHJG6HgFpik (documento Claude Docs, rifatto il 2026-11-28; da aggiornare quando cambia lo stato)
 Lingua del progetto: italiano (commenti, UI, documentazione).
 Repository pubblico https://github.com/orlandil/ESP-Now-Home: **niente dati personali qui** (PIN usato, indirizzi IP,
 posizione, router, nomi di rete): vanno in `CLAUDE.local.md` (solo sul PC, ignorato da git, letto da Claude Code).
@@ -48,6 +48,7 @@ Nodi ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / HMI 
 ### Tipi di dispositivo (NodeType in protocol.h)
 1 relè (anche multicanale, tasto locale, stato dopo blackout) · 2 temp/umid (vecchio, solo letto dall'ESP rete) ·
 3 PIR (AM312) · 4 contatto reed · 5 telecamera (WiFi) · 6 sensori riconosciuti da soli · 7 motore passo-passo.
+Il relè c'è anche per i moduli ESP-01S (ESP8266, firmware dedicato `src/esp01s`).
 Sensori: invio su variazione e comunque ogni 5 min; tensione della batteria con avviso.
 
 ### Ambiente
@@ -173,6 +174,21 @@ procedure o funzioni delle automazioni.
   ripristino) e riga "Switch" in diretta. HMI: slot interruttore con testo "apre 35 %" (stato "on:testo", il testo dopo
   i due punti va sotto l'icona, hmi_slots.h), tocco = comando toggle (altro capo o stop); sensore "posizione".
 
+### Modulo relè ESP-01S (2026-11-28, scelta dell'utente: firmware dedicato, niente porting generale)
+- `src/esp01s/` (main.cpp + esp8266.h/.cpp), ambiente `nodo_esp01s` (platform espressif8266, esp01_1m,
+  eagle.flash.1m64.ld; lib/protocol ignorata, solo protocol.h incluso con -I). Per la basetta "ESP-01S Relay":
+  relè GPIO0 (RELAY_ACTIVE predefinito LOW, provato), LED blu GPIO2 lampeggia se non abbinato, tasto
+  facoltativo (-DBUTTON_PIN=3, allora seriale solo TX). Un canale, NODE_RELAY, HELLO con CAP_ESP8266 (0x08).
+- Stesso protocollo: ESP-NOW con espnow.h (ruolo COMBO, canale fisso), AES-128-GCM con BearSSL (br_gcm, tag
+  accorciato a 8 = primi 8 byte, come PSA), valori in file LittleFS (wear leveling), OTA con Update + ESP.restart().
+- Reset dell'abbinamento senza tasto: 3 accensioni di fila sotto i 5 s (contatore "boots" in LittleFS).
+- Carta d'identità ruolo "nodo8266": l'ESP rete (otaCheckId) vuole "nodo8266" per i nodi con CAP_ESP8266 e "nodo"
+  per gli altri; JSON dei nodi con `esp8266`; tools/ota.py sceglie i nodi giusti (define ESP01S).
+  Firmware ~318 KB su ~958 KB. **Provato dall'utente il 2026-11-28**: caricamento via CH340 (auto-reset OK),
+  abbinamento e comandi cifrati OK (BearSSL ⇄ PSA compatibili), OTA in 34 s OK (22 s con la finestra). Relè **attivo basso** (con HIGH
+  andava al contrario e sfarfallava all'avvio: GPIO0 alto al boot = relè spento, il firmware lo accendeva).
+  preinit() fissa il pin su "spento" prima di tutto, setup() lo rimette com'era.
+
 ### Aggiornamento del firmware senza cavo (OTA)
 - Da PlatformIO (`tools/ota.py`, custom target): `pio run -e <ambiente> -t ota`, pagina `pio run -e rete -t otafs`.
   Nodi: scelto da solo se ce n'è uno solo adatto, altrimenti `--upload-port <id o nome>` (o `ENH_ID`).
@@ -183,6 +199,10 @@ procedure o funzioni delle automazioni.
 - ESP rete e pagina: scritte subito con Update (riavvio dopo 2 s). Radio e nodi: file in PSRAM (max 2 MB), poi a pezzi
   con conferma: radio via UART (U_RADIO_OTA, 240 byte), nodi via radio (U_NODE_OTA → MSG_OTA cifrato, 228 byte).
   Pacchetto OTA = op (BEGIN dimensione+MD5 / DATA offset+dati / END / ABORT); ricezione comune in `lib/protocol/ota_rx.*`.
+  Dal 2026-11-28 i DATA verso i nodi viaggiano a finestra (OTA_WIN_NODE = 4 in volo, la radio li accoda e li inoltra
+  appena arriva l'ACK): un pezzo non confermato o rifiutato con ACK_ERR_ARG fa ripartire dall'ultimo confermato
+  (rewind). Verso la radio un pezzo alla volta (con 8 in volo: 151 s, l'UART perde pacchetti durante le
+  cancellazioni della flash).
   Pezzi ripetuti innocui; MD5 + verifica dell'immagine prima di attivarla; dopo 1 s di silenzio il dispositivo si riavvia.
   Tag con bit 0x8000 = OTA. Un aggiornamento alla volta. Nodo a batteria: lo riceve al risveglio dopo il suo STATE
   e resta sveglio (la radio lo considera sveglio per 2 s dopo ogni ACK OTA). Fermo da 30 s → annullato.
@@ -279,7 +299,6 @@ procedure o funzioni delle automazioni.
   hasBin/active della telecamera, `movimento("nome")` vale anche per le telecamere, scheda con Movimento/Nessun
   movimento. Misurato: ~110 ms per analisi a 1024×768. tools/ota.py prende IP e chiave della telecamera dall'ESP rete
   (/ota/devices con il PIN). Da provare dall'utente: taratura della sensibilità, raffica, automazione.
-- Da fare: telecamere di HA in sola lettura.
 
 ### Alexa in locale (2026-11-27)
 - `src/rete/alexa.*`: l'ESP rete emula un bridge Philips Hue (come Espalexa): SSDP su 239.255.255.250:1900,
@@ -299,13 +318,13 @@ procedure o funzioni delle automazioni.
   `snat_subnet_routes: true` (gli ESP vedono le richieste arrivare dall'IP di HA), `accept_routes: false`;
   route approvata nella console di Tailscale (Machines → HA → Edit route settings). Dal telefono: Tailscale acceso,
   l'IP dell'ESP rete. Limite: senza Home Assistant acceso niente accesso remoto (allora c'è il piano B).
-- Piano B: server OpenVPN del router di casa (UDP, split tunnel "solo rete domestica") + DNS dinamico; dettagli in
+- Piano B (spento il 2026-11-28, si riaccende se serve): server OpenVPN del router di casa (UDP, split tunnel "solo rete domestica") + DNS dinamico; dettagli in
   CLAUDE.local.md. Il file client .ovpn dà accesso a tutta la LAN: mai nel progetto né per email.
 - Firmware verificato: nessun filtro per sottorete (vale per Tailscale e per i client OpenVPN); la pagina usa
   `location.host` per il WebSocket e l'IP per le telecamere. Il blocco dopo 5 PIN sbagliati (1 min) vale già per
   WebSocket e HTTP (/ota). Nessun port forwarding verso gli ESP: restano invisibili da internet.
 - Da remoto i nomi .local (mDNS) non si risolvono: usare gli IP (in CLAUDE.local.md).
-- Da fare: prenotazione DHCP nel router per ESP rete, telecamera ed Echo; spegnere l'OpenVPN del router se non serve.
+- Prenotazione DHCP dell'ESP rete fatta (2026-11-28); manca quella dell'Echo. OpenVPN del router spento il 2026-11-28.
 
 ### Riavvio affidabile (`lib/protocol/riavvio.h`, riavvia())
 - ESP32-S3 N16R8 (ESP rete, telecamera S3): dopo esp_restart() a volte non ripartivano (caratteri a caso sulla seriale,
@@ -334,8 +353,9 @@ procedure o funzioni delle automazioni.
 Fatto e provato su hardware: protocollo e radio, ESP rete (registro, abbinamento), pagina web, OTA di tutte le schede
 (anche dalla pagina), HMI su due pannelli, automazioni (C++ e dalla pagina), casa/NTP/alba-tramonto, telecamera S3
 (diretta, archivio, abbinamento), Alexa in locale, accesso remoto con Tailscale, contatto reed a batteria,
-nodo motore passo-passo (Super Mini, primo caricamento via USB su /dev/ttyACM0, taratura dalla pagina).
-Prove fatte: stress 10000 comandi in 70 s senza perdite (latenza media 6,6 ms); OTA radio ~43 s, nodo C3 ~95 s.
+nodo motore passo-passo (Super Mini, primo caricamento via USB su /dev/ttyACM0, taratura dalla pagina),
+relè ESP-01S (firmware dedicato ESP8266, OTA incluso), OTA a finestra verso i nodi.
+Prove fatte: stress 10000 comandi in 70 s senza perdite (latenza media 6,6 ms); OTA radio ~44 s, nodo C3 64 s (1 MB), ESP-01S 22 s (320 KB).
 Fatto ma non ancora provato con l'hardware vero: nodo sensori, PIR, ventola, app sul telefono, movimento
 della telecamera.
 
@@ -345,26 +365,32 @@ della telecamera.
 - Nodo motore: finecorsa (scelta dalla pagina, taratura automatica,
   accostamento), slot HMI con la posizione, Alexa "al 30 %", posizione incerta dopo un blackout in movimento.
 - Ventola: verso del modulo HW-517 ("Sempre accesa"), soglie a scatola chiusa.
+- Modulo relè ESP-01S: niente scatti all'accensione con RELAY_ACTIVE LOW, 3 accensioni rapide.
 - App sul telefono (iPhone / Android). Movimento della telecamera: sensibilità, raffica, automazione.
 - Automazioni: tramonto, accendi_per, avviso, protezione crash. LED RGB dell'ESP rete spento dopo un OTA.
 - Collegamento della batteria della Super Mini (manuale: + al pin 5V): confermare con il reed a batteria.
 
 **Da fare (software)**
-- Telecamere di HA (sala ed esterna, foto su :8081; IP in CLAUDE.local.md) in sola lettura nella pagina, senza
-  caricarle di più.
-- Prospetto pubblicato (artifact in testa a questo file): fermo alla fase 3, da rifare.
-- Case stampati in 3D: **dopo l'inventario dell'hardware** dell'utente (con le misure); OpenSCAD (da installare) → 3MF/STL,
+- **MiCS-5524** (sensore di gas CO/VOC, uscita analogica + pin di riscaldamento): è il "mcs5524" chiesto all'inizio,
+  scambiato per l'SCD40/41. Va aggiunto al nodo sensori (ADC, riconoscimento difficile: forse scelta da build_flags).
+- Case stampati in 3D: inventario ricevuto il 2026-11-28 (in CLAUDE.local.md, senza misure): servono le misure
+  delle schede scelte; OpenSCAD (da installare) → 3MF/STL,
   la prima stampa di ogni case è una prova.
-- Possibili: velocità della ventola (PWM, se l'HW-517 lo regge), OTA più veloce (ESP-NOW v2 o più pezzi in volo),
-  PAIR_OK con ECDH invece della chiave in chiaro.
+- **OTA ancora più veloce** (interessa all'utente). Fatto il 2026-11-28: finestra di 4 pezzi verso i nodi (C3 da 95
+  a 64 s, ESP-01S da 34 a 22 s). Restano: rate ESP-NOW più alto (oggi 1 Mbps, meno portata), pezzi più grandi con
+  ESP-NOW v2 (len di MsgHeader e dell'UART è 1 byte: va cambiato il formato), radio con la scrittura in flash fuori
+  dal ricevitore UART (così anche lei può usare la finestra).
+- Possibili: velocità della ventola (PWM, se l'HW-517 lo regge), PAIR_OK con ECDH invece della chiave in chiaro.
 
 **Da fare (l'utente, rete di casa)**
-- Prenotazione DHCP nel router per ESP rete, telecamera ed Echo (l'app usa l'IP). Spegnere l'OpenVPN del router se non serve.
+- Prenotazione DHCP dell'Echo nel router (Alexa autorizza gli Echo per IP). ESP rete: prenotata dall'utente il
+  2026-11-28. Telecamere: non serve (l'ESP rete legge il loro IP a ogni collegamento).
 
 **Da decidere quando servirà**
 - Schede definitive per radio e nodi. Quante telecamere, interne/esterne, intervallo delle foto.
-- microSD sull'ESP rete (storico sensori, registro eventi, copie degli script).
-- ESP8266 / ESP-01S come nodi (porting: SDK, ESP-NOW e cifratura diversi; solo nodi alimentati da rete).
+- microSD sull'ESP rete (storico sensori, registro eventi, copie degli script). Moduli che l'utente ha già: OpenLog
+  (SparkFun, scrive ciò che riceve su UART: solo registrazione, non rilegge), Deek-Robot "ID: 8122" e un modulo "v474"
+  (da guardare quando servirà: se sono moduli SPI, l'S3 legge e scrive i file direttamente).
 
 **Note pratiche**
 - Reed a batteria in progetto separato `reed_batt/` (custom_sdkconfig: core_dir ~/.platformio-reed, ~12 GB, prima
