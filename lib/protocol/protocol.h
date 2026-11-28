@@ -86,14 +86,18 @@ enum CmdCode : uint8_t {
   // in movimento: si ferma) funzionano, così tasto, HMI e Alexa lo trattano come un interruttore.
   CMD_MOVE     = 6,  // value = posizione 0-100 %
   CMD_STOP     = 7,
-  CMD_JOG      = 8,  // channel 0 = avanti, 1 = indietro; value = passi / 16 (senza limiti: per la taratura)
+  CMD_JOG      = 8,  // channel bit 0: 1 = indietro; bit 1: value in quarti di giro (1024 passi) invece che passi / 16
+                     // (fino a 64 giri per comando, senza limiti di corsa: per la taratura)
   CMD_CALIB    = 9,  // channel: MotorCalib; value = velocità per CAL_SPEED
 };
 enum MotorCalib : uint8_t {
   CAL_ZERO  = 0,     // la posizione attuale è 0 % (chiuso)
   CAL_MAX   = 1,     // la posizione attuale è 100 % (aperto): fissa la corsa (se è dall'altra parte inverte il verso)
   CAL_SPEED = 2,     // value = velocità in passi/s / 10 (5-100)
-  CAL_RESET = 3,     // taratura di fabbrica (corsa = 1 giro)
+  CAL_RESET = 3,     // taratura di fabbrica (corsa = 1 giro, niente finecorsa)
+  CAL_ENDS  = 4,     // value = finecorsa fisici usati: bit 0 = sul chiuso (0 %), bit 1 = sull'aperto (100 %)
+  CAL_AUTO  = 5,     // taratura automatica (servono tutti e due i finecorsa): chiuso -> aperto, misura la corsa
+  CAL_REVERSE = 6,   // inverte il verso di rotazione
 };
 
 struct __attribute__((packed)) CmdPayload {
@@ -162,8 +166,12 @@ const char* chipName(uint8_t chip);   // "AHT20", "BMP280", ...
 enum MotorFlags : uint8_t {
   MF_CALIBRATED = 0x01,   // corsa tarata dall'utente
   MF_UNCERTAIN  = 0x02,   // spento durante un movimento: la posizione potrebbe essere sbagliata (ritaràre o finecorsa)
-  MF_ENDSTOP    = 0x04,   // c'è un finecorsa sullo 0 %
-  MF_REVERSED   = 0x08,   // verso invertito dalla taratura
+  MF_ENDSTOP    = 0x04,   // finecorsa sul chiuso (0 %) in uso
+  MF_REVERSED   = 0x08,   // verso invertito
+  MF_END_OPEN   = 0x10,   // finecorsa sull'aperto (100 %) in uso
+  MF_AT_CLOSED  = 0x20,   // switch del chiuso premuto adesso (anche se non in uso: per provare i collegamenti)
+  MF_AT_OPEN    = 0x40,   // switch dell'aperto premuto adesso
+  MF_AUTOCAL    = 0x80,   // taratura automatica in corso
 };
 struct __attribute__((packed)) MotorState {
   uint8_t  pct;       // posizione attuale 0-100 %

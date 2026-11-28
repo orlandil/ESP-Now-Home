@@ -37,6 +37,9 @@ struct EnhNode {
   // nodo "sensori" (tipo 6): misure per chiave ("temp", "hum", "press", "lux", "co2", "sound", "gas", "temp2");
   // NAN = misura nota ma non ancora letta dopo un riavvio dell'ESP rete
   std::vector<std::pair<std::string, float>> meas;
+  // motore (tipo 7): posizione 0-100 (-1 = non nota), 0 fermo / 1 apre / 2 chiude
+  int pos = -1;
+  uint8_t moving = 0;
   bool has_bin = false, active = false;
   uint16_t batt = 0;
   std::string ip, cam_key;  // dispositivi WiFi / telecamere

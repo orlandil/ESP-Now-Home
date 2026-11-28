@@ -168,13 +168,22 @@ inline void refresh(int i) {
     return;
   }
 
-  // toggle: "on" (switch/light/input_boolean) o "on"/"off" anche per fan
-  bool on = (s.state == "on" || s.state == "open" || s.state == "playing" || s.state == "heat");
-  bool unavailable = (s.state == "unavailable");
+  // toggle: "on" (switch/light/input_boolean) o "on"/"off" anche per fan.
+  // ESP-NOW Home può aggiungere un testo dopo i due punti (motore: "on:apre 35 %"): va sotto l'icona.
+  std::string st = s.state, extra;
+#ifdef USE_ESPNOW_HOME
+  size_t colon = st.find(':');
+  if (is_enh_entity(s.entity) && colon != std::string::npos) {
+    extra = st.substr(colon + 1);
+    st = st.substr(0, colon);
+  }
+#endif
+  bool on = (st == "on" || st == "open" || st == "playing" || st == "heat");
+  bool unavailable = (st == "unavailable");
   lv_obj_set_style_bg_color(s.btn, lv_color_hex(on ? COL_BTN_ON : COL_BTN_OFF), 0);
   lv_obj_set_style_text_color(s.icon, lv_color_hex(on ? COL_ICON_ON : COL_ICON_OFF), 0);
   lv_obj_set_style_text_color(s.name, lv_color_hex(on ? COL_TEXT_ON : COL_ICON_OFF), 0);
-  lv_label_set_text(s.val, unavailable ? "n.d." : "");
+  lv_label_set_text(s.val, unavailable ? "n.d." : extra.c_str());
 }
 
 inline void refresh_all() {

@@ -274,22 +274,45 @@ mangiatoie, una persiana da puntare. Scheda ESP32-C3 Super Mini, ambiente `nodo_
                         │  │   └─────────────────┘
    alimentatore 5 V  (−)┘  └(+)    (anche il 5V della scheda, se l'alimentatore regge ~250 mA in più)
 ```
-- Facoltativo: un **finecorsa** (microswitch) sulla posizione chiusa, tra **GPIO3** e GND, con
-  `build_flags = -DNODE_TYPE=7 -DENDSTOP_PIN=3`. Serve a ritrovare la posizione dopo un blackout a motore in moto.
 - Da fermo le bobine sono spente: il motore non scalda e non consuma (il riduttore tiene la posizione).
+- Movimento ad **accelerazione costante**: parte e si ferma in modo dolce, anche con ■.
+
+**Finecorsa (facoltativi)**: microswitch "normalmente aperti" che si chiudono quando il meccanismo li preme.
+
+```
+   ESP32-C3                 switch del chiuso (0 %)       switch dell'aperto (100 %)
+  ┌──────────┐
+  │  GPIO3   ├──────────────┐
+  │  GPIO10  ├──────────────┼──────────────┐
+  │  GND     ├────────┐    ═╪═ (COM / NO)  ═╪═ (COM / NO)
+  └──────────┘        └─────┴──────────────┘
+```
+Si attivano dalla pagina (*⋯ → Taratura → Finecorsa*), senza riprogrammare:
+- **Nessuno**: taratura a software (sotto).
+- **Solo sul chiuso**: andando allo 0 % il motore prosegue piano finché non tocca lo switch. Così ritrova la posizione
+  da solo, anche dopo un blackout.
+- **Chiuso e aperto**: come sopra anche sul 100 %, e c'è la **taratura automatica**. Il motore va **piano** sullo switch
+  del chiuso, poi su quello dell'aperto, e misura la corsa da solo.
+
+Nell'uso normale con i finecorsa il motore va alla velocità scelta fino a poco prima della fine, poi si **accosta**
+piano allo switch. In *Modifica* la riga **Switch** mostra in diretta se sono premuti (anche quando non sono in uso):
+premili a mano per controllare i fili prima di attivarli.
 
 **Taratura** (una volta, dalla pagina: *⋯ → Taratura*):
-1. Con **◀◀ ◀ ▶ ▶▶** porta il motore dove deve stare **chiuso** → **Qui è chiuso (0 %)**.
+1. Con **−1 giro ◀◀ ◀ ▶ ▶▶ +1 giro** porta il motore dove deve stare **chiuso** → **Qui è chiuso (0 %)**
+   (i pulsanti si possono premere più volte di fila: i passi si sommano; la corsa non ha limiti).
 2. Portalo dove deve stare **aperto** → **Qui è aperto (100 %)**. Se l'hai portato "all'indietro", il verso si
    inverte da solo.
 3. Scegli la **velocità** (oltre "Veloce" il 28BYJ-48 può perdere passi se fa fatica).
+4. Con i due finecorsa: controlla con **◀** che il motore vada verso il chiuso (altrimenti **Inverti verso**), poi
+   **Taratura automatica**.
 
 **Uso**: sulla scheda del dispositivo la posizione in %, il cursore (il motore parte quando lo rilasci) e
 **▼ ■ ▲** (chiudi, ferma, apri). Il tasto **BOOT** del nodo: pressione breve = va all'altro capo (o si ferma se
 si sta muovendo). Con Alexa: "Alexa, apri / chiudi Tenda", "Alexa, imposta Tenda al 30 %".
 
 Se manca la corrente mentre il motore si muove, la posizione diventa **incerta** (lo dice la scheda): con il
-finecorsa si risistema da solo all'accensione, altrimenti rifai la taratura.
+finecorsa del chiuso si risistema da solo all'accensione (piano), altrimenti rifai la taratura.
 
 ## 9. Alimentazione a batteria
 
@@ -437,7 +460,7 @@ I nomi `.local` da fuori non funzionano.
 | | GPIO4 | batteria (partitore 1 MΩ + 1 MΩ) |
 | | GPIO9 (BOOT) | 5 s = dimentica l'abbinamento |
 | **Nodo motore** (C3 Super Mini) | GPIO4, 5, 6, 7 | IN1-IN4 del driver ULN2003 |
-| | GPIO3 (facoltativo) | finecorsa sulla posizione chiusa, verso GND |
+| | GPIO3 / GPIO10 (facoltativi) | finecorsa del chiuso / dell'aperto, verso GND |
 | | GPIO9 (BOOT) | breve = altro capo / ferma, 5 s = dimentica |
 | **PIR / contatto** (C3 Super Mini) | GPIO3 | uscita PIR / reed verso GND |
 | | GPIO4 | batteria (partitore) |

@@ -146,10 +146,17 @@ procedure o funzioni delle automazioni.
 ### Nodo motore (NODE_MOTOR = 7, 2026-11-28, provato dall'utente con 28BYJ-48 + ULN2003: abbinamento, taratura, uso OK)
 - `src/nodi/motore.h` (incluso da src/nodi/main.cpp, che ha gli agganci hwBegin/hwPoll/execCmd/buildState/printState/
   persistState/buttonShort/consoleCmd anche per il relè), ambiente `nodo_motore` (C3 Super Mini).
-  28BYJ-48 + ULN2003: IN1-IN4 su GPIO4,5,6,7 (`MOTOR_PINS`), finecorsa facoltativo sullo 0 % (`-DENDSTOP_PIN=3`, verso GND).
-- Mezzo passo (4096/giro), passi da esp_timer one-shot (non dal loop), rampa 200 → velocità (predefinita 600 passi/s,
-  50-1000) in 300 passi, bobine spente da fermo. Posizione in NVS a ogni arresto; flag "moving" in NVS durante il moto:
-  se manca la corrente → posizione incerta (con finecorsa: all'avvio torna sullo 0 % da solo).
+  28BYJ-48 + ULN2003: IN1-IN4 su GPIO4,5,6,7 (`MOTOR_PINS`); switch (NO verso GND, pull-up) chiuso GPIO3, aperto GPIO10.
+- Mezzo passo (4096/giro), passi da esp_timer one-shot (non dal loop), bobine spente da fermo. **Accelerazione costante**
+  (v = sqrt(200² + 2·500·s), come AccelStepper; la curva a S provata il 2026-11-28 sembrava "esitare" agli estremi),
+  velocità 50-1000 (predefinita 600); frenata di ■ calcolata dalla velocità attuale. STATE ogni 2 s durante il moto.
+  Posizione in NVS a ogni arresto; flag "moving" in NVS durante il moto: blackout in moto → posizione incerta.
+- **Finecorsa scelti dalla pagina** (NVS "ends": 0 nessuno, 1 chiuso, 3 chiuso+aperto; CAL_ENDS): agli estremi il
+  motore prosegue fino allo switch (margine 1/5 della corsa, min 400 passi; se non arriva → incerta). Accostamento:
+  velocità scelta fino a 300 passi dalla fine nota, poi 200 passi/s. Ricerca lenta (250) per CAL_AUTO (chiuso poi
+  aperto, misura la corsa; max 50 giri) e per il ritorno sul chiuso all'avvio dopo un blackout. CAL_REVERSE inverte.
+  Flag MF_END_OPEN/MF_AT_CLOSED/MF_AT_OPEN/MF_AUTOCAL: la pagina mostra gli switch premuti anche se non in uso.
+- CMD_JOG: canale bit 0 = indietro, bit 1 = quarti di giro (fino a 64 giri per comando); pressioni ripetute si sommano.
 - Comandi: CMD_MOVE (0-100 %), CMD_STOP (frenata di ~40 passi), CMD_JOG (canale = verso, valore × 16 passi, senza
   limiti), CMD_CALIB (CAL_ZERO "qui è chiuso", CAL_MAX "qui è aperto": fissa la corsa e inverte il verso se è dall'altra
   parte, CAL_SPEED, CAL_RESET). CMD_SET 1/0 = apri/chiudi del tutto, CMD_TOGGLE = all'altro capo o stop (tasto BOOT,
@@ -159,8 +166,10 @@ procedure o funzioni delle automazioni.
   stop, jog {id,steps}, calib {id,what,value}; radioSync chiede lo stato anche ai motori. Automazioni muovi(n, pct)
   (non rimanda se ci sta già andando, max un invio ogni 5 s), ferma, posizione (NAN), in_movimento (anche PicoC).
   Alexa: luce dimmerabile, bri = posizione ("imposta la tenda al 30 %"), on/off = apri/chiudi.
-- Pagina: scheda con percentuale, stato, cursore (comando al rilascio), ▼ ■ ▲; Modifica → Taratura (◀◀ ◀ ▶ ▶▶ = ±1024/
-  ±128 passi, "Qui è chiuso", "Qui è aperto", velocità, ripristino). HMI: interruttore (aperto se pct > 0).
+- Pagina: scheda con percentuale, stato, cursore (comando al rilascio), ▼ ■ ▲; Modifica → Taratura (±1 giro, ◀◀ ▶▶ =
+  ±1024, ◀ ▶ = ±128 passi, "Qui è chiuso", "Qui è aperto", finecorsa, Inverti verso, Taratura automatica, velocità,
+  ripristino) e riga "Switch" in diretta. HMI: slot interruttore con testo "apre 35 %" (stato "on:testo", il testo dopo
+  i due punti va sotto l'icona, hmi_slots.h), tocco = comando toggle (altro capo o stop); sensore "posizione".
 
 ### Aggiornamento del firmware senza cavo (OTA)
 - Da PlatformIO (`tools/ota.py`, custom target): `pio run -e <ambiente> -t ota`, pagina `pio run -e rete -t otafs`.
@@ -303,7 +312,8 @@ procedure o funzioni delle automazioni.
   ESP_RST_WDT non conta come crash per le automazioni.
 - Dal 2026-11-28 anche ESP32 (radio) e C3 (nodi, ota_rx, UNPAIR dei sensori), per prevenzione: HAL `wdt_hal`
   (RWDT, WDT_STAGE_ACTION_RESET_RTC, ~13 ms), se non scatta entro 500 ms → ESP.restart(). Provato sulla radio
-  (due OTA di fila, il secondo riavviato con il codice nuovo: ripartita, relè comandato attraverso di lei).
+  (due OTA di fila, il secondo riavviato con il codice nuovo: ripartita, relè comandato attraverso di lei) e sul nodo
+  motore C3 (OTA ripartito da solo).
 
 ### Altre funzioni (2026-11-28)
 - **App sul telefono = PWA** (scelta "senza complicazioni"): `data/manifest.json` (nome "ESP-NOW Home", breve "Casa",
@@ -314,6 +324,9 @@ procedure o funzioni delle automazioni.
   = accesa (`FAN_ACTIVE_HIGH`, da verificare). Temperatura interna dell'S3 (`temperatureRead()`, media mobile ogni 2 s).
   Automatica 55/47 °C (almeno 1 min accesa), sempre accesa, spenta; NVS "fan"; sensore muto → accesa. Pagina:
   Impostazioni → Ventola. WebSocket `fan`. A scheda all'aria: ~44 °C. La radio (ESP32) non ha un sensore affidabile.
+
+- **Battito** (2026-11-28): l'ESP rete manda {"evt":"hb","up"} ogni 5 s; la pagina fa lampeggiare il pallino a ogni
+  messaggio e, senza messaggi per 15 s, rifà il WebSocket. L'HMI ignora "hb".
 
 ## Stato (2026-11-28)
 Fatto e provato su hardware: protocollo e radio, ESP rete (registro, abbinamento), pagina web, OTA di tutte le schede
@@ -327,7 +340,8 @@ della telecamera.
 ## Punti aperti
 **Da provare (l'utente, quando ha l'hardware)**
 - Nodo sensori con i sensori veri (riga "Sensori: ..." del monitor seriale), anche `_batt`; PIR.
-- Nodo motore: finecorsa (ENDSTOP_PIN), Alexa "al 30 %", posizione incerta dopo un blackout in movimento.
+- Nodo motore: fluidità con l'accelerazione costante, finecorsa (scelta dalla pagina, taratura automatica,
+  accostamento), slot HMI con la posizione, Alexa "al 30 %", posizione incerta dopo un blackout in movimento.
 - Ventola: verso del modulo HW-517 ("Sempre accesa"), soglie a scatola chiusa.
 - App sul telefono (iPhone / Android). Movimento della telecamera: sensibilità, raffica, automazione.
 - Automazioni: tramonto, accendi_per, avviso, protezione crash. LED RGB dell'ESP rete spento dopo un OTA.

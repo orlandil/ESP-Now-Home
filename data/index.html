@@ -48,6 +48,9 @@ header h1{font-size:22px;margin:0;flex:1;display:flex;align-items:center;gap:8px
 .logo-full{width:100%;max-width:260px;height:auto;display:block;margin:4px auto 6px}
 .dot{width:9px;height:9px;border-radius:50%;background:var(--muted)}
 .dot.on{background:var(--ok)}
+.dot.on.beat{animation:beat .6s ease-out}
+@keyframes beat{0%{transform:scale(1);box-shadow:0 0 0 0 var(--ok)}30%{transform:scale(1.5)}100%{transform:scale(1);box-shadow:0 0 0 6px transparent}}
+@media (prefers-reduced-motion:reduce){.dot.on.beat{animation:none}}
 .icon-btn{border:0;background:var(--card);box-shadow:var(--shadow);width:42px;height:42px;border-radius:50%;
   display:grid;place-items:center;cursor:pointer}
 .icon-btn svg{width:22px;height:22px}
@@ -86,7 +89,8 @@ h2{font-size:15px;font-weight:600;color:var(--muted);text-transform:uppercase;le
 .mslider{width:100%;accent-color:var(--accent);margin:0}
 .mbtns{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .mbtns .btn{padding:8px 0}
-.jog{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.jog{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.jog .btn{font-size:14px}
 .jog .btn{padding:9px 0}
 .meas{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:8px 0 0;font-size:14px;font-variant-numeric:tabular-nums}
 .meas.alone{margin-top:auto}
@@ -229,16 +233,30 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
   <section class="sect hidden" id="editMotor">
     <h4>Taratura</h4>
     <p class="muted">1. Porta il motore dove deve stare <b>chiuso</b> e premi "Qui è chiuso".<br>
-      2. Portalo dove deve stare <b>aperto</b> e premi "Qui è aperto". Il verso si sistema da solo.</p>
+      2. Portalo dove deve stare <b>aperto</b> e premi "Qui è aperto". Il verso si sistema da solo.<br>
+      Con i due finecorsa basta "Taratura automatica" (prima controlla con ◀ che il motore vada verso il chiuso,
+      altrimenti "Inverti verso").</p>
     <div class="jog">
+      <button type="button" class="btn" data-act="jog" data-steps="-4096" aria-label="Indietro di un giro">−1 giro</button>
       <button type="button" class="btn" data-act="jog" data-steps="-1024" aria-label="Indietro di un quarto di giro">◀◀</button>
       <button type="button" class="btn" data-act="jog" data-steps="-128" aria-label="Indietro di poco">◀</button>
       <button type="button" class="btn" data-act="jog" data-steps="128" aria-label="Avanti di poco">▶</button>
       <button type="button" class="btn" data-act="jog" data-steps="1024" aria-label="Avanti di un quarto di giro">▶▶</button>
+      <button type="button" class="btn" data-act="jog" data-steps="4096" aria-label="Avanti di un giro">+1 giro</button>
     </div>
+    <p class="muted">◀ ▶ = 1/32 di giro · ◀◀ ▶▶ = 1/4 · ±1 giro. Si possono premere più volte di fila: i passi si sommano.</p>
     <div class="row">
       <button type="button" class="btn" data-act="calib" data-what="zero">Qui è chiuso (0 %)</button>
       <button type="button" class="btn" data-act="calib" data-what="max">Qui è aperto (100 %)</button>
+    </div>
+    <label>Finecorsa <select id="editEnds">
+      <option value="0">Nessuno: taratura a software</option>
+      <option value="1">Solo sul chiuso (switch su GPIO3)</option>
+      <option value="3">Chiuso (GPIO3) e aperto (GPIO10)</option>
+    </select></label>
+    <div class="row">
+      <button type="button" class="btn" data-act="calib" data-what="reverse">Inverti verso</button>
+      <button type="button" class="btn" data-act="calib" data-what="auto" id="autoCalBtn">Taratura automatica</button>
     </div>
     <label>Velocità <select id="editSpeed">
       <option value="20">Lenta</option><option value="40">Media</option><option value="60">Normale</option>
@@ -409,6 +427,8 @@ function connect() {
     setTimeout(connect, 2000);
   };
   ws.onmessage = e => {
+    lastMsgAt = Date.now();
+    beat();
     let m; try { m = JSON.parse(e.data); } catch { return; }
     (handlers[m.evt] || (()=>{}))(m);
   };
@@ -425,6 +445,22 @@ document.addEventListener("visibilitychange", () => {
     connect();
   }
 });
+// Battito: l'ESP rete manda {"evt":"hb"} ogni 5 s; il pallino lampeggia a ogni messaggio.
+// Niente per 15 s con il collegamento "aperto" = collegamento morto (es. WiFi del telefono cambiato): si ricollega.
+let lastMsgAt = 0;
+function beat() {
+  const d = $("#connDot");
+  d.classList.remove("beat");
+  void d.offsetWidth;   // riparte l'animazione
+  d.classList.add("beat");
+}
+setInterval(() => {
+  if (ws && ws.readyState === WebSocket.OPEN && S.authed && Date.now() - lastMsgAt > 15000) {
+    ws.onclose = null; ws.close();
+    S.connected = false; S.authed = false; renderBanners();
+    connect();
+  }
+}, 3000);
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 
 const handlers = {
@@ -571,7 +607,8 @@ function card(n) {
     if (n.pos == null) body = `<div class="status">In attesa della posizione</div>`;
     else {
       const st = n.moving ? `${n.moving === 1 ? "Apre" : "Chiude"} → ${n.target} %` : n.pos === 0 ? "Chiuso" : n.pos === 100 ? "Aperto" : "Fermo";
-      const note = n.uncertain ? `<div class="status bad">Posizione incerta: da ritarare</div>`
+      const note = n.autocal ? `<div class="status">Taratura automatica in corso…</div>`
+                 : n.uncertain ? `<div class="status bad">Posizione incerta: da ritarare</div>`
                  : !n.calibrated ? `<div class="status">Da tarare (⋯ → Taratura)</div>` : "";
       const dis = usable ? "" : "disabled";
       body = `${note}<div class="motor">
@@ -711,6 +748,7 @@ function openEdit(id) {
   $("#editPowerWrap").classList.toggle("hidden", n.typeId !== 1);
   $("#editAlexaWrap").classList.toggle("hidden", (n.typeId !== 1 && n.typeId !== 7) || !S.alexa.on);
   $("#editMotor").classList.toggle("hidden", n.typeId !== 7);
+  if (n.typeId === 7) $("#editEnds").value = String(n.ends === 2 ? 3 : n.ends || 0);
   if (n.typeId === 7) $("#editSpeed").value = String([20, 40, 60, 80, 100].reduce((a, b) => Math.abs(b * 10 - (n.speed || 600)) < Math.abs(a * 10 - (n.speed || 600)) ? b : a));
   $("#editAlexa").checked = n.alexa !== false;
   $("#editAlexa").dataset.orig = n.alexa !== false ? "1" : "0";
@@ -722,14 +760,17 @@ function openEdit(id) {
   $("#editDlg").showModal();
 }
 function fillEditInfo(n) {
+  if (n.typeId === 7) $("#autoCalBtn").disabled = n.ends !== 3 || !!n.moving;
   $("#editInfo").innerHTML = `<dt>Tipo</dt><dd>${esc(typeLabel(n.type, n.channels))}</dd>
     <dt>Stato</dt><dd>${esc(statusText(n)[0])}${n.rssi != null ? ` (${n.rssi} dBm)` : ""}</dd>
-    ${n.typeId === 7 && n.pos != null ? `<dt>Posizione</dt><dd>${n.pos} % (passo ${n.steps} di ${n.travel})${n.endstop ? " · finecorsa" : ""}</dd>` : ""}
+    ${n.typeId === 7 && n.pos != null ? `<dt>Posizione</dt><dd>${n.pos} % (passo ${n.steps} di ${n.travel})${n.reversed ? " · verso invertito" : ""}</dd>
+      <dt>Switch</dt><dd>chiuso ${n.atClosed ? "<b>premuto</b>" : "libero"} · aperto ${n.atOpen ? "<b>premuto</b>" : "libero"}${n.ends ? "" : " (non in uso)"}</dd>` : ""}
     ${n.sensors?.length ? `<dt>Sensori</dt><dd>${esc(n.sensors.join(", "))}</dd>` : ""}
     ${n.meas?.soundPeak != null ? `<dt>Picco di rumore</dt><dd>${Math.round(n.meas.soundPeak)} / 100</dd>` : ""}
     ${n.batt ? `<dt>Batteria</dt><dd>${(n.batt / 1000).toFixed(2)} V${n.lowBatt ? " (scarica)" : ""}</dd>` : ""}
     <dt>ID</dt><dd>${n.id}</dd><dt>MAC</dt><dd>${esc(n.mac)}</dd>`;
 }
+$("#editEnds").onchange = () => send({cmd: "calib", id: editId, what: "ends", value: +$("#editEnds").value});
 $("#editSpeed").onchange = () => send({cmd: "calib", id: editId, what: "speed", value: +$("#editSpeed").value});
 $("#editForm").onsubmit = e => {
   e.preventDefault();

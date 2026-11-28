@@ -9,7 +9,7 @@
 //   {"cmd":"auth","pin":"1234"}  oppure  {"cmd":"auth","token":"..."}
 //   -> {"evt":"auth","ok":true,"token":"..."} e subito {"evt":"snapshot",...}
 // Poi solo variazioni: {"evt":"node",...}, {"evt":"removed","id":7}, {"evt":"pair",...},
-// {"evt":"wifi",...}, {"evt":"msg","error":true,"text":"..."}.
+// {"evt":"wifi",...}, {"evt":"msg","error":true,"text":"..."}, {"evt":"hb","up":s} ogni 5 s (battito).
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
 // ota_abort, move/stop/jog/calib (motore, vedi handleCmd), fan {"mode","onC","offC"} (ventola.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}
 // (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Aggiornamenti: {"evt":"ota","ota":{...}} (vedi otaStatusJson()).
@@ -68,6 +68,7 @@
 #define LOGIN_MAX_FAIL   5
 #define LOGIN_LOCK_MS    60000
 #define MAX_WIFI_DEVS    4
+#define HEARTBEAT_UI_MS  5000     // {"evt":"hb"} a pagina e HMI
 #define OTA_MAX_IMAGE    (2 * 1024 * 1024)  // firmware di radio e nodi, tenuto in PSRAM
 #define OTA_STALL_MS     15000              // trasferimento HTTP fermo: si annulla
 
@@ -193,7 +194,12 @@ static void nodeJson(JsonObject o, int i) {
     o["moving"] = m.moving;             // 0 fermo, 1 apre, 2 chiude
     o["calibrated"] = (bool)(m.flags & MF_CALIBRATED);
     o["uncertain"] = (bool)(m.flags & MF_UNCERTAIN);
-    o["endstop"] = (bool)(m.flags & MF_ENDSTOP);
+    o["endstop"] = (bool)(m.flags & MF_ENDSTOP);       // finecorsa del chiuso in uso
+    o["ends"] = ((m.flags & MF_ENDSTOP) ? 1 : 0) | ((m.flags & MF_END_OPEN) ? 2 : 0);
+    o["atClosed"] = (bool)(m.flags & MF_AT_CLOSED);    // switch premuti adesso
+    o["atOpen"] = (bool)(m.flags & MF_AT_OPEN);
+    o["autocal"] = (bool)(m.flags & MF_AUTOCAL);
+    o["reversed"] = (bool)(m.flags & MF_REVERSED);
     o["steps"] = m.pos;
     o["travel"] = m.travel;
     o["speed"] = m.speed;
@@ -659,11 +665,12 @@ static void handleCmd(uint32_t client, const char* text) {
   } else if (!strcmp(cmd, "jog")) {           // {"id", "steps"} (anche negativi)
     int i = nodeFromJson(client, d);
     if (i >= 0) nodeJog(i, d["steps"] | 0);
-  } else if (!strcmp(cmd, "calib")) {         // {"id", "what": "zero"|"max"|"speed"|"reset", "value"}
+  } else if (!strcmp(cmd, "calib")) {         // {"id", "what": "zero"|"max"|"speed"|"reset"|"ends"|"auto"|"reverse", "value"}
     int i = nodeFromJson(client, d);
     const char* w = d["what"] | "";
     int what = !strcmp(w, "zero") ? CAL_ZERO : !strcmp(w, "max") ? CAL_MAX : !strcmp(w, "speed") ? CAL_SPEED
-             : !strcmp(w, "reset") ? CAL_RESET : -1;
+             : !strcmp(w, "reset") ? CAL_RESET : !strcmp(w, "ends") ? CAL_ENDS : !strcmp(w, "auto") ? CAL_AUTO
+             : !strcmp(w, "reverse") ? CAL_REVERSE : -1;
     if (i >= 0 && what >= 0) nodeCalib(i, what, d["value"] | 0);
   } else if (!strcmp(cmd, "blackout")) {
     int i = nodeFromJson(client, d);
@@ -1090,6 +1097,18 @@ void webPoll() {
     else handleCmd(m.client, m.text);
   }
   serviceWifi();
+
+  // battito per pagina e HMI: la pagina fa lampeggiare il pallino e si accorge di un collegamento morto
+  static uint32_t lastBeat = 0;
+  if (millis() - lastBeat >= HEARTBEAT_UI_MS) {
+    lastBeat = millis();
+    if (anyAuthed()) {
+      JsonDocument d;
+      d["evt"] = "hb";
+      d["up"] = millis() / 1000;
+      broadcast(d);
+    }
+  }
 
   if (startPending) {
     startPending = false;

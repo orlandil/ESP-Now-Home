@@ -439,9 +439,11 @@ static void parse_node(JsonObjectConst o, EnhNode &n) {
   n.temp = o["temp"] | 0.0f;
   n.hum = o["hum"] | 0.0f;
   if (n.type == NODE_MOTOR && o["pos"].is<int>()) {   // motore: interruttore "aperto (non chiuso) / chiuso"
+    n.pos = o["pos"].as<int>();
+    n.moving = o["moving"] | 0;
     n.has_relay = true;
     n.channels = 1;
-    n.mask = (o["pos"].as<int>() > 0 || (o["moving"] | 0) == 1) ? 1 : 0;
+    n.mask = (n.pos > 0 || n.moving == 1) ? 1 : 0;
   }
   n.meas.clear();
   for (JsonPairConst kv : o["meas"].as<JsonObjectConst>()) n.meas.emplace_back(kv.key().c_str(), kv.value().as<float>());
@@ -457,6 +459,7 @@ void EspNowHome::on_message_(const std::string &text) {
   JsonDocument d;
   if (deserializeJson(d, text)) return;
   const char *evt = d["evt"] | "";
+  if (!strcmp(evt, "hb")) return;  // battito dell'ESP rete (ogni 5 s): niente da aggiornare
 
   if (!strcmp(evt, "auth")) {
     if (d["ok"] | false) {
@@ -571,6 +574,7 @@ void EspNowHome::rebuild_lists_() {
     std::string name = PREFIX + n->name;
     if (n->type == NODE_MOTOR) {
       add(tn, ti, name, base + "0");
+      add(sn, si, name + " posizione", base + "pos");
     } else if (n->type == NODE_RELAY) {
       for (int ch = 0; ch < n->channels; ch++)
         add(tn, ti, n->channels > 1 ? name + " " + std::to_string(ch + 1) : name, base + std::to_string(ch));
@@ -612,6 +616,17 @@ std::string EspNowHome::state_of(const std::string &entity) const {
   const EnhNode *n = this->node(id);
   if (!this->authed_ || n == nullptr || !n->online) return "unavailable";
   char buf[24];
+  if (n->type == NODE_MOTOR) {
+    // interruttore: "on:apre 35 %" (stato prima dei due punti, testo sotto l'icona dello slot); sensore: "35 %"
+    if (n->pos < 0) return "unavailable";
+    if (part == "pos") {
+      snprintf(buf, sizeof(buf), "%d %%", n->pos);
+      return buf;
+    }
+    snprintf(buf, sizeof(buf), "%s:%s%d %%", n->mask ? "on" : "off",
+             n->moving == 1 ? "apre " : n->moving == 2 ? "chiude " : "", n->pos);
+    return buf;
+  }
   if (part[0] >= '0' && part[0] <= '9') {
     int ch = atoi(part.c_str());
     if (!n->has_relay || ch >= n->channels) return "unavailable";
@@ -660,6 +675,14 @@ bool EspNowHome::toggle(const std::string &entity) {
   if (n == nullptr || !n->has_relay || part[0] < '0' || part[0] > '9') return false;
   int ch = atoi(part.c_str());
   JsonDocument d;
+  if (n->type == NODE_MOTOR) {   // come il tasto del nodo: all'altro capo, o si ferma se si sta muovendo
+    d["cmd"] = "toggle";
+    d["id"] = id;
+    d["ch"] = 0;
+    std::string s;
+    serializeJson(d, s);
+    return this->send_json_(s);
+  }
   d["cmd"] = "set";
   d["id"] = id;
   d["ch"] = ch;

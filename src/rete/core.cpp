@@ -206,9 +206,11 @@ static bool motorOk(int i) {
 }
 bool nodeMove(int i, uint8_t pct) { return motorOk(i) && pct <= 100 && sendCmd(i, CMD_MOVE, 0, pct, newTag()); }
 bool nodeStop(int i) { return motorOk(i) && sendCmd(i, CMD_STOP, 0, 0, newTag()); }
-bool nodeJog(int i, int steps) {
-  int v = min(255, max(1, abs(steps) / 16));
-  return motorOk(i) && sendCmd(i, CMD_JOG, steps < 0, v, newTag());
+bool nodeJog(int i, int steps) {   // fino a 4080 passi in sedicesimi, oltre in quarti di giro (max 64 giri)
+  int a = abs(steps);
+  bool coarse = a > 255 * 16;
+  int v = coarse ? min(255, max(1, (a + 512) / 1024)) : min(255, max(1, a / 16));
+  return motorOk(i) && sendCmd(i, CMD_JOG, (steps < 0 ? 1 : 0) | (coarse ? 2 : 0), v, newTag());
 }
 bool nodeCalib(int i, uint8_t what, uint8_t value) { return motorOk(i) && sendCmd(i, CMD_CALIB, what, value, newTag()); }
 
