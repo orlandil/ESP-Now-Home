@@ -148,7 +148,8 @@ procedure o funzioni delle automazioni.
   persistState/buttonShort/consoleCmd anche per il relè), ambiente `nodo_motore` (C3 Super Mini).
   28BYJ-48 + ULN2003: IN1-IN4 su GPIO4,5,6,7 (`MOTOR_PINS`); switch (NO verso GND, pull-up) chiuso GPIO3, aperto GPIO10.
 - Mezzo passo (4096/giro), passi da esp_timer one-shot (non dal loop), bobine spente da fermo. **Accelerazione costante**
-  (v = sqrt(200² + 2·500·s), come AccelStepper; la curva a S provata il 2026-11-28 sembrava "esitare" agli estremi),
+  (v = sqrt(200² + 2·500·s), come AccelStepper; la curva a S provata il 2026-11-28 sembrava "esitare" agli estremi;
+  con l'accelerazione costante l'utente lo trova fluido: "perfetto"),
   velocità 50-1000 (predefinita 600); frenata di ■ calcolata dalla velocità attuale. STATE ogni 2 s durante il moto.
   Posizione in NVS a ogni arresto; flag "moving" in NVS durante il moto: blackout in moto → posizione incerta.
 - **Finecorsa scelti dalla pagina** (NVS "ends": 0 nessuno, 1 chiuso, 3 chiuso+aperto; CAL_ENDS): agli estremi il
@@ -340,7 +341,7 @@ della telecamera.
 ## Punti aperti
 **Da provare (l'utente, quando ha l'hardware)**
 - Nodo sensori con i sensori veri (riga "Sensori: ..." del monitor seriale), anche `_batt`; PIR.
-- Nodo motore: fluidità con l'accelerazione costante, finecorsa (scelta dalla pagina, taratura automatica,
+- Nodo motore: finecorsa (scelta dalla pagina, taratura automatica,
   accostamento), slot HMI con la posizione, Alexa "al 30 %", posizione incerta dopo un blackout in movimento.
 - Ventola: verso del modulo HW-517 ("Sempre accesa"), soglie a scatola chiusa.
 - App sul telefono (iPhone / Android). Movimento della telecamera: sensibilità, raffica, automazione.
