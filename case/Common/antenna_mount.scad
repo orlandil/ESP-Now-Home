@@ -1,8 +1,8 @@
 // Predisposizione per un'antenna esterna 2,4 GHz (cavetto IPEX → SMA o RP-SMA da pannello, filetto 1/4"-36):
-// foro da 6,5 mm, come nel supporto della ESP32-CAM (case/ESP32-Cam Trespolo, "Telecamera con supporto antenna").
+// foro da 6,5 mm, come nel supporto della ESP32-CAM (case/ESP32-Cam tripod, "Telecamera con supporto antenna").
 // Uso, da un disegno in una sottocartella di case/:
 //
-//   use <../Comune/attacco_antenna.scad>
+//   use <../Common/antenna_mount.scad>
 //   // 1) orecchia esterna (quando dentro la scatola non c'è posto per il connettore e il dado):
 //   //    piastra verticale con il foro, l'asse del foro va lungo y; si attacca a un fianco della scatola
 //   antenna_orecchia();

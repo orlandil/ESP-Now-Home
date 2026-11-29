@@ -1,13 +1,14 @@
-# PicoC dentro l'ESP rete
+# PicoC inside the ESP rete
 
-🇮🇹 Italiano · 🇬🇧 [English](README.en.md)
+🇬🇧 English · 🇮🇹 [Italiano](README.it.md)
 
-Interprete C di PicoC v2.3.2 (https://github.com/jpoirier/picoc, licenza BSD-3, vedi src/LICENSE), usato per le
-automazioni modificabili dalla pagina web (src/rete/auto_script.c).
+C interpreter from PicoC v2.3.2 (https://github.com/jpoirier/picoc, BSD-3 licence, see src/LICENSE), used for the
+automations that can be edited from the web page (src/rete/auto_script.c).
 
-Modifiche per ESP-NOW Home (tutte dentro `#ifdef ENH_HOST`):
-- platform.h: host ENH_HOST (niente readline né console).
-- include.c: solo ctype.h, math.h, stdbool.h, string.h (niente stdio/stdlib/time/unistd: file, processi, uscita).
-- parse.c: `PicocStepBudget`, limite di istruzioni per giro ("troppe istruzioni in un giro (ciclo infinito?)").
-- cstdlib/*.c copiati come src/picoc_*.c (include sistemati). stdio serve solo per l'output degli errori.
-- Strato di piattaforma: src/platform_enh.c.
+Changes for ESP-NOW Home (all inside `#ifdef ENH_HOST`):
+- platform.h: ENH_HOST host (no readline, no console).
+- include.c: only ctype.h, math.h, stdbool.h, string.h (no stdio/stdlib/time/unistd: files, processes, exit).
+- parse.c: `PicocStepBudget`, a limit on instructions per run ("troppe istruzioni in un giro (ciclo infinito?)",
+  i.e. "too many instructions in one run (infinite loop?)").
+- cstdlib/*.c copied as src/picoc_*.c (includes fixed). stdio is used only to print errors.
+- Platform layer: src/platform_enh.c.

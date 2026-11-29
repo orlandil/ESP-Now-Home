@@ -1,6 +1,6 @@
 # Modelli 3D delle schede
 
-🇮🇹 Italiano · 🇬🇧 [English](README.en.md)
+🇬🇧 [English](README.md) · 🇮🇹 Italiano
 
 Modelli di altri autori, tenuti qui come riferimento per disegnare i case. **Non sono nel repository** (i file
 STEP sono grandi e alcuni non hanno una licenza chiara): `.gitignore` li esclude, questo elenco dice da dove

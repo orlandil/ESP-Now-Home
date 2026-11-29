@@ -1,9 +1,9 @@
 # ESP-NOW Home — Manuale utente
 
-🇮🇹 Italiano · 🇬🇧 [English](manual.en.md)
+🇬🇧 [English](manual.md) · 🇮🇹 Italiano
 
 Come montare, collegare e usare il sistema. Per i dettagli tecnici (protocolli, scelte di progetto) vedi
-[`CLAUDE.md`](../CLAUDE.md).
+[`CLAUDE.it.md`](../CLAUDE.it.md).
 
 **Indice**
 1. [Come è fatto il sistema](#1-come-è-fatto-il-sistema)
@@ -155,7 +155,7 @@ Il LED colorato dell'ESP rete (sulla scheda, visibile dal coperchio della scatol
 
 ### La scatola
 
-Il disegno da stampare in 3D è in `case/Scatola principale/scatola_principale.scad` (si apre con [OpenSCAD](https://openscad.org);
+Il disegno da stampare in 3D è in `case/Main box/main_box.scad` (si apre con [OpenSCAD](https://openscad.org);
 nel pannello *Customizer* si sceglie cosa vedere o esportare). Dentro: ESP rete e radio su una millefori 90 × 70 mm
 (innestate su pettini femmina, quindi estraibili), il modulo HW-517 della ventola e un UPS LX-2BUPS con due celle
 18650, che tiene acceso il sistema per qualche ora durante un blackout. La ventola da 50 mm è nel coperchio. Il coperchio ha due
@@ -306,11 +306,11 @@ Scrivi `stato` nel monitor seriale per rifare la lettura.
 
 ### La scatolina (versione USB)
 
-Il disegno è in `case/Nodo C3/nodo_c3.scad`; i file da stampare sono `nodo_c3_fondo.3mf` e `nodo_c3_coperchio.3mf`
+Il disegno è in `case/C3 node/c3_node.scad`; i file da stampare sono `c3_node_bottom.3mf` e `c3_node_lid.3mf`
 (coperchio a faccia in giù). La scheda scalda, quindi **i sensori stanno fuori**: si innestano nelle prese che escono
 dal coperchio e restano in aria, lontani dalla C3.
 
-1. Ritaglia una millefori di **13 × 25 fori** e stampa al 100 % la dima `nodo_c3_dima.pdf`: allarga a 3 mm i 4 fori
+1. Ritaglia una millefori di **13 × 25 fori** e stampa al 100 % la dima `c3_node_template.pdf`: allarga a 3 mm i 4 fori
    d'angolo (le viti).
 2. **Sotto** la millefori salda due pettini femmina da 8 per la C3 (quadratini della dima); la C3 si infila capovolta,
    con la USB-C verso il bordo indicato.
@@ -329,8 +329,8 @@ dal coperchio e restano in aria, lontani dalla C3.
 
 Un modulo con i pin in un altro ordine si collega alla presa con 4 cavetti Dupont femmina-femmina.
 
-**Versione a batteria** (`case/Nodo C3/nodo_c3_batteria.scad`, file `nodo_c3_batteria_fondo.3mf` e
-`nodo_c3_batteria_coperchio.3mf`): la Super Mini sta sulla sua base di espansione ("ESP32-C3 Expansion Board"), la
+**Versione a batteria** (`case/C3 node/c3_node_battery.scad`, file `c3_node_battery_bottom.3mf` e
+`c3_node_battery_lid.3mf`): la Super Mini sta sulla sua base di espansione ("ESP32-C3 Expansion Board"), la
 LiPo piatta sotto la base (5 mm) con la spina nel JST. I pin G-V-S della base restano **a vista** ai due lati: i
 sensori si collegano con cavetti Dupont femmina-femmina. Sopra la C3 passa un ponte; la USB-C si raggiunge dal tunnel
 sul fianco. 4 viti M3 × 12 agli angoli; per il pulsante BOOT si toglie il coperchio.
@@ -411,7 +411,7 @@ finecorsa del chiuso si risistema da solo all'accensione (piano), altrimenti rif
 
 ### La scatola
 
-`case/Nodo motore/nodo_motore.scad`, file `nodo_motore_fondo.3mf` e `nodo_motore_coperchio.3mf` (coperchio a faccia
+`case/Motor node/motor_node.scad`, file `motor_node_bottom.3mf` e `motor_node_lid.3mf` (coperchio a faccia
 in giù). Dentro: la C3 sulla base di espansione con la LiPo sotto e il modulo ULN2003, che appoggia su 4 piedini
 stampati (niente distanziali) e viene tenuto giù dal coperchio. Collegamenti con cavetti Dupont femmina-femmina:
 GPIO4, 5, 6, 7 → IN1, IN2, IN3, IN4; V e G della base → + e − del modulo. La spina del motore si infila dallo

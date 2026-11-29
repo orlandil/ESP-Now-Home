@@ -1,5 +1,5 @@
 // ESP-NOW Home — scatola del nodo motore: ESP32-C3 Super Mini sulla base di espansione con la LiPo sotto (come
-// nodo_c3_batteria) + modulo ULN2003 del 28BYJ-48 (alimentato dalla base: provato dall'utente, va bene così).
+// c3_node_battery) + modulo ULN2003 del 28BYJ-48 (alimentato dalla base: provato dall'utente, va bene così).
 // Richiesta dell'utente 2026-11-29: "finestra o scasso in alto dal coperchio per inserire il connettore del motore".
 //
 // - Il modulo ULN2003 appoggia su 4 piedini stampati (3 mm, con un perno nei suoi fori) e lo tengono giù le nervature
@@ -11,7 +11,7 @@
 // - Collegamenti interni con cavetti Dupont femmina-femmina: GPIO4,5,6,7 → IN1..IN4, V e G della base → + e − del
 //   modulo. Passaggio sfondabile per i fili dei finecorsa (GPIO3 chiuso, GPIO10 aperto).
 // - Coperchio con 4 viti M3 × 10 autofilettanti; si stampa a faccia in giù (le nervature vengono in alto).
-// Misure: ULN2003 da case/modelli/ULN2003-driver.step; base della C3 dal modello di EdwinSSHz (CC-BY-SA 4.0).
+// Misure: ULN2003 da case/models/ULN2003-driver.step; base della C3 dal modello di EdwinSSHz (CC-BY-SA 4.0).
 
 /* [Cosa disegnare] */
 parte = "assemblato"; // [assemblato, fondo, coperchio, stampa]

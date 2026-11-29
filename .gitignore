@@ -24,12 +24,12 @@ CLAUDE.local.md
 .~lock.*#
 
 # case 3D: foto delle schede e modelli di altri autori (solo sul PC)
-case/foto/
-case/modelli/*
-!case/modelli/README.md
-!case/modelli/README.en.md
+case/photos/
+case/models/*
+!case/models/README.md
+!case/models/README.it.md
 case/**/*.3mf
-!case/**/*_stampa*.3mf
+!case/**/*_print*.3mf
 case/*.xlsx
 case/**/*.stl
-case/ESP32-Cam Trespolo/
+case/ESP32-Cam tripod/

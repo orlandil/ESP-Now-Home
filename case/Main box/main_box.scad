@@ -1,5 +1,5 @@
 // ESP-NOW Home — scatola principale (ESP rete + ESP radio + ventola + UPS 18650), da appoggiare su un ripiano.
-// Misure in mm, prese da case/misure_da_compilare.xlsx. Si apre con OpenSCAD (openscad.org):
+// Misure in mm, prese da case/measurements.xlsx. Si apre con OpenSCAD (openscad.org):
 //   F5 = anteprima, F6 = calcolo, poi File → Export → STL o 3MF.
 // "parte" sceglie cosa disegnare: "assemblato" (con le schede in trasparenza, per controllare),
 // "scatola", "coperchio", "stampa" (scatola e coperchio affiancati, pronti per la stampa).

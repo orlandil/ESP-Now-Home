@@ -1,6 +1,6 @@
 // ESP-NOW Home — scatolina del nodo C3 a batteria: Super Mini sulla sua base di espansione ("ESP32-C3 Expansion
 // Board", pettini G-V-S maschi e JST della batteria), LiPo piatta sotto la base.
-// Misure dal modello 3D di EdwinSSHz (case/modelli/esp32-c3_supermini_board_with_expansion_shield.glb, CC-BY-SA 4.0,
+// Misure dal modello 3D di EdwinSSHz (case/models/esp32-c3_supermini_board_with_expansion_shield.glb, CC-BY-SA 4.0,
 // scala 1 unità = 5,40 mm).
 //
 // Com'è fatta (decisa con l'utente il 2026-11-29):

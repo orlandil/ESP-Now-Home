@@ -1,6 +1,6 @@
 # 3D models of the boards
 
-🇮🇹 [Italiano](README.md) · 🇬🇧 English
+🇬🇧 English · 🇮🇹 [Italiano](README.it.md)
 
 Models by other authors, kept here as a reference for designing the enclosures. **They are not in the repository**
 (the STEP files are large and some have no clear licence): `.gitignore` excludes them, and this list says where to

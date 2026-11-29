@@ -1,26 +1,28 @@
-# Logo di ESP-NOW Home
+# ESP-NOW Home logo
 
-🇮🇹 Italiano · 🇬🇧 [English](README.en.md)
+🇬🇧 English · 🇮🇹 [Italiano](README.it.md)
 
-La casa è fatta di nodi collegati; il nodo arancio al centro è l'ESP rete. Il simbolo WiFi chiude il nome.
+The house is made of connected nodes; the orange node in the middle is the ESP rete. The WiFi symbol closes the
+name.
 
-| File | Uso |
+| File | Use |
 |---|---|
-| `logo.svg`, `logo-scuro.svg` | simbolo + nome, per sfondi chiari / scuri (README) |
-| `logo.png` | come `logo.svg`, 256 px di altezza |
-| `simbolo.svg`, `simbolo-scuro.svg` | solo la casa |
-| `favicon.svg`, `favicon-32.png` | icona della scheda del browser (copiate in `data/`) |
-| `apple-touch-icon.png`, `icona-app-192.png`, `icona-app-512.png`, `icona-app.svg` | icona per la schermata Home del telefono / futura app |
-| `anteprima-social.png` | immagine di anteprima del repository su GitHub (1280×640) |
+| `logo.svg`, `logo-scuro.svg` | symbol + name, for light / dark backgrounds (README) |
+| `logo.png` | same as `logo.svg`, 256 px high |
+| `simbolo.svg`, `simbolo-scuro.svg` | the house only |
+| `favicon.svg`, `favicon-32.png` | browser tab icon (copied into `data/`) |
+| `apple-touch-icon.png`, `icona-app-192.png`, `icona-app-512.png`, `icona-app.svg` | phone Home-screen icon / future app |
+| `anteprima-social.png` | repository preview image on GitHub (1280×640) |
 
-Per i disegni 3D (case stampati): `case/Logo/logo_enh.scad` (OpenSCAD) e `case/Logo/logo_enh_2d.svg` / `.dxf`.
+For 3D drawings (printed enclosures): `case/Logo/logo_enh.scad` (OpenSCAD) and `case/Logo/logo_enh_2d.svg` / `.dxf`.
 
-Colori: blu petrolio `#0E7C86` (su scuro `#3FB8C1`), arancio `#F28C28`, testo `#14272A` (su scuro `#E4EEEF`).
-Carattere del nome: Space Grotesk Bold (licenza OFL), convertito in tracciati: non serve installarlo.
+Colours: petrol blue `#0E7C86` (on dark `#3FB8C1`), orange `#F28C28`, text `#14272A` (on dark `#E4EEEF`).
+Font of the name: Space Grotesk Bold (OFL licence), converted to paths: no need to install it.
 
-Per rigenerare tutto (serve Python con `fonttools` e `cairosvg`):
+To regenerate everything (needs Python with `fonttools` and `cairosvg`):
 ```
 python3 logo/genera.py SpaceGrotesk[wght].ttf logo
 ```
-Il file del carattere si scarica da https://github.com/google/fonts/tree/main/ofl/spacegrotesk.
-Dopo una modifica: copiare `favicon.svg`, `favicon-32.png` e `apple-touch-icon.png` in `data/` e fare `pio run -e rete -t otafs`.
+The font file can be downloaded from https://github.com/google/fonts/tree/main/ofl/spacegrotesk.
+After a change: copy `favicon.svg`, `favicon-32.png` and `apple-touch-icon.png` into `data/` and run
+`pio run -e rete -t otafs`.

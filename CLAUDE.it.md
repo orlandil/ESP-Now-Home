@@ -1,0 +1,504 @@
+# ESP-NOW Home — contesto del progetto
+
+🇬🇧 [English](CLAUDE.md) · 🇮🇹 Italiano
+
+Sistema domotico **completamente locale**, alternativa a Tuya Smart, **solo hardware ESP32** (sistema "monomarca").
+Prospetto completo: https://claude.ai/artifact/SaNFa6Yw6xBhHJG6HgFpik (documento Claude Docs, rifatto il 2026-11-28; da aggiornare quando cambia lo stato)
+Lingua del progetto: italiano per codice, commenti e interfaccia; su GitHub la documentazione e i case sono in
+inglese di serie, con la versione italiana accanto (vedi "Documentazione in due lingue").
+Repository pubblico https://github.com/orlandil/ESP-Now-Home: **niente dati personali qui** (PIN usato, indirizzi IP,
+posizione, router, nomi di rete): vanno in `CLAUDE.local.md` (solo sul PC, ignorato da git, letto da Claude Code).
+
+## Decisioni prese
+
+### Architettura
+```
+Nodi ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / HMI / Telecamere
+                                                          ⇣
+                     Accesso remoto: telefono (Tailscale) ⇄ Tailscale su Home Assistant (subnet router 192.168.1.0/24)
+```
+- **ESP radio** (ESP32 / ESP32-C3): solo ESP-NOW. Non si collega al router → canale ESP-NOW fisso (es. 1).
+  È "stupida": inoltra, gestisce ACK e ritrasmissioni; le decisioni le prende l'ESP rete.
+- **ESP rete** (ESP32-S3 N16R8): registro dispositivi, abbinamento, automazioni,
+  pagina web (LittleFS) e WebSocket. Collegato al WiFi di casa.
+- **HMI**: i pannelli ESPHome dell'utente (`hmi_sala`, `hmi_laboratorio`) con un componente esterno (vedi "HMI").
+- **Telecamere**: ESP32-S3 con camera (OV2640, OV5640 se serve dettaglio), PSRAM e microSD
+  (es. Seeed XIAO ESP32S3 Sense, Freenove ESP32-S3 CAM). Su WiFi, NON ESP-NOW.
+  Foto JPEG ogni X s su microSD (cartelle giorno/ora, cancellazione automatica dei giorni vecchi),
+  raffica su evento (PIR/contatto, es. 2 foto/s per 30 s). L'ESP rete richiede le foto solo quando servono
+  (singole o in sequenza tipo timelapse). Diretta = foto aggiornata ogni 1–2 s. Alimentazione USB fissa.
+- **Accesso remoto** (2026-11-28, vedi "Accesso remoto"): **app Tailscale di Home Assistant come subnet router**
+  (192.168.1.0/24). Nessuna porta aperta sul router, niente DNS dinamico. Piano B: server OpenVPN del router di casa.
+
+### Protocolli
+- **ESP-NOW** (nodi ⇄ radio): binario, max 250 byte, versione nel primo byte. ACK su ogni comando,
+  ritrasmissione dopo 50 ms fino a 3 volte, numero di sequenza anti-duplicati.
+  Heartbeat ogni 60 s, offline dopo 3 mancati. Sensori a batteria: invio + deep sleep, comandi in coda.
+  Messaggi: HELLO, PAIR_OK, CMD, STATE, ACK, HEARTBEAT.
+- **Cifratura**: AES-128 applicativa (chiave per nodo + contatore anti-replay), NON la cifratura nativa
+  ESP-NOW (limite 17 peer cifrati). Max 20 peer registrati: la radio li aggiunge/rimuove al volo.
+- **UART** (radio ⇄ rete): 921600 baud 8N1. Pacchetto: 0xAA, lunghezza, tipo, payload, CRC16. Ogni pacchetto confermato.
+- **WebSocket** (rete ⇄ browser/HMI): JSON, identico per web e HMI. Alla connessione snapshot completo, poi solo variazioni.
+  Es: `{"cmd":"set","id":12,"on":true}` · `{"evt":"state","id":7,"temp":21.4,"hum":48}`. Accesso con PIN.
+
+### Abbinamento
+1. "Aggiungi dispositivo" da web/HMI → radio in ascolto 60 s.
+2. Nodo nuovo (o reset tenendo il tasto 5 s) invia HELLO broadcast: MAC, tipo, capacità.
+3. Web/HMI mostrano il dispositivo trovato (tipo, RSSI) → conferma, nome, stanza.
+4. Radio invia PAIR_OK con ID e chiave → da lì comunicazione cifrata.
+5. HELLO fuori dalla finestra di 60 s ignorati.
+
+### Tipi di dispositivo (NodeType in protocol.h)
+1 relè (anche multicanale, tasto locale, stato dopo blackout) · 2 temp/umid (vecchio, solo letto dall'ESP rete) ·
+3 PIR (AM312) · 4 contatto reed · 5 telecamera (WiFi) · 6 sensori riconosciuti da soli · 7 motore passo-passo.
+Il relè c'è anche per i moduli ESP-01S (ESP8266, firmware dedicato `src/esp01s`).
+Sensori: invio su variazione e comunque ogni 5 min; tensione della batteria con avviso.
+
+### Ambiente
+PlatformIO + framework Arduino (core 3.x tramite pioarduino), un ambiente per scheda in `platformio.ini`,
+libreria condivisa in `lib/protocol`.
+
+**Manuale utente** (2026-11-28, richiesto dall'utente): `docs/manual.it.md` (collegamenti con schemi a caratteri, pin,
+primo avvio, abbinamento, automazioni, OTA). **Va aggiornato insieme al codice** quando cambiano pin, collegamenti,
+procedure o funzioni delle automazioni.
+
+**Documentazione in due lingue** (2026-11-28; dal 2026-11-29, su richiesta dell'utente, **inglese di serie**): ogni
+documento è `X.md` in inglese con il gemello italiano `X.it.md` accanto (README, CLAUDE, docs/manual, logo/, lib/picoc/,
+case/models/), con il passaggio all'altra lingua in testa (🇬🇧 · 🇮🇹). **Quando se ne cambia uno si aggiorna anche
+l'altro.** Anche cartelle e file in case/ sono in inglese (`Main box/main_box.scad`, `C3 node/`, `Motor node/`,
+`S3 camera/`, `Common/`, `models/`, `photos/`, file `_print.3mf` da caricare su git, `_bottom/_lid` locali). Restano
+italiani: codice (src/, lib/, ambienti PlatformIO), commenti, parametri e valori dei Customizer degli .scad.
+
+**Pagine web in due lingue** (2026-11-28, richiesta dell'utente): la pagina dell'ESP rete e quella della telecamera
+si possono vedere in italiano o in inglese (*Impostazioni → Lingua*, salvata nel browser in localStorage "lang"; di
+serie la lingua del browser; la pagina dell'ESP rete la passa alla telecamera con `&lang=` nel link). Il sorgente
+resta scritto in italiano: dizionario `EN` (chiave = testo italiano esatto, `{0}` = valori, `"testo|contesto"` per
+due traduzioni dello stesso testo), testi fissi tradotti da soli (`translateStatic`), testi del codice con `T()`,
+blocchi lunghi doppi con `data-l="it"/"en"`. Il firmware manda gli avvisi sempre in italiano (gli stessi vanno
+all'HMI): la pagina li traduce con le espressioni regolari di `SRV` / `tr()`. **Quando si aggiunge o cambia un testo
+della pagina o un messaggio dell'ESP rete (notify, msgTo, reqFail, otaAbort...) si aggiorna anche EN o SRV.**
+HMI e console seriale restano in italiano.
+
+### Logo (2026-11-28, scelto dall'utente)
+- Cartella `logo/` (descrizione in logo/README.it.md, generatore `logo/genera.py` con Space Grotesk Bold in tracciati).
+  Simbolo = "rete di nodi a forma di casa" (5 nodi blu petrolio, ESP rete arancio al centro), **invariato**; nome
+  "ESP-NOW Home" con il simbolo WiFi dritto **sulla riga** (appoggiato alla linea di base, alto come le maiuscole),
+  simbolo **all'inizio** della scritta. Colori: blu petrolio #0E7C86 (scuro #3FB8C1), arancio #F28C28, testo #14272A.
+- Pagina web coerente: favicon/apple-touch-icon in `data/`, simbolo nell'intestazione, logo completo nell'accesso,
+  neutri tendenti al blu petrolio, arancio = acceso, blu petrolio = pulsanti principali.
+- Schermate del README in `docs/screenshot/`, fatte da `tools/screenshot.py`: Playwright + Chromium con un ESP rete
+  **simulato** (WebSocket e foto della telecamera finti, dispositivi di esempio): niente dati reali, niente token
+  consumati sull'ESP rete vero. Da rifare quando la pagina cambia in modo visibile.
+- Corretto il 2026-11-28 (trovato con le schermate): la finestra della telecamera alla prima apertura restava nera
+  (setCamLive prima di showModal), link "Archivio" blu del browser, IP spezzato a metà, "Movimento"/"adesso" attaccati.
+
+### Dettagli fissati nella fase 1 (codice in `lib/protocol`)
+- Messaggio: `MsgHeader` 9 byte in chiaro (autenticato come AAD) | payload | tag GCM 8 byte.
+  HELLO e PAIR_OK in chiaro, tutto il resto **AES-128-GCM** tramite API PSA Crypto
+  (pioarduino installa il core Arduino 4.0 con mbedtls 4: la vecchia API `mbedtls/gcm.h` non è più pubblica).
+- Nonce = direzione | tipo | nodeId | seq | "ENH1". Gli ACK portano nel campo seq il seq confermato.
+- Contatore di sequenza in NVS a blocchi da 1000 (`SeqCounter`): mai riusato, anche dopo un blackout.
+- Ricezione: seq > ultimo → esegui + ACK; seq = ultimo → duplicato (ACK perso), rimanda solo l'ACK;
+  seq < ultimo → replay, scartato. Il nodo salva l'ultimo seq eseguito in NVS.
+- Un solo messaggio in volo per direzione e nodo (l'ordine è garantito). Il nodo non manda heartbeat
+  mentre uno STATE è in volo. HEARTBEAT senza ACK; CMD e STATE con ACK.
+- Fase 1: la radio tiene il registro (id, MAC, chiave, tipo) in NVS e ha una console seriale.
+  Dalla fase 2 il registro passa all'ESP rete e la radio riceve le chiavi via UART.
+- Limiti noti: il PAIR_OK porta la chiave in chiaro (mitigato dalla finestra di 60 s; in futuro ECDH).
+  La radio tiene l'ultimo seq dei nodi solo in RAM: dopo un suo riavvio un replay è possibile.
+
+### Dettagli fissati nella fase 2
+- UART radio GPIO17 TX / GPIO16 RX ⇄ ESP rete (S3) GPIO18 RX / GPIO17 TX, GND comune (pin in `uart_msgs.h`).
+  I pin stampati TX/RX (UART0) restano liberi per caricamento e log.
+- `UartLink` (`lib/protocol/uart_link.*`): payload = sessione (2 byte casuali per avvio) | seq | dati;
+  ACK tipo 0, ritrasmissione dopo 20 ms fino a 5 volte, un pacchetto in volo, coda di 48.
+- Messaggi in `uart_msgs.h`. La radio inoltra sempre HELLO, STATE nuovi, HEARTBEAT ed esiti dei comandi (U_RESULT con tag);
+  la finestra di abbinamento, l'offline e i nomi li gestisce l'ESP rete.
+- ESP rete: registro in NVS (namespace "rete": id, MAC, chiave, tipo, canali, confermato, nome, stanza).
+  All'avvio e a ogni U_READY della radio manda U_PEER_SET di tutti i nodi + U_PEER_SYNC, poi CMD_GET ai relè.
+  Chiavi generate con WiFi acceso (RNG hardware). La console seriale dei comandi è passata dalla radio all'ESP rete.
+
+### Dettagli fissati nella fase 3
+- Firmware rete diviso in `core` (registro, radio, abbinamento), `web` (WiFi, HTTP, WebSocket), `console` (seriale).
+  I messaggi WebSocket passano da una coda FreeRTOS: il core gira solo nel task di loop().
+- WiFi: credenziali in NVS (namespace "web"). Senza rete salvata o senza collegamento per 30 s si accende la rete di
+  configurazione "ESP-NOW-Home" (password "espnowhome", portale captive su 192.168.4.1); da lì riprova il WiFi di casa
+  ogni 2 min se nessuno è collegato. Dopo il collegamento la rete di configurazione resta 2 min, poi si spegne.
+- Indirizzo fisso http://esp-now-home.local (mDNS). Pagina unica `data/index.html` (LittleFS, niente librerie esterne).
+- Niente confirm()/alert() nella pagina: i mini-browser dei portali captive li bloccano in silenzio.
+- Pagina (2026-11-27): impostazioni larghe fino a 640 px, una sezione per riquadro (.sect), campi affiancati che si
+  restringono (min-width:0), nessuna barra di scorrimento visibile (scrollbar-width:none / ::-webkit-scrollbar).
+  Dopo un otafs la pagina va ricaricata nel browser.
+- Niente avviso "PIN predefinito" sulla pagina (tolto il 2026-11-26 su richiesta dell'utente). Il PIN usato da
+  tools/ota.py: variabile ENH_PIN, altrimenti custom_ota_pin se presente, altrimenti il predefinito (vedi CLAUDE.local.md).
+- Accesso: PIN (predefinito 1234, 4-8 cifre) → token casuale salvato nel browser (max 8 in NVS); 5 errori = blocco 1 min.
+  Cambiare il PIN invalida tutti i token. Il protocollo WebSocket è descritto in testa a `src/rete/web.cpp`.
+
+### Dettagli fissati nella fase 4
+- Sensori in `src/sensori` (i relè restano in `src/nodi`), scheda `nologo_esp32c3_super_mini` (seriale su USB nativa).
+  Ambienti: nodo_sensori, nodo_pir, nodo_contatto (USB, sempre accesi) e *_batt (deep sleep). Collegamenti in testa al file:
+  AHT20 SDA 6 / SCL 7, PIR o reed su GPIO3 (solo GPIO0-5 svegliano il C3), batteria su GPIO4 con partitore 1 MΩ+1 MΩ.
+- Payload: TempHumState (T/U), BinaryState (PIR 1 = movimento, contatto 1 = aperto), batt_mV (0 = da rete).
+  T/U: invio se ±0,3 °C o ±2 % e comunque ogni 5 min. Batteria scarica sotto 3,4 V (avviso sulla pagina).
+- A batteria: niente heartbeat (lo STATE ogni 5 min fa da segno di vita, offline dopo 16 min); contatore di sequenza e
+  ultimi valori in memoria RTC; dopo l'ACK dello STATE il nodo ascolta 100 ms. HELLO con CAP_BATTERY → l'ESP rete
+  manda alla radio U_PEER_SET con PEER_SLEEPY: la radio tiene i comandi finché il nodo non parla (fino a 3 risvegli).
+- Registro dell'ESP rete con `caps` e 7 byte di riserva; il formato delle fasi 2-3 viene convertito all'avvio.
+- Reed a batteria: l'SDK in deep sleep mette di suo pull-up/pull-down opposti al livello di risveglio (con un reed si
+  vedrebbe solo la chiusura) → `custom_sdkconfig = CONFIG_ESP_SLEEP_GPIO_ENABLE_INTERNAL_RESISTORS=n`. Dal 2026-11-26, su
+  richiesta dell'utente, niente resistenze esterne: il firmware tiene il pull-up interno anche in deep sleep
+  (gpio_pullup_en + gpio_hold_en prima del sonno, gpio_hold_dis al risveglio; ~70 µA a porta chiusa).
+  Con 1 MΩ esterno: `-DSENSOR_PULLUP=0`. Rimozione di un nodo a batteria: tolto subito dal registro (va resettato a mano).
+- Super Mini a batteria: il LED rosso di alimentazione consuma ~1 mA, va tolto.
+- **Nodo "sensori" (NODE_SENSORS = 6, 2026-11-28)**, sostituisce nodo_temp (tipo 2, che l'ESP rete capisce ancora):
+  `src/sensori/rileva.*` riconosce all'avvio (a batteria solo all'avvio a freddo, elenco in RTC) tutti i sensori
+  collegati: I2C (GPIO6/7) AHT10/AHT20 (distinti dal CRC), SHT3x/SHT4x (0x44: serial 0x89 con CRC = SHT4x),
+  HTU21D/SHT21/Si7021 (registro utente), BMP280/BME280/BME680 (registro 0xD0), BH1750, SCD40/41 (non a batteria);
+  GPIO10 DS18B20 o DHT22/DHT11; GPIO1 MAX4466 (uscita a metà alimentazione anche con pull-up/pull-down).
+  Chip semplici con I2C diretto + CRC, Bosch/DS18B20/DHT con le librerie Adafruit/Dallas.
+  SensorsState = batt | count | Measure{kind, chip, int32}; una misura per tipo con priorità (SHT4x > SHT3x > HTU21D >
+  AHT > BME > ...); DS18B20 con un altro sensore di temperatura = M_TEMP2 ("sonda"). Rumore = valore efficace in % del
+  fondo scala (non dB), medio e picco nel periodo. Invio su variazione (0,3 °C, 2 %, 0,5 hPa, 10 % luce, 50 ppm,
+  5 punti di rumore) e ogni 5 min. ESP rete: rt.meas[], Node.measKinds (da spare, persistente), JSON `meas`, `sensors`,
+  `kinds`; temp/hum anche come prima. Automazioni: pressione, luce, co2, rumore, rumore_picco, aria, temperatura_sonda
+  (anche in PicoC). HMI: slot per ogni misura (enh:<id>/t|h|press|lux|co2|sound|gas|temp2), compilato dall'utente
+  con ESPHome il 2026-11-28: OK. Pagina provata con l'ESP rete simulato; sensori veri da provare.
+
+### Nodo motore (NODE_MOTOR = 7, 2026-11-28, provato dall'utente con 28BYJ-48 + ULN2003: abbinamento, taratura, uso OK)
+- `src/nodi/motore.h` (incluso da src/nodi/main.cpp, che ha gli agganci hwBegin/hwPoll/execCmd/buildState/printState/
+  persistState/buttonShort/consoleCmd anche per il relè), ambiente `nodo_motore` (C3 Super Mini).
+  28BYJ-48 + ULN2003: IN1-IN4 su GPIO4,5,6,7 (`MOTOR_PINS`); switch (NO verso GND, pull-up) chiuso GPIO3, aperto GPIO10.
+- Mezzo passo (4096/giro), passi da esp_timer one-shot (non dal loop), bobine spente da fermo. **Accelerazione costante**
+  (v = sqrt(200² + 2·500·s), come AccelStepper; la curva a S provata il 2026-11-28 sembrava "esitare" agli estremi;
+  con l'accelerazione costante l'utente lo trova fluido: "perfetto"),
+  velocità 50-1000 (predefinita 600); frenata di ■ calcolata dalla velocità attuale. STATE ogni 2 s durante il moto.
+  Posizione in NVS a ogni arresto; flag "moving" in NVS durante il moto: blackout in moto → posizione incerta.
+- **Finecorsa scelti dalla pagina** (NVS "ends": 0 nessuno, 1 chiuso, 3 chiuso+aperto; CAL_ENDS): agli estremi il
+  motore prosegue fino allo switch (margine 1/5 della corsa, min 400 passi; se non arriva → incerta). Accostamento:
+  velocità scelta fino a 300 passi dalla fine nota, poi 200 passi/s. Ricerca lenta (250) per CAL_AUTO (chiuso poi
+  aperto, misura la corsa; max 50 giri; con il solo switch del chiuso trova solo lo 0 %, pulsante "Trova lo 0 %
+  (finecorsa)") e per il ritorno sul chiuso all'avvio dopo un blackout. CAL_REVERSE inverte.
+  Flag MF_END_OPEN/MF_AT_CLOSED/MF_AT_OPEN/MF_AUTOCAL: la pagina mostra gli switch premuti anche se non in uso.
+- CMD_JOG: canale bit 0 = indietro, bit 1 = quarti di giro (fino a 64 giri per comando); pressioni ripetute si sommano.
+- Comandi: CMD_MOVE (0-100 %), CMD_STOP (frenata di ~40 passi), CMD_JOG (canale = verso, valore × 16 passi, senza
+  limiti), CMD_CALIB (CAL_ZERO "qui è chiuso", CAL_MAX "qui è aperto": fissa la corsa e inverte il verso se è dall'altra
+  parte, CAL_SPEED, CAL_RESET). CMD_SET 1/0 = apri/chiudi del tutto, CMD_TOGGLE = all'altro capo o stop (tasto BOOT,
+  HMI, Alexa acceso/spento). MotorState: pct, target, moving (0/1 apre/2 chiude), flags, pos, travel, speed; STATE
+  ogni secondo durante il moto.
+- ESP rete: rt.motor, JSON pos/target/moving/calibrated/uncertain/endstop/steps/travel/speed; WebSocket move {id,pct},
+  stop, jog {id,steps}, calib {id,what,value}; radioSync chiede lo stato anche ai motori. Automazioni muovi(n, pct)
+  (non rimanda se ci sta già andando, max un invio ogni 5 s), ferma, posizione (NAN), in_movimento (anche PicoC).
+  Alexa: luce dimmerabile, bri = posizione ("imposta la tenda al 30 %"), on/off = apri/chiudi.
+- Pagina: scheda con percentuale, stato, cursore (comando al rilascio), ▼ ■ ▲; Modifica → Taratura (±1 giro, ◀◀ ▶▶ =
+  ±1024, ◀ ▶ = ±128 passi, "Qui è chiuso", "Qui è aperto", finecorsa, Inverti verso, Taratura automatica, velocità,
+  ripristino) e riga "Switch" in diretta. HMI: slot interruttore con testo "apre 35 %" (stato "on:testo", il testo dopo
+  i due punti va sotto l'icona, hmi_slots.h), tocco = comando toggle (altro capo o stop); sensore "posizione".
+
+### Modulo relè ESP-01S (2026-11-28, scelta dell'utente: firmware dedicato, niente porting generale)
+- `src/esp01s/` (main.cpp + esp8266.h/.cpp), ambiente `nodo_esp01s` (platform espressif8266, esp01_1m,
+  eagle.flash.1m64.ld; lib/protocol ignorata, solo protocol.h incluso con -I). Per la basetta "ESP-01S Relay":
+  relè GPIO0 (RELAY_ACTIVE predefinito LOW, provato), LED blu GPIO2 lampeggia se non abbinato, tasto
+  facoltativo (-DBUTTON_PIN=3, allora seriale solo TX). Un canale, NODE_RELAY, HELLO con CAP_ESP8266 (0x08).
+- Stesso protocollo: ESP-NOW con espnow.h (ruolo COMBO, canale fisso), AES-128-GCM con BearSSL (br_gcm, tag
+  accorciato a 8 = primi 8 byte, come PSA), valori in file LittleFS (wear leveling), OTA con Update + ESP.restart().
+- Reset dell'abbinamento senza tasto: 3 accensioni di fila sotto i 5 s (contatore "boots" in LittleFS).
+- Carta d'identità ruolo "nodo8266": l'ESP rete (otaCheckId) vuole "nodo8266" per i nodi con CAP_ESP8266 e "nodo"
+  per gli altri; JSON dei nodi con `esp8266`; tools/ota.py sceglie i nodi giusti (define ESP01S).
+  Firmware ~318 KB su ~958 KB. **Provato dall'utente il 2026-11-28**: caricamento via CH340 (auto-reset OK),
+  abbinamento e comandi cifrati OK (BearSSL ⇄ PSA compatibili), OTA in 34 s OK (22 s con la finestra). Relè **attivo basso** (con HIGH
+  andava al contrario e sfarfallava all'avvio: GPIO0 alto al boot = relè spento, il firmware lo accendeva).
+  preinit() fissa il pin su "spento" prima di tutto, setup() lo rimette com'era.
+
+### Aggiornamento del firmware senza cavo (OTA)
+- Da PlatformIO (`tools/ota.py`, custom target): `pio run -e <ambiente> -t ota`, pagina `pio run -e rete -t otafs`.
+  Nodi: scelto da solo se ce n'è uno solo adatto, altrimenti `--upload-port <id o nome>` (o `ENH_ID`).
+  Indirizzo e PIN in `custom_ota_host` / `custom_ota_pin` ([env] di platformio.ini) o `ENH_HOST` / `ENH_PIN`.
+  Dalla pagina: Impostazioni → Aggiornamento del firmware (file .bin + dispositivo, barra di avanzamento).
+- HTTP sull'ESP rete: `POST /ota?dev=rete|fs|radio|<id>` (corpo = .bin, X-Token o X-Pin), `GET /ota/status`,
+  `GET /ota/devices`; WebSocket `{"evt":"ota"}` e comando `ota_abort`; console `ota [annulla]`.
+- ESP rete e pagina: scritte subito con Update (riavvio dopo 2 s). Radio e nodi: file in PSRAM (max 2 MB), poi a pezzi
+  con conferma: radio via UART (U_RADIO_OTA, 240 byte), nodi via radio (U_NODE_OTA → MSG_OTA cifrato, 228 byte).
+  Pacchetto OTA = op (BEGIN dimensione+MD5 / DATA offset+dati / END / ABORT); ricezione comune in `lib/protocol/ota_rx.*`.
+  Dal 2026-11-28 i DATA verso i nodi viaggiano a finestra (OTA_WIN_NODE = 4 in volo, la radio li accoda e li inoltra
+  appena arriva l'ACK): un pezzo non confermato o rifiutato con ACK_ERR_ARG fa ripartire dall'ultimo confermato
+  (rewind). Verso la radio un pezzo alla volta (con 8 in volo: 151 s, l'UART perde pacchetti durante le
+  cancellazioni della flash).
+  Pezzi ripetuti innocui; MD5 + verifica dell'immagine prima di attivarla; dopo 1 s di silenzio il dispositivo si riavvia.
+  Tag con bit 0x8000 = OTA. Un aggiornamento alla volta. Nodo a batteria: lo riceve al risveglio dopo il suo STATE
+  e resta sveglio (la radio lo considera sveglio per 2 s dopo ogni ACK OTA). Fermo da 30 s → annullato.
+- Carta d'identità `ENH_FW_ID("ruolo", tipo, batteria)` (protocol.h) in ogni firmware, stampata all'avvio: l'ESP rete
+  rifiuta un .bin di ruolo, tipo di nodo o alimentazione diversi. Firmware senza carta = compilato prima dell'OTA.
+- Il primo caricamento del firmware con l'OTA va fatto con il cavo. FW_VERSION = 2.
+
+### HMI (fase 5)
+- Scelta dell'utente: l'HMI resta **ESPHome** (pannello Guition ESP32-S3-4848S040, 480×480, LVGL, progetto `hmi-sala.yaml`
+  in HA `/config/esphome/`, cartella `esphome-modular-lvgl-buttons/` condivisa con `hmi_laboratorio_211.yaml`) e si collega
+  all'ESP rete con un componente esterno. Si compila e si aggiorna da ESPHome/HA, non da PlatformIO.
+- Sorgenti in `hmi/` di questo progetto (copiati in HA): `components/espnow_home/` (client WebSocket non bloccante nel loop
+  di ESPHome, PIN con `"session":false`), `pages/espnow_home.yaml` (pacchetto condiviso: vars enh_host, enh_pin, enh_relay
+  facoltativo, enh_room, enh_btn_row/enh_btn_col; serve $mdi_plus nel font mdi_icons_80),
+  `pages/espnow_home_esterno.yaml` (facoltativo: "Est" della schermata di blocco da un sensore ESP-NOW, var enh_outdoor), versioni modificate di `custom_components/hmi_slots.h` e `buttons/slot_button.yaml` (aggiunte ESP-NOW Home
+  dentro `#ifdef USE_ESPNOW_HOME`: l'HMI del laboratorio compila uguale). Copia di riferimento originale in `riferimenti/`.
+- Slot: elenchi ESP-NOW Home prima di quelli di HA, nomi "ESP · nome", id `enh:<nodo>/<canale|t|h|b>`.
+  Pagina "Aggiungi dispositivo" (Config → Aggiungi) con tastiera per il nome; stanza = enh_room.
+- Relè del pannello = **dispositivo WiFi** (CAP_WIFI = 0x04): abbinato come gli altri, comandi via WebSocket
+  (`dev_hello/dev_status/dev_cmd/dev_result/dev_state/dev_hb`, descritti in testa a web.cpp), offline alla chiusura del
+  WebSocket; niente radio, niente OTA di PlatformIO. "Dopo un blackout" salvato nelle preferenze ESPHome.
+- Inclusa in entrambi gli HMI (2026-11-26): sala (relè del pannello esposto, stanza Sala, "Aggiungi" in 0,1) e laboratorio
+  (stanza Laboratorio, "Aggiungi" in 0,2 perché 0,1 è il Termostato). Relè esposto in entrambi su richiesta
+  dell'utente; nel laboratorio è anche il relè della caldaia (gestione_termostato.yaml).
+- PIN in `secrets.yaml` di HA: `espnow_home_pin` (tra virgolette). ESP rete cercata come `esp-now-home.local` con mDNS asincrono
+  a ogni ricollegamento (segue i cambi di IP); un IP scritto in enh_host funziona lo stesso.
+- Prova di compilazione locale: ESPHome 2026.11.1 in un venv temporaneo, secrets finti. L'utente compila da HA.
+
+### Automazioni e casa (fase 6, prima parte)
+- Scelta dell'utente: automazioni **scritte in C++** (calcoli liberi, es. differenza tra due sensori), non regole a menu.
+  File dell'utente `src/rete/automazioni.cpp` (funzione `automazioni()`, 10 volte al secondo, niente delay), funzioni in
+  italiano documentate in `src/rete/auto_api.h`, motore in `src/rete/auto_engine.cpp`. Modifica → `pio run -e rete -t ota`.
+- API: letture per nome del dispositivo (temperatura, umidita, batteria, acceso, aperto, movimento, online, da_quanto;
+  NAN/false se mancante o offline), comandi (accendi/spegni solo se serve, max un invio ogni 5 s finché non conferma;
+  commuta; accendi_per con timer; avviso con anti-ripetizione 1 min), tempo (ora_valida, ora, minuto, giorno_settimana,
+  alle, tra), sole (dopo_alba(min), dopo_tramonto(min), buio(min), giorno(min), minuti_alba/tramonto), eventi
+  quando() (= appena(), nome preferito dall'utente)/ogni()/cambiato() con stato per punto del codice (__COUNTER__; azzerati quando l'ora diventa valida).
+  Nome sconosciuto → avviso sulla pagina (una volta).
+- Protezione: `enableLoopWDT()` (5 s) + contatore dei riavvii per crash/watchdog in RTC_NOINIT: 3 di fila → automazioni
+  disattivate (banner sulla pagina, `casa` in console) finché non si carica un firmware nuovo; azzerato dopo 2 min OK.
+- Casa (`src/rete/casa.*`): posizione in NVS "casa" (label, lat, lon) scelta dalla pagina (Impostazioni → Casa: 107
+  province con le coordinate del capoluogo, o lat/lon precise); NTP (pool.ntp.org, time.inrim.it) con TZ
+  CET-1CEST,M3.5.0,M10.5.0/3; alba/tramonto con l'algoritmo dell'Almanac for Computers (zenit 90,833°), verificato con una
+  città del nord Italia (25/11: 07:25 / 16:41). WebSocket: comando `casa`, evento `casa` (anche nello snapshot, con `auto`).
+- **Automazioni dalla pagina (2026-11-27, provate sull'ESP rete)**: C interpretato con PicoC v2.3.2 (BSD-3) in
+  `lib/picoc` (modifiche `#ifdef ENH_HOST`: solo ctype/math/stdbool/string, limite di istruzioni per giro
+  `PicocStepBudget`, divisione intera per zero → errore, build -std=gnu11; vedi lib/picoc/README.it.md). Strato in
+  `lib/picoc/src/platform_enh.c` (stesse funzioni di auto_api.h + isnan; parametri facoltativi letti dallo stack come la
+  printf di PicoC; quando/ogni/cambiato per riga+colonna; errori in italiano con la riga; checkCalls: ogni nome seguito
+  da "(" deve esistere anche se la riga non viene eseguita), ponte C↔C++ `enh_bridge.h` / auto_engine.cpp.
+  `src/rete/auto_script.*`: script in LittleFS /automazioni.c (conservato durante otafs: web.cpp lo tiene da parte e lo
+  riscrive), tick 10 Hz insieme ad automazioni(), errore in esecuzione → script fermato + avviso. Stack di loop() 32 KB.
+  HTTP `GET /auto`, `POST /auto?azione=verifica|salva` (verifica = interprete separato a secco); evento `script`.
+  Pagina: pulsante </> in alto, editor con numeri di riga, Verifica / Salva e attiva (Ctrl+S) / Annulla, aiuto.
+  Prova sul PC (picotest): un giro ~24 µs, memoria fissa ~11 KB dopo il primo caricamento.
+
+### Telecamera (fase 6, seconda parte) — passo 1: telecamera da sola
+- Hardware: ESP32-CAM AI-Thinker (PSRAM 4 MB, OV3660, microSD 1 bit per lasciare libero il flash GPIO4), ambiente
+  `camera` (board esp32cam, partizioni min_spiffs.csv per l'OTA). Interna. Funzioni scelte: diretta "quasi video",
+  foto periodiche su microSD con intervallo configurabile, archivio sfogliabile (raffiche su evento: più avanti).
+- `src/camera/`: camera.h (descrizione), foto.cpp (camera inizializzata a UXGA per poter scegliere qualsiasi risoluzione,
+  mutex sulle foto, task archivio: /AAAAMMGG/HH/HHMMSS.jpg allineate all'intervallo, pulizia per giorni e sotto il 10%
+  libero), http.cpp (esp_http_server: porta 80 pagina/foto/API/archivio/OTA con CORS; porta 81 /stream MJPEG, uno
+  spettatore, max 10 min), main.cpp (WiFi da NVS "cam", rete di configurazione "ESP-NOW-Home-Cam"/"espnowhome" come
+  l'ESP rete, NTP, mDNS esp-now-home-cam.local), pagina.h (pagina di prova e scelta del WiFi).
+- Chiave d'accesso camKey (vuota = libera): la imposterà l'ESP rete all'abbinamento (passo 2).
+- OTA: `pio run -e camera -t ota` → POST /api/ota (controlla chip ESP32 e carta d'identità "camera"); host in
+  custom_cam_host / ENH_CAM_HOST.
+- **2026-11-27: telecamera definitiva = ESP32-S3-CAM N16R8** (16 MB flash, 8 MB PSRAM AP_3v3, OV3660, CH343 sulla
+  presa COM, auto-reset non funziona: BOOT+RST per il primo caricamento). Ambiente `camera_s3` (-DCAM_BOARD_S3,
+  qio_opi, default_16MB, after_reset watchdog). Pin (schema Freenove ESP32-S3 WROOM CAM, confermato dal pinout
+  dell'utente): XCLK 15, SIOD 4, SIOC 5, Y9..Y2 16,17,18,12,10,8,9,11, VSYNC 6, HREF 7, PCLK 13, PWDN/RESET -1;
+  microSD CLK 39 CMD 38 D0 40. **Niente LED flash**: il pulsante Flash accende in bianco il LED RGB SK6812 su GPIO48; LED "IO2" su GPIO2 (spenti all'avvio).
+  WiFi -37 dBm, camera e microSD OK (IP in CLAUDE.local.md). /api/pin?n=&v= per provare i pin liberi.
+- Passo 2 (2026-11-27, provato dall'utente: abbinamento "Test_Telecamera" stanza SALA, scheda, diretta, archivio,
+  HMI; tutto OK. Dopo un aggiornamento della pagina va ricaricata nel browser): NODE_CAMERA = 5 ("telecamera"), dispositivo
+  WiFi. `src/camera/enh.cpp`: task con WiFiClient, ws://esp-now-home.local/ws (mDNS), dev_hello {mac,type 5,key} ogni
+  5 s finché non abbinata, dev_status → salva la chiave (camKey = chiave d'accesso a foto/diretta/archivio), dev_hb 60 s,
+  CMD_UNPAIR → dimentica la chiave. ESP rete: i comandi dev_* sono accettati anche senza PIN; accesso con PIN (HMI) o con
+  la chiave del registro (generata a caso all'abbinamento anche per i dispositivi WiFi, inviata in dev_status);
+  senza nessuno dei due il dispositivo è solo candidato. nodeJson: ip (remoteIP del WebSocket) e camKey (solo a chi ha il
+  PIN). Pagina: scheda con anteprima (aggiornata ogni 15 s), finestra con diretta (:81/stream), flash, link
+  "Archivio e impostazioni" alla pagina della telecamera con ?k=. HMI: telecamere ESP negli slot ("ESP · nome",
+  entità enh:<id>/c, URL calcolato all'apertura con hmi_slots::cam_url_of). Verificato: telecamera collegata all'ESP
+  rete e trovata nella ricerca. LED IO2 acceso solo durante la scrittura sulla microSD.
+- **Movimento (2026-11-27)**: scelta dell'utente: niente PIR né finecorsa, solo **confronto tra le foto senza AI**
+  (`src/camera/movimento.cpp`, nel task dell'archivio). Ogni 500 ms JPEG decodificata a 1/8 con esp_jpeg (RGB888) →
+  griglia 40×30 in grigi → confronto con lo sfondo (aggiornato 1/8 celle ferme, 1/64 cambiate), tolta la variazione
+  media di luminosità; variazione media > 35 = cambio di luce (sfondo rifatto, nessun allarme). Movimento = % celle
+  cambiate nella zona sopra la soglia (sensibilità 1-10) per 2 controlli di fila. Zona = griglia 8×6 (bit) disegnata
+  sulla pagina della telecamera. Raffica in /AAAAMMGG/EV/HHMMSS/NNN.jpg (1-2 foto/s, fino a durata s dopo l'ultimo
+  movimento, max 5 min), cancellata con il giorno. Impostazioni in NVS "mov" (MovConfig); API /api/movimento,
+  /api/eventi, /api/evento, /api/config?mov&sens&durata&fps&zona. ESP rete: dev_state {"motion":1|0|-1} →
+  hasBin/active della telecamera, `movimento("nome")` vale anche per le telecamere, scheda con Movimento/Nessun
+  movimento. Misurato: ~110 ms per analisi a 1024×768. tools/ota.py prende IP e chiave della telecamera dall'ESP rete
+  (/ota/devices con il PIN). Da provare dall'utente: taratura della sensibilità, raffica, automazione.
+
+### Alexa in locale (2026-11-27)
+- `src/rete/alexa.*`: l'ESP rete emula un bridge Philips Hue (come Espalexa): SSDP su 239.255.255.250:1900,
+  /description.xml e /api/<utente>/lights[/<id>[/state]] sulla porta 80 (handler AsyncWebHandler). Ogni canale di relè
+  visibile = luce "Dimmable light" (id Hue = id nodo × 10 + canale, uniqueid dal MAC del nodo), solo on/off; i comandi
+  passano dal task di loop (coda). Corpo PUT JSON o "modulo web" (il server lo mette nel parametro "body").
+- Protezione: spenta di serie (NVS "alexa"); solo gli IP autorizzati, aggiunti quando fanno una richiesta durante la
+  finestra "Collega un Echo" (5 min, chiudibile con "Basta così"); max 8, "Dimentica" dalla pagina; gli altri: 403.
+- Node.opts (era spare[0]): OPT_NO_ALEXA nasconde un relè (casella "Visibile su Alexa" in Modifica).
+- WebSocket: alexa {on}, alexa_link, alexa_link_stop, alexa_forget {ip}, alexa_dev {id, visible}; evento `alexa`.
+- Provata dal PC: SSDP, description, elenco luci, on/off (JSON e modulo), 403 per i non autorizzati.
+  **Provata dall'utente con il suo Echo il 2026-11-27: tutto OK** (ricerca e comandi vocali).
+
+### Accesso remoto (2026-11-28)
+- **Scelta definitiva: Tailscale su Home Assistant** (provato dall'utente dal telefono il 2026-11-28: funziona).
+  App Tailscale di HA: `advertise_routes: [192.168.1.0/24]` (prima era vuoto), `userspace_networking: false`,
+  `snat_subnet_routes: true` (gli ESP vedono le richieste arrivare dall'IP di HA), `accept_routes: false`;
+  route approvata nella console di Tailscale (Machines → HA → Edit route settings). Dal telefono: Tailscale acceso,
+  l'IP dell'ESP rete. Limite: senza Home Assistant acceso niente accesso remoto (allora c'è il piano B).
+- Piano B (spento il 2026-11-28, si riaccende se serve): server OpenVPN del router di casa (UDP, split tunnel "solo rete domestica") + DNS dinamico; dettagli in
+  CLAUDE.local.md. Il file client .ovpn dà accesso a tutta la LAN: mai nel progetto né per email.
+- Firmware verificato: nessun filtro per sottorete (vale per Tailscale e per i client OpenVPN); la pagina usa
+  `location.host` per il WebSocket e l'IP per le telecamere. Il blocco dopo 5 PIN sbagliati (1 min) vale già per
+  WebSocket e HTTP (/ota). Nessun port forwarding verso gli ESP: restano invisibili da internet.
+- Da remoto i nomi .local (mDNS) non si risolvono: usare gli IP (in CLAUDE.local.md).
+- Prenotazione DHCP dell'ESP rete fatta (2026-11-28); manca quella dell'Echo. OpenVPN del router spento il 2026-11-28.
+
+### Riavvio affidabile (`lib/protocol/riavvio.h`, riavvia())
+- ESP32-S3 N16R8 (ESP rete, telecamera S3): dopo esp_restart() a volte non ripartivano (caratteri a caso sulla seriale,
+  serviva togliere corrente). Si usa il watchdog RTC come `esptool --after watchdog-reset` (registri scritti a mano).
+  NON il deep sleep: con CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP il bootloader riparte con il firmware vecchio.
+  ESP_RST_WDT non conta come crash per le automazioni.
+- Dal 2026-11-28 anche ESP32 (radio) e C3 (nodi, ota_rx, UNPAIR dei sensori), per prevenzione: HAL `wdt_hal`
+  (RWDT, WDT_STAGE_ACTION_RESET_RTC, ~13 ms), se non scatta entro 500 ms → ESP.restart(). Provato sulla radio
+  (due OTA di fila, il secondo riavviato con il codice nuovo: ripartita, relè comandato attraverso di lei) e sul nodo
+  motore C3 (OTA ripartito da solo).
+
+### Altre funzioni (2026-11-28)
+- **App sul telefono = PWA** (scelta "senza complicazioni"): `data/manifest.json` (nome "ESP-NOW Home", breve "Casa",
+  icone icona-app-192/512) + meta apple-mobile-web-app-*; "Aggiungi a schermata Home" dall'indirizzo IP. Niente
+  service worker (serve HTTPS). Al ritorno in primo piano dopo > 20 s la pagina rifà il WebSocket. Android in HTTP:
+  a tutto schermo solo con chrome://flags → "Insecure origins treated as secure".
+- **Ventola della scatola** (`src/rete/ventola.*`): GPIO21 → modulo MOSFET HW-517, ventolina 3 cm 5 V o 12 V, pin alto
+  = accesa (`FAN_ACTIVE_HIGH`, da verificare). Temperatura interna dell'S3 (`temperatureRead()`, media mobile ogni 2 s).
+  Automatica 55/47 °C (almeno 1 min accesa), sempre accesa, spenta; NVS "fan"; sensore muto → accesa. Pagina:
+  Impostazioni → Ventola. WebSocket `fan`. A scheda all'aria: ~44 °C. La radio (ESP32) non ha un sensore affidabile.
+
+- **LED di stato** (`src/rete/led.*`, 2026-11-28, scelta dell'utente): RGB GPIO48 a luminosità bassa (24/255).
+  Priorità: OTA viola veloce · rete di configurazione blu lento · radio muta rosso che respira (1,5 s, luminosità piena 24/255) · automazioni disattivate giallo ·
+  abbinamento azzurro · tutto ok "respiro" verde ogni 10 s (1 s di dissolvenza, massimo 8/255: più tenue degli allarmi, richiesta dell'utente). radioAlive() = ACK UART negli ultimi 45 s; se la radio tace
+  da 20 s corePoll manda U_PING (0x18, nessuna risposta: la radio conferma ogni pacchetto prima di leggerlo, va bene
+  anche il firmware vecchio). Provato dall'utente il 2026-11-28: colori giusti.
+- **Battito** (2026-11-28): l'ESP rete manda {"evt":"hb","up"} ogni 5 s; la pagina fa lampeggiare il pallino a ogni
+  messaggio e, senza messaggi per 15 s, rifà il WebSocket. L'HMI ignora "hb".
+
+## Stato (2026-11-28)
+Fatto e provato su hardware: protocollo e radio, ESP rete (registro, abbinamento), pagina web, OTA di tutte le schede
+(anche dalla pagina), HMI su due pannelli, automazioni (C++ e dalla pagina), casa/NTP/alba-tramonto, telecamera S3
+(diretta, archivio, abbinamento), Alexa in locale, accesso remoto con Tailscale, contatto reed a batteria,
+nodo motore passo-passo (Super Mini, primo caricamento via USB su /dev/ttyACM0, taratura dalla pagina),
+relè ESP-01S (firmware dedicato ESP8266, OTA incluso), OTA a finestra verso i nodi, LED di stato.
+Prove fatte: stress 10000 comandi in 70 s senza perdite (latenza media 6,6 ms); OTA radio ~44 s, nodo C3 64 s (1 MB), ESP-01S 22 s (320 KB).
+Fatto ma non ancora provato con l'hardware vero: nodo sensori, PIR, ventola, app sul telefono, movimento
+della telecamera.
+
+## Punti aperti
+**Da provare (l'utente, quando ha l'hardware)**
+- Nodo sensori con i sensori veri (riga "Sensori: ..." del monitor seriale), anche `_batt`; PIR.
+- Nodo motore: finecorsa (scelta dalla pagina, taratura automatica,
+  accostamento), slot HMI con la posizione, Alexa "al 30 %", posizione incerta dopo un blackout in movimento.
+- Ventola: verso del modulo HW-517 ("Sempre accesa"), soglie a scatola chiusa.
+- Modulo relè ESP-01S: niente scatti all'accensione con RELAY_ACTIVE LOW, 3 accensioni rapide.
+- App sul telefono (iPhone / Android). Movimento della telecamera: sensibilità, raffica, automazione.
+- Automazioni: tramonto, accendi_per, avviso, protezione crash. LED RGB dell'ESP rete spento dopo un OTA.
+- Collegamento della batteria della Super Mini (manuale: + al pin 5V): confermare con il reed a batteria.
+
+**Da fare (software)**
+- **Scatola principale** (decisioni dell'utente 2026-11-28): su un ripiano; basetta millefori 70 × 90 × 1,5 mm
+  (dell'utente) con ESP rete e radio su pettini femmina (estraibili), UART/5 V/GND e HW-517 saldati sulla basetta;
+  UPS 18650 Type-C dentro (già usato dall'utente, nessun buco all'intervento); niente fori per USB, BOOT, RST;
+  guida di luce per il LED di stato dell'ESP rete; coperchio appoggiato con un bordo che lo centra, senza incastri
+  né viti per ora. Proposta: antenne agli angoli opposti verso l'esterno, cella lontana dalle antenne, ventola
+  estrattore in alto sul lato dell'ESP rete, feritoie in basso sul lato opposto, PETG (il PLA cede verso 55 °C).
+  Disegno parametrico `case/Main box/main_box.scad` (OpenSCAD installato; Customizer: parte, mostra_coperchio,
+  mostra_componenti, sezione). Misure in case/measurements.xlsx, foto in case/photos/. ESP rete = YD-ESP32-S3
+  (VCC-GND, 63,5 × 28 con l'antenna che sporge ~7 mm, 2 USB-C su un lato corto, LED RGB a ~10 mm dalle USB); radio =
+  DevKit 30 pin USB-C (53,3 × 28,5, fori 47 × 22). Antenne fuori dalla millefori (niente rame sotto). UPS = LX-2BUPS
+  (2 × 18650 in parallelo sotto il circuito, USB-C sul bordo a ~24 mm dal fondo, uscita UPS+/UPS− impostata a 5 V,
+  verificato dall'utente): tenuto da una culla di 4 angolari. Ventola 50 mm nel coperchio, dietro a sinistra.
+  Scatola ~116 × 138 × 46 mm. Portabatterie dal modello 3D dell'utente (case/models/LX-2BUPS.3mf, 2026-11-28):
+  77 × 41 mm, 7,8 mm dalla punta della USB-C, circuito a 21,4 mm dal fondo. Pettini femmina: 8,5 mm (standard, da
+  confermare). Spigoli arrotondati (spigolo_r 3,5) e smussati (1,2); logo inciso 0,6 mm sul coperchio (parametro
+  logo: inciso/rilievo/nessuno; il coperchio si stampa a faccia in giù, quindi inciso). Interruttore a bilanciere
+  dell'utente (2026-11-29: foro 6,6 × 19, cornice 10 × 21, profondo 20) sulla parete davanti a destra dell'UPS, in
+  verticale, parete assottigliata a 1,6 mm attorno; sul +5 V tra UPS+ e millefori (le celle si caricano anche da spento).
+  Coperchio (2026-11-29, richiesta dell'utente): 2 linguette 12 × 2 mm sul lato dietro (ventola) in finestre della
+  parete (gioco 0,6), ruota sullo spigolo interno della parete; la cima della parete dietro è scavata lungo il percorso
+  (module spazzata, 0-45°). Controllo: parte="urto" con apertura=N (vuoto = nessun urto; provato 5-45°). Sul lato
+  opposto (davanti, al centro) vite M3 × 10 in una colonnina a mensola sotto a 45° (proposta dell'utente, 2026-11-29;
+  verificato: nessun urto con UPS e apertura). Disegno **approvato dall'utente il 2026-11-29** (prima stampa = prova). Ventola
+  spostata dentro il bordo del coperchio (prima lo toccava di 1 mm). File da stampare: `openscad -o "case/Main box/main_box_<parte>.3mf" -D 'parte="scatola"'` (o coperchio).
+- **MiCS-5524** (sensore di gas CO/VOC, uscita analogica + pin di riscaldamento): è il "mcs5524" chiesto all'inizio,
+  scambiato per l'SCD40/41. Va aggiunto al nodo sensori (ADC, riconoscimento difficile: forse scelta da build_flags).
+- **Logo per i disegni 3D** (2026-11-28, richiesta dell'utente): `case/Logo/logo_enh.scad` (`use <../Logo/logo_enh.scad>`,
+  `logo_enh(largo)` simbolo + scritta, `logo_enh_simbolo(largo)`, 2D centrati: inciso o in rilievo con linear_extrude;
+  almeno 45 mm di larghezza) con `case/Logo/logo_text.svg`; per altri CAD `case/Logo/logo_enh_2d.svg` / `.dxf` (100 mm).
+- **Cartella case/** (ordinata dall'utente il 2026-11-29): una sottocartella per disegno (`Main box/`, poi
+  `S3 camera/`, nodi...), `Logo/`, `Common/` (parti riusabili), `models/` (modelli STEP di altri, fuori da git),
+  `ESP32-Cam tripod/` (treppiede Le_zap per la AI-Thinker, con l'orecchia per l'antenna dell'utente; fuori da git),
+  `photos/`, measurements.xlsx. I disegni usano `use <../Logo/...>`. Riordino del 2026-11-29 (con il permesso
+  dell'utente): cancellati "3D Schede" e "3D Componenti" (file pieni di zeri: copiati da una cartella sincronizzata
+  senza scaricarli) e i doppioni del modello dell'UPS in foto/ups. Mancano quindi ESP-01S e motore dell'utente.
+- **Antenna esterna** (2026-11-29, richiesta dell'utente: predisposizione su tutte le telecamere): `case/Common/antenna_mount.scad`,
+  foro 6,5 mm per SMA/RP-SMA da pannello (come l'orecchia dell'utente sulla scatola AI-Thinker), `antenna_orecchia()`
+  esterna o `antenna_foro()` + `antenna_rinforzo()` nella parete con pellicola sfondabile da 0,4 mm.
+- **Scatola della ESP32-S3-CAM** (2026-11-29, `case/S3 camera/s3_camera.scad`, da stampare e provare): la scheda
+  è uguale a quella dell'ESP rete (detto dall'utente) → misure dal modello YD-ESP32-S3.step. Guscio aperto dietro
+  (69 × 41,5 × 15,8) + retro con 4 viti M3 autofilettanti in colonnine accanto alla scheda; scheda stretta tra nervature
+  e bordo del retro (tasca a ponte da 24 mm per microSD e componenti); sede quadrata del modulo camera dietro al foro
+  dell'obiettivo (svasatura 45°); `obiettivo = "normale" | "grandangolo"` (moduli AliExpress: misure stimate, da
+  controllare); apertura per le 2 USB-C; logo sul fianco, simbolo davanti; orecchia per l'antenna e passaggio
+  sfondabile. Controllo urti con intersection(): nessuno. Stesso attacco a 2 dita stile
+  GoPro del treppiede Le_zap (si riusano base, braccio, bullone M5 e dado; attacco ridisegnato, non copiato), logo,
+  predisposizione per l'antenna esterna (sfondabile: la scheda dell'utente ha il WROOM-1 con **antenna stampata**,
+  niente IPEX; serve per una futura scheda -1U). Dalle foto (case/photos/cam): niente pettini saldati, modulo camera sul
+  flat appoggiato sulla schermatura del WROOM, antenna del modulo che sporge oltre il bordo (niente plastica spessa né
+  metallo lì), microSD sotto vicino all'antenna, 2 USB-C (UART, OTG) + BOOT/RST all'altro capo.
+- **Scatolina dei nodi C3** (decisa con l'utente il 2026-11-29; **USB e batteria approvate dall'utente lo stesso giorno**; versione USB DISEGNATA in `case/C3 node/c3_node.scad`,
+  68 × 38 × 30, da stampare e provare; manuale cap. 6): su un mobile. Millefori 13 × 25 fori con la C3 **capovolta sotto**
+  su pettini femmina (file i = 2 e 8, j = 1..8, USB verso j = 0; si toglie) e le prese **sopra** che escono dal
+  coperchio piatto (sporgono 0,5 mm); 4 viti M3 × 20 negli angoli; feritoie basse e uscite sul coperchio dal lato
+  della C3; fessura sotto per BOOT; dima 1:1 `c3_node_template.pdf/svg`; etichette e triangolino del VCC incisi; controllo
+  urti con il volume dell'intersezione = 0. Prese a 3 pin nell'ordine VCC, segnale, GND. In origine: dentro
+  solo la C3 Super Mini (pettini maschi saldati, senza base) su pettini femmina in una millefori
+  (fili + pull-up 4,7 kΩ del DS18B20). **Sensori fuori**, innestati direttamente in pettini femmina incastrati in fessure
+  della faccia sopra, all'estremità lontana dalla C3 (la scatola si scalda: i sensori di temperatura devono sporgere
+  in aria). Prese: 3 × I2C 4 pin VCC-GND-SCL-SDA (l'ordine dei moduli dell'utente; gli altri con cavetti Dupont),
+  1 × 3 pin DS18B20/DHT (GPIO10), 1 × 3 pin microfono (GPIO1), 1 × 3 pin PIR/reed (GPIO3). Antenna della C3
+  all'estremità opposta, USB-C sul lato corto. Variante a batteria: parte sotto più alta per la base con il
+  connettore della batteria + cella. **Fatta** (2026-11-29, `case/C3 node/c3_node_battery.scad`, 41 × 43 × 25):
+  LiPo piatta sotto la base (5 mm, detto dall'utente), base su 4 dentini; pin G-V-S **a vista** (scelta dell'utente:
+  sensori con Dupont F-F); sopra la C3 un ponte sorretto dai fianchi (tra pettini e C3 solo 1,7 mm: i Dupont della
+  fila vicina ci devono stare, verificato); spina JST sotto la cornice; tunnel per la USB-C; 4 viti M3 × 12. La base è la
+  "ESP32-C3 Expansion Board" (foto in case/photos/esp32 mini: pettini G-V-S a colori, piazzole B+/B−). Modello 3D
+  in case/models (Sketchfab, CC-BY-SA, scala 1 unità = 5,40 mm): base 22,8 × 37,8 × 1,6, pettini G-V-S maschi ai
+  due capi (8,8 mm sopra la base), C3 di traverso su pettini femmina (cima a 18,4 mm), USB-C e JST della batteria
+  sullo stesso lato lungo, 2 fori di fissaggio. Manca il tipo di batteria.
+- **Scatola del nodo motore** (richiesta dell'utente 2026-11-29; DISEGNATA lo stesso giorno, `case/Motor node/
+  motor_node.scad`, 73 × 49 × 33, da approvare): C3 sulla base di espansione con LiPo sotto (l'utente ha provato
+  più volte che la base con la batteria alimenta bene scheda e motore: nessuna modifica) + ULN2003 (35,1 × 31,5, fori
+  Ø3 a 30,24 × 26,36, connettore del motore 8 × 20 alto 8,75 a 6,5 mm dal bordo dei LED). **Niente distanziali
+  metallici** (l'utente non li ha): il modulo appoggia su 4 piedini stampati con perno e lo tengono giù nervature del
+  coperchio. Spina del motore da uno scasso ad angolo (intaglio nella parete + coperchio: i Dupont sui pin arrivano a
+  ~22 mm, il connettore a 12, quindi niente pozzo). Dupont F-F: GPIO4-7 → IN1-4, V/G → +/−; passaggio sfondabile
+  per i finecorsa; 4 viti M3 × 10. Urti: solo i perni nei fori del modulo (voluti).
+- **Logo anche sulla scatolina della ESP32-CAM AI-Thinker** (richiesta dell'utente 2026-11-29): è lo STL di Le_zap con
+  l'orecchia dell'antenna dell'utente (case/ESP32-Cam tripod): import() + logo inciso, file solo locale.
+- Altri case stampati in 3D (nodi, motore, telecamera): inventario in CLAUDE.local.md, misure e foto in case/;
+  modelli STEP delle schede in case/models/ (solo sul PC, fonti nel README). OpenSCAD → 3MF/STL; la prima stampa
+  di ogni case è una prova.
+- **OTA ancora più veloce** (interessa all'utente). Fatto il 2026-11-28: finestra di 4 pezzi verso i nodi (C3 da 95
+  a 64 s, ESP-01S da 34 a 22 s). Restano: rate ESP-NOW più alto (oggi 1 Mbps, meno portata), pezzi più grandi con
+  ESP-NOW v2 (len di MsgHeader e dell'UART è 1 byte: va cambiato il formato), radio con la scrittura in flash fuori
+  dal ricevitore UART (così anche lei può usare la finestra).
+- Possibili: velocità della ventola (PWM, se l'HW-517 lo regge), PAIR_OK con ECDH invece della chiave in chiaro.
+
+**Da fare (l'utente, rete di casa)**
+- Prenotazione DHCP dell'Echo nel router (Alexa autorizza gli Echo per IP). ESP rete: prenotata dall'utente il
+  2026-11-28. Telecamere: non serve (l'ESP rete legge il loro IP a ogni collegamento).
+
+**Da decidere quando servirà**
+- Schede definitive per radio e nodi. Quante telecamere, interne/esterne, intervallo delle foto.
+- microSD sull'ESP rete (storico sensori, registro eventi, copie degli script). Moduli che l'utente ha già: OpenLog
+  (SparkFun, scrive ciò che riceve su UART: solo registrazione, non rilegge), Deek-Robot "ID: 8122" e un modulo "v474"
+  (da guardare quando servirà: se sono moduli SPI, l'S3 legge e scrive i file direttamente).
+
+**Note pratiche**
+- Reed a batteria in progetto separato `reed_batt/` (custom_sdkconfig: core_dir ~/.platformio-reed, ~12 GB, prima
+  compilazione ~1 h; `pio run -d reed_batt -t ota`). PC da 8 GB: non compilare altro in parallelo ("internal compiler
+  error"; dopo un blocco rm -rf reed_batt/.pio/build).
+- Hardware provato: ESP32-CAM AI-Thinker con PSRAM difettosa (scartata); seconda ESP32-CAM OK (OV3660, 4 MB PSRAM) ma
+  WiFi scarso; telecamera definitiva ESP32-S3-CAM N16R8.
+- Firefox con DNS su HTTPS non risolve i nomi .local: usare l'IP.

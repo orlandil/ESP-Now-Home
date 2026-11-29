@@ -1,12 +1,12 @@
 // ESP-NOW Home — scatola della telecamera ESP32-S3-CAM (WROOM N16R8, stessa scheda dell'ESP rete + connettore flat)
-// per il treppiede di Le_zap (case/ESP32-Cam Trespolo): stesso attacco a 2 dita stile GoPro, si riusano base, braccio,
+// per il treppiede di Le_zap (case/ESP32-Cam tripod): stesso attacco a 2 dita stile GoPro, si riusano base, braccio,
 // bullone M5 e dado. L'attacco è ridisegnato qui con le misure prese dagli STL (non copiato).
 //
 // Com'è fatta: guscio aperto dietro (davanti: foro dell'obiettivo con la sede del modulo camera) + retro avvitato
 // con 2+2 viti autofilettanti M3 × 12 nelle colonnine agli angoli. La scheda sta con i componenti verso il davanti,
 // stretta tra le nervature del guscio e il bordo del retro; il modulo camera (sul suo cavetto flat) si infila nella
 // sede dietro al foro, con un pezzetto di biadesivo spesso o gommapiuma tra lui e la schermatura del modulo WROOM.
-// Misure della scheda dal modello 3D della YD-ESP32-S3 (case/modelli/YD-ESP32-S3.step).
+// Misure della scheda dal modello 3D della YD-ESP32-S3 (case/models/YD-ESP32-S3.step).
 //
 // Stampa: guscio a faccia in giù (davanti sul piatto, senza supporti); retro con le dita in alto: il suo lato interno
 // ha una tasca larga 24 mm che si stampa a ponte (la Ender la fa senza supporti).
@@ -65,7 +65,7 @@ L_out = L_in + 2 * parete; W_out = 2 * (mezzo + parete);
 echo(str("Scatola: ", L_out, " × ", W_out, " × ", z_fuori, " mm (più l'attacco)"));
 
 use <../Logo/logo_enh.scad>
-use <../Comune/attacco_antenna.scad>
+use <../Common/antenna_mount.scad>
 
 module tondo(x0, y0, x1, y1, r) { translate([x0 + r, y0 + r]) offset(r = r) square([x1 - x0 - 2 * r, y1 - y0 - 2 * r]); }
 

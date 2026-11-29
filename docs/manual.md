@@ -1,9 +1,9 @@
 # ESP-NOW Home — User manual
 
-🇮🇹 [Italiano](manuale.md) · 🇬🇧 English
+🇬🇧 English · 🇮🇹 [Italiano](manual.it.md)
 
 How to build, wire and use the system. For the technical details (protocols, design choices) see
-[`CLAUDE.en.md`](../CLAUDE.en.md).
+[`CLAUDE.md`](../CLAUDE.md).
 
 The web page and the camera page can be switched to English: **⚙ → Lingua → English** (chapter 12). The HMI panel
 and the serial console stay in Italian. This manual gives the Italian labels in **bold**, followed by their meaning in
@@ -160,7 +160,7 @@ The colour LED of the ESP rete (on the board, visible through the enclosure lid)
 
 ### The enclosure
 
-The 3D-printable design is in `case/Scatola principale/scatola_principale.scad` (open it with [OpenSCAD](https://openscad.org); in
+The 3D-printable design is in `case/Main box/main_box.scad` (open it with [OpenSCAD](https://openscad.org); in
 the *Customizer* panel you choose what to show or export). Inside: ESP rete and radio on a 90 × 70 mm perfboard
 (plugged into female headers, so they can be removed), the HW-517 fan module and an LX-2BUPS UPS with two 18650
 cells, which keeps the system running for a few hours during a power cut. The 50 mm fan is in the lid. The lid has two tabs
@@ -313,11 +313,11 @@ row says which chips it is using. Type `stato` (status) in the serial monitor to
 
 ### The small box (USB version)
 
-The design is in `case/Nodo C3/nodo_c3.scad`; the print files are `nodo_c3_fondo.3mf` and `nodo_c3_coperchio.3mf`
+The design is in `case/C3 node/c3_node.scad`; the print files are `c3_node_bottom.3mf` and `c3_node_lid.3mf`
 (lid face down). The board warms up, so **the sensors stay outside**: they plug into the sockets coming out of the
 lid and stand in the air, away from the C3.
 
-1. Cut a **13 × 25 hole** perfboard and print the template `nodo_c3_dima.pdf` at 100 %: drill the 4 corner holes to
+1. Cut a **13 × 25 hole** perfboard and print the template `c3_node_template.pdf` at 100 %: drill the 4 corner holes to
    3 mm (the screws).
 2. **Underneath** the perfboard solder two 8-pin female headers for the C3 (squares on the template); the C3 plugs in
    upside down, with the USB-C towards the marked edge.
@@ -336,8 +336,8 @@ lid and stand in the air, away from the C3.
 
 A module with its pins in a different order is connected to the socket with 4 female-female Dupont wires.
 
-**Battery version** (`case/Nodo C3/nodo_c3_batteria.scad`, files `nodo_c3_batteria_fondo.3mf` and
-`nodo_c3_batteria_coperchio.3mf`): the Super Mini sits on its expansion board ("ESP32-C3 Expansion Board"), the flat
+**Battery version** (`case/C3 node/c3_node_battery.scad`, files `c3_node_battery_bottom.3mf` and
+`c3_node_battery_lid.3mf`): the Super Mini sits on its expansion board ("ESP32-C3 Expansion Board"), the flat
 LiPo under the board (5 mm) with its plug in the JST. The G-V-S pins of the board stay **exposed** on both sides: the
 sensors are connected with female-female Dupont wires. A bridge passes over the C3; the USB-C is reached through the
 tunnel in the side. 4 M3 × 12 screws in the corners; for the BOOT button the lid comes off.
@@ -419,7 +419,7 @@ end stop it fixes itself at power-on (slowly), otherwise repeat the calibration.
 
 ### The box
 
-`case/Nodo motore/nodo_motore.scad`, files `nodo_motore_fondo.3mf` and `nodo_motore_coperchio.3mf` (lid face down).
+`case/Motor node/motor_node.scad`, files `motor_node_bottom.3mf` and `motor_node_lid.3mf` (lid face down).
 Inside: the C3 on its expansion board with the LiPo underneath and the ULN2003 module, which rests on 4 printed feet
 (no standoffs) and is held down by the lid. Wiring with female-female Dupont wires: GPIO4, 5, 6, 7 → IN1, IN2, IN3,
 IN4; V and G of the board → + and − of the module. The motor plug goes in through the **notch** at the top left (hold

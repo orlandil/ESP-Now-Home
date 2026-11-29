@@ -8,8 +8,8 @@
 //
 // Proporzioni: logo completo 676,2 × 128 (larghezza / altezza = 5,28), simbolo 128 × 128.
 // Larghezza consigliata: almeno 45 mm con l'ugello da 0,4 (sotto i tratti sottili spariscono); il solo simbolo da 12 mm.
-// Serve logo_testo.svg accanto a questo file. Per altri programmi CAD: logo_enh_2d.svg / .dxf (stesso disegno).
-// Rifatto da logo/logo.svg: se il logo cambia, rigenerare logo_testo.svg e controllare le coordinate qui sotto.
+// Serve logo_text.svg accanto a questo file. Per altri programmi CAD: logo_enh_2d.svg / .dxf (stesso disegno).
+// Rifatto da logo/logo.svg: se il logo cambia, rigenerare logo_text.svg e controllare le coordinate qui sotto.
 
 $fn = 48;
 
@@ -27,7 +27,7 @@ module logo_enh_simbolo(largo = 20) {
 
 // ---------------- Logo (coordinate di logo/logo.svg: 676,2 × 128, y verso l'alto) ----------------
 // OpenSCAD non importa i tratti degli SVG: il simbolo e il WiFi sono ridisegnati qui, la scritta (tracciati pieni)
-// arriva da logo_testo.svg.
+// arriva da logo_text.svg.
 module tratto(a, b, w) { hull() { translate(a) circle(d = w, $fn = 24); translate(b) circle(d = w, $fn = 24); } }
 module simbolo_2d() {
   function f(p) = [p[0], 128 - p[1]];
@@ -41,7 +41,7 @@ module simbolo_2d() {
 }
 module logo_2d() {
   simbolo_2d();
-  import("logo_testo.svg");
+  import("logo_text.svg");
   // simbolo WiFi: punto e tre archi di ±45° attorno a (12, 20), nel gruppo scalato del logo (y verso il basso)
   translate([621.30, 128 - 37.61]) scale([2.0698, -2.0698]) {
     translate([12, 20]) circle(r = 2.4, $fn = 24);
