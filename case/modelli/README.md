@@ -13,8 +13,10 @@ riscaricarli.
 | `28BYJ-48.step` | Motore passo-passo | [FreeCAD/FreeCAD-library](https://github.com/FreeCAD/FreeCAD-library) | vedi il repository | |
 | `ULN2003-driver.step` | Driver del motore | [escornabot/3dmodel](https://github.com/escornabot/3dmodel) | MIT | |
 | `LX-2BUPS.step` | UPS 2 × 18650 | GrabCAD, "lx-2bups-18650-12v" (scaricato dall'utente) | vedi GrabCAD | Versione 12 V: stesso circuito, uscita diversa |
+| `LX-2BUPS.3mf` | UPS 2 × 18650 | lo stesso modello salvato dall'utente in 3MF | vedi GrabCAD | Usato per le misure dei portabatterie |
+| `esp32-c3_supermini_board_with_expansion_shield.glb` (+ .zip glTF, .usdz) | ESP32-C3 Super Mini + base di espansione | [Sketchfab, EdwinSSHz](https://sketchfab.com/3d-models/esp32-c3-supermini-board-with-expansion-shield-18d97caeaaaf4d3eb7e2fae433d4762e) | CC-BY-SA 4.0 | Scala arbitraria: 1 unità = 5,40 mm (passo dei pin 0,47 = 2,54 mm). Base 22,8 × 37,8 × 1,6, Super Mini 23 × 18, alto 18,4 in tutto, JST batteria dal lato della USB-C |
 
-Mancano: ESP32-C3 SuperMini, ESP32-S3 CAM, basetta relè ESP-01S, HW-517 (si usano le misure del file Excel).
+Mancano: ESP32-S3 CAM (uguale alla YD-ESP32-S3 + connettore della camera), basetta relè ESP-01S, HW-517 (si usano le misure del file Excel).
 
 OpenSCAD non legge i file STEP: per vederli insieme alla scatola vanno convertiti in STL (per esempio con FreeCAD:
 apri il .step, seleziona il pezzo, File → Esporta → .stl) e importati con `import("file.stl");`.

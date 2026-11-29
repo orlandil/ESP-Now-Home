@@ -411,17 +411,81 @@ Done but not yet tested on real hardware: sensors node, PIR, fan, phone app, cam
   inside (already used by the user, no gap on switch-over); no holes for USB, BOOT, RST; light pipe for the ESP rete's
   status LED; lid resting on the box with a rim that centres it, no clips or screws for now. Layout: antennas at
   opposite corners facing out, cells away from the antennas, extractor fan at the top, vents low on the sides, PETG
-  (PLA softens around 55 °C). Parametric design `case/scatola_principale.scad` (OpenSCAD; Customizer: parte,
+  (PLA softens around 55 °C). Parametric design `case/Scatola principale/scatola_principale.scad` (OpenSCAD; Customizer: parte,
   mostra_coperchio, mostra_componenti, sezione). Measurements in case/misure_da_compilare.xlsx, photos in case/foto/
   (PC only). ESP rete = YD-ESP32-S3 (VCC-GND, 63.5 × 28 with the antenna sticking out ~7 mm, 2 USB-C on a short side,
   RGB LED ~10 mm from the USB end); radio = 30-pin DevKit USB-C (53.3 × 28.5, holes 47 × 22). Antennas outside the
   perfboard (no copper underneath). UPS = LX-2BUPS (2 × 18650 in parallel under the board, USB-C on the edge ~24 mm
   from the bottom, UPS+/UPS− output set to 5 V, verified by the user): held by a cradle of 4 corner pieces. 50 mm fan
-  in the lid, back left. Enclosure ~116 × 138 × 46 mm. To be checked: footprint of the battery holders (ups_base),
-  height of the female headers.
+  in the lid, back left. Enclosure ~116 × 138 × 46 mm. Battery holders from the user's 3D model
+  (case/modelli/LX-2BUPS.3mf, 2026-11-28): 77 × 41 mm, 7.8 mm from the tip of the USB-C, board 21.4 mm above the
+  bottom. Female headers: 8.5 mm (standard, to be confirmed). Rounded (spigolo_r 3.5) and chamfered (1.2) edges;
+  logo engraved 0.6 mm in the lid (parameter logo: inciso/rilievo/nessuno; the lid prints face down, so engraved).
+  The user's rocker switch (2026-11-29: hole 6.6 × 19, bezel 10 × 21, 20 deep) on the front wall right of the UPS,
+  vertical, wall thinned to 1.6 mm around it; on the +5 V between UPS+ and the perfboard (cells charge even when off).
+  Lid (2026-11-29, requested by the user): 2 tabs 12 × 2 mm on the back (fan) side into slots in the wall (0.6
+  clearance), it pivots on the inner edge of the wall; the top of the back wall is carved along the path (module
+  spazzata, 0-45°). Check: parte="urto" with apertura=N (empty = no collision; tested 5-45°). On the opposite side
+  (front, middle) an M3 × 10 screw in a wall-mounted post with a 45° underside (user's proposal, 2026-11-29; checked:
+  no collision with the UPS or when opening). Design **approved by the user on 2026-11-29** (first print = test). Fan moved inside the
+  lid's rim (it overlapped it by 1 mm). Print files:
+  `openscad -o "case/Scatola principale/scatola_principale_<part>.3mf" -D 'parte="scatola"'` (or coperchio).
 - **MiCS-5524** (CO/VOC gas sensor, analogue output + heater pin): it is the "mcs5524" asked for at the start, mistaken
   for the SCD40/41. To be added to the sensors node (ADC; hard to detect automatically: maybe chosen with
   build_flags).
+- **Logo for 3D drawings** (2026-11-28, requested by the user): `case/Logo/logo_enh.scad` (`use <../Logo/logo_enh.scad>`,
+  `logo_enh(width)` symbol + name, `logo_enh_simbolo(width)`, 2D and centred: engraved or raised with linear_extrude;
+  at least 45 mm wide) with `case/Logo/logo_testo.svg`; for other CAD programs `case/Logo/logo_enh_2d.svg` / `.dxf` (100 mm).
+- **case/ folder** (organised by the user on 2026-11-29): one subfolder per design (`Scatola principale/`, then
+  `Telecamera S3/`, nodes...), `Logo/`, `Comune/` (reusable parts), `modelli/` (other authors' STEP models, kept out
+  of git), `ESP32-Cam Trespolo/` (Le_zap tripod for the AI-Thinker, with the user's antenna ear; kept out of git),
+  `foto/`, misure_da_compilare.xlsx. Designs use `use <../Logo/...>`. Clean-up on 2026-11-29 (with the user's
+  permission): deleted "3D Schede" and "3D Componenti" (zero-filled files: copied from a synced folder without being
+  downloaded) and the duplicates of the UPS model in foto/ups. So the ESP-01S and the user's motor model are missing.
+- **External antenna** (2026-11-29, requested by the user: provision on every camera): `case/Comune/attacco_antenna.scad`,
+  6.5 mm hole for a panel SMA/RP-SMA (like the user's ear on the AI-Thinker box), external `antenna_orecchia()` or
+  `antenna_foro()` + `antenna_rinforzo()` in the wall with a 0.4 mm knock-out skin.
+- **ESP32-S3-CAM enclosure** (2026-11-29, `case/Telecamera S3/telecamera_s3.scad`, to be printed and tested): the
+  board is the same as the ESP rete one (said by the user) → measurements from YD-ESP32-S3.step. Shell open at the
+  back (69 × 41.5 × 15.8) + back plate with 4 M3 self-tapping screws in posts beside the board; board clamped between
+  ribs and the rim of the back plate (24 mm bridged pocket for microSD and components); square seat for the camera
+  module behind the lens hole (45° countersink); `obiettivo = "normale" | "grandangolo"` (AliExpress modules:
+  estimated sizes, to be checked); opening for the 2 USB-C; logo on the side, symbol on the front; antenna ear and
+  knock-out passage. Collision check with intersection(): none. Same 2-finger
+  GoPro-style mount as the Le_zap tripod (base, arm, M5 bolt and nut are reused; mount redrawn, not copied), logo,
+  provision for the external antenna (knock-out: the user's board has the WROOM-1 with a **printed antenna**, no IPEX;
+  it is for a future -1U board). From the photos (case/foto/cam): no headers soldered, camera module on its flex resting
+  on the WROOM shield, module antenna sticking out past the board edge (no thick plastic or metal there), microSD
+  underneath near the antenna, 2 USB-C (UART, OTG) + BOOT/RST at the other end.
+- **C3 node box** (agreed with the user on 2026-11-29; **USB and battery versions approved by the user the same day**; USB version DRAWN in `case/Nodo C3/nodo_c3.scad`, 68 × 38 × 30,
+  to be printed and tested; manual ch. 6): on a piece of furniture. 13 × 25 hole perfboard with the C3 **upside down
+  underneath** on female headers (rows i = 2 and 8, j = 1..8, USB towards j = 0; removable) and the sockets **on top**
+  coming out of the flat lid (0.5 mm proud); 4 M3 × 20 screws in the corners; low vents and outlets in the lid on the
+  C3 side; slot underneath for BOOT; 1:1 template `nodo_c3_dima.pdf/svg`; engraved labels and VCC triangle; collision
+  check with intersection volume = 0. 3-pin sockets in the order VCC, signal, GND. Originally: inside only the C3
+  Super Mini (male headers soldered, no base) on female headers on a perfboard
+  (wiring + 4.7 kΩ DS18B20 pull-up). **Sensors outside**, plugged straight into female headers fitted in slots on the
+  top face, at the end away from the C3 (the box warms up: temperature sensors must stick out into the air). Sockets:
+  3 × I2C 4-pin VCC-GND-SCL-SDA (the order of the user's modules; others with Dupont wires), 1 × 3-pin DS18B20/DHT
+  (GPIO10), 1 × 3-pin microphone (GPIO1), 1 × 3-pin PIR/reed (GPIO3). C3 antenna at the opposite end, USB-C on the
+  short side. Battery variant: taller bottom part for the base with the battery connector + cell: needs the base's
+  measurements and the battery type. **Done** (2026-11-29, `case/Nodo C3/nodo_c3_batteria.scad`, 41 × 43 × 25):
+  flat LiPo under the board (5 mm, said by the user), board on 4 corner ledges; G-V-S pins **exposed** (user's choice:
+  sensors on F-F Dupont wires); a bridge over the C3 held by the sides (only 1.7 mm between headers and C3: the Dupont
+  plugs of the nearest row must fit, checked); JST plug under the frame; tunnel for the USB-C; 4 M3 × 12 screws. The base is the "ESP32-C3 Expansion Board" (photos in
+  case/foto/esp32 mini: coloured G-V-S headers, B+/B− pads). 3D model in case/modelli (Sketchfab, CC-BY-SA, scale
+  1 unit = 5.40 mm): base 22.8 × 37.8 × 1.6, male G-V-S headers at both ends (8.8 mm above the base), C3 crosswise on
+  female headers (top at 18.4 mm), USB-C and battery JST on the same long side, 2 mounting holes. Battery type missing.
+- **Motor node box** (user's request 2026-11-29; DRAWN the same day, `case/Nodo motore/nodo_motore.scad`,
+  73 × 49 × 33, to be approved): C3 on the expansion board with the LiPo underneath (the user has tested several times
+  that the board with the battery powers board and motor well: no changes) + ULN2003 (35.1 × 31.5, Ø3 holes at
+  30.24 × 26.36, motor connector 8 × 20, 8.75 high, 6.5 mm from the LED edge). **No metal standoffs** (the user has
+  none): the module rests on 4 printed feet with pins and lid ribs hold it down. Motor plug through a corner notch
+  (cut in the wall + lid: Dupont plugs on the pins reach ~22 mm, the connector 12, so no well). Dupont F-F: GPIO4-7 →
+  IN1-4, V/G → +/−; knock-out passage for the limit switches; 4 M3 × 10 screws. Collisions: only the pins in the
+  module's holes (intended).
+- **Logo on the ESP32-CAM AI-Thinker box too** (user's request 2026-11-29): it is Le_zap's STL with the user's
+  antenna ear (case/ESP32-Cam Trespolo): import() + engraved logo, local file only.
 - Other 3D-printed enclosures (nodes, motor, camera): inventory in CLAUDE.local.md, measurements and photos in case/;
   STEP models of the boards in case/modelli/ (PC only, sources in its README). OpenSCAD → 3MF/STL; the first print of
   every enclosure is a test.

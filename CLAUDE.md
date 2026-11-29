@@ -398,15 +398,80 @@ della telecamera.
   guida di luce per il LED di stato dell'ESP rete; coperchio appoggiato con un bordo che lo centra, senza incastri
   né viti per ora. Proposta: antenne agli angoli opposti verso l'esterno, cella lontana dalle antenne, ventola
   estrattore in alto sul lato dell'ESP rete, feritoie in basso sul lato opposto, PETG (il PLA cede verso 55 °C).
-  Disegno parametrico `case/scatola_principale.scad` (OpenSCAD installato; Customizer: parte, mostra_coperchio,
+  Disegno parametrico `case/Scatola principale/scatola_principale.scad` (OpenSCAD installato; Customizer: parte, mostra_coperchio,
   mostra_componenti, sezione). Misure in case/misure_da_compilare.xlsx, foto in case/foto/. ESP rete = YD-ESP32-S3
   (VCC-GND, 63,5 × 28 con l'antenna che sporge ~7 mm, 2 USB-C su un lato corto, LED RGB a ~10 mm dalle USB); radio =
   DevKit 30 pin USB-C (53,3 × 28,5, fori 47 × 22). Antenne fuori dalla millefori (niente rame sotto). UPS = LX-2BUPS
   (2 × 18650 in parallelo sotto il circuito, USB-C sul bordo a ~24 mm dal fondo, uscita UPS+/UPS− impostata a 5 V,
   verificato dall'utente): tenuto da una culla di 4 angolari. Ventola 50 mm nel coperchio, dietro a sinistra.
-  Scatola ~116 × 138 × 46 mm. Da verificare: ingombro dei portabatterie (ups_base), altezza dei pettini femmina.
+  Scatola ~116 × 138 × 46 mm. Portabatterie dal modello 3D dell'utente (case/modelli/LX-2BUPS.3mf, 2026-11-28):
+  77 × 41 mm, 7,8 mm dalla punta della USB-C, circuito a 21,4 mm dal fondo. Pettini femmina: 8,5 mm (standard, da
+  confermare). Spigoli arrotondati (spigolo_r 3,5) e smussati (1,2); logo inciso 0,6 mm sul coperchio (parametro
+  logo: inciso/rilievo/nessuno; il coperchio si stampa a faccia in giù, quindi inciso). Interruttore a bilanciere
+  dell'utente (2026-11-29: foro 6,6 × 19, cornice 10 × 21, profondo 20) sulla parete davanti a destra dell'UPS, in
+  verticale, parete assottigliata a 1,6 mm attorno; sul +5 V tra UPS+ e millefori (le celle si caricano anche da spento).
+  Coperchio (2026-11-29, richiesta dell'utente): 2 linguette 12 × 2 mm sul lato dietro (ventola) in finestre della
+  parete (gioco 0,6), ruota sullo spigolo interno della parete; la cima della parete dietro è scavata lungo il percorso
+  (module spazzata, 0-45°). Controllo: parte="urto" con apertura=N (vuoto = nessun urto; provato 5-45°). Sul lato
+  opposto (davanti, al centro) vite M3 × 10 in una colonnina a mensola sotto a 45° (proposta dell'utente, 2026-11-29;
+  verificato: nessun urto con UPS e apertura). Disegno **approvato dall'utente il 2026-11-29** (prima stampa = prova). Ventola
+  spostata dentro il bordo del coperchio (prima lo toccava di 1 mm). File da stampare: `openscad -o "case/Scatola principale/scatola_principale_<parte>.3mf" -D 'parte="scatola"'` (o coperchio).
 - **MiCS-5524** (sensore di gas CO/VOC, uscita analogica + pin di riscaldamento): è il "mcs5524" chiesto all'inizio,
   scambiato per l'SCD40/41. Va aggiunto al nodo sensori (ADC, riconoscimento difficile: forse scelta da build_flags).
+- **Logo per i disegni 3D** (2026-11-28, richiesta dell'utente): `case/Logo/logo_enh.scad` (`use <../Logo/logo_enh.scad>`,
+  `logo_enh(largo)` simbolo + scritta, `logo_enh_simbolo(largo)`, 2D centrati: inciso o in rilievo con linear_extrude;
+  almeno 45 mm di larghezza) con `case/Logo/logo_testo.svg`; per altri CAD `case/Logo/logo_enh_2d.svg` / `.dxf` (100 mm).
+- **Cartella case/** (ordinata dall'utente il 2026-11-29): una sottocartella per disegno (`Scatola principale/`, poi
+  `Telecamera S3/`, nodi...), `Logo/`, `Comune/` (parti riusabili), `modelli/` (modelli STEP di altri, fuori da git),
+  `ESP32-Cam Trespolo/` (treppiede Le_zap per la AI-Thinker, con l'orecchia per l'antenna dell'utente; fuori da git),
+  `foto/`, misure_da_compilare.xlsx. I disegni usano `use <../Logo/...>`. Riordino del 2026-11-29 (con il permesso
+  dell'utente): cancellati "3D Schede" e "3D Componenti" (file pieni di zeri: copiati da una cartella sincronizzata
+  senza scaricarli) e i doppioni del modello dell'UPS in foto/ups. Mancano quindi ESP-01S e motore dell'utente.
+- **Antenna esterna** (2026-11-29, richiesta dell'utente: predisposizione su tutte le telecamere): `case/Comune/attacco_antenna.scad`,
+  foro 6,5 mm per SMA/RP-SMA da pannello (come l'orecchia dell'utente sulla scatola AI-Thinker), `antenna_orecchia()`
+  esterna o `antenna_foro()` + `antenna_rinforzo()` nella parete con pellicola sfondabile da 0,4 mm.
+- **Scatola della ESP32-S3-CAM** (2026-11-29, `case/Telecamera S3/telecamera_s3.scad`, da stampare e provare): la scheda
+  è uguale a quella dell'ESP rete (detto dall'utente) → misure dal modello YD-ESP32-S3.step. Guscio aperto dietro
+  (69 × 41,5 × 15,8) + retro con 4 viti M3 autofilettanti in colonnine accanto alla scheda; scheda stretta tra nervature
+  e bordo del retro (tasca a ponte da 24 mm per microSD e componenti); sede quadrata del modulo camera dietro al foro
+  dell'obiettivo (svasatura 45°); `obiettivo = "normale" | "grandangolo"` (moduli AliExpress: misure stimate, da
+  controllare); apertura per le 2 USB-C; logo sul fianco, simbolo davanti; orecchia per l'antenna e passaggio
+  sfondabile. Controllo urti con intersection(): nessuno. Stesso attacco a 2 dita stile
+  GoPro del treppiede Le_zap (si riusano base, braccio, bullone M5 e dado; attacco ridisegnato, non copiato), logo,
+  predisposizione per l'antenna esterna (sfondabile: la scheda dell'utente ha il WROOM-1 con **antenna stampata**,
+  niente IPEX; serve per una futura scheda -1U). Dalle foto (case/foto/cam): niente pettini saldati, modulo camera sul
+  flat appoggiato sulla schermatura del WROOM, antenna del modulo che sporge oltre il bordo (niente plastica spessa né
+  metallo lì), microSD sotto vicino all'antenna, 2 USB-C (UART, OTG) + BOOT/RST all'altro capo.
+- **Scatolina dei nodi C3** (decisa con l'utente il 2026-11-29; **USB e batteria approvate dall'utente lo stesso giorno**; versione USB DISEGNATA in `case/Nodo C3/nodo_c3.scad`,
+  68 × 38 × 30, da stampare e provare; manuale cap. 6): su un mobile. Millefori 13 × 25 fori con la C3 **capovolta sotto**
+  su pettini femmina (file i = 2 e 8, j = 1..8, USB verso j = 0; si toglie) e le prese **sopra** che escono dal
+  coperchio piatto (sporgono 0,5 mm); 4 viti M3 × 20 negli angoli; feritoie basse e uscite sul coperchio dal lato
+  della C3; fessura sotto per BOOT; dima 1:1 `nodo_c3_dima.pdf/svg`; etichette e triangolino del VCC incisi; controllo
+  urti con il volume dell'intersezione = 0. Prese a 3 pin nell'ordine VCC, segnale, GND. In origine: dentro
+  solo la C3 Super Mini (pettini maschi saldati, senza base) su pettini femmina in una millefori
+  (fili + pull-up 4,7 kΩ del DS18B20). **Sensori fuori**, innestati direttamente in pettini femmina incastrati in fessure
+  della faccia sopra, all'estremità lontana dalla C3 (la scatola si scalda: i sensori di temperatura devono sporgere
+  in aria). Prese: 3 × I2C 4 pin VCC-GND-SCL-SDA (l'ordine dei moduli dell'utente; gli altri con cavetti Dupont),
+  1 × 3 pin DS18B20/DHT (GPIO10), 1 × 3 pin microfono (GPIO1), 1 × 3 pin PIR/reed (GPIO3). Antenna della C3
+  all'estremità opposta, USB-C sul lato corto. Variante a batteria: parte sotto più alta per la base con il
+  connettore della batteria + cella. **Fatta** (2026-11-29, `case/Nodo C3/nodo_c3_batteria.scad`, 41 × 43 × 25):
+  LiPo piatta sotto la base (5 mm, detto dall'utente), base su 4 dentini; pin G-V-S **a vista** (scelta dell'utente:
+  sensori con Dupont F-F); sopra la C3 un ponte sorretto dai fianchi (tra pettini e C3 solo 1,7 mm: i Dupont della
+  fila vicina ci devono stare, verificato); spina JST sotto la cornice; tunnel per la USB-C; 4 viti M3 × 12. La base è la
+  "ESP32-C3 Expansion Board" (foto in case/foto/esp32 mini: pettini G-V-S a colori, piazzole B+/B−). Modello 3D
+  in case/modelli (Sketchfab, CC-BY-SA, scala 1 unità = 5,40 mm): base 22,8 × 37,8 × 1,6, pettini G-V-S maschi ai
+  due capi (8,8 mm sopra la base), C3 di traverso su pettini femmina (cima a 18,4 mm), USB-C e JST della batteria
+  sullo stesso lato lungo, 2 fori di fissaggio. Manca il tipo di batteria.
+- **Scatola del nodo motore** (richiesta dell'utente 2026-11-29; DISEGNATA lo stesso giorno, `case/Nodo motore/
+  nodo_motore.scad`, 73 × 49 × 33, da approvare): C3 sulla base di espansione con LiPo sotto (l'utente ha provato
+  più volte che la base con la batteria alimenta bene scheda e motore: nessuna modifica) + ULN2003 (35,1 × 31,5, fori
+  Ø3 a 30,24 × 26,36, connettore del motore 8 × 20 alto 8,75 a 6,5 mm dal bordo dei LED). **Niente distanziali
+  metallici** (l'utente non li ha): il modulo appoggia su 4 piedini stampati con perno e lo tengono giù nervature del
+  coperchio. Spina del motore da uno scasso ad angolo (intaglio nella parete + coperchio: i Dupont sui pin arrivano a
+  ~22 mm, il connettore a 12, quindi niente pozzo). Dupont F-F: GPIO4-7 → IN1-4, V/G → +/−; passaggio sfondabile
+  per i finecorsa; 4 viti M3 × 10. Urti: solo i perni nei fori del modulo (voluti).
+- **Logo anche sulla scatolina della ESP32-CAM AI-Thinker** (richiesta dell'utente 2026-11-29): è lo STL di Le_zap con
+  l'orecchia dell'antenna dell'utente (case/ESP32-Cam Trespolo): import() + logo inciso, file solo locale.
 - Altri case stampati in 3D (nodi, motore, telecamera): inventario in CLAUDE.local.md, misure e foto in case/;
   modelli STEP delle schede in case/modelli/ (solo sul PC, fonti nel README). OpenSCAD → 3MF/STL; la prima stampa
   di ogni case è una prova.

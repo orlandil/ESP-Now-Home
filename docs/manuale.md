@@ -155,11 +155,17 @@ Il LED colorato dell'ESP rete (sulla scheda, visibile dal coperchio della scatol
 
 ### La scatola
 
-Il disegno da stampare in 3D è in `case/scatola_principale.scad` (si apre con [OpenSCAD](https://openscad.org);
+Il disegno da stampare in 3D è in `case/Scatola principale/scatola_principale.scad` (si apre con [OpenSCAD](https://openscad.org);
 nel pannello *Customizer* si sceglie cosa vedere o esportare). Dentro: ESP rete e radio su una millefori 90 × 70 mm
 (innestate su pettini femmina, quindi estraibili), il modulo HW-517 della ventola e un UPS LX-2BUPS con due celle
-18650, che tiene acceso il sistema per qualche ora durante un blackout. La ventola da 50 mm è nel coperchio, che è
-solo appoggiato. Le antenne delle due schede sporgono dalla millefori, ai lati opposti della scatola.
+18650, che tiene acceso il sistema per qualche ora durante un blackout. La ventola da 50 mm è nel coperchio. Il coperchio ha due
+linguette sul lato dietro: si infilano nelle finestre della parete tenendolo inclinato, poi si abbassa il davanti;
+per aprirlo si toglie la **vite davanti** (M3 × 10 autofilettante, al centro), si solleva il davanti (ruota sul
+retro) e oltre una trentina di gradi si sfila. Le antenne delle due schede sporgono dalla millefori, ai lati opposti della scatola.
+
+**Interruttore di accensione** (sulla parete davanti, a destra): l'UPS non si spegne mai da solo, quindi c'è un
+interruttore a bilanciere (foro 6,6 × 19 mm, cornice 10 × 21). Va sul filo **+5 V tra l'uscita dell'UPS (UPS+) e la
+millefori**; il − resta collegato. Così a interruttore spento le celle continuano a caricarsi dalla USB-C.
 
 ## 5. Nodo relè
 
@@ -298,6 +304,37 @@ Scrivi `stato` nel monitor seriale per rifare la lettura.
 
 > I sensori si cercano **all'accensione**: dopo averne aggiunto o tolto uno, premi **RESET**.
 
+### La scatolina (versione USB)
+
+Il disegno è in `case/Nodo C3/nodo_c3.scad`; i file da stampare sono `nodo_c3_fondo.3mf` e `nodo_c3_coperchio.3mf`
+(coperchio a faccia in giù). La scheda scalda, quindi **i sensori stanno fuori**: si innestano nelle prese che escono
+dal coperchio e restano in aria, lontani dalla C3.
+
+1. Ritaglia una millefori di **13 × 25 fori** e stampa al 100 % la dima `nodo_c3_dima.pdf`: allarga a 3 mm i 4 fori
+   d'angolo (le viti).
+2. **Sotto** la millefori salda due pettini femmina da 8 per la C3 (quadratini della dima); la C3 si infila capovolta,
+   con la USB-C verso il bordo indicato.
+3. **Sopra** salda i pettini femmina delle prese (pallini; il pallino grande è il VCC, segnato anche sul coperchio
+   con un triangolino) e collegale alla C3:
+
+| Presa | Pin (dal VCC) | C3 |
+|---|---|---|
+| I2C × 3 | VCC, GND, SCL, SDA | 3V3, GND, GPIO7, GPIO6 (le tre prese in parallelo) |
+| 1W | VCC, segnale, GND | GPIO10, con una resistenza da 4,7 kΩ tra segnale e 3V3 |
+| MIC | VCC, segnale, GND | GPIO1 |
+| PIR | VCC, segnale, GND | GPIO3 (PIR o reed: firmware `nodo_pir` / `nodo_contatto`) |
+
+4. Chiudi con 4 viti autofilettanti **M3 × 20** (attraversano coperchio e millefori e si avvitano nelle colonnine).
+   Il pulsante BOOT si preme con uno stuzzicadenti dalla fessura sotto la scatola.
+
+Un modulo con i pin in un altro ordine si collega alla presa con 4 cavetti Dupont femmina-femmina.
+
+**Versione a batteria** (`case/Nodo C3/nodo_c3_batteria.scad`, file `nodo_c3_batteria_fondo.3mf` e
+`nodo_c3_batteria_coperchio.3mf`): la Super Mini sta sulla sua base di espansione ("ESP32-C3 Expansion Board"), la
+LiPo piatta sotto la base (5 mm) con la spina nel JST. I pin G-V-S della base restano **a vista** ai due lati: i
+sensori si collegano con cavetti Dupont femmina-femmina. Sopra la C3 passa un ponte; la USB-C si raggiunge dal tunnel
+sul fianco. 4 viti M3 × 12 agli angoli; per il pulsante BOOT si toglie il coperchio.
+
 ## 7. Sensore di movimento (PIR) e contatto porta
 
 Scheda ESP32-C3 Super Mini. Il segnale va su **GPIO3** (a batteria sveglia la scheda: servono GPIO0-5).
@@ -371,6 +408,15 @@ si sta muovendo). Con Alexa: "Alexa, apri / chiudi Tenda", "Alexa, imposta Tenda
 
 Se manca la corrente mentre il motore si muove, la posizione diventa **incerta** (lo dice la scheda): con il
 finecorsa del chiuso si risistema da solo all'accensione (piano), altrimenti rifai la taratura.
+
+### La scatola
+
+`case/Nodo motore/nodo_motore.scad`, file `nodo_motore_fondo.3mf` e `nodo_motore_coperchio.3mf` (coperchio a faccia
+in giù). Dentro: la C3 sulla base di espansione con la LiPo sotto e il modulo ULN2003, che appoggia su 4 piedini
+stampati (niente distanziali) e viene tenuto giù dal coperchio. Collegamenti con cavetti Dupont femmina-femmina:
+GPIO4, 5, 6, 7 → IN1, IN2, IN3, IN4; V e G della base → + e − del modulo. La spina del motore si infila dallo
+**scasso** in alto a sinistra (prendila di lato dall'intaglio nella parete); i fili dei finecorsa escono dal
+passaggio sfondabile. Coperchio con 4 viti autofilettanti M3 × 10.
 
 ## 9. Alimentazione a batteria
 

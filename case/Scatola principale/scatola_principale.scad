@@ -25,14 +25,17 @@ mostra_componenti = true;
 // Taglio a metà per vedere dentro (in "assemblato")
 sezione = false;
 
+use <../Logo/logo_enh.scad>   // logo del progetto (logo_enh, logo_enh_simbolo)
+
 /* [Misure] */
 
 // ---------------- Misure dei componenti (dal file Excel) ----------------
 millefori   = [90, 70, 1.5];
 ups         = [90, 42.5, 30];   // LX-2BUPS: circuito sopra 2 portabatterie 18650 (in parallelo), altezza totale
-ups_pcb_z   = 21;               // altezza del circuito dal fondo (= altezza dei portabatterie)
-ups_base    = [80, 41];         // ingombro dei portabatterie sotto il circuito (dalle foto: a filo dal lato UPS±,
-                                // il circuito sporge di ~10 mm dal lato della USB-C)
+ups_pcb_z   = 21.4;             // altezza del circuito dal fondo (modello 3D LX-2BUPS.3mf)
+ups_base    = [77, 41];         // ingombro dei 2 portabatterie sotto il circuito (modello 3D: 2 × 77 × 20,5)
+ups_base_da_usb = 7.8;          // inizio dei portabatterie dalla punta della USB-C (modello 3D: il circuito sporge
+                                // 6,7 mm dal lato USB-C e 4,8 mm dal lato UPS±; la USB-C sporge 1,1 mm dal circuito)
 esp_rete    = [56, 28.05, 11];  // YD-ESP32-S3 (VCC-GND): circuito; le 2 USB-C su un lato corto
 rete_antenna = 7;               // l'antenna del modulo sporge oltre il circuito, dal lato opposto alle USB
 esp_radio   = [53.3, 28.5, 5];  // ESP32 DevKit 30 pin, USB-C; antenna al capo opposto alla USB
@@ -41,10 +44,17 @@ hw517       = [34, 18, 11];
 ventola     = [50, 50, 11];
 ventola_fori = 40;              // interasse dei fori della ventola
 ventola_foro_d = 4.3;
+// Interruttore di accensione a bilanciere (l'UPS non ha un suo interruttore): va sul + dei 5 V tra l'UPS e la
+// millefori, così le celle continuano a caricarsi anche a sistema spento. Sulla parete davanti, a destra dell'UPS.
+interr_foro    = [6.6, 19];     // foro nel pannello (larghezza, altezza): montato in verticale
+interr_cornice = [10, 21];      // cornice che resta fuori
+interr_prof    = 20;            // profondità dietro al pannello
+interr_pannello = 1.6;          // parete assottigliata attorno al foro: gli scatti a molla tengono pannelli sottili
+interr_z       = 18;            // centro del foro dal fondo interno
 
 // ---------------- Da verificare sulle foto ----------------
 pettine_h   = 8.5;              // altezza dei pettini femmina su cui si innestano le schede
-usb_ups_z   = 1.6;              // centro della USB-C dell'UPS sopra il suo circuito (è sul bordo, a filo)
+usb_ups_z   = 1.2;              // centro della USB-C dell'UPS sopra il suo circuito (modello 3D: 24,2 mm dal fondo)
 usb_ups_foro = [13, 8];         // apertura per la spina USB-C (larghezza, altezza)
 led_da_usb  = 10;               // LED RGB dell'ESP rete: distanza dal bordo delle USB (dalle foto)
 led_spost   = 4;                // e spostamento dal centro, verso il retro della scatola
@@ -62,9 +72,33 @@ bordo_h  = 6;      // bordo del coperchio che entra nella scatola
 bordo_s  = 1.6;
 tolleranza = 0.4;
 coperchio_s = 2.4;
+spigolo_r = 3.5;  // raggio degli spigoli verticali, scatola e coperchio
+smusso   = 1.2;    // smusso dello spigolo in basso della scatola e di quello in alto del coperchio
 piede_d  = 10;
 piede_h  = 2;
 $fn = 48;
+
+/* [Linguette del coperchio] */
+// Due linguette sul lato dietro (quello della ventola) entrano in due finestre della parete: il coperchio si infila
+// inclinato, si abbassa davanti e da lì ruota come su una cerniera. Niente perni: giochi larghi per una stampante comune.
+linguette = true;
+linguetta_largo = 12;
+linguetta_s     = 2;     // spessore (in verticale)
+linguetta_gioco = 0.6;   // gioco per lato nella finestra
+linguetta_z     = 4;     // centro della linguetta sotto il bordo della scatola
+apertura = 0;            // solo per "assemblato": coperchio aperto di questi gradi, per controllare il movimento
+// Vite sul lato opposto alle linguette (davanti, al centro): colonnina a mensola nella parete, M3 × 10 autofilettante
+vite_davanti = true;
+vd_y   = 4;              // centro della vite dalla faccia interna della parete davanti
+vd_h   = 9;              // altezza della colonnina sotto il bordo della scatola
+
+/* [Logo sul coperchio] */
+// "inciso": logo scavato nel coperchio (si stampa bene a faccia in giù, come il coperchio è pensato).
+// "rilievo": logo in rilievo; a faccia in giù il coperchio poggerebbe solo sul logo: servono i supporti.
+logo = "inciso"; // [inciso, rilievo, nessuno]
+logo_largo = 95;   // larghezza di simbolo + scritta
+logo_prof  = 0.6;  // profondità (o altezza) del logo: 3 strati da 0,2
+logo_y     = 38;   // centro del logo dal bordo davanti (parte libera: la ventola e il LED sono dietro)
 
 /* [Hidden] */
 
@@ -76,7 +110,7 @@ int_z = max(ups[2] + spazio_sopra, alto_schede + spazio_sopra + ventola[2]);
 
 // Posizioni (angolo in basso a sinistra, coordinate interne)
 ups_pos = [0.5, gioco, 0];   // contro la parete sinistra: la spina deve arrivare alla USB-C
-ups_base_pos = [ups_pos[0] + ups[0] - ups_base[0], ups_pos[1] + (ups[1] - ups_base[1]) / 2, 0];
+ups_base_pos = [ups_pos[0] + ups_base_da_usb, ups_pos[1] + (ups[1] - ups_base[1]) / 2, 0];
 mf_pos  = [gioco + radio_sporge, gioco + ups[1] + stacco, colonna_mf];
 mf_top  = colonna_mf + millefori[2];
 radio_pos = mf_pos + [-radio_sporge, 3, millefori[2] + pettine_h];                      // antenna a sinistra, fuori dalla millefori
@@ -84,10 +118,31 @@ hw_pos    = mf_pos + [millefori[0] - hw517[0] - 1, 3 + (esp_radio[1] - hw517[1])
 rete_pos  = mf_pos + [millefori[0] - esp_rete[0], millefori[1] - esp_rete[1] - 3, millefori[2] + pettine_h]; // antenna a destra, fuori dalla millefori
 led_xy    = [rete_pos[0] + led_da_usb, rete_pos[1] + esp_rete[1] / 2 + led_spost];
 // ventola sopra la radio e la zona di riserva (a sinistra): lascia libero il LED dell'ESP rete per la guida di luce
-ventola_c = [ventola[0] / 2 + 1, int_y - ventola[1] / 2 - 1];
+// (dentro il bordo del coperchio, che occupa tolleranza + bordo_s dalle pareti)
+ventola_c = [ventola[0] / 2 + tolleranza + bordo_s + 0.5, int_y - ventola[1] / 2 - tolleranza - bordo_s - 0.5];
 
+// interruttore: in mezzo tra la fine dell'UPS e la parete destra
+interr_x = (ups_pos[0] + ups[0] + int_x) / 2;
+assert(int_x - (ups_pos[0] + ups[0]) >= interr_cornice[0] + 2, "niente spazio per l'interruttore accanto all'UPS");
+assert(interr_prof - interr_pannello < mf_pos[1], "l'interruttore tocca la millefori");
+linguette_x = [int_x * 0.2, int_x * 0.8];
+// asse attorno a cui ruota il coperchio: lo spigolo interno in cima alla parete dietro, dove il bordo del coperchio
+// appoggia quando si solleva il davanti (le linguette tengono giù il retro e, oltre ~25°, si sfilano)
+perno = [int_y, int_z];
 echo(str("Interno: ", int_x, " × ", int_y, " × ", int_z, " mm"));
 echo(str("Esterno: ", int_x + 2 * parete, " × ", int_y + 2 * parete, " × ", int_z + fondo + coperchio_s, " mm (senza piedini)"));
+
+// ---------------- Forme di base ----------------
+// rettangolo con gli angoli arrotondati, a partire da [0, 0]
+module tondo2d(x, y, r) { translate([r, r]) offset(r = r) square([x - 2 * r, y - 2 * r]); }
+// blocco con gli spigoli verticali arrotondati e gli spigoli in basso (sb) e in alto (sa) smussati
+module blocco(x, y, h, r, sb = 0, sa = 0) {
+  hull() {
+    if (sb > 0) translate([sb, sb, 0]) linear_extrude(0.01) tondo2d(x - 2 * sb, y - 2 * sb, max(r - sb, 0.5));
+    translate([0, 0, sb]) linear_extrude(h - sb - sa) tondo2d(x, y, r);
+    if (sa > 0) translate([sa, sa, h - 0.01]) linear_extrude(0.01) tondo2d(x - 2 * sa, y - 2 * sa, max(r - sa, 0.5));
+  }
+}
 
 // ---------------- Pezzi ----------------
 module colonnina(h, foro = 2.5) {
@@ -108,13 +163,19 @@ module scatola() {
     union() {
       // guscio
       difference() {
-        translate([-parete, -parete, -fondo]) cube([int_x + 2 * parete, int_y + 2 * parete, int_z + fondo]);
+        translate([-parete, -parete, -fondo]) blocco(int_x + 2 * parete, int_y + 2 * parete, int_z + fondo, spigolo_r, sb = smusso);
         cube([int_x, int_y, int_z + 1]);
       }
       // culla dell'UPS: 4 angolari attorno ai portabatterie (0,5 mm di gioco)
       for (cx = [0, 1], cy = [0, 1])
         translate([ups_base_pos[0] - 0.5 + cx * (ups_base[0] + 1), ups_base_pos[1] - 0.5 + cy * (ups_base[1] + 1), 0])
           mirror([cx, 0, 0]) mirror([0, cy, 0]) angolare();
+      // colonnina della vite davanti: a mensola sulla parete, sotto a 45° (si stampa senza supporti, resta sopra l'UPS)
+      if (vite_davanti) hull() {
+        translate([int_x / 2, vd_y, int_z - vd_h]) cylinder(d = 7, h = vd_h);
+        translate([int_x / 2 - 3.5, -0.01, int_z - vd_h]) cube([7, 0.01, vd_h]);
+        translate([int_x / 2 - 3.5, -0.01, int_z - vd_h - vd_y - 3.5]) cube([7, 0.01, 0.01]);
+      }
       // colonnine della millefori
       for (x = [millefori_fori_inset, millefori[0] - millefori_fori_inset],
            y = [millefori_fori_inset, millefori[1] - millefori_fori_inset])
@@ -123,9 +184,20 @@ module scatola() {
       for (x = [piede_d, int_x - piede_d], y = [piede_d, int_y - piede_d])
         translate([x, y, -fondo - piede_h]) cylinder(d = piede_d, h = piede_h + 0.01);
     }
+    if (vite_davanti) translate([int_x / 2, vd_y, int_z - vd_h + 1]) cylinder(d = 2.5, h = vd_h);
     // USB-C dell'UPS, parete sinistra
     translate([-parete * 2, ups_pos[1] + ups[1] / 2 - usb_ups_foro[0] / 2, ups_pcb_z + 1.6 + usb_ups_z - usb_ups_foro[1] / 2])
       cube([parete * 3, usb_ups_foro[0], usb_ups_foro[1]]);
+    // interruttore: foro e, dall'interno, parete assottigliata attorno (3 mm per lato per gli scatti)
+    translate([interr_x - interr_foro[0] / 2, -parete - 1, interr_z - interr_foro[1] / 2])
+      cube([interr_foro[0], parete + 2, interr_foro[1]]);
+    translate([interr_x - interr_foro[0] / 2 - 3, -(parete - interr_pannello), interr_z - interr_foro[1] / 2 - 3])
+      cube([interr_foro[0] + 6, parete, interr_foro[1] + 6]);
+    // finestre per le linguette del coperchio, parete dietro, e spazio per farlo ruotare
+    if (linguette) spazzata();
+    if (linguette) for (x = linguette_x)
+      translate([x - linguetta_largo / 2 - linguetta_gioco, int_y - 1, int_z - linguetta_z - linguetta_s / 2 - linguetta_gioco])
+        cube([linguetta_largo + 2 * linguetta_gioco, parete + 2, linguetta_s + 2 * linguetta_gioco]);
     // feritoie di aspirazione in basso sui due fianchi (tra UPS e millefori e sotto la millefori)
     for (x = [-parete - 1, int_x - 1], i = [0 : floor((stacco + millefori[1] - 10) / 5) - 1])
       translate([x, ups_pos[1] + ups[1] + 3 + i * 5, 2]) cube([parete + 2, 2.4, 12]);
@@ -146,12 +218,17 @@ module griglia(d) {
 module coperchio() {
   difference() {
     union() {
-      translate([-parete, -parete, 0]) cube([int_x + 2 * parete, int_y + 2 * parete, coperchio_s]);
+      translate([-parete, -parete, 0]) blocco(int_x + 2 * parete, int_y + 2 * parete, coperchio_s, spigolo_r, sa = smusso);
+      if (logo == "rilievo") translate([0, 0, coperchio_s - 0.01]) linear_extrude(logo_prof + 0.01) translate([int_x / 2, logo_y]) logo_enh(logo_largo);
       // bordo che entra nella scatola e la centra
       translate([tolleranza, tolleranza, -bordo_h]) difference() {
         cube([int_x - 2 * tolleranza, int_y - 2 * tolleranza, bordo_h]);
         translate([bordo_s, bordo_s, -1]) cube([int_x - 2 * tolleranza - 2 * bordo_s, int_y - 2 * tolleranza - 2 * bordo_s, bordo_h + 2]);
       }
+      // linguette: dal bordo dietro verso l'esterno, fino a 0,6 mm dalla faccia esterna della parete
+      if (linguette) for (x = linguette_x)
+        translate([x - linguetta_largo / 2, int_y - tolleranza - bordo_s, -linguetta_z - linguetta_s / 2])
+          cube([linguetta_largo, tolleranza + bordo_s + parete - 0.6, linguetta_s]);
       // tubetto della guida di luce del LED
       translate([led_xy[0], led_xy[1], -(int_z - alto_schede - 2)]) cylinder(d = 7, h = int_z - alto_schede - 2);
     }
@@ -160,9 +237,35 @@ module coperchio() {
     for (dx = [-1, 1], dy = [-1, 1])
       translate([ventola_c[0] + dx * ventola_fori / 2, ventola_c[1] + dy * ventola_fori / 2, -1])
         cylinder(d = 3.4, h = coperchio_s + 2);
+    if (logo == "inciso") translate([0, 0, coperchio_s - logo_prof]) linear_extrude(logo_prof + 1) translate([int_x / 2, logo_y]) logo_enh(logo_largo);
+    // vite davanti: foro svasato e intaglio nel bordo attorno alla colonnina
+    if (vite_davanti) {
+      translate([int_x / 2, vd_y, -1]) cylinder(d = 3.4, h = coperchio_s + 2);
+      translate([int_x / 2, vd_y, coperchio_s - 1.2]) cylinder(d1 = 3.4, d2 = 6.6, h = 1.21);
+      translate([int_x / 2 - 4.5, -1, -bordo_h - 1]) cube([9, vd_y + 4.5 + 1, bordo_h + 1]);
+    }
     // foro della guida di luce (ci va un tondino trasparente da 5 mm o un pezzo stampato in trasparente)
     translate([led_xy[0], led_xy[1], -int_z]) cylinder(d = 5.2, h = int_z + coperchio_s + 1);
   }
+}
+
+// ruota attorno alle linguette (coordinate della scatola)
+module ruota(a) { translate([0, perno[0], perno[1]]) rotate([-a, 0, 0]) translate([0, -perno[0], -perno[1]]) children(); }
+// spazio spazzato dalla parte dietro del coperchio (striscia sopra la parete e linguette) aprendolo fino a 45°:
+// si toglie dalla scatola, così il coperchio gira senza urtare la cima della parete
+module spazzata() {
+  pezzi = [[[-parete - 1, int_y - 3, int_z], [int_x + 2 * parete + 2, parete + 3.5, coperchio_s + 0.3]]];
+  for (a = [0 : 3 : 42]) {
+    hull() for (b = [a, a + 3]) ruota(b) translate(pezzi[0][0]) cube(pezzi[0][1]);
+    for (x = linguette_x) hull() for (b = [a, a + 3]) ruota(b)
+      translate([x - linguetta_largo / 2 - 0.3, int_y - tolleranza - bordo_s, int_z - linguetta_z - linguetta_s / 2 - 0.3])
+        cube([linguetta_largo + 0.6, tolleranza + bordo_s + parete - 0.6 + 0.3, linguetta_s + 0.6]);
+  }
+}
+
+// coperchio al suo posto, aperto di "a" gradi attorno alle linguette
+module coperchio_montato(a = 0) {
+  ruota(a) translate([0, 0, int_z]) coperchio();
 }
 
 // ---------------- Componenti (solo per controllare, in trasparenza) ----------------
@@ -178,13 +281,16 @@ module componenti() {
   color("red", 0.5) translate(hw_pos) cube(hw517);
   color("gray", 0.5) translate([ventola_c[0] - ventola[0] / 2, ventola_c[1] - ventola[1] / 2, int_z - ventola[2]]) cube(ventola);
   color("yellow") translate([led_xy[0], led_xy[1], rete_pos[2] + esp_rete[2]]) sphere(d = 3);
+  // interruttore: cornice fuori, corpo dentro
+  color("black") translate([interr_x - interr_cornice[0] / 2, -parete - 2, interr_z - interr_cornice[1] / 2]) cube([interr_cornice[0], 2, interr_cornice[1]]);
+  color("dimgray", 0.7) translate([interr_x - interr_foro[0] / 2, -parete, interr_z - interr_foro[1] / 2]) cube([interr_foro[0], interr_prof, interr_foro[1]]);
 }
 
 if (parte == "assemblato") {
   difference() {
     union() {
       color("whitesmoke") scatola();
-      if (mostra_coperchio) color("lightblue", 0.4) translate([0, 0, int_z]) coperchio();
+      if (mostra_coperchio) color("lightblue", 0.4) coperchio_montato(apertura);
     }
     if (sezione) translate([-50, int_y / 2, -50]) cube([500, 500, 500]);
   }
@@ -193,6 +299,9 @@ if (parte == "assemblato") {
   scatola();
 } else if (parte == "coperchio") {
   rotate([180, 0, 0]) coperchio();
+} else if (parte == "urto") {
+  // controllo: quello che il coperchio, aperto di "apertura" gradi, compenetra nella scatola (vuoto = nessun urto)
+  intersection() { scatola(); coperchio_montato(apertura); }
 } else if (parte == "stampa") {
   translate([0, 0, fondo + piede_h]) scatola();
   translate([int_x + 2 * parete + 10, int_y, coperchio_s]) rotate([180, 0, 0]) coperchio();

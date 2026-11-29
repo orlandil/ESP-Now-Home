@@ -13,6 +13,8 @@ La casa è fatta di nodi collegati; il nodo arancio al centro è l'ESP rete. Il 
 | `apple-touch-icon.png`, `icona-app-192.png`, `icona-app-512.png`, `icona-app.svg` | icona per la schermata Home del telefono / futura app |
 | `anteprima-social.png` | immagine di anteprima del repository su GitHub (1280×640) |
 
+Per i disegni 3D (case stampati): `case/Logo/logo_enh.scad` (OpenSCAD) e `case/Logo/logo_enh_2d.svg` / `.dxf`.
+
 Colori: blu petrolio `#0E7C86` (su scuro `#3FB8C1`), arancio `#F28C28`, testo `#14272A` (su scuro `#E4EEEF`).
 Carattere del nome: Space Grotesk Bold (licenza OFL), convertito in tracciati: non serve installarlo.
 

@@ -160,11 +160,17 @@ The colour LED of the ESP rete (on the board, visible through the enclosure lid)
 
 ### The enclosure
 
-The 3D-printable design is in `case/scatola_principale.scad` (open it with [OpenSCAD](https://openscad.org); in
+The 3D-printable design is in `case/Scatola principale/scatola_principale.scad` (open it with [OpenSCAD](https://openscad.org); in
 the *Customizer* panel you choose what to show or export). Inside: ESP rete and radio on a 90 × 70 mm perfboard
 (plugged into female headers, so they can be removed), the HW-517 fan module and an LX-2BUPS UPS with two 18650
-cells, which keeps the system running for a few hours during a power cut. The 50 mm fan is in the lid, which simply
-rests on the box. The antennas of the two boards stick out of the perfboard, on opposite sides of the enclosure.
+cells, which keeps the system running for a few hours during a power cut. The 50 mm fan is in the lid. The lid has two tabs
+on the back side: slide them into the slots in the wall holding the lid tilted, then lower the front; to open it,
+remove the **front screw** (M3 × 10 self-tapping, in the middle), lift the front (it pivots on the back) and past
+about thirty degrees it comes off. The antennas of the two boards stick out of the perfboard, on opposite sides of the enclosure.
+
+**Power switch** (on the front wall, on the right): the UPS never switches off by itself, so there is a rocker
+switch (hole 6.6 × 19 mm, bezel 10 × 21). It goes on the **+5 V wire between the UPS output (UPS+) and the
+perfboard**; the − stays connected. That way, with the switch off, the cells keep charging from the USB-C.
 
 ## 5. Relay node
 
@@ -305,6 +311,37 @@ row says which chips it is using. Type `stato` (status) in the serial monitor to
 
 > Sensors are searched **at power-on**: after adding or removing one, press **RESET**.
 
+### The small box (USB version)
+
+The design is in `case/Nodo C3/nodo_c3.scad`; the print files are `nodo_c3_fondo.3mf` and `nodo_c3_coperchio.3mf`
+(lid face down). The board warms up, so **the sensors stay outside**: they plug into the sockets coming out of the
+lid and stand in the air, away from the C3.
+
+1. Cut a **13 × 25 hole** perfboard and print the template `nodo_c3_dima.pdf` at 100 %: drill the 4 corner holes to
+   3 mm (the screws).
+2. **Underneath** the perfboard solder two 8-pin female headers for the C3 (squares on the template); the C3 plugs in
+   upside down, with the USB-C towards the marked edge.
+3. **On top** solder the female headers of the sockets (dots; the big dot is VCC, also marked on the lid with a small
+   triangle) and wire them to the C3:
+
+| Socket | Pins (from VCC) | C3 |
+|---|---|---|
+| I2C × 3 | VCC, GND, SCL, SDA | 3V3, GND, GPIO7, GPIO6 (the three sockets in parallel) |
+| 1W | VCC, signal, GND | GPIO10, with a 4.7 kΩ resistor between signal and 3V3 |
+| MIC | VCC, signal, GND | GPIO1 |
+| PIR | VCC, signal, GND | GPIO3 (PIR or reed: firmware `nodo_pir` / `nodo_contatto`) |
+
+4. Close it with 4 **M3 × 20** self-tapping screws (through lid and perfboard into the posts). The BOOT button is
+   pressed with a toothpick through the slot under the box.
+
+A module with its pins in a different order is connected to the socket with 4 female-female Dupont wires.
+
+**Battery version** (`case/Nodo C3/nodo_c3_batteria.scad`, files `nodo_c3_batteria_fondo.3mf` and
+`nodo_c3_batteria_coperchio.3mf`): the Super Mini sits on its expansion board ("ESP32-C3 Expansion Board"), the flat
+LiPo under the board (5 mm) with its plug in the JST. The G-V-S pins of the board stay **exposed** on both sides: the
+sensors are connected with female-female Dupont wires. A bridge passes over the C3; the USB-C is reached through the
+tunnel in the side. 4 M3 × 12 screws in the corners; for the BOOT button the lid comes off.
+
 ## 7. Motion sensor (PIR) and door contact
 
 An ESP32-C3 Super Mini board. The signal goes on **GPIO3** (on battery it wakes the board: GPIO0-5 are needed).
@@ -379,6 +416,15 @@ Alexa (Italian voice commands in this setup): "Alexa, apri / chiudi Tenda", "Ale
 
 If power is lost while the motor is moving, the position becomes **uncertain** (the card says so): with the closed
 end stop it fixes itself at power-on (slowly), otherwise repeat the calibration.
+
+### The box
+
+`case/Nodo motore/nodo_motore.scad`, files `nodo_motore_fondo.3mf` and `nodo_motore_coperchio.3mf` (lid face down).
+Inside: the C3 on its expansion board with the LiPo underneath and the ULN2003 module, which rests on 4 printed feet
+(no standoffs) and is held down by the lid. Wiring with female-female Dupont wires: GPIO4, 5, 6, 7 → IN1, IN2, IN3,
+IN4; V and G of the board → + and − of the module. The motor plug goes in through the **notch** at the top left (hold
+it from the side through the cut in the wall); the limit switch wires come out of the knock-out passage. Lid with 4
+M3 × 10 self-tapping screws.
 
 ## 9. Battery power
 
