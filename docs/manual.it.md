@@ -153,6 +153,39 @@ Il LED colorato dell'ESP rete (sulla scheda, visibile dal coperchio della scatol
 | Blu lento | Nessun WiFi: è accesa la rete di configurazione "ESP-NOW-Home" |
 | Viola veloce | Aggiornamento del firmware in corso |
 
+### Storico su microSD (facoltativo)
+
+Con una scheda microSD l'ESP rete tiene lo **storico delle misure** (ogni 5 minuti, più le medie orarie) e degli
+**eventi** (avvisi, dispositivi che vanno offline e tornano online, movimento, porte aperte e chiuse, batterie
+scariche, riavvii). La pagina li mostra come grafici ed elenchi, e tutto si può esportare in CSV.
+
+Serve un **modulo microSD SPI a 3,3 V** (piedini `3V3 CS MOSI CLK MISO GND`), **non l'OpenLog**: l'OpenLog scrive
+soltanto quello che riceve sulla seriale e non può rileggere i file.
+
+```
+  ESP rete (S3)            modulo microSD (3,3 V)
+ ┌─────────┐              ┌──────────┐
+ │ 3V3     ├──────────────┤ 3V3      │
+ │ GPIO10  ├──────────────┤ CS       │
+ │ GPIO11  ├──────────────┤ MOSI     │
+ │ GPIO12  ├──────────────┤ CLK      │
+ │ GPIO13  ├──────────────┤ MISO     │
+ │ GND     ├──────────────┤ GND      │
+ └─────────┘              └──────────┘
+```
+- Scheda formattata **FAT32** (fino a 32 GB lo sono già; quelle più grandi vanno riformattate).
+- La scheda si può togliere e rimettere a sistema acceso: l'ESP rete riprova ogni 30 s. **⚙ → Storico (microSD)**
+  dice se è pronta e quanto spazio resta; dalla console seriale: `storico`.
+- File (si aprono sul PC con Excel o LibreOffice: separatore `;`, virgola decimale):
+  `storico/eventi/2026-11.csv` (uno al mese), `storico/dati/<MAC>/2026-11-29.csv` (ogni 5 minuti, uno al giorno),
+  `storico/dati/<MAC>/ore-2026-11.csv` (minimo/media/massimo di ogni ora), `storico/dati/<MAC>/nome.txt` (nome del
+  dispositivo). Una cartella per dispositivo, con il nome del suo MAC: un dispositivo rimosso e riabbinato ritrova
+  il suo storico.
+- Con meno del 10 % libero si cancellano i giorni più vecchi dei dati da 5 minuti; medie orarie ed eventi restano.
+  Una scheda da 8 GB basta per molti anni.
+- Le misure si salvano solo quando l'ESP rete conosce l'ora (NTP); gli eventi dei primi secondi dopo un riavvio si
+  tengono da parte e si scrivono appena l'ora è nota.
+
 ### La scatola
 
 Il disegno da stampare in 3D è in `case/Main box/main_box.scad` (si apre con [OpenSCAD](https://openscad.org);
@@ -466,7 +499,13 @@ Un nodo a batteria va poi resettato a mano (RESET + BOOT 5 s) per poterlo riabbi
   - **Relè**: tocca l'interruttore. **Sensori**: temperatura e umidità in grande, le altre misure sotto.
   - **Motore**: posizione in %, cursore (parte quando lo rilasci), **▼ ■ ▲** = chiudi, ferma, apri.
   - **Telecamera**: anteprima; toccala per la diretta e l'archivio.
-- **</>** in alto: le automazioni. **⚙** : impostazioni (lingua, WiFi, casa, ventola, Alexa, PIN, aggiornamenti).
+- **📈** sulla scheda di un sensore (o di un dispositivo a batteria): lo **storico** delle misure, in grafici su 24 ore,
+  7 giorni, 30 giorni o un anno (passa con il dito o il mouse sul grafico per leggere i valori; su 30 giorni e un anno
+  la fascia chiara è l'intervallo minimo–massimo). **Esporta CSV** scarica i dati mostrati. Solo con la microSD
+  (capitolo 4).
+- **↺** in alto (solo con la microSD): lo **storico eventi**, mese per mese, con un filtro (avvisi, online e offline,
+  movimento e contatti) e l'esportazione CSV. Gli eventi nuovi compaiono con la finestra aperta.
+- **</>** in alto: le automazioni. **⚙** : impostazioni (lingua, WiFi, casa, storico, ventola, Alexa, PIN, aggiornamenti).
 - **Lingua**: *Impostazioni → Lingua* → Italiano o English. Vale per il browser in cui la scegli (ognuno può avere la
   sua); di serie segue la lingua del browser. Anche gli avvisi dell'ESP rete vengono tradotti. La pagina della
   telecamera, aperta da "Archivio e impostazioni", prende la stessa lingua (e ha la sua scelta in *Impostazioni*).
@@ -600,6 +639,7 @@ I nomi `.local` da fuori non funzionano.
 | | GPIO21 | ventola (modulo HW-517) |
 | | GPIO48 | LED di stato (RGB) |
 | | GPIO2 | LED della scheda (spento) |
+| | GPIO10 / 11 / 12 / 13 | microSD: CS / MOSI / CLK / MISO (facoltativa) |
 | **ESP radio** (ESP32) | GPIO17 → / GPIO16 ← | UART verso l'ESP rete (TX / RX) |
 | **Nodo relè** (C3 DevKitM-1) | GPIO4 (o `RELAY_PINS`) | relè |
 | | GPIO9 (BOOT) | tasto: breve = commuta, 5 s = dimentica |
@@ -624,6 +664,7 @@ I nomi `.local` da fuori non funzionano.
 | Il pallino accanto a "Casa" è grigio o non lampeggia | collegamento con l'ESP rete perso: aspetta qualche secondo (si ricollega da solo), poi ricarica |
 | `esp-now-home.local` non si apre | usa l'IP; su Firefox con "DNS su HTTPS" i nomi `.local` non vanno |
 | La pagina non si aggiorna dopo un aggiornamento | ricaricala (su telefono: chiudi e riapri l'app) |
+| Manca il pulsante ↺ e le schede non hanno 📈 | la microSD non è pronta: ⚙ → Storico (microSD) dice perché (scheda assente, non FAT32, collegamenti) |
 | Il dispositivo nuovo non compare | ricerca aperta (60 s)? Il nodo è già abbinato? Tieni BOOT 5 s e riprova |
 | Un nodo è "Non raggiungibile" | alimentazione, distanza dalla radio; a batteria guarda la tensione |
 | Il nodo sensori non trova un sensore | fili SDA/SCL invertiti? Alimentazione 3,3 V? Premi RESET dopo aver collegato |

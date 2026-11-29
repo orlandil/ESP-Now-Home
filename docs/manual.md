@@ -158,6 +158,39 @@ The colour LED of the ESP rete (on the board, visible through the enclosure lid)
 | Blue, slow | No WiFi: the "ESP-NOW-Home" configuration network is on |
 | Purple, fast | Firmware update in progress |
 
+### History on microSD (optional)
+
+With a microSD card the ESP rete keeps the **history of the measurements** (every 5 minutes, plus hourly averages) and
+of the **events** (warnings, devices going offline and back online, motion, doors opened and closed, low batteries,
+restarts). The page shows it as charts and lists, and everything can be exported as CSV.
+
+Use a **3.3 V SPI microSD module** (pins `3V3 CS MOSI CLK MISO GND`), **not the OpenLog**: the OpenLog only writes
+what it receives on its serial line and cannot read the files back.
+
+```
+  ESP rete (S3)            microSD module (3.3 V)
+ ┌─────────┐              ┌──────────┐
+ │ 3V3     ├──────────────┤ 3V3      │
+ │ GPIO10  ├──────────────┤ CS       │
+ │ GPIO11  ├──────────────┤ MOSI     │
+ │ GPIO12  ├──────────────┤ CLK      │
+ │ GPIO13  ├──────────────┤ MISO     │
+ │ GND     ├──────────────┤ GND      │
+ └─────────┘              └──────────┘
+```
+- Card formatted **FAT32** (cards up to 32 GB are FAT32 out of the box; larger ones must be reformatted).
+- The card can be removed and put back with the system on: the ESP rete tries again every 30 s. **⚙ → Storico
+  (microSD)** (Settings → History) shows whether it is ready and how much space is left; on the serial console:
+  `storico`.
+- Files (they open on a PC with Excel or LibreOffice: `;` separator, decimal comma):
+  `storico/eventi/2026-11.csv` (one per month), `storico/dati/<MAC>/2026-11-29.csv` (every 5 minutes, one per day),
+  `storico/dati/<MAC>/ore-2026-11.csv` (hourly min/average/max), `storico/dati/<MAC>/nome.txt` (device name).
+  One folder per device, named after its MAC: a device removed and paired again keeps its history.
+- With less than 10 % free space the oldest days of 5-minute data are deleted; hourly averages and events stay.
+  An 8 GB card holds many years.
+- Measurements are saved only once the ESP rete knows the time (NTP); the events of the first seconds after a
+  restart are kept and written as soon as the time is known.
+
 ### The enclosure
 
 The 3D-printable design is in `case/Main box/main_box.scad` (open it with [OpenSCAD](https://openscad.org); in
@@ -476,7 +509,13 @@ A battery node must then be reset by hand (RESET + BOOT 5 s) before it can be pa
   - **Relay**: tap the switch. **Sensors**: temperature and humidity in large type, the other measurements below.
   - **Motor**: position in %, slider (starts when you release it), **▼ ■ ▲** = close, stop, open.
   - **Camera**: preview; tap it for the live view and the archive.
-- **</>** at the top: the automations. **⚙**: settings (language, WiFi, home, fan, Alexa, PIN, updates).
+- **📈** on a sensor (or battery) card: the **history** of its measurements, as charts over 24 hours, 7 days, 30 days
+  or a year (move the finger or the mouse over a chart to read the values; over 30 days and a year the shaded band
+  is the minimum–maximum range). **Esporta CSV** (export CSV) downloads the data shown. Only with the microSD
+  (chapter 4).
+- **↺** at the top (only with the microSD): the **event history**, month by month, with a filter (warnings, online
+  and offline, motion and contacts) and the CSV export. New events appear while the window is open.
+- **</>** at the top: the automations. **⚙**: settings (language, WiFi, home, history, fan, Alexa, PIN, updates).
 - **Language**: *Impostazioni → Lingua* (Settings → Language) → Italiano or English. It applies to the browser where
   you choose it (each one can have its own); by default it follows the browser's language. The messages from the
   ESP rete are translated too. The camera page, opened from "Archive and settings", takes the same language (and has
@@ -614,6 +653,7 @@ from outside.
 | | GPIO21 | fan (HW-517 module) |
 | | GPIO48 | status LED (RGB) |
 | | GPIO2 | board LED (off) |
+| | GPIO10 / 11 / 12 / 13 | microSD: CS / MOSI / CLK / MISO (optional) |
 | **ESP radio** (ESP32) | GPIO17 → / GPIO16 ← | UART to the ESP rete (TX / RX) |
 | **Relay node** (C3 DevKitM-1) | GPIO4 (or `RELAY_PINS`) | relay |
 | | GPIO9 (BOOT) | button: short = toggle, 5 s = forget |
@@ -638,6 +678,7 @@ from outside.
 | The dot next to "Casa" is grey or does not blink | connection to the ESP rete lost: wait a few seconds (it reconnects by itself), then reload |
 | `esp-now-home.local` does not open | use the IP; in Firefox with "DNS over HTTPS" `.local` names do not work |
 | The page does not refresh after an update | reload it (on a phone: close and reopen the app) |
+| No ↺ button and no 📈 on the cards | the microSD is not ready: ⚙ → Storico (microSD) says why (card missing, not FAT32, wiring) |
 | The new device does not appear | search open (60 s)? Is the node already paired? Hold BOOT 5 s and try again |
 | A node is "Non raggiungibile" (unreachable) | power, distance from the radio; on battery check the voltage |
 | The sensors node does not find a sensor | SDA/SCL swapped? 3.3 V power? Press RESET after connecting |

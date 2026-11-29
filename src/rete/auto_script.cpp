@@ -1,5 +1,6 @@
 #include "auto_script.h"
 #include "core.h"
+#include "storico.h"
 #include <LittleFS.h>
 #include "enh_bridge.h"
 
@@ -76,8 +77,11 @@ void scriptTick() {
   if (!enh_script_tick(err, sizeof(err), &riga)) {
     stato.attivo = false;
     setErrore(err, riga);
-    if (riga) notify(true, "Automazioni della pagina fermate: riga %d: %s", riga, err);
-    else notify(true, "Automazioni della pagina fermate: %s", err);
+    char msg[300];
+    if (riga) snprintf(msg, sizeof(msg), "Automazioni della pagina fermate: riga %d: %s", riga, err);
+    else snprintf(msg, sizeof(msg), "Automazioni della pagina fermate: %s", err);
+    notify(true, "%s", msg);
+    storicoEvento(EV_ERRORE, -1, msg);
     uiAutoChanged();
   }
 }

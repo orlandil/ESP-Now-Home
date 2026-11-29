@@ -84,6 +84,8 @@ names are examples; the screenshots show the Italian interface (English can be c
 | <img src="docs/screenshot/pc-automazioni-scuro.png" alt="Automation editor"> | <img src="docs/screenshot/pc-aggiungi.png" alt="Add device"> |
 | **Camera** | **Settings** |
 | <img src="docs/screenshot/pc-telecamera.png" alt="Camera"> | <img src="docs/screenshot/pc-impostazioni.png" alt="Settings"> |
+| **History of a sensor** | **Event history** |
+| <img src="docs/screenshot/pc-storico.png" alt="Charts of a sensor"> | <img src="docs/screenshot/pc-eventi.png" alt="Event history"> |
 
 The screenshots are regenerated with `python3 tools/screenshot.py . docs/screenshot` (simulated ESP rete, no real
 data).
@@ -98,11 +100,17 @@ data).
 - **ESP radio** (ESP32): ESP-NOW only, forwards to the ESP rete over UART.
 - **ESP rete** (ESP32-S3): device registry, pairing, web page (WebSocket, PIN), automations in C++ or written from
   the page (PicoC interpreter), sunrise/sunset, local Alexa (Hue emulation), over-the-air updates (OTA) of every
-  board, enclosure fan driven by the chip temperature, status LED. The page can be installed on a phone as an app.
+  board, history of measurements and events on microSD (charts and CSV), enclosure fan driven by the chip
+  temperature, status LED. The page can be installed on a phone as an app.
 - **Cameras** (ESP32-S3-CAM): live view, periodic snapshots on microSD, archive, motion detection by comparing
   snapshots, bursts.
 - **HMI**: external component for ESPHome (`hmi/` folder).
-- **Enclosure**, 3D-printable, for ESP rete, radio, fan and 18650 UPS (`case/`, OpenSCAD).
+- **Enclosures**, 3D-printable (`case/`, parametric OpenSCAD): main box for ESP rete, radio, fan and 18650 UPS;
+  C3 node (USB and battery), motor node, S3 camera.
+
+<p align="center">
+  <img src="case/overview.png" alt="The 3D-printable enclosures, all at the same scale" width="800">
+</p>
 
 **How to build and use it** (wiring, first start, automations): [user manual](docs/manual.md).
 

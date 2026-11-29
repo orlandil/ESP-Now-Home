@@ -5,6 +5,7 @@
 // ota.cpp     aggiornamento del firmware di tutte le schede (via HTTP, UART ed ESP-NOW)
 // casa.cpp    posizione, ora (NTP) e alba/tramonto
 // alexa.cpp   Alexa in locale (bridge Philips Hue emulato): i relè come luci
+// storico.cpp storico su microSD: misure ogni 5 minuti ed eventi (grafici e CSV sulla pagina)
 // ventola.cpp ventolina della scatola (GPIO21, modulo HW-517) secondo la temperatura interna del chip
 // automazioni.cpp  le automazioni dell'utente (funzioni in auto_api.h, motore in auto_engine.cpp)
 #include <Arduino.h>
@@ -15,6 +16,7 @@
 #include "auto_script.h"
 #include "alexa.h"
 #include "ventola.h"
+#include "storico.h"
 
 // L'interprete delle automazioni della pagina (PicoC) è ricorsivo: lo stack di loop() passa da 8 a 32 KB
 SET_LOOP_TASK_STACK_SIZE(32 * 1024);
@@ -40,6 +42,7 @@ void setup() {
   fanBegin();   // subito: pin della ventola in uno stato definito
   autoBegin();  // controlla subito se l'ultimo riavvio è stato un crash
   casaBegin();
+  storicoBegin();  // l'evento "avvio" aspetta l'ora; la scheda la monta il suo task
   webBegin();   // prima: accende il WiFi, che serve anche come fonte di entropia per le chiavi
   coreBegin();
   scriptBegin();    // dopo webBegin (LittleFS)
@@ -55,6 +58,7 @@ void loop() {
   scriptPoll();
   alexaPoll();
   fanPoll();
+  storicoPoll();
   ledPoll();
   consolePoll();
   delay(1);

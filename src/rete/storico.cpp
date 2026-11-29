@@ -1,0 +1,443 @@
+#include "storico.h"
+#include "core.h"
+#include "casa.h"
+#include <SPI.h>
+#include <SD.h>
+#include <time.h>
+#include <Preferences.h>
+
+#define DIR_BASE        "/storico"
+#define CAMPIONE_MIN    5          // una riga di misure ogni 5 minuti
+#define MONTA_OGNI_MS   30000      // scheda assente o tolta: si riprova
+#define SPAZIO_OGNI_MS  600000     // controllo dello spazio libero
+#define LIBERO_MIN_PCT  10         // sotto: si cancellano i giorni più vecchi (file da 5 minuti)
+#define LIBERO_OK_PCT   12
+#define CODA_LEN        48
+#define MAX_ATTESA      16         // eventi arrivati prima che l'ora sia valida
+#define BIT_BATT        10         // colonna della batteria (dopo le MeasKind 1..9)
+#define N_COL           11
+
+// ============================================================
+// Task di scrittura
+// ============================================================
+enum Op : uint8_t { OP_APPEND, OP_SCRIVI };
+struct Riga {               // in PSRAM; il task di scrittura la libera
+  Op   op;
+  bool intest;              // scrive l'intestazione anche se il file esiste già
+  char path[64];
+  char hdr[360];            // intestazione (scritta sempre in un file nuovo)
+  char text[360];
+};
+
+static QueueHandle_t coda;
+static volatile bool montata = false;
+static volatile uint64_t totB = 0, liberoB = 0;
+static uint32_t persi = 0, scritte = 0;  // solo statistiche: una corsa tra i due task non fa danni
+static char errore[48] = "";      // ultimo problema della scheda
+static uint8_t tipoScheda = CARD_NONE;
+static uint64_t schedaB = 0;      // capacità della scheda (la partizione FAT può essere un po' più piccola)
+static char dal[12] = "";         // giorno più vecchio dei dati da 5 minuti (AAAA-MM-GG)
+static char dalMese[8] = "";      // mese più vecchio di medie orarie ed eventi (AAAA-MM)
+static volatile bool infoNuove = false;   // spazio ricalcolato: la pagina va aggiornata
+static uint32_t provaAt = 0;
+static bool primaProva = true;
+
+static void ensureDirs(const char* path) {
+  char d[64];
+  for (const char* p = path + 1; (p = strchr(p, '/')); p++) {
+    size_t n = p - path;
+    if (n >= sizeof(d)) return;
+    memcpy(d, path, n);
+    d[n] = 0;
+    if (!SD.exists(d)) SD.mkdir(d);
+  }
+}
+
+// Data dei file da 5 minuti: "AAAA-MM-GG.csv"
+static bool fileGiorno(const char* n) {
+  return strlen(n) == 14 && isdigit((uint8_t)n[0]) && n[4] == '-' && n[7] == '-' && !strcmp(n + 10, ".csv");
+}
+
+static void aggiornaSpazio() {
+  totB = SD.totalBytes();
+  uint64_t used = SD.usedBytes();
+  liberoB = totB > used ? totB - used : 0;
+}
+
+// Da quando c'è storico: il file da 5 minuti più vecchio e il mese più vecchio di medie orarie ed eventi
+static void calcolaDal() {
+  char g[12] = "", m[8] = "";
+  auto mese = [&](const char* ym) { if (!m[0] || strncmp(ym, m, 7) < 0) { strncpy(m, ym, 7); m[7] = 0; } };
+  File dati = SD.open(DIR_BASE "/dati");
+  if (dati) {
+    for (File d = dati.openNextFile(); d; d = dati.openNextFile()) {
+      if (!d.isDirectory()) continue;
+      for (File f = d.openNextFile(); f; f = d.openNextFile()) {
+        const char* n = f.name();
+        if (fileGiorno(n) && (!g[0] || strncmp(n, g, 10) < 0)) { strncpy(g, n, 10); g[10] = 0; }
+        else if (!strncmp(n, "ore-", 4) && strlen(n) == 15) mese(n + 4);
+      }
+    }
+  }
+  File ev = SD.open(DIR_BASE "/eventi");
+  if (ev) for (File f = ev.openNextFile(); f; f = ev.openNextFile()) if (strlen(f.name()) == 11 && isdigit((uint8_t)f.name()[0])) mese(f.name());
+  strlcpy(dal, g, sizeof(dal));
+  strlcpy(dalMese, m, sizeof(dalMese));
+}
+
+static void monta() {
+  provaAt = millis();
+  primaProva = false;
+  SD.end();
+  SPI.begin(SD_CLK_PIN, SD_MISO_PIN, SD_MOSI_PIN, SD_CS_PIN);
+  if (!SD.begin(SD_CS_PIN, SPI, 20000000, "/sd", 5, false) || SD.cardType() == CARD_NONE) {
+    SD.end();
+    strlcpy(errore, "nessuna scheda (o non FAT32)", sizeof(errore));
+    return;
+  }
+  if (!SD.exists(DIR_BASE)) SD.mkdir(DIR_BASE);
+  tipoScheda = SD.cardType();
+  schedaB = SD.cardSize();
+  aggiornaSpazio();
+  calcolaDal();
+  errore[0] = 0;
+  montata = true;
+  Serial.printf("microSD pronta: %.1f GB, liberi %.1f GB\n", totB / 1e9, liberoB / 1e9);
+}
+
+static bool scrivi(const Riga* r) {
+  bool nuovo = !SD.exists(r->path);
+  if (nuovo) ensureDirs(r->path);
+  File f = SD.open(r->path, r->op == OP_SCRIVI ? FILE_WRITE : FILE_APPEND);
+  if (!f) return false;
+  bool ok = true;
+  if (r->hdr[0] && (nuovo || r->intest || r->op == OP_SCRIVI)) ok = f.print(r->hdr) && f.print("\n");
+  if (ok && r->text[0]) ok = f.print(r->text) && f.print("\n");
+  f.close();
+  return ok;
+}
+
+// Poco spazio: via i giorni più vecchi (tutti i dispositivi), le medie orarie e gli eventi restano
+static void pulisci() {
+  for (int giro = 0; giro < 60 && totB && liberoB * 100 < totB * (giro ? LIBERO_OK_PCT : LIBERO_MIN_PCT); giro++) {
+    char vecchio[16] = "";
+    File dati = SD.open(DIR_BASE "/dati");
+    if (!dati) return;
+    for (File d = dati.openNextFile(); d; d = dati.openNextFile()) {
+      if (d.isDirectory())
+        for (File f = d.openNextFile(); f; f = d.openNextFile())
+          if (fileGiorno(f.name()) && (!vecchio[0] || strcmp(f.name(), vecchio) < 0)) strlcpy(vecchio, f.name(), sizeof(vecchio));
+    }
+    if (!vecchio[0]) return;
+    dati.rewindDirectory();
+    int tolti = 0;
+    for (File d = dati.openNextFile(); d; d = dati.openNextFile()) {
+      if (!d.isDirectory()) continue;
+      String p = String(DIR_BASE "/dati/") + d.name() + "/" + vecchio;
+      if (SD.exists(p) && SD.remove(p)) tolti++;
+    }
+    Serial.printf("microSD quasi piena: cancellate le misure del %.10s (%d file)\n", vecchio, tolti);
+    aggiornaSpazio();
+    if (!tolti) return;
+  }
+}
+
+static void taskScrittura(void*) {
+  uint32_t spazioAt = 0;
+  for (;;) {
+    if (!montata && (primaProva || millis() - provaAt > MONTA_OGNI_MS)) monta();
+    Riga* r = nullptr;
+    if (xQueueReceive(coda, &r, pdMS_TO_TICKS(1000)) == pdTRUE) {
+      if (montata && scrivi(r)) {
+        scritte++;
+      } else {
+        persi++;
+        if (montata) {  // scheda tolta o rovinata: si rimonta più tardi
+          montata = false;
+          strlcpy(errore, "errore di scrittura (scheda tolta?)", sizeof(errore));
+          provaAt = millis();
+        }
+      }
+      free(r);
+    }
+    if (montata && millis() - spazioAt > SPAZIO_OGNI_MS) {
+      spazioAt = millis();
+      aggiornaSpazio();
+      pulisci();
+      calcolaDal();
+      infoNuove = true;
+    }
+  }
+}
+
+static void accoda(Op op, const char* path, const char* hdr, const char* text, bool intest = false) {
+  Riga* r = (Riga*)ps_malloc(sizeof(Riga));
+  if (!r) { persi++; return; }
+  r->op = op;
+  r->intest = intest;
+  strlcpy(r->path, path, sizeof(r->path));
+  strlcpy(r->hdr, hdr ? hdr : "", sizeof(r->hdr));
+  strlcpy(r->text, text ? text : "", sizeof(r->text));
+  if (xQueueSend(coda, &r, 0) != pdTRUE) { free(r); persi++; }
+}
+
+// ============================================================
+// Testi
+// ============================================================
+static void num(char* out, size_t n, float v, int dec) {
+  snprintf(out, n, "%.*f", dec, v);
+  for (char* p = out; *p; p++) if (*p == '.') *p = ',';
+}
+
+// ";" e a capo non possono stare dentro un campo
+static void campo(char* out, size_t n, const char* s) {
+  size_t k = 0;
+  for (; s && *s && k + 1 < n; s++) out[k++] = *s == ';' ? ',' : (*s == '\n' || *s == '\r') ? ' ' : *s;
+  out[k] = 0;
+}
+
+static void macDir(char* out, size_t n, const uint8_t* mac) {
+  snprintf(out, n, DIR_BASE "/dati/%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+}
+
+static const char* colKey(int k) { return k == BIT_BATT ? "batt" : measKey(k); }
+static int colDec(int k) {
+  return k == BIT_BATT || k == M_TEMP || k == M_TEMP2 ? 2 : k == M_CO2 ? 0 : 1;
+}
+
+// Valore della colonna k per il nodo i, NAN se non c'è
+static float colVal(int i, int k) {
+  if (k == BIT_BATT) return rt[i].batt_mV ? rt[i].batt_mV / 1000.0f : NAN;
+  return nodeMeasure(i, k);
+}
+
+// ============================================================
+// Eventi
+// ============================================================
+static const char* const TIPI[] = {"avvio", "avviso", "errore", "batteria", "online", "offline", "movimento", "aperto", "chiuso"};
+
+static struct Attesa { uint32_t ms; EvTipo tipo; uint16_t id; char nome[NAME_LEN]; char testo[150]; } attesa[MAX_ATTESA];
+static int nAttesa = 0;
+
+static void scriviEvento(time_t quando, EvTipo tipo, uint16_t id, const char* nome, const char* testo) {
+  struct tm t;
+  localtime_r(&quando, &t);
+  char data[24], path[40], n[NAME_LEN], tx[150], riga[240];
+  strftime(data, sizeof(data), "%Y-%m-%d %H:%M:%S", &t);
+  strftime(path, sizeof(path), DIR_BASE "/eventi/%Y-%m.csv", &t);
+  campo(n, sizeof(n), nome);
+  campo(tx, sizeof(tx), testo);
+  char ids[8] = "";
+  if (id) snprintf(ids, sizeof(ids), "%u", id);
+  snprintf(riga, sizeof(riga), "%s;%s;%s;%s;%s", data, TIPI[tipo], ids, n, tx);
+  accoda(OP_APPEND, path, "data;tipo;id;nome;testo", riga);
+  uiEvento(data, TIPI[tipo], id, n, tx);
+}
+
+void storicoEvento(EvTipo tipo, int i, const char* testo) {
+  uint16_t id = i >= 0 ? nodes[i].id : 0;
+  const char* nome = i >= 0 ? nodes[i].name : "";
+  if (casaOraValida()) { scriviEvento(time(nullptr), tipo, id, nome, testo); return; }
+  if (nAttesa >= MAX_ATTESA) return;   // prima dell'ora: si tengono i primi (di solito l'avvio)
+  Attesa& a = attesa[nAttesa++];
+  a.ms = millis();
+  a.tipo = tipo;
+  a.id = id;
+  strlcpy(a.nome, nome, sizeof(a.nome));
+  strlcpy(a.testo, testo ? testo : "", sizeof(a.testo));
+}
+
+// ============================================================
+// Misure
+// ============================================================
+struct Acc { float mn, mx, sum; uint16_t n; };
+static struct NodoSt {
+  uint8_t  mac[6];
+  bool     usato;
+  uint16_t cols;          // colonne dell'ultima intestazione scritta nel file del giorno
+  char     giorno[12];    // file del giorno a cui si riferisce cols
+  uint16_t colsOre;       // lo stesso per il file delle medie orarie
+  char     meseOre[8];
+  Acc      acc[N_COL];    // ora in corso
+  bool     nome;          // nome.txt scritto da questo avvio
+  char     nomeScritto[NAME_LEN];
+} st[MAX_PEERS];
+
+static void statoNodo(int i) {
+  NodoSt& s = st[i];
+  if (s.usato && !memcmp(s.mac, nodes[i].mac, 6)) return;
+  memset(&s, 0, sizeof(s));
+  memcpy(s.mac, nodes[i].mac, 6);
+  s.usato = true;
+}
+
+static uint16_t colonne(int i) {
+  uint16_t c = 0;
+  for (int k = 1; k < N_COL; k++) if (!isnan(colVal(i, k))) c |= 1 << k;
+  return c;
+}
+
+static void campione(const struct tm& t) {
+  char giorno[12], ora[8];
+  strftime(giorno, sizeof(giorno), "%Y-%m-%d", &t);
+  strftime(ora, sizeof(ora), "%H:%M", &t);
+  for (int i = 0; i < MAX_PEERS; i++) {
+    if (!nodes[i].id || !rt[i].online) continue;
+    uint16_t c = colonne(i);
+    if (!c) continue;
+    statoNodo(i);
+    NodoSt& s = st[i];
+    char dir[40], path[64], hdr[120] = "ora", riga[160];
+    macDir(dir, sizeof(dir), nodes[i].mac);
+    if (!s.nome || strcmp(s.nomeScritto, nodes[i].name)) {   // per chi guarda la scheda dal PC
+      snprintf(path, sizeof(path), "%s/nome.txt", dir);
+      accoda(OP_SCRIVI, path, nodes[i].name, "");
+      s.nome = true;
+      strlcpy(s.nomeScritto, nodes[i].name, sizeof(s.nomeScritto));
+    }
+    strlcpy(riga, ora, sizeof(riga));
+    for (int k = 1; k < N_COL; k++) {
+      if (!(c & (1 << k))) continue;
+      float v = colVal(i, k);
+      char tv[16];
+      num(tv, sizeof(tv), v, colDec(k));
+      strlcat(hdr, ";", sizeof(hdr));
+      strlcat(hdr, colKey(k), sizeof(hdr));
+      strlcat(riga, ";", sizeof(riga));
+      strlcat(riga, tv, sizeof(riga));
+      Acc& a = s.acc[k];
+      if (!a.n) { a.mn = a.mx = v; a.sum = 0; }
+      a.mn = min(a.mn, v);
+      a.mx = max(a.mx, v);
+      a.sum += v;
+      a.n++;
+    }
+    bool intest = c != s.cols || strcmp(giorno, s.giorno);
+    s.cols = c;
+    strlcpy(s.giorno, giorno, sizeof(s.giorno));
+    snprintf(path, sizeof(path), "%s/%s.csv", dir, giorno);
+    accoda(OP_APPEND, path, hdr, riga, intest);
+  }
+}
+
+// Medie dell'ora appena finita (t = un istante di quell'ora)
+static void chiudiOra(const struct tm& t) {
+  char data[12], mese[8];
+  strftime(data, sizeof(data), "%Y-%m-%d", &t);
+  strftime(mese, sizeof(mese), "%Y-%m", &t);
+  for (int i = 0; i < MAX_PEERS; i++) {
+    NodoSt& s = st[i];
+    if (!s.usato || !nodes[i].id || memcmp(s.mac, nodes[i].mac, 6)) continue;
+    uint16_t c = 0;
+    for (int k = 1; k < N_COL; k++) if (s.acc[k].n) c |= 1 << k;
+    if (!c) continue;
+    char hdr[360] = "data;ora", riga[360];
+    snprintf(riga, sizeof(riga), "%s;%02d", data, t.tm_hour);
+    for (int k = 1; k < N_COL; k++) {
+      if (!(c & (1 << k))) continue;
+      const Acc& a = s.acc[k];
+      char mn[16], md[16], mx[16], h[48], v[52];
+      num(mn, sizeof(mn), a.mn, colDec(k));
+      num(md, sizeof(md), a.sum / a.n, colDec(k));
+      num(mx, sizeof(mx), a.mx, colDec(k));
+      snprintf(h, sizeof(h), ";%s_min;%s_med;%s_max", colKey(k), colKey(k), colKey(k));
+      snprintf(v, sizeof(v), ";%s;%s;%s", mn, md, mx);
+      strlcat(hdr, h, sizeof(hdr));
+      strlcat(riga, v, sizeof(riga));
+    }
+    bool intest = c != s.colsOre || strcmp(mese, s.meseOre);
+    s.colsOre = c;
+    strlcpy(s.meseOre, mese, sizeof(s.meseOre));
+    char dir[40], path[64];
+    macDir(dir, sizeof(dir), nodes[i].mac);
+    snprintf(path, sizeof(path), "%s/ore-%s.csv", dir, mese);
+    accoda(OP_APPEND, path, hdr, riga, intest);
+    memset(s.acc, 0, sizeof(s.acc));
+  }
+}
+
+// ============================================================
+// In NVS: il riavvio con il watchdog RTC (riavvio.h) azzera anche la memoria RTC
+void storicoMotivoRiavvio(const char* m) {
+  Preferences p;
+  p.begin("storico", false);
+  p.putString("motivo", m);
+  p.end();
+}
+
+void storicoBegin() {
+  coda = xQueueCreate(CODA_LEN, sizeof(Riga*));
+  xTaskCreatePinnedToCore(taskScrittura, "storico", 6144, nullptr, 1, nullptr, 0);
+  static const char* why[] = {"sconosciuto", "accensione", "pin esterno", "software", "errore (panic)",
+                              "watchdog interrupt", "watchdog task", "watchdog", "deep sleep", "calo di tensione", "SDIO"};
+  int r = esp_reset_reason();
+  Preferences p;
+  p.begin("storico", false);
+  String voluto = p.getString("motivo", "");
+  if (voluto.length()) p.remove("motivo");
+  p.end();
+  // riavvio voluto, se il chip non dice altro (un crash o un calo di tensione nei 2 s prima del riavvio vincono)
+  if (voluto.length() && (r == ESP_RST_POWERON || r == ESP_RST_SW || r == ESP_RST_WDT || r == ESP_RST_UNKNOWN))
+    storicoEvento(EV_AVVIO, -1, voluto.c_str());
+  else
+    storicoEvento(EV_AVVIO, -1, r >= 0 && r < (int)(sizeof(why) / sizeof(*why)) ? why[r] : "altro");
+}
+
+void storicoPoll() {
+  static uint32_t last = 0;
+  static bool eraMontata = false;
+  if (millis() - last < 1000) return;
+  last = millis();
+
+  if (montata != eraMontata || infoNuove) { eraMontata = montata; infoNuove = false; uiSd(); }
+  if (!casaOraValida()) return;
+
+  time_t now = time(nullptr);
+  for (int k = 0; k < nAttesa; k++) {   // eventi arrivati prima dell'ora
+    const Attesa& a = attesa[k];
+    scriviEvento(now - (millis() - a.ms) / 1000, a.tipo, a.id, a.nome, a.testo);
+  }
+  nAttesa = 0;
+
+  struct tm t;
+  localtime_r(&now, &t);
+  static int oraAcc = -1;                 // ora (0-23) a cui si riferiscono le medie in corso
+  static time_t istanteAcc = 0;
+  if (oraAcc >= 0 && t.tm_hour != oraAcc) {
+    struct tm ta;
+    localtime_r(&istanteAcc, &ta);
+    chiudiOra(ta);
+  }
+  if (oraAcc != t.tm_hour) { oraAcc = t.tm_hour; istanteAcc = now; }
+
+  static int ultimoMin = -1;
+  if (t.tm_min % CAMPIONE_MIN == 0 && t.tm_min != ultimoMin) campione(t);
+  ultimoMin = t.tm_min;
+}
+
+bool storicoSdPronta() { return montata; }
+
+void storicoJson(JsonObject o) {
+  o["ok"] = (bool)montata;
+  if (montata) {
+    static const char* tipi[] = {"nessuna", "MMC", "SD", "SDHC/SDXC"};
+    o["tipo"] = tipoScheda < 4 ? tipi[tipoScheda] : "?";
+    o["schedaMb"] = (uint32_t)(schedaB / 1000000);
+    o["mb"] = (uint32_t)(totB / 1000000);
+    o["liberiMb"] = (uint32_t)(liberoB / 1000000);
+    if (dal[0]) o["dal"] = dal;              // dati da 5 minuti
+    if (dalMese[0]) o["dalMese"] = dalMese;  // medie orarie ed eventi
+  } else if (errore[0]) {
+    o["errore"] = errore;
+  }
+  o["scritte"] = scritte;
+  o["persi"] = persi;
+}
+
+void storicoPrint() {
+  if (montata) Serial.printf("microSD %s da %.1f GB: spazio %.2f GB, liberi %.2f GB; storico dal %s (5 minuti dal %s); "
+                             "righe scritte %u, perse %u\n", tipoScheda == CARD_SDHC ? "SDHC/SDXC" : tipoScheda == CARD_SD ? "SD" : "MMC",
+                             schedaB / 1e9, totB / 1e9, liberoB / 1e9, dalMese[0] ? dalMese : "-", dal[0] ? dal : "-", scritte, persi);
+  else Serial.printf("microSD: non disponibile (%s); righe perse %u. Collegamenti: CS %d, MOSI %d, CLK %d, MISO %d, 3V3, GND\n",
+                     errore[0] ? errore : "in prova", persi, SD_CS_PIN, SD_MOSI_PIN, SD_CLK_PIN, SD_MISO_PIN);
+}

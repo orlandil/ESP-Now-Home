@@ -5,6 +5,7 @@
 #include "espnow_link.h"  // macStr()
 #include "uart_link.h"
 #include "ota.h"
+#include "storico.h"
 
 #define TAG_SILENT        0     // comandi interni: esito segnalato solo se fallisce
 #define STRESS_TIMEOUT_MS 2000
@@ -330,6 +331,9 @@ static void setBattery(int i, uint16_t mV) {
   if (mV < LOW_BATT_MV && !rt[i].lowBattWarned) {
     rt[i].lowBattWarned = true;
     notify(true, "%s: batteria scarica (%.2f V)", nodes[i].name, mV / 1000.0);
+    char v[16];
+    snprintf(v, sizeof(v), "%.2f V", mV / 1000.0);
+    storicoEvento(EV_BATTERIA, i, v);
   } else if (mV > LOW_BATT_MV + 100) {
     rt[i].lowBattWarned = false;
   }
@@ -368,6 +372,9 @@ static bool sensorState(int i, const uint8_t* pl, uint8_t len) {
   } else if ((t == NODE_PIR || t == NODE_CONTACT) && len == sizeof(BinaryState)) {
     BinaryState s;
     memcpy(&s, pl, sizeof(s));
+    // storico: movimento quando comincia, contatto a ogni cambio (non il primo stato dopo un riavvio)
+    if (t == NODE_PIR && s.active && !(r.hasBin && r.active)) storicoEvento(EV_MOVIMENTO, i);
+    if (t == NODE_CONTACT && r.hasBin && r.active != (bool)s.active) storicoEvento(s.active ? EV_APERTO : EV_CHIUSO, i);
     if (!r.hasBin || r.active != (bool)s.active) r.changedAt = millis();
     r.hasBin = true;
     r.active = s.active;
@@ -404,6 +411,7 @@ static void touch(int i, int8_t rssi) {
   }
   if (!rt[i].online) {
     rt[i].online = true;
+    if (rt[i].wentOffline) storicoEvento(EV_ONLINE, i);
     Serial.printf("[nodo %u %s] online (RSSI %d)\n", nodes[i].id, nodes[i].name, rssi);
     changed = true;
   }
@@ -418,6 +426,8 @@ static void checkTimers() {
     if (!nodes[i].id || !rt[i].online) continue;
     if (millis() - rt[i].lastSeen > offlineMs(i)) {
       rt[i].online = false;
+      rt[i].wentOffline = true;
+      storicoEvento(EV_OFFLINE, i);
       Serial.printf("[nodo %u %s] OFFLINE (nessun messaggio da %u s)\n", nodes[i].id, nodes[i].name,
                     (millis() - rt[i].lastSeen) / 1000);
       uiNodeChanged(i);
@@ -554,7 +564,10 @@ static void onResult(const UResult& r) {  // (dichiarata più in alto)
       break;
     case RES_NO_ACK:
       if (r.tag == TAG_SILENT) Serial.printf("[nodo %u %s] non risponde\n", r.id, name);
-      else notify(true, "%s non risponde", name);
+      else {
+        notify(true, "%s non risponde", name);
+        storicoEvento(EV_ERRORE, i, "non risponde");
+      }
       break;
     case RES_QUEUE_FULL:
       notify(true, "%s: troppi comandi in coda", name);
@@ -709,6 +722,7 @@ void wifiDevMotion(int i, int motion) {
   if (motion < 0) {
     r.hasBin = false;
   } else {
+    if (motion == 1 && !(r.hasBin && r.active)) storicoEvento(EV_MOVIMENTO, i);
     if (!r.hasBin || r.active != (motion == 1)) r.changedAt = millis();
     r.hasBin = true;
     r.active = motion == 1;
@@ -730,6 +744,8 @@ void wifiDevResult(int i, uint16_t tag, uint8_t ackResult) {
 void wifiDevGone(int i) {
   if (!rt[i].online) return;
   rt[i].online = false;
+  rt[i].wentOffline = true;
+  storicoEvento(EV_OFFLINE, i);
   Serial.printf("[nodo %u %s] OFFLINE (WebSocket chiuso)\n", nodes[i].id, nodes[i].name);
   uiNodeChanged(i);
 }

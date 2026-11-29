@@ -79,6 +79,8 @@ Dispositivi e nomi sono di esempio.
 | <img src="docs/screenshot/pc-automazioni-scuro.png" alt="Editor delle automazioni"> | <img src="docs/screenshot/pc-aggiungi.png" alt="Aggiungi dispositivo"> |
 | **Telecamera** | **Impostazioni** |
 | <img src="docs/screenshot/pc-telecamera.png" alt="Telecamera"> | <img src="docs/screenshot/pc-impostazioni.png" alt="Impostazioni"> |
+| **Storico di un sensore** | **Storico eventi** |
+| <img src="docs/screenshot/pc-storico.png" alt="Grafici di un sensore"> | <img src="docs/screenshot/pc-eventi.png" alt="Storico eventi"> |
 
 Le schermate si rifanno con `python3 tools/screenshot.py . docs/screenshot` (ESP rete simulato, nessun dato reale).
 
@@ -92,14 +94,20 @@ Le schermate si rifanno con `python3 tools/screenshot.py . docs/screenshot` (ESP
 - **ESP radio** (ESP32): solo ESP-NOW, inoltra all'ESP rete via UART.
 - **ESP rete** (ESP32-S3): registro, abbinamento, pagina web (WebSocket, PIN), automazioni in C++ o scritte dalla
   pagina (interprete PicoC), alba/tramonto, Alexa in locale (emulazione Hue), aggiornamenti senza cavo (OTA) di tutte
-  le schede, ventola della scatola comandata dalla temperatura del chip, LED di stato. La pagina si installa sul telefono come app.
+  le schede, storico di misure ed eventi su microSD (grafici e CSV), ventola della scatola comandata dalla
+  temperatura del chip, LED di stato. La pagina si installa sul telefono come app.
 - **Telecamere** (ESP32-S3-CAM): diretta, foto periodiche su microSD, archivio, rilevamento del movimento confrontando
   le foto, raffiche.
 - **HMI**: componente esterno per ESPHome (cartella `hmi/`).
-- **Scatola** stampabile in 3D per ESP rete, radio, ventola e UPS 18650 (`case/`, OpenSCAD).
+- **Contenitori** stampabili in 3D (`case/`, OpenSCAD parametrico): scatola principale per ESP rete, radio, ventola e
+  UPS 18650; nodo C3 (USB e a batteria), nodo motore, telecamera S3.
+
+<p align="center">
+  <img src="case/overview.it.png" alt="I contenitori stampabili in 3D, tutti alla stessa scala" width="800">
+</p>
 
 **Come montarlo e usarlo** (collegamenti, primo avvio, automazioni): [manuale utente](docs/manual.it.md)
-([English](docs/manual.it.md)).
+([English](docs/manual.md)).
 
 Tutte le decisioni, i dettagli dei protocolli e lo stato delle fasi sono in [`CLAUDE.it.md`](CLAUDE.it.md).
 

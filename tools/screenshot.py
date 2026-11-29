@@ -1,6 +1,7 @@
 # Schermate della pagina web per il README, con un ESP rete simulato (dispositivi di esempio, nessun dato reale).
 # Uso: python3 tools/screenshot.py . docs/screenshot   (serve: pip install playwright pillow; playwright install chromium)
-import sys, os, io, json, time
+import sys, os, io, json, time, math, random, datetime as dt
+from urllib.parse import urlparse, parse_qs
 from PIL import Image, ImageDraw, ImageFilter
 from playwright.sync_api import sync_playwright
 
@@ -35,7 +36,8 @@ snapshot = dict(evt="snapshot", nodes=nodes,
   casa=dict(label="Bologna", lat=44.494, lon=11.343, timeOk=True, now=NOW, sunrise="07:22", sunset="16:41", auto=True),
   script=dict(attivo=True, salvato=True),
   alexa=dict(on=True, echos=["192.168.1.60"]),
-  fan=dict(temp=48.3, on=False, mode="auto", onC=55, offC=47, pin=21))
+  fan=dict(temp=48.3, on=False, mode="auto", onC=55, offC=47, pin=21),
+  sd=dict(ok=True, tipo="SDHC/SDXC", schedaMb=31914, mb=31880, liberiMb=31402, dal="2026-06-02", dalMese="2026-05", scritte=148230, persi=0))
 pair_open = dict(evt="pair", pair=dict(open=True, left=47, found=[
   dict(n=0, mac="24:6F:28:1A:20:A4", type="sensori", channels=1, rssi=-57),
   dict(n=1, mac="24:6F:28:1A:21:C9", type="rele", channels=4, rssi=-64)]))
@@ -78,10 +80,65 @@ JPG = camera_jpeg()
 def static(route):
     path = route.request.url.split(BASE, 1)[1].split("?")[0]
     if path == "/auto": return route.fulfill(status=200, content_type="text/plain", body=SCRIPT)
+    if path == "/storico/file":
+        body = sd_file(parse_qs(urlparse(route.request.url).query)["p"][0])
+        return route.fulfill(status=200 if body is not None else 404, content_type="text/csv", body=body or "")
     f = os.path.join(DATA, "index.html" if path in ("", "/") else path.lstrip("/"))
     if not os.path.isfile(f): return route.fulfill(status=404, body="")
     ct = {"html": "text/html", "svg": "image/svg+xml", "png": "image/png", "json": "application/json"}.get(f.rsplit(".", 1)[-1], "application/octet-stream")
     route.fulfill(status=200, content_type=ct, body=open(f, "rb").read())
+
+# ---- microSD simulata (storico.h): misure ogni 5 minuti, medie orarie, eventi ----
+SERIE = {3: ["temp", "hum", "press", "co2", "sound"], 9: ["temp", "hum", "press", "lux", "temp2", "batt"]}
+def valore(nid, k, t):
+    h = (t / 3600) % 24; g = t / 86400
+    giorno = math.sin((h - 9) / 24 * 2 * math.pi)        # massimo nel primo pomeriggio
+    r = random.Random(int(t // 300) * 31 + nid * 7 + len(k)).uniform(-1, 1)
+    if k == "temp":  return (20.5 + 1.2 * giorno + 0.8 * math.sin(g / 5) if nid == 3 else 8 + 5 * giorno + 4 * math.sin(g / 9)) + 0.15 * r
+    if k == "hum":   return (47 - 4 * giorno if nid == 3 else 78 - 15 * giorno) + 1.5 * r
+    if k == "press": return 1015 + 6 * math.sin(g / 3) + 0.2 * r
+    if k == "co2":   return 520 + (380 if 7 <= h < 9 or 19 <= h < 23 else 60) + 40 * r
+    if k == "sound": return max(2, (14 if 7 <= h < 23 else 3) + 4 * r)
+    if k == "lux":   return max(0, 9000 * giorno) + 30 * abs(r)
+    if k == "temp2": return 11.5 + 0.6 * math.sin(g / 7) + 0.05 * r
+    if k == "batt":  return 3.42 - 0.0004 * ((NOW - t) / -3600) + 0.005 * r
+DEC = dict(temp=2, temp2=2, batt=2, co2=0)
+def num(k, v): return f"{v:.{DEC.get(k, 1)}f}".replace(".", ",")
+def sd_file(path):
+    parts = path.split("/")
+    if parts[0] == "eventi":
+        if parts[1] != dt.date.fromtimestamp(NOW).strftime("%Y-%m.csv"): return None
+        righe = ["data;tipo;id;nome;testo"]
+        ev = [(-86400 * 6 - 3000, "avvio", "", "", "accensione"), (-86400 * 4 - 600, "offline", 11, "Abat-jour", ""),
+              (-86400 * 3 - 7200, "batteria", 9, "Meteo giardino", "3,35 V"), (-86400 * 2 - 5000, "aperto", 5, "Finestra cucina", ""),
+              (-86400 * 2 - 4100, "chiuso", 5, "Finestra cucina", ""), (-86400 - 900, "avviso", "", "", "Fuori 2.8 gradi: attenzione al ghiaccio"),
+              (-7300, "movimento", 7, "Movimento corridoio", ""), (-5400, "aperto", 6, "Porta ingresso", ""), (-5350, "chiuso", 6, "Porta ingresso", ""),
+              (-3600, "errore", 11, "Abat-jour", "non risponde"), (-1800, "movimento", 8, "Telecamera ingresso", ""),
+              (-600, "movimento", 7, "Movimento corridoio", ""), (-42, "aperto", 6, "Porta ingresso", "")]
+        for d, tipo, i, nome, testo in ev:
+            if NOW + d < NOW - (dt.datetime.fromtimestamp(NOW).day - 1) * 86400 - 86400: continue
+            righe.append(f"{dt.datetime.fromtimestamp(NOW + d):%Y-%m-%d %H:%M:%S};{tipo};{i};{nome};{testo}")
+        return "\n".join(righe) + "\n"
+    nid = next((n["id"] for n in nodes if n["mac"].replace(":", "") == parts[1]), 0)
+    if nid not in SERIE: return None
+    cols = SERIE[nid]
+    if parts[2].startswith("ore-"):
+        y, m = map(int, parts[2][4:11].split("-"))
+        t0 = int(dt.datetime(y, m, 1).timestamp()); righe = ["data;ora;" + ";".join(f"{k}_min;{k}_med;{k}_max" for k in cols)]
+        for t in range(t0, min(NOW, int(dt.datetime(y + m // 12, m % 12 + 1, 1).timestamp())), 3600):
+            if t < NOW - 200 * 86400: continue
+            c = []
+            for k in cols:
+                v = [valore(nid, k, t + s) for s in range(0, 3600, 300)]
+                c += [num(k, min(v)), num(k, sum(v) / len(v)), num(k, max(v))]
+            righe.append(f"{dt.datetime.fromtimestamp(t):%Y-%m-%d};{dt.datetime.fromtimestamp(t).hour:02d};" + ";".join(c))
+        return "\n".join(righe) + "\n"
+    giorno = dt.datetime.strptime(parts[2][:10], "%Y-%m-%d"); t0 = int(giorno.timestamp())
+    righe = ["ora;" + ";".join(cols)]
+    for t in range(t0, min(NOW, t0 + 86400), 300):
+        if nid == 9 and NOW - 86400 * 3 < t < NOW - 86400 * 3 + 5400: continue   # buco: sensore fuori portata
+        righe.append(f"{dt.datetime.fromtimestamp(t):%H:%M};" + ";".join(num(k, valore(nid, k, t)) for k in cols))
+    return "\n".join(righe) + "\n"
 
 def ws_handler(ws):
     def on_msg(m):
@@ -133,4 +190,8 @@ with sync_playwright() as pw:
         p.context.close()
     p = new_page(b, "light", False); login(p)
     p.click("#setBtn"); p.wait_for_selector("#setDlg[open]"); snap(p, "pc-impostazioni.png")
+    p.keyboard.press("Escape")
+    p.click('[data-act="chart"][data-id="3"]'); p.wait_for_selector("#chartDlg .chart svg path"); snap(p, "pc-storico.png")
+    p.keyboard.press("Escape")
+    p.click("#evBtn"); p.wait_for_selector("#evList .ev"); snap(p, "pc-eventi.png")
     b.close()

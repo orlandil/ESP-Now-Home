@@ -9,6 +9,7 @@
 #include "casa.h"
 #include "auto_script.h"
 #include "enh_bridge.h"
+#include "storico.h"
 #include <esp_system.h>
 #include <esp_attr.h>
 #include <stdarg.h>
@@ -215,6 +216,7 @@ void avviso(const char* fmt, ...) {
   strlcpy(last, buf, sizeof(last));
   lastAt = millis();
   notify(false, "%s", buf);
+  storicoEvento(EV_AVVISO, -1, buf);
 }
 
 // ============================================================
@@ -323,6 +325,7 @@ void autoPoll() {
       told = true;
       notify(true, "Automazioni disattivate: l'ESP rete si è bloccata %u volte di fila. Correggi automazioni.cpp "
                    "e ricarica (pio run -e rete -t ota)", crashCount);
+      storicoEvento(EV_ERRORE, -1, "Automazioni disattivate: l'ESP rete si è bloccata più volte");
     }
     return;
   }

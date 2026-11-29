@@ -31,6 +31,11 @@
 //   GET  /ota/status                            avanzamento (JSON)
 //   GET  /ota/devices                           nodi registrati (X-Token o X-Pin)
 //
+// Storico su microSD (storico.h), X-Token o X-Pin:
+//   GET  /storico/file?p=eventi/2026-11.csv     un file sotto /storico (404 = non c'è; 503 = scheda assente)
+//   {"evt":"sd","sd":{"ok":true,"mb":..,"liberiMb":..}} quando la scheda viene montata o tolta (anche nello snapshot)
+//   {"evt":"evento","e":{"data":"2026-11-29 15:42:07","tipo":"offline","id":7,"nome":"..","testo":".."}} a ogni evento
+//
 // Automazioni della pagina (auto_script.h), X-Token o X-Pin:
 //   GET  /auto                                  testo dello script
 //   POST /auto?azione=verifica|salva            corpo = testo; risposta {"ok":..,"errore":"..","riga":12,"stato":{..}}
@@ -56,6 +61,8 @@
 #include "auto_script.h"
 #include "alexa.h"
 #include "ventola.h"
+#include "storico.h"
+#include <SD.h>
 
 #define MAX_SESSIONS     8        // token ricordati (dispositivi che restano collegati)
 #define MAX_WS_CLIENTS   8
@@ -293,6 +300,7 @@ static void sendSnapshot(uint32_t client) {
   scriptStatusJson(d["script"].to<JsonObject>());
   alexaStatusJson(d["alexa"].to<JsonObject>());
   fanJson(d["fan"].to<JsonObject>());
+  storicoJson(d["sd"].to<JsonObject>());
   sendTo(client, d);
 }
 
@@ -319,6 +327,27 @@ void uiFan() {
   JsonDocument d;
   d["evt"] = "fan";
   fanJson(d["fan"].to<JsonObject>());
+  broadcast(d);
+}
+
+void uiSd() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "sd";
+  storicoJson(d["sd"].to<JsonObject>());
+  broadcast(d);
+}
+
+void uiEvento(const char* data, const char* tipo, uint16_t id, const char* nome, const char* testo) {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "evento";
+  JsonObject e = d["e"].to<JsonObject>();
+  e["data"] = data;
+  e["tipo"] = tipo;
+  if (id) e["id"] = id;
+  e["nome"] = nome;
+  e["testo"] = testo;
   broadcast(d);
 }
 
@@ -705,6 +734,7 @@ static void handleCmd(uint32_t client, const char* text) {
     snprintf(t, sizeof(t), "Salvato. Mi riavvio e mi collego a \"%s\": poi apri http://%s.local", s, HOSTNAME);
     msgTo(client, false, t);
     Serial.println(t);
+    storicoMotivoRiavvio("WiFi cambiato");
     restartAt = millis() + 2000;
   } else if (!strcmp(cmd, "pin")) {
     const char* o = d["old"] | "";
@@ -915,6 +945,7 @@ static void onOtaBody(AsyncWebServerRequest* req, uint8_t* data, size_t len, siz
              up.target == OTA_RETE ? "ESP rete" : "Pagina web");
     reqFail(req, 200, err);
     otaSelfDone(err);
+    storicoMotivoRiavvio(up.target == OTA_RETE ? "aggiornamento del firmware" : "aggiornamento della pagina");
     restartAt = millis() + 2000;
     up.req = nullptr;
     return;
@@ -1033,6 +1064,24 @@ static void onOtaDevices(AsyncWebServerRequest* req) {
 }
 
 // ============================================================
+// Storico (microSD)
+// ============================================================
+// I file si leggono dal task del web server mentre il task dello storico scrive: FATFS ha i suoi lock.
+static void onStoricoFile(AsyncWebServerRequest* req) {
+  if (!httpAuth(req)) { req->send(401, "text/plain", "PIN o accesso non valido"); return; }
+  String p = req->hasParam("p") ? req->getParam("p")->value() : "";
+  bool ok = p.length() && p.length() < 64 && p.indexOf("..") < 0 && p[0] != '/';
+  for (size_t k = 0; ok && k < p.length(); k++) ok = isalnum((uint8_t)p[k]) || strchr("-_./", p[k]);
+  if (!ok) { req->send(400, "text/plain", "Percorso non valido"); return; }
+  if (!storicoSdPronta()) { req->send(503, "text/plain", "microSD non disponibile"); return; }
+  String path = "/storico/" + p;
+  if (!SD.exists(path)) { req->send(404, "text/plain", "Non trovato"); return; }
+  AsyncWebServerResponse* r = req->beginResponse(SD, path, "text/csv; charset=utf-8");
+  r->addHeader("Cache-Control", "no-store");
+  req->send(r);
+}
+
+// ============================================================
 // HTTP
 // ============================================================
 static void onNotFound(AsyncWebServerRequest* req) {
@@ -1084,6 +1133,7 @@ void webBegin() {
   alexaBegin(server);  // /description.xml e /api/... (prima della pagina)
   server.on("/auto", HTTP_GET, onAutoGet);
   server.on("/auto", HTTP_POST, onAutoPost, nullptr, onAutoBody);
+  server.on("/storico/file", HTTP_GET, onStoricoFile);
   server.on("/ota/status", HTTP_GET, onOtaStatus);
   server.on("/ota/devices", HTTP_GET, onOtaDevices);
   server.on("/ota", HTTP_POST, onOtaRequest, nullptr, onOtaBody);
@@ -1151,6 +1201,7 @@ void webForgetWifi() {
   wprefs.remove("ssid");
   wprefs.remove("pass");
   Serial.println("WiFi dimenticato: riavvio con la rete di configurazione");
+  storicoMotivoRiavvio("WiFi dimenticato");
   restartAt = millis() + 500;
 }
 

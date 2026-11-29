@@ -69,6 +69,7 @@ h2{font-size:15px;font-weight:600;color:var(--muted);text-transform:uppercase;le
 .card-top{display:flex;align-items:flex-start;gap:6px}
 .card-name{font-weight:600;flex:1;word-break:break-word}
 .more{border:0;background:none;cursor:pointer;padding:2px 4px;margin:-2px -4px 0 0;color:var(--muted);font-size:20px;line-height:1}
+.more svg{display:block;margin-top:2px}
 .status{font-size:13px;color:var(--muted)}
 .status.bad{color:var(--bad)}
 .switch{margin-top:auto;border:0;cursor:pointer;width:100%;border-radius:10px;padding:10px 12px;
@@ -171,6 +172,26 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 #toasts{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:20;width:min(440px,calc(100vw - 24px))}
 .toast{background:var(--text);color:var(--bg);border-radius:12px;padding:10px 14px;font-size:15px;box-shadow:0 4px 16px rgba(0,0,0,.2)}
 .toast.error{background:var(--bad);color:#fff}
+
+/* ---- storico: grafici ed eventi ---- */
+#chartDlg,#evDlg{width:min(760px,calc(100vw - 24px))}
+.ranges{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.ranges .btn{padding:9px 0;font-size:14px}
+.chart{background:var(--bg);border-radius:12px;padding:10px 12px 6px}
+.chart h5{margin:0 0 4px;font-size:14px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.chart h5 span{color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums}
+.chart svg{width:100%;height:150px;display:block;touch-action:pan-y;overflow:visible}
+.chart text{fill:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.charts{display:flex;flex-direction:column;gap:10px}
+.evnav{display:flex;align-items:center;gap:8px}.evnav b{flex:1;text-align:center}.evnav .btn{padding:8px 16px}
+.evlist{display:flex;flex-direction:column;gap:2px;max-height:min(56vh,520px);overflow:auto}
+.evday{font-size:13px;font-weight:600;color:var(--muted);margin:10px 0 4px}.evday:first-child{margin-top:0}
+.ev{display:grid;grid-template-columns:4.6em auto 1fr;gap:2px 10px;align-items:baseline;padding:7px 10px;border-radius:10px;background:var(--bg);font-size:14px}
+.ev time{color:var(--muted);font-variant-numeric:tabular-nums}
+.ev .tag{font-size:12px;font-weight:600;border-radius:6px;padding:1px 7px;background:var(--off)}
+.ev .tag.bad{background:var(--bad);color:#fff}.ev .tag.on{background:var(--accent);color:var(--accent-text)}
+.ev .tag.ok{background:var(--ok);color:#fff}
+.ev .what{min-width:0;overflow-wrap:anywhere}.ev .what small{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -199,6 +220,9 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 <circle cx="64" cy="72" r="14" fill="#F28C28"/></svg>Casa<span class="dot" id="connDot" title="Collegamento"></span></h1>
     <button class="icon-btn" id="addBtn" title="Aggiungi dispositivo" aria-label="Aggiungi dispositivo">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <button class="icon-btn hidden" id="evBtn" title="Storico eventi" aria-label="Storico eventi">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>
     </button>
     <button class="icon-btn" id="autoBtn" title="Automazioni" aria-label="Automazioni">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>
@@ -285,6 +309,39 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
   </div>
   <a class="btn" id="camArch" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Archivio e impostazioni ›</a>
   <p class="muted" id="camNote"></p>
+</div></dialog>
+
+<!-- Storico delle misure di un dispositivo (file della microSD) -->
+<dialog id="chartDlg"><div class="dlg">
+  <h3><span id="chartTitle">Storico</span> <button data-close aria-label="Chiudi">×</button></h3>
+  <div class="ranges">
+    <button class="btn" type="button" data-range="1">24 ore</button>
+    <button class="btn" type="button" data-range="7">7 giorni</button>
+    <button class="btn" type="button" data-range="30">30 giorni</button>
+    <button class="btn" type="button" data-range="365">Anno</button>
+  </div>
+  <div class="charts" id="charts"></div>
+  <p class="muted" id="chartNote"></p>
+  <button class="btn" type="button" id="chartCsv">Esporta CSV</button>
+</div></dialog>
+
+<!-- Storico degli eventi -->
+<dialog id="evDlg"><div class="dlg">
+  <h3>Storico eventi <button data-close aria-label="Chiudi">×</button></h3>
+  <div class="evnav">
+    <button class="btn" type="button" id="evPrev" aria-label="Mese precedente">‹</button>
+    <b id="evMonth"></b>
+    <button class="btn" type="button" id="evNext" aria-label="Mese successivo">›</button>
+  </div>
+  <label>Mostra <select id="evFilter">
+    <option value="">Tutti gli eventi</option>
+    <option value="avvisi">Avvisi, errori e batterie</option>
+    <option value="rete">Avvii, online e offline</option>
+    <option value="mov">Movimento e contatti</option>
+  </select></label>
+  <div class="evlist" id="evList"></div>
+  <p class="muted" id="evNote"></p>
+  <button class="btn" type="button" id="evCsv">Esporta CSV</button>
 </div></dialog>
 
 <!-- Automazioni della pagina (C interpretato sull'ESP rete) -->
@@ -392,6 +449,11 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       </div>
       <button class="btn" type="submit">Salva</button>
     </form>
+  </section>
+  <section class="sect">
+    <h4>Storico (microSD)</h4>
+    <dl class="kv" id="sdInfo"></dl>
+    <p class="muted" id="sdHint"></p>
   </section>
   <section class="sect">
     <h4>Alexa</h4>
@@ -545,6 +607,24 @@ const EN = {
   "Verifica…": "Checking…", "Salvate e attive.": "Saved and running.",
   "Nessun errore. (Verifica a secco: i comandi non sono partiti.)": "No errors. (Dry run: no commands were sent.)",
   "Riga {0}: ": "Line {0}: ", "errore": "error", "Collegamento con l'ESP rete non riuscito": "Could not reach the ESP rete",
+  // storico (microSD)
+  "Storico eventi": "Event history", "Storico": "History", "Storico di {0}": "History of {0}", "24 ore": "24 hours",
+  "7 giorni": "7 days", "30 giorni": "30 days", "Anno": "Year", "Esporta CSV": "Export CSV",
+  "Mese precedente": "Previous month", "Mese successivo": "Next month", "Mostra": "Show", "Tutti gli eventi": "All events",
+  "Avvisi, errori e batterie": "Warnings, errors and batteries", "Avvii, online e offline": "Restarts, online and offline",
+  "Movimento e contatti": "Motion and contacts", "Storico (microSD)": "History (microSD)", "Temperatura": "Temperature",
+  "Umidità": "Humidity", "Avvio": "Restart", "Avviso": "Warning", "Errore": "Error", "eventi": "events",
+  "microSD non disponibile": "microSD not available", "Non riesco a leggere lo storico": "Cannot read the history",
+  "Nessun dato in questo periodo. Le misure si salvano ogni 5 minuti.": "No data in this period. Readings are saved every 5 minutes.",
+  "Nessun evento in questo mese.": "No events this month.",
+  "Mostrati i {0} più recenti su {1}: tutti nel CSV.": "Showing the latest {0} of {1}: all of them are in the CSV.",
+  "pronta": "ready", "Spazio": "Space", 
+  "da {0} GB": "{0} GB", "{0} % usato · {1} GB liberi": "{0} % used · {1} GB free", "Righe perse": "Rows lost",
+  "Data e ora": "Date and time", "media": "avg",
+  "Misure ogni 5 minuti e medie orarie di ogni dispositivo, eventi in un file al mese. Con meno del 10 % libero si cancellano i giorni più vecchi (le medie orarie restano).":
+    "Readings every 5 minutes and hourly averages for each device, events in one file per month. With less than 10 % free the oldest days are deleted (hourly averages stay).",
+  "Modulo microSD SPI a 3,3 V: CS → GPIO10, MOSI → GPIO11, CLK → GPIO12, MISO → GPIO13, 3V3, GND. Scheda FAT32.":
+    "3.3 V SPI microSD module: CS → GPIO10, MOSI → GPIO11, CLK → GPIO12, MISO → GPIO13, 3V3, GND. FAT32 card.",
 };
 // "testo|contesto": stesso testo italiano con due traduzioni diverse; il contesto non si vede
 function T(s, ...a) {
@@ -638,10 +718,17 @@ const SRV = [
   [/^(.*): comando rifiutato \(codice (\d+)\)$/, "$1: command refused (code $2)"],
   [/^(.*): troppi comandi in coda$/, "$1: too many queued commands"],
   [/^(.*) non risponde$/, "$1 does not answer"],
+  // storico (storico.cpp, eventi)
+  [/^non risponde$/, "does not answer"],
+  [/^Automazioni disattivate: l'ESP rete si è bloccata più volte$/, "Automations disabled: the ESP rete crashed several times"],
+  [/^nessuna scheda \(o non FAT32\)$/, "no card (or not FAT32)"],
+  [/^errore di scrittura \(scheda tolta\?\)$/, "write error (card removed?)"],
   // motivi dell'ultimo riavvio (web.cpp, wifiJson)
   [/^sconosciuto$/, "unknown"], [/^accensione$/, "power on"], [/^pin esterno$/, "external pin"], [/^software$/, "software"],
   [/^errore \(panic\)$/, "error (panic)"], [/^watchdog (interrupt|task)$/, "watchdog $1"], [/^deep sleep$/, "deep sleep"],
   [/^calo di tensione$/, "brownout"], [/^altro$/, "other"],
+  [/^aggiornamento del firmware$/, "firmware update"], [/^aggiornamento della pagina$/, "web page update"],
+  [/^WiFi cambiato$/, "WiFi changed"], [/^WiFi dimenticato$/, "WiFi forgotten"],
 ];
 function role(s) {
   return {"dell'ESP rete": "of the ESP rete", "della radio": "of the radio", "di un nodo ESP32": "of an ESP32 node",
@@ -653,7 +740,7 @@ function tr(s) {
   return s;
 }
 // testi fissi dell'HTML: si ricorda l'originale italiano di ogni testo e attributo, così si torna indietro
-const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#banners,#toasts,#pairBody,#casaProv";
+const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#banners,#toasts,#pairBody,#casaProv,#charts,#evList,#sdInfo";
 function translateStatic() {
   document.documentElement.lang = LANG;
   document.title = T("Casa");
@@ -673,7 +760,7 @@ function translateStatic() {
   });
 }
 
-const S = { nodes: new Map(), pair: {open:false,left:0,found:[]}, wifi: {}, ota: {}, casa: {}, fan: {}, script: {}, alexa: {}, defaultPin: false, connected: false, authed: false };
+const S = { nodes: new Map(), pair: {open:false,left:0,found:[]}, wifi: {}, ota: {}, casa: {}, fan: {}, script: {}, alexa: {}, sd: {}, defaultPin: false, connected: false, authed: false };
 let ws, pairTimer, pairDeadline = 0, editId = 0, acceptN = -1, otaXhr = null;
 const pending = new Map();   // "id/ch" -> timeout
 
@@ -745,7 +832,7 @@ const handlers = {
   snapshot(m) {
     S.nodes.clear();
     m.nodes.forEach(n => { n._t = Date.now(); S.nodes.set(n.id, n); });
-    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {};
+    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.sd = m.sd || {};
     pairDeadline = Date.now() + S.pair.left * 1000;
     renderAll();
     // primo avvio senza WiFi: impostazioni subito aperte
@@ -778,6 +865,15 @@ const handlers = {
   alexa(m) { S.alexa = m.alexa || {}; alexaDeadline = Date.now() + (S.alexa.link || 0) * 1000; renderAlexa(); },
   script(m) { S.script = m.script || {}; renderBanners(); if ($("#autoDlg").open) autoShowState(); },
   msg(m) { toast(tr(m.text), m.error); },
+  sd(m) { S.sd = m.sd || {}; renderSd(); renderRooms(); },
+  evento(m) {
+    const e = m.e;
+    if (!$("#evDlg").open || e.data.slice(0, 7) !== ym(evMonth)) return;
+    if (!evText) evText = "data;tipo;id;nome;testo\n";
+    evText += [e.data, e.tipo, e.id || "", e.nome, e.testo].join(";") + "\n";
+    evRows.unshift({...e, id: e.id || 0});
+    renderEvents();
+  },
 };
 
 // ---------------- Accesso ----------------
@@ -795,7 +891,7 @@ $("#loginForm").onsubmit = e => {
 };
 
 // ---------------- Disegno ----------------
-function renderAll() { renderBanners(); renderRooms(); renderPair(); renderWifi(); renderOta(); renderCasa(); }
+function renderAll() { renderBanners(); renderRooms(); renderPair(); renderWifi(); renderOta(); renderCasa(); renderSd(); }
 
 function renderBanners() {
   const b = [];
@@ -914,6 +1010,7 @@ function card(n) {
   if (n.batt) body += `<div class="batt ${n.lowBatt ? "low" : ""}">${battIcon} ${(n.batt / 1000).toFixed(2)} V${n.lowBatt ? T(" · scarica") : ""}</div>`;
   return `<div class="card ${usable ? "" : "unavailable"}">
     <div class="card-top"><div class="card-name">${esc(n.name)}</div>
+      ${hasHist(n) ? `<button class="more" data-act="chart" data-id="${n.id}" aria-label="${T("Storico di {0}", esc(n.name))}" title="${T("Storico")}">${chartIcon}</button>` : ""}
       <button class="more" data-act="edit" data-id="${n.id}" aria-label="${T("Modifica {0}", esc(n.name))}">⋯</button></div>
     <div class="status ${bad ? "bad" : ""}">${st}</div>${body}</div>`;
 }
@@ -1066,7 +1163,7 @@ $("#removeBtn").onclick = () => {
 };
 
 // ---------------- Impostazioni ----------------
-function openSettings() { renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillOtaDevices(); renderOta(); $("#netList").innerHTML = ""; $("#setDlg").showModal(); }
+function openSettings() { renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillOtaDevices(); renderOta(); $("#netList").innerHTML = ""; $("#setDlg").showModal(); }
 function renderWifi() {
   const w = S.wifi;
   if (!w) return;
@@ -1402,6 +1499,333 @@ $("#autoSave").onclick = () => autoSend(true);
 $("#autoReload").onclick = () => { $("#autoSrc").value = autoOrig; autoGoto(0); autoShowState(); };
 $("#autoBtn").onclick = openAuto;
 
+// ---------------- Storico (microSD) ----------------
+// File scritti dall'ESP rete (storico.h): dati/<MAC>/AAAA-MM-GG.csv ogni 5 minuti, dati/<MAC>/ore-AAAA-MM.csv medie
+// orarie (min/med/max), eventi/AAAA-MM.csv. CSV con ";" e la virgola decimale; l'intestazione può ripetersi.
+const SERIES = {   // chiave: [etichetta, unità, decimali]
+  temp: ["Temperatura", "°C", 1], hum: ["Umidità", "%", 0], temp2: ["Sonda", "°C", 1], press: ["Pressione", "hPa", 1],
+  lux: ["Luce", "lux", 0], co2: ["CO₂", "ppm", 0], sound: ["Rumore", "/100", 0], soundPeak: ["Picco di rumore", "/100", 0],
+  gas: ["Aria", "kΩ", 0], batt: ["Batteria", "V", 2],
+};
+// ampiezza minima dell'asse verticale: le piccole oscillazioni (rumore del sensore) non devono sembrare enormi
+const MIN_SPAN = {temp: 1, temp2: 1, hum: 5, press: 2, lux: 20, co2: 50, sound: 5, soundPeak: 5, gas: 5, batt: 0.1};
+const pad2 = n => String(n).padStart(2, "0");
+const ymd = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const ym = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+const locale = () => LANG === "it" ? "it-IT" : "en-GB";
+const fmtNum = (v, dec) => v.toLocaleString(locale(), {minimumFractionDigits: dec, maximumFractionDigits: dec});
+const csvNum = s => s ? parseFloat(s.replace(",", ".")) : NaN;
+const chartIcon = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 5-6"/></svg>`;
+
+async function sdFile(path) {
+  const r = await fetch(`/storico/file?p=${encodeURIComponent(path)}`, {headers: authHdr()});
+  if (r.status === 404) return "";
+  if (!r.ok) throw new Error(r.status);
+  return r.text();
+}
+// più file, al massimo 4 richieste alla volta (l'ESP rete ne regge poche insieme)
+async function sdFiles(paths) {
+  const out = new Array(paths.length);
+  let next = 0;
+  const worker = async () => { while (next < paths.length) { const k = next++; out[k] = await sdFile(paths[k]); } };
+  await Promise.all(Array.from({length: Math.min(4, paths.length)}, worker));
+  return out;
+}
+function download(name, text) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["﻿" + text], {type: "text/csv;charset=utf-8"}));  // BOM: Excel legge l'UTF-8
+  a.download = name.replace(/[\\/:*?"<>|]/g, "_");
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+// righe CSV -> [{t, v: {chiave: numero | {min, med, max}}}]
+function parseMeas(text, day) {
+  const pts = [];
+  let cols = null;
+  for (const line of text.split("\n")) {
+    if (!line) continue;
+    const f = line.split(";");
+    if (f[0] === "ora" || f[0] === "data") { cols = f; continue; }
+    if (!cols) continue;
+    const v = {};
+    let t;
+    if (cols[0] === "ora") {
+      t = new Date(`${day}T${f[0]}:00`).getTime();
+      for (let k = 1; k < cols.length; k++) { const x = csvNum(f[k]); if (!isNaN(x)) v[cols[k]] = x; }
+    } else {
+      t = new Date(`${f[0]}T${pad2(+f[1])}:30:00`).getTime();   // a metà dell'ora
+      for (let k = 2; k < cols.length; k++) {
+        const m = cols[k].match(/^(.*)_(min|med|max)$/), x = csvNum(f[k]);
+        if (m && !isNaN(x)) (v[m[1]] ||= {})[m[2]] = x;
+      }
+    }
+    if (!isNaN(t)) pts.push({t, v});
+  }
+  return pts;
+}
+// medie orarie -> giornaliere (anno)
+function perGiorno(pts) {
+  const g = new Map();
+  for (const p of pts) {
+    const d = new Date(p.t), key = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).getTime();
+    let a = g.get(key);
+    if (!a) g.set(key, a = {t: key, s: {}});
+    for (const [k, x] of Object.entries(p.v)) {
+      if (x.min == null || x.med == null || x.max == null) continue;
+      const s = a.s[k] ||= {min: Infinity, max: -Infinity, sum: 0, n: 0};
+      s.min = Math.min(s.min, x.min); s.max = Math.max(s.max, x.max); s.sum += x.med; s.n++;
+    }
+  }
+  return [...g.values()].map(a => ({t: a.t, v: Object.fromEntries(Object.entries(a.s).map(([k, s]) => [k, {min: s.min, med: s.sum / s.n, max: s.max}]))}));
+}
+
+const chart = {id: 0, days: 1, pts: [], step: 0, from: 0, to: 0, seq: 0};
+const hasHist = n => S.sd?.ok && (n.temp != null || (n.meas && Object.keys(n.meas).length) || n.batt || n.kinds);
+function openChart(id) {
+  const n = S.nodes.get(id);
+  if (!n) return;
+  chart.id = id;
+  $("#chartTitle").textContent = n.name;
+  $("#chartDlg").showModal();
+  loadChart(chart.days);
+}
+async function loadChart(days) {
+  const n = S.nodes.get(chart.id);
+  if (!n) return;
+  chart.days = days;
+  const seq = ++chart.seq, now = Date.now(), from = now - days * 864e5, dir = `dati/${n.mac.replace(/:/g, "")}`;
+  document.querySelectorAll("#chartDlg [data-range]").forEach(b => b.classList.toggle("on", +b.dataset.range === days));
+  $("#charts").innerHTML = "";
+  $("#chartNote").textContent = T("Caricamento…");
+  $("#chartCsv").disabled = true;
+  try {
+    let pts, step;
+    if (days <= 7) {   // file da 5 minuti, uno al giorno
+      const list = [];
+      for (let d = days; d >= 0; d--) list.push(ymd(new Date(now - d * 864e5)));
+      const texts = await sdFiles(list.map(d => `${dir}/${d}.csv`));
+      pts = texts.flatMap((tx, k) => parseMeas(tx, list[k]));
+      step = 5 * 60e3;
+    } else {           // medie orarie, un file al mese
+      const months = [];
+      for (let d = new Date(from); ; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+        months.push(ym(d));
+        if (ym(d) >= ym(new Date(now))) break;
+      }
+      pts = (await sdFiles(months.map(m => `${dir}/ore-${m}.csv`))).flatMap(tx => parseMeas(tx));
+      step = 3600e3;
+      if (days > 31) { pts = perGiorno(pts); step = 864e5; }
+    }
+    if (seq !== chart.seq) return;
+    Object.assign(chart, {pts: pts.filter(p => p.t >= from && p.t <= now + 3600e3).sort((a, b) => a.t - b.t), step, from, to: now});
+    renderCharts();
+  } catch (e) {
+    if (seq === chart.seq) $("#chartNote").textContent = T(e.message === "503" ? "microSD non disponibile" : "Non riesco a leggere lo storico");
+  }
+}
+const chartKeys = () => Object.keys(SERIES).filter(k => chart.pts.some(p => p.v[k] != null));
+function renderCharts() {
+  const keys = chartKeys();
+  $("#chartNote").textContent = keys.length ? "" : T("Nessun dato in questo periodo. Le misure si salvano ogni 5 minuti.");
+  $("#chartCsv").disabled = !keys.length;
+  $("#charts").innerHTML = keys.map(k => `<div class="chart" data-key="${k}"><h5>${T(SERIES[k][0])} <span></span></h5>
+    <svg role="img" aria-label="${T(SERIES[k][0])}"></svg></div>`).join("");
+  $("#charts").querySelectorAll(".chart").forEach(drawChart);
+}
+// tacche "tonde" (1, 2, 2,5, 5 × 10^n) che comprendono lo e hi
+function niceTicks(lo, hi, n) {
+  const raw = (hi - lo) / n, p = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw);
+  const out = [];
+  for (let v = Math.floor(lo / step) * step; v < hi + step * 0.999; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+function decOf(step) { let d = 0; while (d < 3 && Math.abs(Math.round(step * 10 ** d) - step * 10 ** d) > 1e-6) d++; return d; }
+function xTicks() {
+  const out = [], d = new Date(chart.from);
+  if (chart.days === 1) {
+    d.setMinutes(0, 0, 0);
+    for (d.setHours(d.getHours() + 1); d.getTime() <= chart.to; d.setHours(d.getHours() + 1)) if (d.getHours() % 6 === 0) out.push(d.getTime());
+    return out;
+  }
+  d.setHours(0, 0, 0, 0);
+  let k = 0;
+  for (d.setDate(d.getDate() + 1); d.getTime() <= chart.to; d.setDate(d.getDate() + 1), k++)
+    if (chart.days === 7 || (chart.days === 30 && k % 5 === 0) || (chart.days > 31 && d.getDate() === 1)) out.push(d.getTime());
+  return out;
+}
+function xLabel(t) {
+  const d = new Date(t), L = locale();
+  if (chart.days === 1) return `${pad2(d.getHours())}:00`;
+  if (chart.days === 7) return d.toLocaleDateString(L, {weekday: "short", day: "numeric"});
+  if (chart.days === 30) return d.toLocaleDateString(L, {day: "numeric", month: "numeric"});
+  return d.toLocaleDateString(L, {month: "short"});
+}
+function whenText(t) {
+  const d = new Date(t), L = locale();
+  if (chart.step >= 864e5) return d.toLocaleDateString(L, {weekday: "short", day: "numeric", month: "short", year: "numeric"});
+  const day = d.toLocaleDateString(L, {weekday: "short", day: "numeric", month: "numeric"});
+  return chart.step >= 3600e3 ? `${day} ${pad2(d.getHours())}:00` : `${day} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+function drawChart(el) {
+  const k = el.dataset.key, [, unit, dec] = SERIES[k], svg = el.querySelector("svg"), head = el.querySelector("h5 span");
+  const W = Math.max(240, svg.clientWidth || 600), H = 150, L = 46, R = 10, TP = 8, B = 20;
+  const band = chart.step > 5 * 60e3;
+  const pts = chart.pts.filter(p => p.v[k] != null && (!band || p.v[k].med != null))
+    .map(p => band ? {t: p.t, y: p.v[k].med, lo: p.v[k].min ?? p.v[k].med, hi: p.v[k].max ?? p.v[k].med} : {t: p.t, y: p.v[k], lo: p.v[k], hi: p.v[k]});
+  let lo = Math.min(...pts.map(p => p.lo)), hi = Math.max(...pts.map(p => p.hi));
+  const span = MIN_SPAN[k] || 10 ** -dec * 10;
+  if (hi - lo < span) { const c = (hi + lo) / 2; lo = c - span / 2; hi = c + span / 2; }
+  const ticks = niceTicks(lo, hi, 4), td = decOf(ticks[1] - ticks[0]);
+  lo = ticks[0]; hi = ticks[ticks.length - 1];
+  const x = t => L + (t - chart.from) / (chart.to - chart.from) * (W - L - R);
+  const y = v => TP + (hi - v) / (hi - lo) * (H - TP - B);
+  // un buco di più di 2,5 intervalli (dispositivo spento o offline) interrompe la linea
+  const segs = [];
+  let cur = [];
+  pts.forEach((p, j) => { if (j && p.t - pts[j - 1].t > chart.step * 2.5) { segs.push(cur); cur = []; } cur.push(p); });
+  if (cur.length) segs.push(cur);
+  const P = (t, v) => `${x(t).toFixed(1)},${y(v).toFixed(1)}`;
+  const line = s => s.map((p, j) => `${j ? "L" : "M"}${P(p.t, p.y)}`).join("");
+  const area = s => s.map((p, j) => `${j ? "L" : "M"}${P(p.t, p.hi)}`).join("") + [...s].reverse().map(p => `L${P(p.t, p.lo)}`).join("") + "Z";
+  let g = ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/>
+    <text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${fmtNum(v, td)}</text>`).join("");
+  // etichette dei tempi: almeno ~56 px l'una (sul telefono se ne salta qualcuna)
+  const xt = xTicks(), every = Math.max(1, Math.ceil(xt.length * 56 / (W - L - R)));
+  g += xt.filter((_, j) => j % every === 0).map(t => `<text x="${x(t)}" y="${H - 4}" text-anchor="middle">${esc(xLabel(t))}</text>`).join("");
+  if (band) g += segs.map(s => `<path d="${area(s)}" fill="var(--brand)" opacity=".18"/>`).join("");
+  g += segs.map(s => s.length > 1
+    ? `<path d="${line(s)}" fill="none" stroke="var(--brand)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`
+    : `<circle cx="${x(s[0].t)}" cy="${y(s[0].y)}" r="2.5" fill="var(--brand)"/>`).join("");
+  g += `<g class="hover" visibility="hidden"><line y1="${TP}" y2="${H - B}" stroke="var(--muted)" stroke-dasharray="3 3"/>
+    <circle r="4.5" fill="var(--brand)" stroke="var(--bg)" stroke-width="2"/></g>`;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = g;
+  const show = p => {
+    if (!p) { head.textContent = ""; return; }
+    const range = band && p.hi - p.lo >= 10 ** -dec ? ` (${fmtNum(p.lo, dec)}–${fmtNum(p.hi, dec)})` : "";
+    head.textContent = `${fmtNum(p.y, dec)} ${unit}${range} · ${whenText(p.t)}`;
+  };
+  show(pts[pts.length - 1]);
+  const hov = svg.querySelector(".hover"), hl = hov.querySelector("line"), hc = hov.querySelector("circle");
+  svg.onpointermove = e => {
+    const r = svg.getBoundingClientRect(), mx = (e.clientX - r.left) * W / r.width;
+    let best = null, bd = Infinity;
+    for (const p of pts) { const d = Math.abs(x(p.t) - mx); if (d < bd) { bd = d; best = p; } }
+    if (!best) return;
+    hov.setAttribute("visibility", "visible");
+    hl.setAttribute("x1", x(best.t)); hl.setAttribute("x2", x(best.t));
+    hc.setAttribute("cx", x(best.t)); hc.setAttribute("cy", y(best.y));
+    show(best);
+  };
+  svg.onpointerleave = () => { hov.setAttribute("visibility", "hidden"); show(pts[pts.length - 1]); };
+}
+$("#chartDlg").addEventListener("click", e => { const b = e.target.closest("[data-range]"); if (b) loadChart(+b.dataset.range); });
+let chartResize = 0;
+window.addEventListener("resize", () => {
+  clearTimeout(chartResize);
+  chartResize = setTimeout(() => { if ($("#chartDlg").open && chart.pts.length) renderCharts(); }, 200);
+});
+// CSV dei dati mostrati: in italiano ";" e virgola decimale (Excel italiano), in inglese "," e punto
+$("#chartCsv").onclick = () => {
+  const n = S.nodes.get(chart.id), keys = chartKeys();
+  if (!n || !keys.length) return;
+  const it = LANG === "it", sep = it ? ";" : ",", band = chart.step > 5 * 60e3;
+  const q = s => `"${String(s).replace(/"/g, '""')}"`;
+  const num = (v, d) => v == null ? "" : v.toFixed(d).replace(".", it ? "," : ".");
+  const head = [T("Data e ora"), ...keys.flatMap(k => {
+    const l = `${T(SERIES[k][0])} (${SERIES[k][1]})`;
+    return band ? [`${l} ${T("min")}`, `${l} ${T("media")}`, `${l} ${T("max")}`] : [l];
+  })];
+  const rows = chart.pts.map(p => {
+    const d = new Date(p.t);
+    return [`${ymd(d)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`, ...keys.flatMap(k => {
+      const v = p.v[k], dd = SERIES[k][2] + 1;
+      return band ? [num(v?.min, dd), num(v?.med, dd), num(v?.max, dd)] : [num(v, dd)];
+    })].join(sep);
+  });
+  const range = {1: "24h", 7: "7d", 30: "30d", 365: "1y"}[chart.days];
+  download(`${n.name}-${range}-${ymd(new Date())}.csv`, [head.map(q).join(sep), ...rows].join("\r\n"));
+};
+
+// ---- eventi ----
+const EV = {   // tipo: [etichetta, colore, gruppo del filtro]
+  avvio: ["Avvio", "", "rete"], avviso: ["Avviso", "bad", "avvisi"], errore: ["Errore", "bad", "avvisi"],
+  batteria: ["Batteria", "bad", "avvisi"], online: ["Online", "ok", "rete"], offline: ["Offline", "bad", "rete"],
+  movimento: ["Movimento", "on", "mov"], aperto: ["Aperto", "on", "mov"], chiuso: ["Chiuso", "", "mov"],
+};
+const EV_MAX = 400;
+let evMonth = new Date(), evRows = [], evText = "", evSeq = 0;
+function openEvents() {
+  evMonth = new Date(); evMonth.setDate(1);
+  $("#evDlg").showModal();
+  loadEvents();
+}
+function evRow(l) {
+  const [data, tipo, id, nome, ...rest] = l.split(";");
+  return {data, tipo, id: +id || 0, nome, testo: rest.join(";")};
+}
+async function loadEvents() {
+  const m = ym(evMonth), seq = ++evSeq;
+  $("#evMonth").textContent = evMonth.toLocaleDateString(locale(), {month: "long", year: "numeric"});
+  $("#evNext").disabled = m >= ym(new Date());
+  $("#evList").innerHTML = "";
+  $("#evNote").textContent = T("Caricamento…");
+  $("#evCsv").disabled = true;
+  try {
+    const tx = await sdFile(`eventi/${m}.csv`);
+    if (seq !== evSeq) return;
+    evText = tx;
+    evRows = tx.split("\n").filter(l => l && !l.startsWith("data;")).map(evRow).reverse();
+    renderEvents();
+  } catch (e) {
+    if (seq !== evSeq) return;
+    evRows = []; evText = "";
+    renderEvents();
+    $("#evNote").textContent = T(e.message === "503" ? "microSD non disponibile" : "Non riesco a leggere lo storico");
+  }
+}
+function renderEvents() {
+  const f = $("#evFilter").value, rows = evRows.filter(r => !f || EV[r.tipo]?.[2] === f);
+  let html = "", day = "";
+  for (const r of rows.slice(0, EV_MAX)) {
+    const d = r.data.slice(0, 10);
+    if (d !== day) {
+      day = d;
+      html += `<div class="evday">${esc(new Date(`${d}T12:00:00`).toLocaleDateString(locale(), {weekday: "long", day: "numeric", month: "long"}))}</div>`;
+    }
+    const [lab, cls] = EV[r.tipo] || [r.tipo, ""];
+    const who = r.nome || (r.id ? `#${r.id}` : ""), txt = r.testo ? tr(r.testo) : "";
+    html += `<div class="ev"><time>${esc(r.data.slice(11, 16))}</time><span class="tag ${cls}">${esc(T(lab))}</span>
+      <span class="what">${who ? `${esc(who)}${txt ? ` <small>· ${esc(txt)}</small>` : ""}` : esc(txt)}</span></div>`;
+  }
+  $("#evList").innerHTML = html;
+  $("#evNote").textContent = !rows.length ? T("Nessun evento in questo mese.")
+    : rows.length > EV_MAX ? T("Mostrati i {0} più recenti su {1}: tutti nel CSV.", EV_MAX, rows.length) : "";
+  $("#evCsv").disabled = !evText;
+}
+$("#evPrev").onclick = () => { evMonth = new Date(evMonth.getFullYear(), evMonth.getMonth() - 1, 1); loadEvents(); };
+$("#evNext").onclick = () => { evMonth = new Date(evMonth.getFullYear(), evMonth.getMonth() + 1, 1); loadEvents(); };
+$("#evFilter").onchange = renderEvents;
+$("#evCsv").onclick = () => { if (evText) download(`${T("eventi")}-${ym(evMonth)}.csv`, evText.replace(/\n/g, "\r\n")); };
+$("#evBtn").onclick = openEvents;
+function renderSd() {
+  const d = S.sd || {};
+  $("#evBtn").classList.toggle("hidden", !d.ok);
+  const gb = mb => fmtNum(mb / 1000, mb < 10000 ? 2 : 1);
+  const pct = d.ok && d.mb ? Math.round(Math.max(0, d.mb - d.liberiMb) * 100 / d.mb) : 0;
+  $("#sdInfo").innerHTML = d.ok
+    ? `<dt>${T("Stato")}</dt><dd>${T("pronta")} · ${esc(d.tipo || "")} ${T("da {0} GB", gb(d.schedaMb || d.mb))}</dd>
+       <dt>${T("Spazio")}</dt><dd>${T("{0} % usato · {1} GB liberi", pct, gb(d.liberiMb))}
+         <div class="bar" style="margin-top:6px"><div style="width:${pct}%"></div></div></dd>
+       ${d.persi ? `<dt>${T("Righe perse")}</dt><dd style="color:var(--bad)">${d.persi}</dd>` : ""}`
+    : `<dt>${T("Stato")}</dt><dd>${T("non disponibile")}${d.errore ? ` (${esc(tr(d.errore))})` : ""}</dd>`;
+  $("#sdHint").textContent = T(d.ok
+    ? "Misure ogni 5 minuti e medie orarie di ogni dispositivo, eventi in un file al mese. Con meno del 10 % libero si cancellano i giorni più vecchi (le medie orarie restano)."
+    : "Modulo microSD SPI a 3,3 V: CS → GPIO10, MOSI → GPIO11, CLK → GPIO12, MISO → GPIO13, 3V3, GND. Scheda FAT32.");
+}
+
 // ---------------- Avvisi ----------------
 function toast(text, error) {
   const t = document.createElement("div");
@@ -1425,6 +1849,7 @@ document.addEventListener("click", e => {
     case "calib": send({cmd: "calib", id: editId, what: el.dataset.what}); break;
     case "edit": openEdit(id); break;
     case "cam": openCam(id); break;
+    case "chart": openChart(id); break;
     case "add": openPair(); break;
     case "settings": openSettings(); break;
     case "auto": openAuto(); break;
@@ -1459,6 +1884,9 @@ function applyLang() {
   const n = S.nodes.get(editId);
   if (n && $("#editDlg").open) { fillEditInfo(n); if (!$("#removeBtn").dataset.armed) $("#removeBtn").textContent = T("Rimuovi dispositivo"); }
   if ($("#autoDlg").open) autoShowState();
+  renderSd();
+  if ($("#chartDlg").open && chart.pts.length) renderCharts();
+  if ($("#evDlg").open) loadEvents();
 }
 $("#langSel").onchange = () => { LANG = $("#langSel").value; localStorage.setItem("lang", LANG); applyLang(); };
 applyLang();

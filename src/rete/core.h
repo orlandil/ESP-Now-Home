@@ -53,6 +53,7 @@ struct NodeRt {
   bool       lowBattWarned;
   uint16_t   removeTag;  // UNPAIR in corso
   uint32_t   ip;         // dispositivi WiFi: indirizzo (ordine di rete, 0 = non noto)
+  bool       wentOffline; // è andato offline da questo avvio (per l'evento "online" nello storico)
 };
 
 struct Candidate { uint8_t mac[6]; HelloPayload hello; int8_t rssi; int known; /* indice nel registro o -1 */ };
@@ -130,6 +131,8 @@ void uiPairChanged();
 void uiMessage(bool error, const char* text);
 void uiWifiChanged();                    // stato del WiFi / MAC della radio cambiati
 void uiAutoChanged();                    // stato delle automazioni della pagina cambiato
+void uiSd();                             // microSD montata / tolta (storico.h)
+void uiEvento(const char* data, const char* tipo, uint16_t id, const char* nome, const char* testo);  // nuovo evento dello storico
 
 // Automazioni (auto_engine.cpp)
 void autoBegin();

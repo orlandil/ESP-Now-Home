@@ -356,6 +356,38 @@ HMI e console seriale restano in italiano.
   (due OTA di fila, il secondo riavviato con il codice nuovo: ripartita, relè comandato attraverso di lei) e sul nodo
   motore C3 (OTA ripartito da solo).
 
+### Storico su microSD (2026-11-29, scelta dell'utente: microSD invece della flash interna)
+- `src/rete/storico.*`. Modulo: **microSD SPI a 3,3 V** (quello dell'utente, piedini 3V3 CS MOSI CLK MISO GND) su
+  CS 10, MOSI 11, CLK 12, MISO 13, 20 MHz, FAT32. Non l'OpenLog (UART, solo scrittura: non rilegge i file per i
+  grafici). Montaggio riprovato ogni 30 s (la scheda si cambia ad acceso); errore di scrittura → smontata, si riprova.
+- Scritture in un task FreeRTOS a parte (core 0, priorità 1) da una coda di 48 puntatori a righe in PSRAM: la SD può
+  fermarsi decine di ms e loop() deve continuare a confermare la UART della radio (20 ms × 5 tentativi). Coda piena →
+  riga persa (contatore).
+- File (CSV, ";" e virgola decimale per Excel in italiano): `/storico/eventi/AAAA-MM.csv` (data ora;tipo;id;nome;testo),
+  `/storico/dati/<MAC>/AAAA-MM-GG.csv` (ogni 5 min allineati all'orologio: ora;temp;hum;...;batt, solo nodi online
+  con dati), `ore-AAAA-MM.csv` (min/med/max dell'ora calcolati in RAM dai campioni da 5 min; l'ora a metà si perde a
+  un riavvio), `nome.txt`. Cartella per MAC (un id riusato non mescola gli storici). L'intestazione si ripete quando
+  cambiano le colonne e dopo ogni riavvio: chi legge la prende dove la trova. Colonne = measKey() + "batt" (V).
+- Eventi: avvio (motivo: per i riavvii voluti storicoMotivoRiavvio() lo salva in NVS "storico"/"motivo" prima di
+  riavvia(), perché il riavvio con il watchdog RTC risulta un'accensione e azzera anche la memoria RTC; altrimenti
+  esp_reset_reason()), avviso (avviso() delle automazioni), errore ("non risponde" dei comandi non
+  silenziosi, automazioni della pagina ferme, automazioni disattivate dopo i crash), batteria (scarica), online (solo
+  dopo un offline da questo avvio: niente raffica a ogni riavvio), offline, movimento (PIR/telecamera, solo l'inizio),
+  aperto/chiuso (contatti, solo i cambi, non il primo stato dopo l'avvio). Prima dell'NTP: fino a 16 tenuti in RAM
+  con i millis e scritti con l'ora ricalcolata.
+- Pulizia ogni 10 min: sotto il 10 % libero si cancellano i file da 5 min dei giorni più vecchi (tutti i
+  dispositivi) fino al 12 %; medie orarie ed eventi restano.
+- HTTP `GET /storico/file?p=<percorso sotto /storico>` (X-Token/X-Pin, percorso controllato, 404 = non c'è,
+  503 = niente scheda); WebSocket `sd` (anche nello snapshot e ogni 10 min: ok, tipo, schedaMb, mb, liberiMb, dal, dalMese, errore, scritte, persi; la pagina mostra solo tipo, capacità e % usata) ed `evento` (in
+  diretta). Console `storico`.
+- Pagina: pulsante 📈 sulle schede con misure o batteria (solo con la SD pronta) → grafici per misura (una serie,
+  niente legenda; 24 h / 7 g dai file del giorno, 30 g dai file orari con la fascia min–max, anno = aggregati
+  giornalieri dei file orari; un buco > 2,5 intervalli interrompe la linea; ampiezza minima dell'asse per misura;
+  cursore con valore e ora; al massimo 4 richieste insieme), CSV generato dalla pagina (italiano: ";" e virgola;
+  inglese: "," e punto). Pulsante ↺ in alto → eventi per mese, filtro, CSV, aggiornamento in diretta. Impostazioni →
+  Storico (microSD). Provato con l'ESP rete simulato (tools/screenshot.py simula la SD); scheda vera da provare.
+- Scatola: in quella principale manca ancora il posto per il modulo SD (da decidere con l'utente).
+
 ### Altre funzioni (2026-11-28)
 - **App sul telefono = PWA** (scelta "senza complicazioni"): `data/manifest.json` (nome "ESP-NOW Home", breve "Casa",
   icone icona-app-192/512) + meta apple-mobile-web-app-*; "Aggiungi a schermata Home" dall'indirizzo IP. Niente
@@ -382,7 +414,7 @@ nodo motore passo-passo (Super Mini, primo caricamento via USB su /dev/ttyACM0, 
 relè ESP-01S (firmware dedicato ESP8266, OTA incluso), OTA a finestra verso i nodi, LED di stato.
 Prove fatte: stress 10000 comandi in 70 s senza perdite (latenza media 6,6 ms); OTA radio ~44 s, nodo C3 64 s (1 MB), ESP-01S 22 s (320 KB).
 Fatto ma non ancora provato con l'hardware vero: nodo sensori, PIR, ventola, app sul telefono, movimento
-della telecamera.
+della telecamera, storico su microSD (2026-11-29).
 
 ## Punti aperti
 **Da provare (l'utente, quando ha l'hardware)**
@@ -491,9 +523,7 @@ della telecamera.
 
 **Da decidere quando servirà**
 - Schede definitive per radio e nodi. Quante telecamere, interne/esterne, intervallo delle foto.
-- microSD sull'ESP rete (storico sensori, registro eventi, copie degli script). Moduli che l'utente ha già: OpenLog
-  (SparkFun, scrive ciò che riceve su UART: solo registrazione, non rilegge), Deek-Robot "ID: 8122" e un modulo "v474"
-  (da guardare quando servirà: se sono moduli SPI, l'S3 legge e scrive i file direttamente).
+- microSD sull'ESP rete: **fatto** (2026-11-29, vedi "Storico su microSD"). Ancora possibile: copie degli script sulla SD.
 
 **Note pratiche**
 - Reed a batteria in progetto separato `reed_batt/` (custom_sdkconfig: core_dir ~/.platformio-reed, ~12 GB, prima

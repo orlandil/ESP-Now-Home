@@ -5,6 +5,7 @@
 #include "espnow_link.h"  // macStr()
 #include "ota.h"
 #include "casa.h"
+#include "storico.h"
 
 static void cmdHelp() {
   Serial.println(
@@ -27,6 +28,7 @@ static void cmdHelp() {
       "  pin <nuovo>                   cambia il PIN della pagina web (4-8 cifre)\n"
       "  ota [annulla]                 stato dell'aggiornamento del firmware / lo interrompe\n"
       "  casa                          ora, posizione, alba e tramonto, stato delle automazioni\n"
+      "  storico                       stato della microSD dello storico\n"
       "  log                           log dettagliato on/off");
 }
 
@@ -124,6 +126,7 @@ static void handleLine(char* line) {
     if (!a1 || !webSetPin(a1)) Serial.println("uso: pin <da 4 a 8 cifre>");
     else Serial.println("PIN cambiato");
   }
+  else if (!strcmp(cmd, "storico")) storicoPrint();
   else if (!strcmp(cmd, "casa")) {
     casaPrint();
     Serial.printf("Automazioni: %s\n", autoEnabled() ? "attive" : "DISATTIVATE (crash ripetuti)");
