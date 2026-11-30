@@ -402,7 +402,7 @@ HMI e console seriale restano in italiano.
 - Scatola (2026-11-30): modulo SD dell'utente 17 × 18 × 1 (presa 2 × 14 sopra, sul lato da 17) saldato con il pettine maschio (2,5) nell'angolo dietro a sinistra della millefori, presa verso la parete sinistra, sporge oltre la millefori; fessura 14 × 4,5 nel fianco sinistro con incavo per l'unghia; le feritoie di sinistra si fermano prima. Parametri sd_* in main_box.scad (lunghezza della presa e sporgenza della microSD stimate).
 
 ### Altre funzioni (2026-11-28)
-- **App sul telefono = PWA** (scelta "senza complicazioni"; provata dall'utente su iPhone il 2026-11-30: OK): `data/manifest.json` (nome "ESP-NOW Home", breve "Casa",
+- **App sul telefono = PWA** (scelta "senza complicazioni"; provata dall'utente su iPhone il 2026-11-30: OK; 2026-11-30: pulsante 📱 in alto nella pagina con le istruzioni per iPhone/Android, aperta la sezione giusta dal browser, IP già scritto, nascosto se è già aperta come app): `data/manifest.json` (nome "ESP-NOW Home", breve "Casa",
   icone icona-app-192/512) + meta apple-mobile-web-app-*; "Aggiungi a schermata Home" dall'indirizzo IP. Niente
   service worker (serve HTTPS). Al ritorno in primo piano dopo > 20 s la pagina rifà il WebSocket. Android in HTTP:
   a tutto schermo solo con chrome://flags → "Insecure origins treated as secure".

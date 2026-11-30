@@ -411,7 +411,7 @@ console stay in Italian.
 - Enclosure (2026-11-30): the user's SD module 17 × 18 × 1 (socket 2 × 14 on top, on the 17 side) soldered with its male header (2.5) in the back-left corner of the perfboard, socket facing the left wall, sticking out past the perfboard; 14 × 4.5 slot in the left wall with a fingernail notch; the left vents stop before it. sd_* parameters in main_box.scad (socket length and card overhang estimated).
 
 ### Other functions (2026-11-28)
-- **Phone app = PWA** (the "no complications" choice; tested by the user on iPhone on 2026-11-30: OK): `data/manifest.json` (name "ESP-NOW Home", short "Casa",
+- **Phone app = PWA** (the "no complications" choice; tested by the user on iPhone on 2026-11-30: OK; 2026-11-30: 📱 button in the page header with the iPhone/Android instructions, the right section opened from the user agent, the IP filled in, hidden when already opened as an app): `data/manifest.json` (name "ESP-NOW Home", short "Casa",
   icons icona-app-192/512) + apple-mobile-web-app-* meta; "Add to Home screen" from the IP address. No service worker
   (needs HTTPS). When it comes back to the foreground after > 20 s the page reopens the WebSocket. Android over HTTP:
   full screen only with chrome://flags → "Insecure origins treated as secure".

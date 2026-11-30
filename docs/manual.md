@@ -540,6 +540,7 @@ A battery node must then be reset by hand (RESET + BOOT 5 s) before it can be pa
   message (at least every 5 seconds). If it stops blinking the connection is lost: the page reconnects by itself.
 
 **As an app on the phone** (icon on the Home screen, opens full screen):
+The same instructions, with the right address already filled in, are on the page: **📱** button at the top.
 - **iPhone**: open the **IP** address in Safari → *Share* → *Add to Home Screen*.
 - **Android**: in Chrome, menu ⋮ → *Add to Home screen*. For full screen, once only:
   `chrome://flags` → *Insecure origins treated as secure* → type `http://<ESP rete IP>` → *Enabled*

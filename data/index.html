@@ -225,6 +225,9 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     <button class="icon-btn hidden" id="evBtn" title="Storico eventi" aria-label="Storico eventi">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>
     </button>
+    <button class="icon-btn" id="appBtn" title="App sul telefono" aria-label="App sul telefono">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>
+    </button>
     <button class="icon-btn" id="autoBtn" title="Automazioni" aria-label="Automazioni">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>
     </button>
@@ -343,6 +346,53 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
   <div class="evlist" id="evList"></div>
   <p class="muted" id="evNote"></p>
   <button class="btn" type="button" id="evCsv">Esporta CSV</button>
+</div></dialog>
+
+<!-- App sul telefono: in realtà un collegamento sulla schermata Home (PWA, data/manifest.json) -->
+<dialog id="appDlg"><div class="dlg">
+  <h3>App sul telefono <button data-close aria-label="Chiudi">×</button></h3>
+  <div class="help" data-l="it">
+    <p>Non serve scaricare niente: la pagina si aggiunge alla schermata Home del telefono e da lì si apre come
+      un'app, con la sua icona e senza le barre del browser.</p>
+    <p><b>Indirizzo da usare:</b> <code class="appAddr"></code><br>
+      Usa l'indirizzo IP e non <code>esp-now-home.local</code>: così l'app funziona anche da fuori casa
+      (con Tailscale acceso) e con i telefoni che non trovano i nomi <code>.local</code>.</p>
+    <details id="appIos"><summary>iPhone e iPad (Safari)</summary>
+      <p>1. Apri l'indirizzo qui sopra in <b>Safari</b> (con Chrome sull'iPhone non si può).<br>
+        2. Tocca <b>Condividi</b> (il quadrato con la freccia in su, in basso).<br>
+        3. Scorri e tocca <b>Aggiungi alla schermata Home</b>, poi <b>Aggiungi</b>.<br>
+        4. Apri la nuova icona e inserisci il PIN la prima volta.</p></details>
+    <details id="appAndroid"><summary>Android (Chrome)</summary>
+      <p>1. Apri l'indirizzo qui sopra in <b>Chrome</b>.<br>
+        2. Menu <b>⋮</b> → <b>Aggiungi a schermata Home</b> → <b>Aggiungi</b>.<br>
+        3. Apri la nuova icona e inserisci il PIN la prima volta.</p>
+      <p>Così si apre con la barra dell'indirizzo, perché la pagina è in http. Per averla a tutto schermo (una volta
+        sola): scrivi <code>chrome://flags</code> nella barra dell'indirizzo, cerca <i>Insecure origins treated as
+        secure</i>, scrivi <code class="appAddr"></code>, metti <b>Enabled</b>, tocca <b>Relaunch</b>; poi menu
+        <b>⋮</b> → <b>Installa app</b> (togli prima l'icona vecchia).</p></details>
+    <p>Quando riapri l'app dopo un po' si ricollega da sola. Il PIN resta ricordato finché non lo cambi.</p>
+  </div>
+  <div class="help" data-l="en">
+    <p>Nothing to download: the page is added to the phone's Home screen and opens from there like an app, with its
+      own icon and without the browser bars.</p>
+    <p><b>Address to use:</b> <code class="appAddr"></code><br>
+      Use the IP address, not <code>esp-now-home.local</code>: that way the app also works away from home (with
+      Tailscale on) and on phones that cannot find <code>.local</code> names.</p>
+    <details id="appIosEn"><summary>iPhone and iPad (Safari)</summary>
+      <p>1. Open the address above in <b>Safari</b> (Chrome on the iPhone cannot do it).<br>
+        2. Tap <b>Share</b> (the square with the up arrow, at the bottom).<br>
+        3. Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.<br>
+        4. Open the new icon and enter the PIN the first time.</p></details>
+    <details id="appAndroidEn"><summary>Android (Chrome)</summary>
+      <p>1. Open the address above in <b>Chrome</b>.<br>
+        2. Menu <b>⋮</b> → <b>Add to Home screen</b> → <b>Add</b>.<br>
+        3. Open the new icon and enter the PIN the first time.</p>
+      <p>It opens with the address bar, because the page is on http. For full screen (once only): type
+        <code>chrome://flags</code> in the address bar, search for <i>Insecure origins treated as secure</i>, enter
+        <code class="appAddr"></code>, set it to <b>Enabled</b>, tap <b>Relaunch</b>; then menu <b>⋮</b> →
+        <b>Install app</b> (remove the old icon first).</p></details>
+    <p>When you reopen the app after a while it reconnects by itself. The PIN is remembered until you change it.</p>
+  </div>
 </div></dialog>
 
 <!-- Automazioni della pagina (C interpretato sull'ESP rete) -->
@@ -512,7 +562,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 let LANG = localStorage.getItem("lang") || (/^it\b/i.test(navigator.language || "it") ? "it" : "en");
 const EN = {
   // intestazione, accesso, finestre
-  "Casa": "Home", "Entra": "Log in", "Collegamento": "Connection", "Aggiungi dispositivo": "Add device",
+  "Casa": "Home", "App sul telefono": "Phone app", "Entra": "Log in", "Collegamento": "Connection", "Aggiungi dispositivo": "Add device",
   "Automazioni": "Automations", "Impostazioni": "Settings", "Chiudi": "Close", "Dispositivo": "Device",
   "Nome": "Name", "Stanza": "Room", "es. Sala": "e.g. Living room", "Dopo un blackout": "After a power cut",
   "Torna com'era": "Back as it was", "Spento": "Off", "Acceso": "On", "Visibile su Alexa": "Visible on Alexa",
@@ -1814,6 +1864,20 @@ $("#evNext").onclick = () => { evMonth = new Date(evMonth.getFullYear(), evMonth
 $("#evFilter").onchange = renderEvents;
 $("#evCsv").onclick = () => { if (evText) download(`${T("eventi")}-${ym(evMonth)}.csv`, evText.replace(/\n/g, "\r\n")); };
 $("#evBtn").onclick = openEvents;
+
+// ---------------- App sul telefono ----------------
+// Già aperta come app (dalla schermata Home): il pulsante non serve
+if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) $("#appBtn").classList.add("hidden");
+$("#appBtn").onclick = () => {
+  const ipHost = /^\d+\.\d+\.\d+\.\d+(:\d+)?$/.test(location.host);
+  const ip = ipHost ? location.host : (S.wifi && S.wifi.connected && S.wifi.ip) || location.host;
+  document.querySelectorAll(".appAddr").forEach(el => el.textContent = "http://" + ip);
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(ua);
+  for (const id of ["appIos", "appIosEn"]) $("#" + id).open = ios || (!ios && !android);
+  for (const id of ["appAndroid", "appAndroidEn"]) $("#" + id).open = android || (!ios && !android);
+  $("#appDlg").showModal();
+};
 function renderSd() {
   const d = S.sd || {};
   $("#evBtn").classList.toggle("hidden", !d.ok);

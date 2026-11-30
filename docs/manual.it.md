@@ -530,7 +530,8 @@ Un nodo a batteria va poi resettato a mano (RESET + BOOT 5 s) per poterlo riabbi
 - Il **pallino** accanto a "Casa" è verde quando la pagina è collegata all'ESP rete e **lampeggia** a ogni messaggio
   (almeno ogni 5 secondi). Se smette di lampeggiare il collegamento è perso: la pagina si ricollega da sola.
 
-**Come app sul telefono** (icona sulla schermata Home, si apre a tutto schermo):
+**Come app sul telefono** (icona sulla schermata Home, si apre a tutto schermo). Le stesse istruzioni, con
+l'indirizzo giusto già scritto, sono nella pagina: pulsante **📱** in alto.
 - **iPhone**: apri l'indirizzo **IP** in Safari → *Condividi* → *Aggiungi alla schermata Home*.
 - **Android**: in Chrome menu ⋮ → *Aggiungi a schermata Home*. Per averla a tutto schermo, una volta sola:
   `chrome://flags` → *Insecure origins treated as secure* → scrivi `http://<IP dell'ESP rete>` → *Enabled*
