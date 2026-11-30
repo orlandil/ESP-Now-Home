@@ -238,6 +238,10 @@ console stay in Italian.
   refuses a .bin with a different role, node type or power source. Firmware without a card = built before OTA
   existed.
 - The first upload of the OTA-capable firmware must be done with the cable. FW_VERSION = 2.
+- **No further OTA speed-ups** (the user's decision, 2026-11-30: reliability first). Dropped: a higher ESP-NOW rate
+  (less range, more lost packets), bigger chunks with ESP-NOW v2 (the ESP-01S/ESP8266 does not support it, message
+  format to change, big frames get lost more easily far away), radio writing the flash outside the UART receiver
+  (more complex code for ~20 s saved on a rare update). The window of 4 chunks to the nodes (2026-11-28) stays.
 
 ### HMI (phase 5)
 - The user's choice: the HMI stays **ESPHome** (Guition ESP32-S3-4848S040 panel, 480×480, LVGL, project
@@ -522,10 +526,6 @@ microSD (2026-11-29).
 - Other 3D-printed enclosures (nodes, motor, camera): inventory in CLAUDE.local.md, measurements and photos in case/;
   STEP models of the boards in case/models/ (PC only, sources in its README). OpenSCAD → 3MF/STL; the first print of
   every enclosure is a test.
-- **Even faster OTA** (of interest to the user). Done on 2026-11-28: window of 4 chunks to the nodes (C3 from 95 to
-  64 s, ESP-01S from 34 to 22 s). Remaining: higher ESP-NOW rate (1 Mbps today, less range), bigger chunks with
-  ESP-NOW v2 (MsgHeader and UART lengths are 1 byte: the format must change), radio writing the flash outside the
-  UART receiver (so it can use the window too).
 - Possible: fan speed (PWM, if the HW-517 handles it), PAIR_OK with ECDH instead of the key in clear.
 - **Security** (security review of 2026-11-30, agreed with the user):
   - **Replay after a radio restart**: the radio keeps the nodes' last seq only in RAM. Fix: the ESP rete stores the

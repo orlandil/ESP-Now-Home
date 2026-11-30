@@ -229,6 +229,11 @@ HMI e console seriale restano in italiano.
 - Carta d'identità `ENH_FW_ID("ruolo", tipo, batteria)` (protocol.h) in ogni firmware, stampata all'avvio: l'ESP rete
   rifiuta un .bin di ruolo, tipo di nodo o alimentazione diversi. Firmware senza carta = compilato prima dell'OTA.
 - Il primo caricamento del firmware con l'OTA va fatto con il cavo. FW_VERSION = 2.
+- **Niente altre accelerazioni dell'OTA** (decisione dell'utente, 2026-11-30: prima l'affidabilità). Scartati: rate
+  ESP-NOW più alto (meno portata, più pacchetti persi), pezzi più grandi con ESP-NOW v2 (l'ESP-01S/ESP8266 non lo
+  supporta, formato dei messaggi da cambiare, i pacchetti grandi si perdono più facilmente da lontano), radio con la
+  scrittura in flash fuori dal ricevitore UART (codice più complicato per ~20 s risparmiati in un aggiornamento raro).
+  Resta la finestra di 4 pezzi verso i nodi (2026-11-28).
 
 ### HMI (fase 5)
 - Scelta dell'utente: l'HMI resta **ESPHome** (pannello Guition ESP32-S3-4848S040, 480×480, LVGL, progetto `hmi-sala.yaml`
@@ -511,10 +516,6 @@ della telecamera, storico su microSD (2026-11-29).
 - Altri case stampati in 3D (nodi, motore, telecamera): inventario in CLAUDE.local.md, misure e foto in case/;
   modelli STEP delle schede in case/models/ (solo sul PC, fonti nel README). OpenSCAD → 3MF/STL; la prima stampa
   di ogni case è una prova.
-- **OTA ancora più veloce** (interessa all'utente). Fatto il 2026-11-28: finestra di 4 pezzi verso i nodi (C3 da 95
-  a 64 s, ESP-01S da 34 a 22 s). Restano: rate ESP-NOW più alto (oggi 1 Mbps, meno portata), pezzi più grandi con
-  ESP-NOW v2 (len di MsgHeader e dell'UART è 1 byte: va cambiato il formato), radio con la scrittura in flash fuori
-  dal ricevitore UART (così anche lei può usare la finestra).
 - Possibili: velocità della ventola (PWM, se l'HW-517 lo regge), PAIR_OK con ECDH invece della chiave in chiaro.
 - **Sicurezza** (revisione di sicurezza del 2026-11-30, concordata con l'utente):
   - **Replay dopo un riavvio della radio**: la radio tiene l'ultimo seq dei nodi solo in RAM. Correzione: l'ESP rete
