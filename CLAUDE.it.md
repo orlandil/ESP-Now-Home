@@ -516,6 +516,13 @@ della telecamera, storico su microSD (2026-11-29).
   ESP-NOW v2 (len di MsgHeader e dell'UART è 1 byte: va cambiato il formato), radio con la scrittura in flash fuori
   dal ricevitore UART (così anche lei può usare la finestra).
 - Possibili: velocità della ventola (PWM, se l'HW-517 lo regge), PAIR_OK con ECDH invece della chiave in chiaro.
+- **Sicurezza** (revisione di sicurezza del 2026-11-30, concordata con l'utente):
+  - **Replay dopo un riavvio della radio**: la radio tiene l'ultimo seq dei nodi solo in RAM. Correzione: l'ESP rete
+    memorizza l'ultimo seq di ogni nodo e lo manda alla radio insieme alle chiavi (U_PEER_SET / U_PEER_SYNC), oppure
+    la radio lo salva da sé.
+  - **Rete di configurazione con password fissa** ("espnowhome", pubblica nel repository; si accende dopo 30 s senza
+    la WiFi di casa). Proposta: password ricavata dal MAC, scritta sul monitor seriale (e su un'etichetta sulla
+    scatola), sia per l'ESP rete sia per la telecamera.
 
 **Da fare (l'utente, rete di casa)**
 - Prenotazione DHCP dell'Echo nel router (Alexa autorizza gli Echo per IP). ESP rete: prenotata dall'utente il
@@ -524,6 +531,9 @@ della telecamera, storico su microSD (2026-11-29).
 **Da decidere quando servirà**
 - Schede definitive per radio e nodi. Quante telecamere, interne/esterne, intervallo delle foto.
 - microSD sull'ESP rete: **fatto** (2026-11-29, vedi "Storico su microSD"). Ancora possibile: copie degli script sulla SD.
+- **PIN a forza bruta** (revisione di sicurezza del 2026-11-30, lasciato in sospeso dall'utente): con 4 cifre e 5
+  tentativi al minuto, chi è già sulla WiFi di casa prova tutti i PIN in ~33 h. Opzioni: PIN più lungo (6-8 cifre,
+  già possibile), blocco progressivo (1, 2, 4, 8... min).
 
 **Note pratiche**
 - Reed a batteria in progetto separato `reed_batt/` (custom_sdkconfig: core_dir ~/.platformio-reed, ~12 GB, prima

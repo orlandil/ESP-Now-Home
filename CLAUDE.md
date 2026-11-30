@@ -527,6 +527,13 @@ microSD (2026-11-29).
   ESP-NOW v2 (MsgHeader and UART lengths are 1 byte: the format must change), radio writing the flash outside the
   UART receiver (so it can use the window too).
 - Possible: fan speed (PWM, if the HW-517 handles it), PAIR_OK with ECDH instead of the key in clear.
+- **Security** (security review of 2026-11-30, agreed with the user):
+  - **Replay after a radio restart**: the radio keeps the nodes' last seq only in RAM. Fix: the ESP rete stores the
+    last seq per node and sends it to the radio together with the keys (U_PEER_SET / U_PEER_SYNC), or the radio
+    saves it itself.
+  - **Configuration network with a fixed password** ("espnowhome", public in the repository; it turns on after
+    30 s without the home WiFi). Proposal: a password derived from the MAC, printed on the serial monitor (and on
+    a label on the box), for both the ESP rete and the camera.
 
 **To do (the user, home network)**
 - DHCP reservation of the Echo in the router (Alexa authorises Echo devices by IP). ESP rete: reserved by the user on
@@ -535,6 +542,9 @@ microSD (2026-11-29).
 **To decide when needed**
 - Final boards for radio and nodes. How many cameras, indoor/outdoor, snapshot interval.
 - microSD on the ESP rete: **done** (2026-11-29, see "History on microSD"). Still possible: script backups on the SD.
+- **PIN brute force** (security review of 2026-11-30, left pending by the user): with 4 digits and 5 attempts per
+  minute, someone already on the home WiFi tries every PIN in ~33 h. Options: longer PIN (6-8 digits, possible today),
+  progressive lock-out (1, 2, 4, 8... min).
 
 **Practical notes**
 - Battery reed in a separate project `reed_batt/` (custom_sdkconfig: core_dir ~/.platformio-reed, ~12 GB, first build
