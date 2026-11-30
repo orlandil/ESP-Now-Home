@@ -410,6 +410,31 @@ console stay in Italian.
   (microSD). Tested with the simulated ESP rete (tools/screenshot.py simulates the SD); real card still to be tested.
 - Enclosure (2026-11-30): the user's SD module 17 × 18 × 1 (socket 2 × 14 on top, on the 17 side) soldered with its male header (2.5) in the back-left corner of the perfboard, socket facing the left wall, sticking out past the perfboard; 14 × 4.5 slot in the left wall with a fingernail notch; the left vents stop before it. sd_* parameters in main_box.scad (socket length and card overhang estimated).
 
+### Identify, replacing boards, backup of the devices (2026-11-30, ideas taken from similar projects, the user's choice)
+- Comparison with similar projects on GitHub (EnigmaIOT, aZholtikov ESP-NOW-Gateway/zh_*, CapiBridge, BatteryNode,
+  turgu1/esp32-gateway, jonasbystrom): CapiBridge uses the same two-ESP-over-UART architecture. Ideas taken: Identify
+  (EnigmaIOT), fixed radio MAC (jonasbystrom), backup of the registry (ours, after the script backup).
+- **Identify**: CMD_IDENTIFY = 10 (protocol.h). C3 nodes (relay, motor, sensors): `lib/protocol/identifica.h`,
+  LED_BUILTIN blinking at 5 Hz for 10 s (Super Mini: blue LED GPIO8, active low; DevKitM-1: RGB LED on GPIO8 through
+  the core's digitalWrite; -DIDENT_LED / -DIDENT_LED_ON to change it); battery nodes blink before going back to sleep
+  (identifyWait). ESP-01S: blue LED GPIO2 fast. Camera: flash/RGB LED (dev_cmd code 10). The HMI relay has no LED
+  (button hidden). ESP rete: nodeIdentify() (battery: "lampeggerà al prossimo risveglio"), result in words (old
+  firmware → ACK_ERR_CMD → "il firmware non ha Identifica, aggiornalo"). WebSocket `identify {id}`; page: button in
+  Modifica.
+- **Radio MAC kept**: the nodes store the MAC of the radio that paired them. The ESP rete remembers it (NVS "rete" /
+  "radiomac", also in the SD backup); a U_READY with another MAC while there are radio nodes → U_SET_MAC (0x19,
+  6 bytes) → the radio saves it (NVS "radiocfg"/"mac"), restarts and uses it (linkBegin(mac) → esp_wifi_set_mac;
+  U_READY reports esp_wifi_get_mac). Not taken within 10 s (radio with old firmware) → warning, retried at the next
+  U_READY. All zeros = back to its own MAC. Two radios with the same MAC must not be on together.
+- **Backup of the registry** on the microSD: `/storico/config/registro.bin` (RegTesta: magic "ENHREG1", sizeof(Node),
+  MAX_PEERS, time, radio MAC, number of devices, CRC32 + Node[MAX_PEERS]), written through registro.tmp + rename,
+  previous copy in registro-prec.bin. Triggered by saveNodes()/radioMacRemember() (storicoCopiaRegistro), at
+  start-up and when the card is mounted; skipped if the CRC (NVS "storico"/"regcrc") is unchanged. **Not written by
+  an ESP rete whose registry was never saved** (registroSalvato(): NVS key "nodes"), so a new ESP rete does not
+  overwrite the copy it needs. Restore: WebSocket `sd_ripristina` → storicoRipristinaRegistro() (checks magic, sizes,
+  CRC) → registroSostituisci() → restart. JSON `sd.copiaReg`, `sd.copiaRegNodi`; page: Settings → Storico →
+  Dispositivi → Ripristina (two taps). /storico/file refuses `config/` (keys).
+
 ### Other functions (2026-11-28)
 - **Phone app = PWA** (the "no complications" choice; tested by the user on iPhone on 2026-11-30: OK): `data/manifest.json` (name "ESP-NOW Home", short "Casa",
   icons icona-app-192/512) + apple-mobile-web-app-* meta; "Add to Home screen" from the IP address. No service worker
@@ -447,6 +472,8 @@ microSD (2026-11-29).
 - ESP-01S relay module: no clicks at power-on with RELAY_ACTIVE LOW, 3 quick power-ons.
 - Phone app on Android (iPhone: tested by the user, OK, 2026-11-30). Camera motion: sensitivity, burst, automation.
 - Automations: sunset, accendi_per, avviso, crash protection.
+- 2026-11-30 (compiled per file, page tested with the simulated ESP rete): Identify on each board (LED polarity),
+  radio replaced (U_SET_MAC), devices restored from the microSD on an empty ESP rete, script copy on the SD.
 - Wiring of the Super Mini battery (manual: + to the 5V pin): confirm with the battery reed.
 
 **To do (software)**
@@ -533,7 +560,10 @@ microSD (2026-11-29).
 - Other 3D-printed enclosures (nodes, motor, camera): inventory in CLAUDE.local.md, measurements and photos in case/;
   STEP models of the boards in case/models/ (PC only, sources in its README). OpenSCAD → 3MF/STL; the first print of
   every enclosure is a test.
-- Possible: fan speed (PWM, if the HW-517 handles it), PAIR_OK with ECDH instead of the key in clear.
+- Possible: fan speed (PWM, if the HW-517 handles it), PAIR_OK with ECDH instead of the key in clear (EnigmaIOT does
+  it: ECDH + a "network key" that authenticates the first two messages; ChaCha20/Poly1305, also on ESP8266).
+- **Mesh network** (2026-11-30: the user likes it a lot, it solves walls and houses on several floors; to be designed
+  together): ideas seen in aZholtikov's zh_network. Not designed yet.
 - **Security** (security review of 2026-11-30, agreed with the user):
   - **Replay after a radio restart**: the radio keeps the nodes' last seq only in RAM. Fix: the ESP rete stores the
     last seq per node and sends it to the radio together with the keys (U_PEER_SET / U_PEER_SYNC), or the radio
@@ -549,6 +579,8 @@ microSD (2026-11-29).
 **To decide when needed**
 - Final boards for radio and nodes. How many cameras, indoor/outdoor, snapshot interval.
 - microSD on the ESP rete: **done** (2026-11-29, see "History on microSD"). Script backups on the SD: done on 2026-11-30.
+- **Link quality per node** (from EnigmaIOT, 2026-11-30, "maybe in the future"): % of lost/retransmitted messages
+  from the gaps in the sequence numbers, next to the RSSI.
 - **PIN brute force** (security review of 2026-11-30, left pending by the user): with 4 digits and 5 attempts per
   minute, someone already on the home WiFi tries every PIN in ~33 h. Options: longer PIN (6-8 digits, possible today),
   progressive lock-out (1, 2, 4, 8... min).

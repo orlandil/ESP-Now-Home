@@ -90,6 +90,7 @@ enum CmdCode : uint8_t {
   CMD_JOG      = 8,  // channel bit 0: 1 = indietro; bit 1: value in quarti di giro (1024 passi) invece che passi / 16
                      // (fino a 64 giri per comando, senza limiti di corsa: per la taratura)
   CMD_CALIB    = 9,  // channel: MotorCalib; value = velocità per CAL_SPEED
+  CMD_IDENTIFY = 10, // il LED della scheda lampeggia per 10 s (identifica.h), per trovare il nodo
 };
 enum MotorCalib : uint8_t {
   CAL_ZERO  = 0,     // la posizione attuale è 0 % (chiuso)

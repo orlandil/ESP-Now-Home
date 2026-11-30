@@ -31,6 +31,8 @@ enum UartMsg : uint8_t {
   U_RADIO_OTA = 0x16,  // tag (uint16) + pacchetto OTA per la radio stessa, esito in U_RADIO_OTA_RES
   U_WHO       = 0x17,  // nessun payload: la radio risponde con U_READY (MAC e fw), anche se non si è riavviata
   U_PING      = 0x18,  // nessun payload e nessuna risposta: basta l'ACK del collegamento (la radio è viva)
+  U_SET_MAC   = 0x19,  // uint8_t mac[6]: la radio lo salva e si riavvia usandolo (tutti zero = torna al suo).
+                       // Serve quando si sostituisce la radio: i nodi sono legati al MAC della radio di prima.
 };
 
 // I tag con il bit alto acceso sono dell'aggiornamento OTA (ota.cpp dell'ESP rete), gli altri dei comandi

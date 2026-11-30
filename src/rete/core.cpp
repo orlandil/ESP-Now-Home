@@ -50,7 +50,21 @@ void notify(bool error, const char* fmt, ...) {
 // ============================================================
 // Registro
 // ============================================================
-static void saveNodes() { prefs.putBytes("nodes", nodes, sizeof(nodes)); }
+static void saveNodes() {
+  prefs.putBytes("nodes", nodes, sizeof(nodes));
+  storicoCopiaRegistro();   // copia sulla microSD (storico.h)
+}
+
+// Il registro è stato salvato almeno una volta su questo ESP rete. Un ESP rete nuovo (registro mai salvato) non deve
+// sovrascrivere con un registro vuoto la copia sulla microSD che serve proprio a ripristinarlo.
+bool registroSalvato() { return prefs.isKey("nodes"); }
+
+// Ripristino dalla copia della microSD: il chiamante poi riavvia l'ESP rete
+void registroSostituisci(const Node* src, const uint8_t* radioMacPrec) {
+  memcpy(nodes, src, sizeof(nodes));
+  prefs.putBytes("nodes", nodes, sizeof(nodes));
+  if (radioMacPrec) radioMacRemember(radioMacPrec);
+}
 
 // Registro delle fasi 2-3 (senza caps): si converte al primo avvio
 struct NodeV1 {
@@ -198,6 +212,14 @@ bool nodeToggle(int i, uint8_t ch) {
 }
 
 bool nodeGet(int i) { return sendCmd(i, CMD_GET, 0, 0, newTag()); }
+
+static uint16_t identTag = 0;   // ultimo "Identifica": l'esito lo dice a parole
+bool nodeIdentify(int i) {
+  identTag = newTag();
+  if (!sendCmd(i, CMD_IDENTIFY, 0, 0, identTag)) return false;
+  if (nodeOnBattery(i)) notify(false, "%s: lampeggerà al prossimo risveglio (entro 5 minuti)", nodes[i].name);
+  return true;
+}
 
 bool nodePowerOn(int i, uint8_t mode) {
   if (mode > POWER_ON_LAST) return false;
@@ -558,7 +580,11 @@ static void onResult(const UResult& r) {  // (dichiarata più in alto)
   const char* name = nodes[i].name;
   switch (r.status) {
     case RES_OK:
-      if (r.ackResult != ACK_OK) notify(true, "%s: comando rifiutato (codice %u)", name, r.ackResult);
+      if (identTag && r.tag == identTag) {
+        identTag = 0;
+        if (r.ackResult == ACK_OK) notify(false, "%s: il LED lampeggia per 10 secondi", name);
+        else notify(true, "%s: il firmware non ha Identifica, aggiornalo", name);
+      } else if (r.ackResult != ACK_OK) notify(true, "%s: comando rifiutato (codice %u)", name, r.ackResult);
       else if (r.tag != TAG_SILENT)
         Serial.printf("[nodo %u %s] ACK in %.1f ms (%u tentativi)\n", r.id, name, r.latency_us / 1000.0, r.attempts);
       break;
@@ -579,6 +605,66 @@ static void onResult(const UResult& r) {  // (dichiarata più in alto)
   }
 }
 
+// ============================================================
+// MAC della radio
+// ============================================================
+// I nodi abbinati mandano i messaggi al MAC della radio che li ha abbinati. L'ESP rete lo ricorda (NVS "radiomac",
+// anche nella copia del registro sulla microSD): se si presenta una radio diversa e ci sono nodi radio nel
+// registro, le manda U_SET_MAC con quello vecchio; la radio lo salva e si riavvia, e i nodi continuano a funzionare.
+static uint8_t radioMacSaved[6];
+static bool radioMacKnown = false;
+static uint32_t macSentAt = 0;          // U_SET_MAC mandato (0 = no): se la radio non lo prende, si avvisa
+static bool macTried = false;           // già mandato a questa radio (si riprova al suo prossimo avvio)
+
+static bool anyRadioNode() {
+  for (int i = 0; i < MAX_PEERS; i++) if (nodes[i].id && !nodeOnWifi(i)) return true;
+  return false;
+}
+
+void radioMacRemember(const uint8_t mac[6]) {
+  memcpy(radioMacSaved, mac, 6);
+  radioMacKnown = true;
+  prefs.putBytes("radiomac", mac, 6);
+  storicoCopiaRegistro();
+}
+
+bool radioMacGet(uint8_t mac[6]) {
+  if (radioMacKnown) memcpy(mac, radioMacSaved, 6);
+  return radioMacKnown;
+}
+
+// false = U_SET_MAC mandato: la radio si riavvia e si ripresenta
+static bool checkRadioMac(const uint8_t mac[6]) {
+  if (!radioMacKnown || !anyRadioNode()) {   // prima radio, o nessun nodo da tenere: si prende questa
+    if (!radioMacKnown || memcmp(radioMacSaved, mac, 6)) radioMacRemember(mac);
+    macSentAt = 0;
+    return true;
+  }
+  if (!memcmp(radioMacSaved, mac, 6)) {
+    if (macSentAt) notify(false, "Radio nuova: ora usa il MAC della precedente, i dispositivi restano abbinati");
+    macSentAt = 0;
+    return true;
+  }
+  if (macTried) return true;   // in attesa (o non lo prende: l'avviso lo dà checkRadioMacTimeout)
+  macTried = true;
+  macSentAt = millis() | 1;
+  char nuovo[18];
+  strlcpy(nuovo, macStr(mac), sizeof(nuovo));
+  notify(false, "Radio nuova (MAC %s): le do il MAC della precedente (%s) per non riabbinare i dispositivi",
+         nuovo, macStr(radioMacSaved));
+  radio.send(U_SET_MAC, radioMacSaved, 6);
+  return false;
+}
+
+static void checkRadioMacTimeout() {
+  if (macSentAt && millis() - macSentAt > 10000) {
+    macSentAt = 0;
+    macTried = false;   // al prossimo avvio della radio (per esempio dopo il suo aggiornamento) si riprova
+    notify(true, "La radio non ha preso il MAC della precedente: aggiornane il firmware");
+    radioSync();
+  }
+}
+
 static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
   switch (type) {
     case U_READY: {
@@ -586,6 +672,7 @@ static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
       URadioReady r;
       memcpy(&r, data, sizeof(r));
       Serial.printf("Radio pronta (MAC %s, fw %u): invio il registro\n", macStr(r.mac), r.fw);
+      if (!checkRadioMac(r.mac)) break;   // radio sostituita: prende il MAC della precedente e si riavvia
       if (strcmp(radioMacTxt, macStr(r.mac))) {
         strlcpy(radioMacTxt, macStr(r.mac), sizeof(radioMacTxt));
         uiWifiChanged();
@@ -765,6 +852,7 @@ void radioPrintStats() {
 void coreBegin() {
   prefs.begin("rete", false);
   loadNodes();
+  radioMacKnown = prefs.getBytes("radiomac", radioMacSaved, 6) == 6;
   radio.begin(Serial1, RETE_UART_RX_PIN, RETE_UART_TX_PIN, onUart);
   radioSync();  // se la radio è già accesa; altrimenti lo rifà al suo U_READY
   radio.send(U_WHO);  // la radio si presenta (MAC) anche se era già accesa
@@ -779,6 +867,7 @@ void corePoll() {
     radio.send(U_PING);
   }
   checkTimers();
+  checkRadioMacTimeout();
   checkStress();
   otaPoll();
 }

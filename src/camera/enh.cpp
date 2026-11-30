@@ -19,6 +19,7 @@
 #define PING_MS        30000
 #define RX_TIMEOUT_MS  75000
 
+static volatile uint32_t identUntil = 0;  // CMD_IDENTIFY: lampeggio fino a quest'istante (0 = no)
 static WiFiClient cli;
 static volatile bool collegata = false;
 static volatile uint16_t enhId = 0;
@@ -133,6 +134,9 @@ static void onMessage(const char* text) {
       configSave();
       enhId = 0;
       Log.println("Rimossa da ESP-NOW Home");
+    } else if (code == CMD_IDENTIFY) {
+      identUntil = millis() + 10000;   // il LED (flash) lampeggia per 10 s: vedi enhTask
+      Log.println("Identifica: LED lampeggiante per 10 s");
     } else if (code != CMD_GET) {
       res = ACK_ERR_CMD;
     }
@@ -201,6 +205,15 @@ static bool connetti() {
   return head.startsWith("HTTP/1.1 101");
 }
 
+// "Identifica": il flash (LED RGB bianco sulla S3-CAM) lampeggia; alla fine resta spento
+static void serviceIdentify() {
+  static bool acceso = false;
+  if (!identUntil) return;
+  if ((int32_t)(millis() - identUntil) >= 0) { identUntil = 0; flashSet(false); acceso = false; return; }
+  bool on = (millis() / 100) % 2;
+  if (on != acceso) { acceso = on; flashSet(on); }
+}
+
 static void enhTask(void*) {
   for (;;) {
     if (!wifiCollegato()) { vTaskDelay(pdMS_TO_TICKS(2000)); continue; }
@@ -229,6 +242,7 @@ static void enhTask(void*) {
       }
       if (now - lastPing > PING_MS) { lastPing = now; sendFrame(0x9, "", 0); }
       if (now - lastRx > RX_TIMEOUT_MS) break;
+      serviceIdentify();
       vTaskDelay(pdMS_TO_TICKS(20));
     }
     cli.stop();

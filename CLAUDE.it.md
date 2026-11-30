@@ -401,6 +401,31 @@ HMI e console seriale restano in italiano.
   Storico (microSD). Provato con l'ESP rete simulato (tools/screenshot.py simula la SD); scheda vera da provare.
 - Scatola (2026-11-30): modulo SD dell'utente 17 × 18 × 1 (presa 2 × 14 sopra, sul lato da 17) saldato con il pettine maschio (2,5) nell'angolo dietro a sinistra della millefori, presa verso la parete sinistra, sporge oltre la millefori; fessura 14 × 4,5 nel fianco sinistro con incavo per l'unghia; le feritoie di sinistra si fermano prima. Parametri sd_* in main_box.scad (lunghezza della presa e sporgenza della microSD stimate).
 
+### Identifica, sostituzione delle schede, copia dei dispositivi (2026-11-30, idee prese da progetti simili, scelta dell'utente)
+- Confronto con progetti simili su GitHub (EnigmaIOT, aZholtikov ESP-NOW-Gateway/zh_*, CapiBridge, BatteryNode,
+  turgu1/esp32-gateway, jonasbystrom): CapiBridge usa la stessa architettura con due ESP in UART. Idee prese:
+  Identifica (EnigmaIOT), MAC della radio fisso (jonasbystrom), copia del registro (nostra, dopo la copia degli script).
+- **Identifica**: CMD_IDENTIFY = 10 (protocol.h). Nodi C3 (relè, motore, sensori): `lib/protocol/identifica.h`,
+  LED_BUILTIN che lampeggia a 5 Hz per 10 s (Super Mini: LED blu GPIO8, acceso basso; DevKitM-1: LED RGB su GPIO8 con
+  il digitalWrite del core; -DIDENT_LED / -DIDENT_LED_ON per cambiarlo); i nodi a batteria lampeggiano prima di
+  tornare a dormire (identifyWait). ESP-01S: LED blu GPIO2 veloce. Telecamera: flash/LED RGB (dev_cmd code 10). Il
+  relè dell'HMI non ha LED (pulsante nascosto). ESP rete: nodeIdentify() (a batteria: "lampeggerà al prossimo
+  risveglio"), esito a parole (firmware vecchio → ACK_ERR_CMD → "il firmware non ha Identifica, aggiornalo").
+  WebSocket `identify {id}`; pagina: pulsante in Modifica.
+- **MAC della radio conservato**: i nodi memorizzano il MAC della radio che li ha abbinati. L'ESP rete lo ricorda (NVS
+  "rete"/"radiomac", anche nella copia sulla SD); un U_READY con un altro MAC mentre ci sono nodi radio → U_SET_MAC
+  (0x19, 6 byte) → la radio lo salva (NVS "radiocfg"/"mac"), si riavvia e lo usa (linkBegin(mac) → esp_wifi_set_mac;
+  U_READY riporta esp_wifi_get_mac). Non preso entro 10 s (radio con firmware vecchio) → avviso, si riprova al
+  prossimo U_READY. Tutti zero = torna al suo MAC. Due radio con lo stesso MAC non vanno tenute accese insieme.
+- **Copia del registro** sulla microSD: `/storico/config/registro.bin` (RegTesta: magic "ENHREG1", sizeof(Node),
+  MAX_PEERS, ora, MAC della radio, numero di dispositivi, CRC32 + Node[MAX_PEERS]), scritta con registro.tmp +
+  rename, copia precedente in registro-prec.bin. Parte da saveNodes()/radioMacRemember() (storicoCopiaRegistro),
+  all'avvio e quando si monta la scheda; saltata se il CRC (NVS "storico"/"regcrc") non cambia. **Non la scrive un ESP
+  rete il cui registro non è mai stato salvato** (registroSalvato(): chiave NVS "nodes"), così un ESP rete nuovo non
+  sovrascrive la copia che gli serve. Ripristino: WebSocket `sd_ripristina` → storicoRipristinaRegistro() (controlla
+  magic, dimensioni, CRC) → registroSostituisci() → riavvio. JSON `sd.copiaReg`, `sd.copiaRegNodi`; pagina:
+  Impostazioni → Storico → Dispositivi → Ripristina (due tocchi). /storico/file rifiuta `config/` (chiavi).
+
 ### Altre funzioni (2026-11-28)
 - **App sul telefono = PWA** (scelta "senza complicazioni"; provata dall'utente su iPhone il 2026-11-30: OK): `data/manifest.json` (nome "ESP-NOW Home", breve "Casa",
   icone icona-app-192/512) + meta apple-mobile-web-app-*; "Aggiungi a schermata Home" dall'indirizzo IP. Niente
@@ -438,6 +463,8 @@ della telecamera, storico su microSD (2026-11-29).
 - Modulo relè ESP-01S: niente scatti all'accensione con RELAY_ACTIVE LOW, 3 accensioni rapide.
 - App sul telefono su Android (iPhone: provata dall'utente, OK, 2026-11-30). Movimento della telecamera: sensibilità, raffica, automazione.
 - Automazioni: tramonto, accendi_per, avviso, protezione crash.
+- 2026-11-30 (compilati file per file, pagina provata con l'ESP rete simulato): Identifica su ogni scheda (verso del
+  LED), radio sostituita (U_SET_MAC), dispositivi ripristinati dalla microSD su un ESP rete vuoto, copia degli script.
 - Collegamento della batteria della Super Mini (manuale: + al pin 5V): confermare con il reed a batteria.
 
 **Da fare (software)**
@@ -524,7 +551,10 @@ della telecamera, storico su microSD (2026-11-29).
 - Altri case stampati in 3D (nodi, motore, telecamera): inventario in CLAUDE.local.md, misure e foto in case/;
   modelli STEP delle schede in case/models/ (solo sul PC, fonti nel README). OpenSCAD → 3MF/STL; la prima stampa
   di ogni case è una prova.
-- Possibili: velocità della ventola (PWM, se l'HW-517 lo regge), PAIR_OK con ECDH invece della chiave in chiaro.
+- Possibili: velocità della ventola (PWM, se l'HW-517 lo regge), PAIR_OK con ECDH invece della chiave in chiaro
+  (EnigmaIOT lo fa: ECDH + una "chiave di rete" che autentica i primi due messaggi; ChaCha20/Poly1305, anche su ESP8266).
+- **Rete a maglia** (2026-11-30: piace molto all'utente, risolve muri e case su più piani; da progettare insieme): idee
+  viste in zh_network di aZholtikov. Non ancora progettata.
 - **Sicurezza** (revisione di sicurezza del 2026-11-30, concordata con l'utente):
   - **Replay dopo un riavvio della radio**: la radio tiene l'ultimo seq dei nodi solo in RAM. Correzione: l'ESP rete
     memorizza l'ultimo seq di ogni nodo e lo manda alla radio insieme alle chiavi (U_PEER_SET / U_PEER_SYNC), oppure
@@ -540,6 +570,8 @@ della telecamera, storico su microSD (2026-11-29).
 **Da decidere quando servirà**
 - Schede definitive per radio e nodi. Quante telecamere, interne/esterne, intervallo delle foto.
 - microSD sull'ESP rete: **fatto** (2026-11-29, vedi "Storico su microSD"). Copie degli script sulla SD: fatte il 2026-11-30.
+- **Qualità del collegamento per nodo** (da EnigmaIOT, 2026-11-30, "forse in futuro"): % di messaggi persi o
+  ritrasmessi dai buchi nei numeri di sequenza, accanto all'RSSI.
 - **PIN a forza bruta** (revisione di sicurezza del 2026-11-30, lasciato in sospeso dall'utente): con 4 cifre e 5
   tentativi al minuto, chi è già sulla WiFi di casa prova tutti i PIN in ~33 h. Opzioni: PIN più lungo (6-8 cifre,
   già possibile), blocco progressivo (1, 2, 4, 8... min).

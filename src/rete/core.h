@@ -84,6 +84,7 @@ bool nodeMove(int i, uint8_t pct);      // 0-100 %
 bool nodeStop(int i);
 bool nodeJog(int i, int steps);         // passi (anche negativi), senza limiti: per la taratura
 bool nodeCalib(int i, uint8_t what, uint8_t value = 0);  // MotorCalib
+bool nodeIdentify(int i);               // il LED del nodo lampeggia per 10 s (a batteria: al risveglio)
 bool nodeRemove(int i);
 void nodeEdit(int i, const char* name, const char* room);
 void nodeSetAlexa(int i, bool visible);
@@ -96,6 +97,12 @@ bool pairAccept(int k, const char* name, const char* room);
 
 // MAC della radio ("" finché non si è presentata con U_READY)
 const char* radioMac();
+// MAC a cui sono legati i nodi (quello della prima radio); la copia del registro sulla microSD lo conserva
+bool radioMacGet(uint8_t mac[6]);
+// Sostituisce tutto il registro (ripristino dalla microSD, storico.h); poi va riavviato l'ESP rete
+void registroSostituisci(const Node* src, const uint8_t* radioMacPrec);
+bool registroSalvato();                 // false = ESP rete nuovo: la copia sulla microSD non si tocca
+void radioMacRemember(const uint8_t mac[6]);
 // La radio ha confermato un pacchetto UART negli ultimi 45 s (corePoll la interroga con U_PING se tace)
 bool radioAlive();
 

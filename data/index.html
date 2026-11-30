@@ -296,6 +296,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     <button type="button" class="btn" data-act="calib" data-what="reset">Ripristina la taratura di fabbrica</button>
   </section>
   <dl class="kv" id="editInfo"></dl>
+  <button class="btn" type="button" id="identBtn">Identifica (fa lampeggiare il suo LED)</button>
   <button class="btn primary" type="submit">Salva</button>
   <button class="btn danger" type="button" id="removeBtn">Rimuovi dispositivo</button>
 </form></dialog>
@@ -622,9 +623,13 @@ const EN = {
   "pronta": "ready", "Spazio": "Space", 
   "da {0} GB": "{0} GB", "{0} % usato · {1} GB liberi": "{0} % used · {1} GB free", "Righe perse": "Rows lost",
   "Data e ora": "Date and time", "media": "avg",
-  "Misure ogni 5 minuti e medie orarie di ogni dispositivo, eventi in un file al mese. Con meno del 10 % libero si cancellano i giorni più vecchi (le medie orarie restano). Ogni versione salvata delle automazioni della pagina viene copiata in /storico/script.":
-    "Readings every 5 minutes and hourly averages for each device, events in one file per month. With less than 10 % free the oldest days are deleted (hourly averages stay). Every saved version of the page automations is copied to /storico/script.",
+  "Misure ogni 5 minuti e medie orarie di ogni dispositivo, eventi in un file al mese. Con meno del 10 % libero si cancellano i giorni più vecchi (le medie orarie restano). Ogni versione salvata delle automazioni della pagina viene copiata in /storico/script, i dispositivi (con le loro chiavi: tieni la scheda al sicuro) in /storico/config.":
+    "Readings every 5 minutes and hourly averages for each device, events in one file per month. With less than 10 % free the oldest days are deleted (hourly averages stay). Every saved version of the page automations is copied to /storico/script, the devices (with their keys: keep the card safe) to /storico/config.",
   "copia del {0}": "copy of {0}",
+  "Identifica (fa lampeggiare il suo LED)": "Identify (blinks its LED)",
+  "Dispositivi": "Devices", "copia del {0} ({1})": "copy of {0} ({1})", "Ripristina": "Restore",
+  "Tocca di nuovo: sostituisce i dispositivi attuali e riavvia": "Tap again: replaces the current devices and restarts",
+  "Tocca di nuovo per ripristinare (riavvia)": "Tap again to restore (restarts)",
   "Scarica": "Download", "Copia non trovata sulla microSD": "Copy not found on the microSD",
   "Lettura dalla microSD non riuscita": "Could not read from the microSD",
   "Modulo microSD SPI a 3,3 V: CS → GPIO10, MOSI → GPIO11, CLK → GPIO12, MISO → GPIO13, 3V3, GND. Scheda FAT32.":
@@ -720,6 +725,17 @@ const SRV = [
   [/^(.*): canale (\d+) inesistente$/, "$1: channel $2 does not exist"],
   [/^(.*): batteria scarica \((.*) V\)$/, "$1: battery low ($2 V)"],
   [/^(.*): comando rifiutato \(codice (\d+)\)$/, "$1: command refused (code $2)"],
+  [/^Dispositivi ripristinati dalla microSD \((\d+), copia del (.*)\): mi riavvio$/, "Devices restored from the microSD ($1, copy of $2): restarting"],
+  [/^Ripristino non riuscito: microSD non disponibile$/, "Restore failed: microSD not available"],
+  [/^Ripristino non riuscito: nessuna copia valida dei dispositivi sulla microSD$/, "Restore failed: no valid copy of the devices on the microSD"],
+  [/^Ripristino non riuscito: copia dei dispositivi rovinata$/, "Restore failed: the copy of the devices is damaged"],
+  [/^Ripristino non riuscito: memoria insufficiente$/, "Restore failed: not enough memory"],
+  [/^Radio nuova \(MAC (\S+)\): le do il MAC della precedente \((\S+)\) per non riabbinare i dispositivi$/, "New radio (MAC $1): giving it the previous radio's MAC ($2) so the devices stay paired"],
+  [/^Radio nuova: ora usa il MAC della precedente, i dispositivi restano abbinati$/, "New radio: it now uses the previous radio's MAC, the devices stay paired"],
+  [/^La radio non ha preso il MAC della precedente: aggiornane il firmware$/, "The radio did not take the previous radio's MAC: update its firmware"],
+  [/^(.*): il LED lampeggia per 10 secondi$/, "$1: the LED is blinking for 10 seconds"],
+  [/^(.*): lampeggerà al prossimo risveglio \(entro 5 minuti\)$/, "$1: it will blink when it next wakes up (within 5 minutes)"],
+  [/^(.*): il firmware non ha Identifica, aggiornalo$/, "$1: its firmware has no Identify, update it"],
   [/^(.*): troppi comandi in coda$/, "$1: too many queued commands"],
   [/^(.*) non risponde$/, "$1 does not answer"],
   // storico (storico.cpp, eventi)
@@ -1116,6 +1132,7 @@ function openEdit(id) {
   $("#editPowerWrap").classList.toggle("hidden", n.typeId !== 1);
   $("#editAlexaWrap").classList.toggle("hidden", (n.typeId !== 1 && n.typeId !== 7) || !S.alexa.on);
   $("#editMotor").classList.toggle("hidden", n.typeId !== 7);
+  $("#identBtn").classList.toggle("hidden", !!n.wifi && n.typeId !== 5);  // il relè dell'HMI non ha un LED
   if (n.typeId === 7) $("#editEnds").value = String(n.ends === 2 ? 3 : n.ends || 0);
   if (n.typeId === 7) $("#editSpeed").value = String([20, 40, 60, 80, 100].reduce((a, b) => Math.abs(b * 10 - (n.speed || 600)) < Math.abs(a * 10 - (n.speed || 600)) ? b : a));
   $("#editAlexa").checked = n.alexa !== false;
@@ -1153,6 +1170,7 @@ $("#editForm").onsubmit = e => {
   if ([1, 7].includes(S.nodes.get(editId)?.typeId) && ax !== $("#editAlexa").dataset.orig) send({cmd:"alexa_dev", id: editId, visible: ax === "1"});
   $("#editDlg").close();
 };
+$("#identBtn").onclick = () => send({cmd: "identify", id: editId});
 // conferma con un secondo tocco (niente confirm(), vedi sopra)
 $("#removeBtn").onclick = () => {
   const b = $("#removeBtn");
@@ -1814,6 +1832,7 @@ $("#evNext").onclick = () => { evMonth = new Date(evMonth.getFullYear(), evMonth
 $("#evFilter").onchange = renderEvents;
 $("#evCsv").onclick = () => { if (evText) download(`${T("eventi")}-${ym(evMonth)}.csv`, evText.replace(/\n/g, "\r\n")); };
 $("#evBtn").onclick = openEvents;
+const fmtCopia = s => new Date(s.replace(" ", "T")).toLocaleString(locale(), {dateStyle: "short", timeStyle: "short"});
 function renderSd() {
   const d = S.sd || {};
   $("#evBtn").classList.toggle("hidden", !d.ok);
@@ -1823,13 +1842,27 @@ function renderSd() {
     ? `<dt>${T("Stato")}</dt><dd>${T("pronta")} · ${esc(d.tipo || "")} ${T("da {0} GB", gb(d.schedaMb || d.mb))}</dd>
        <dt>${T("Spazio")}</dt><dd>${T("{0} % usato · {1} GB liberi", pct, gb(d.liberiMb))}
          <div class="bar" style="margin-top:6px"><div style="width:${pct}%"></div></div></dd>
-       ${d.copiaScript ? `<dt>${T("Automazioni")}</dt><dd>${T("copia del {0}", new Date(d.copiaScript.replace(" ", "T")).toLocaleString(locale(), {dateStyle: "short", timeStyle: "short"}))}
+       ${d.copiaScript ? `<dt>${T("Automazioni")}</dt><dd>${T("copia del {0}", fmtCopia(d.copiaScript))}
          · <a href="#" id="sdScript">${T("Scarica")}</a></dd>` : ""}
+       ${d.copiaReg ? `<dt>${T("Dispositivi")}</dt><dd>${T("copia del {0} ({1})", fmtCopia(d.copiaReg), d.copiaRegNodi)}
+         · <a href="#" id="sdRipristina">${T("Ripristina")}</a></dd>` : ""}
        ${d.persi ? `<dt>${T("Righe perse")}</dt><dd style="color:var(--bad)">${d.persi}</dd>` : ""}`
     : `<dt>${T("Stato")}</dt><dd>${T("non disponibile")}${d.errore ? ` (${esc(tr(d.errore))})` : ""}</dd>`;
   $("#sdHint").textContent = T(d.ok
-    ? "Misure ogni 5 minuti e medie orarie di ogni dispositivo, eventi in un file al mese. Con meno del 10 % libero si cancellano i giorni più vecchi (le medie orarie restano). Ogni versione salvata delle automazioni della pagina viene copiata in /storico/script."
+    ? "Misure ogni 5 minuti e medie orarie di ogni dispositivo, eventi in un file al mese. Con meno del 10 % libero si cancellano i giorni più vecchi (le medie orarie restano). Ogni versione salvata delle automazioni della pagina viene copiata in /storico/script, i dispositivi (con le loro chiavi: tieni la scheda al sicuro) in /storico/config."
     : "Modulo microSD SPI a 3,3 V: CS → GPIO10, MOSI → GPIO11, CLK → GPIO12, MISO → GPIO13, 3V3, GND. Scheda FAT32.");
+  // ripristino dei dispositivi: conferma con un secondo tocco (niente confirm())
+  const rip = $("#sdRipristina");
+  if (rip) rip.onclick = e => {
+    e.preventDefault();
+    if (!rip.dataset.armed) {
+      rip.dataset.armed = "1";
+      rip.textContent = T(S.nodes.size ? "Tocca di nuovo: sostituisce i dispositivi attuali e riavvia" : "Tocca di nuovo per ripristinare (riavvia)");
+      setTimeout(() => { delete rip.dataset.armed; rip.textContent = T("Ripristina"); }, 5000);
+      return;
+    }
+    send({cmd: "sd_ripristina"});
+  };
   const link = $("#sdScript");
   if (link) link.onclick = async e => {
     e.preventDefault();

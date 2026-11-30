@@ -192,10 +192,26 @@ soltanto quello che riceve sulla seriale e non può rileggere i file.
   di sicurezza, e si rifà quando la scheda viene rimessa se nel frattempo lo script è cambiato. **⚙ → Storico
   (microSD)** mostra la data dell'ultima copia con **Scarica**. Per recuperare una versione si apre il file e se ne
   incolla il testo nell'editor **</>**.
+- **Copia di sicurezza dei dispositivi**: ogni modifica ai dispositivi (abbinamento, nome, stanza, rimozione) viene
+  copiata anche in `storico/config/registro.bin` (la copia di prima resta come `registro-prec.bin`), insieme al MAC
+  della radio. Contiene le **chiavi di cifratura** dei dispositivi: tieni la scheda al sicuro come una chiave di casa.
+  Dalla pagina non si scarica. Vedi "Sostituire la radio o l'ESP rete" qui sotto.
 - Con meno del 10 % libero si cancellano i giorni più vecchi dei dati da 5 minuti; medie orarie ed eventi restano.
   Una scheda da 8 GB basta per molti anni.
 - Le misure si salvano solo quando l'ESP rete conosce l'ora (NTP); gli eventi dei primi secondi dopo un riavvio si
   tengono da parte e si scrivono appena l'ora è nota.
+
+### Sostituire la radio o l'ESP rete
+
+I nodi sono legati alla radio che li ha abbinati, e l'ESP rete tiene l'elenco dei dispositivi con le loro chiavi. Se
+una delle due schede si rompe, non serve riabbinare tutto:
+- **Radio nuova**: caricale il firmware con il cavo e collegala. L'ESP rete si accorge che è un'altra scheda e le dà
+  l'indirizzo MAC della radio di prima (messaggio sulla pagina; la radio si riavvia da sola): i nodi continuano a
+  funzionare. Non tenere accesa insieme anche la radio vecchia: due radio con lo stesso indirizzo si disturbano.
+- **ESP rete nuovo** (serve la microSD): carica firmware e pagina, collegalo al WiFi, metti la **stessa microSD**, poi
+  **⚙ → Storico (microSD) → Dispositivi → Ripristina** (tocca due volte). L'ESP rete riprende tutti i dispositivi,
+  con nomi, stanze, chiavi e il MAC della radio, e si riavvia. Sulla scheda ci sono anche le automazioni della
+  pagina (`storico/script`): incolla l'ultima nell'editor **</>**.
 
 ### La scatola
 
@@ -506,6 +522,10 @@ controllare).
 
 Dispositivi accesi fuori dai 60 secondi vengono ignorati (nessuno può aggiungersi da solo).
 
+**Qual è?** *⋯* sul dispositivo → **Identifica**: il suo LED lampeggia veloce per 10 secondi (il LED blu del C3
+Super Mini, il LED RGB del C3 DevKitM-1, il LED blu dell'ESP-01S, la luce della telecamera). Un nodo a batteria
+lampeggia al risveglio successivo (entro 5 minuti). I nodi con un firmware più vecchio vanno prima aggiornati.
+
 **Rimuovere**: *⋯* sul dispositivo → *Rimuovi dispositivo* (tocca due volte per confermare).
 Un nodo a batteria va poi resettato a mano (RESET + BOOT 5 s) per poterlo riabbinare.
 
@@ -679,6 +699,8 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 - **La rete di configurazione** (`ESP-NOW-Home`, `ESP-NOW-Home-Cam`) ha una password fissa, scritta in questo
   manuale. Si accende solo quando la WiFi di casa manca da 30 s; chi si collega deve comunque conoscere il PIN. È
   prevista una password diversa per ogni scheda.
+- **La microSD contiene le chiavi dei dispositivi** (copia di sicurezza dei dispositivi, capitolo 4): chi prende la
+  scheda può leggerle. Dalla pagina quel file non si scarica.
 - **Accesso fisico = controllo completo**: con il cavo USB si leggono le chiavi e dalla console seriale si imposta
   un PIN nuovo (è così che si recupera un PIN dimenticato). Il firmware non è firmato e la flash non è cifrata.
 - **Alexa** riconosce gli Echo solo dall'indirizzo IP (limite dell'emulazione Hue).

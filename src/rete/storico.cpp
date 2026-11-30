@@ -20,18 +20,33 @@
 #define BIT_BATT        10         // colonna della batteria (dopo le MeasKind 1..9)
 #define N_COL           11
 #define DIR_SCRIPT      DIR_BASE "/script"   // copie delle automazioni della pagina
+#define REG_PATH        DIR_BASE "/config/registro.bin"        // copia del registro dei dispositivi
+#define REG_PREC        DIR_BASE "/config/registro-prec.bin"   // la copia di prima
+#define REG_TMP         DIR_BASE "/config/registro.tmp"
+
+// File della copia del registro: testa + Node[MAX_PEERS] (stesso formato della NVS)
+struct __attribute__((packed)) RegTesta {
+  char     magic[8];        // "ENHREG1"
+  uint16_t nodeSize, maxPeers;
+  uint32_t quando;          // time_t della copia
+  uint8_t  radioMac[6];     // MAC a cui sono legati i nodi (core.h: radioMacGet)
+  uint8_t  haMac;
+  uint8_t  nodi;            // dispositivi nel registro
+  uint32_t crc;             // CRC32 dei Node
+};
+static const char REG_MAGIC[8] = "ENHREG1";
 
 // ============================================================
 // Task di scrittura
 // ============================================================
-enum Op : uint8_t { OP_APPEND, OP_SCRIVI, OP_SCRIPT };
+enum Op : uint8_t { OP_APPEND, OP_SCRIVI, OP_SCRIPT, OP_REGISTRO };
 struct Riga {               // in PSRAM; il task di scrittura la libera
   Op   op;
   bool intest;              // scrive l'intestazione anche se il file esiste già
   char path[64];
   char hdr[360];            // intestazione (scritta sempre in un file nuovo)
   char text[360];
-  char* blob;               // OP_SCRIPT: testo dello script (PSRAM, lo libera il task)
+  char* blob;               // OP_SCRIPT / OP_REGISTRO: contenuto del file (PSRAM, lo libera il task)
   size_t blobLen;
   uint32_t crc;
 };
@@ -50,6 +65,25 @@ static uint32_t provaAt = 0;
 static bool primaProva = true;
 static char ultimaCopia[24] = "";        // data e ora dell'ultima copia dello script (AAAA-MM-GG HH:MM:SS)
 static volatile bool copiaFallita = false;
+static char copiaReg[24] = "";           // data e ora della copia del registro sulla scheda ("" = nessuna)
+static uint8_t copiaRegNodi = 0;
+static volatile bool regFallita = false;
+
+static void dataTesto(char* out, size_t n, time_t t) {
+  struct tm tm;
+  localtime_r(&t, &tm);
+  strftime(out, n, "%Y-%m-%d %H:%M:%S", &tm);
+}
+
+// Legge la testa della copia del registro (task della scheda o loop): false se manca o non è valida
+static bool leggiTestaReg(const char* path, RegTesta& t) {
+  File f = SD.open(path, FILE_READ);
+  if (!f) return false;
+  bool ok = f.read((uint8_t*)&t, sizeof(t)) == sizeof(t) && !memcmp(t.magic, REG_MAGIC, 8) &&
+            t.nodeSize == sizeof(Node) && t.maxPeers == MAX_PEERS && f.size() == sizeof(t) + sizeof(Node) * MAX_PEERS;
+  f.close();
+  return ok;
+}
 
 static void ensureDirs(const char* path) {
   char d[64];
@@ -121,6 +155,11 @@ static void monta() {
       snprintf(ultimaCopia, sizeof(ultimaCopia), "%.10s %.2s:%.2s:%.2s", d, d + 11, d + 14, d + 17);
     }
   }
+  {
+    RegTesta t;
+    copiaReg[0] = 0;
+    if (leggiTestaReg(REG_PATH, t)) { dataTesto(copiaReg, sizeof(copiaReg), t.quando); copiaRegNodi = t.nodi; }
+  }
   errore[0] = 0;
   montata = true;
   Serial.printf("microSD pronta: %.1f GB, liberi %.1f GB\n", totB / 1e9, liberoB / 1e9);
@@ -153,8 +192,38 @@ static bool scriviScript(const Riga* r) {
   return ok;
 }
 
+// Copia del registro: saltata se uguale all'ultima (CRC in NVS) e il file c'è ancora. Si scrive in un file
+// temporaneo e poi si rinomina, tenendo la copia di prima (registro-prec.bin).
+static bool scriviRegistro(const Riga* r) {
+  Preferences p;
+  p.begin("storico", false);
+  if (p.getULong("regcrc", 0) == r->crc && SD.exists(REG_PATH)) { p.end(); return true; }
+  ensureDirs(REG_TMP);
+  File f = SD.open(REG_TMP, FILE_WRITE);
+  bool ok = f && f.write((const uint8_t*)r->blob, r->blobLen) == r->blobLen;
+  if (f) f.close();
+  if (ok) {
+    if (SD.exists(REG_PATH)) {
+      if (SD.exists(REG_PREC)) SD.remove(REG_PREC);
+      SD.rename(REG_PATH, REG_PREC);
+    }
+    ok = SD.rename(REG_TMP, REG_PATH);
+  }
+  if (ok) {
+    p.putULong("regcrc", r->crc);
+    const RegTesta* t = (const RegTesta*)r->blob;
+    dataTesto(copiaReg, sizeof(copiaReg), t->quando);
+    copiaRegNodi = t->nodi;
+    infoNuove = true;
+    Serial.printf("Registro dei dispositivi copiato sulla microSD (%u dispositivi)\n", t->nodi);
+  }
+  p.end();
+  return ok;
+}
+
 static bool scrivi(const Riga* r) {
   if (r->op == OP_SCRIPT) return scriviScript(r);
+  if (r->op == OP_REGISTRO) return scriviRegistro(r);
   bool nuovo = !SD.exists(r->path);
   if (nuovo) ensureDirs(r->path);
   File f = SD.open(r->path, r->op == OP_SCRIVI ? FILE_WRITE : FILE_APPEND);
@@ -202,6 +271,7 @@ static void taskScrittura(void*) {
       } else {
         persi++;
         if (r->op == OP_SCRIPT) copiaFallita = true;
+        if (r->op == OP_REGISTRO) regFallita = true;
         if (montata) {  // scheda tolta o rovinata: si rimonta più tardi
           montata = false;
           strlcpy(errore, "errore di scrittura (scheda tolta?)", sizeof(errore));
@@ -439,6 +509,62 @@ static void copiaScript() {
 }
 
 // ============================================================
+// Copia di sicurezza del registro dei dispositivi (nomi, stanze, chiavi, MAC della radio)
+// ============================================================
+// Con la copia, un ESP rete nuovo (o azzerato) riprende tutti i dispositivi senza riabbinarli: Impostazioni →
+// Storico → "Ripristina i dispositivi". Si rifà a ogni modifica del registro e quando la scheda viene messa.
+// Attenzione: contiene le chiavi dei nodi, la microSD va tenuta come una chiave di casa.
+static bool regDaFare = true;
+
+void storicoCopiaRegistro() { regDaFare = true; }
+
+static void copiaRegistro() {
+  if (!registroSalvato()) { regDaFare = false; return; }   // ESP rete nuovo: la copia sulla scheda serve a ripristinarlo
+  size_t len = sizeof(RegTesta) + sizeof(nodes);
+  Riga* r = (Riga*)ps_malloc(sizeof(Riga));
+  char* b = (char*)ps_malloc(len);
+  if (!r || !b) { free(r); free(b); return; }   // si riprova al giro dopo
+  RegTesta t = {};
+  memcpy(t.magic, REG_MAGIC, 8);
+  t.nodeSize = sizeof(Node);
+  t.maxPeers = MAX_PEERS;
+  t.quando = time(nullptr);
+  t.haMac = radioMacGet(t.radioMac);
+  for (int i = 0; i < MAX_PEERS; i++) if (nodes[i].id) t.nodi++;
+  t.crc = crc32_le(0, (const uint8_t*)nodes, sizeof(nodes));
+  memcpy(b, &t, sizeof(t));
+  memcpy(b + sizeof(t), nodes, sizeof(nodes));
+  memset(r, 0, sizeof(*r));
+  r->op = OP_REGISTRO;
+  r->blob = b;
+  r->blobLen = len;
+  r->crc = crc32_le(t.crc, t.radioMac, 7);   // nodi + MAC: per non riscrivere una copia uguale
+  strlcpy(r->path, REG_PATH, sizeof(r->path));
+  if (xQueueSend(coda, &r, 0) != pdTRUE) { free(b); free(r); return; }
+  regDaFare = false;
+}
+
+bool storicoRipristinaRegistro(String& err) {
+  if (!montata) { err = "microSD non disponibile"; return false; }
+  RegTesta t;
+  if (!leggiTestaReg(REG_PATH, t)) { err = "nessuna copia valida dei dispositivi sulla microSD"; return false; }
+  Node* buf = (Node*)ps_malloc(sizeof(nodes));
+  if (!buf) { err = "memoria insufficiente"; return false; }
+  File f = SD.open(REG_PATH, FILE_READ);
+  bool ok = f && f.seek(sizeof(t)) && f.read((uint8_t*)buf, sizeof(nodes)) == sizeof(nodes) &&
+            crc32_le(0, (const uint8_t*)buf, sizeof(nodes)) == t.crc;
+  if (f) f.close();
+  if (!ok) { free(buf); err = "copia dei dispositivi rovinata"; return false; }
+  registroSostituisci(buf, t.haMac ? t.radioMac : nullptr);
+  free(buf);
+  char data[24];
+  dataTesto(data, sizeof(data), t.quando);
+  notify(false, "Dispositivi ripristinati dalla microSD (%u, copia del %s): mi riavvio", t.nodi, data);
+  storicoMotivoRiavvio("dispositivi ripristinati dalla microSD");
+  return true;
+}
+
+// ============================================================
 // In NVS: il riavvio con il watchdog RTC (riavvio.h) azzera anche la memoria RTC
 void storicoMotivoRiavvio(const char* m) {
   Preferences p;
@@ -467,13 +593,17 @@ void storicoBegin() {
 
 void storicoPoll() {
   static uint32_t last = 0;
-  static bool eraMontata = false;
+  static bool eraMontata = false, eraMontataReg = false;
   if (millis() - last < 1000) return;
   last = millis();
 
   if (montata && !eraMontata) copiaDaFare = true;   // scheda appena messa: forse è nuova
   if (montata != eraMontata || infoNuove) { eraMontata = montata; infoNuove = false; uiSd(); }
   if (copiaFallita) { copiaFallita = false; copiaDaFare = true; }
+  if (montata && !eraMontataReg) regDaFare = true;
+  eraMontataReg = montata;
+  if (regFallita) { regFallita = false; regDaFare = true; }
+  if (regDaFare && montata && casaOraValida()) copiaRegistro();
   if (!casaOraValida()) return;
   if (copiaDaFare && montata) copiaScript();
 
@@ -513,6 +643,7 @@ void storicoJson(JsonObject o) {
     if (dal[0]) o["dal"] = dal;              // dati da 5 minuti
     if (dalMese[0]) o["dalMese"] = dalMese;  // medie orarie ed eventi
     if (ultimaCopia[0]) o["copiaScript"] = ultimaCopia;  // ultima copia delle automazioni della pagina
+    if (copiaReg[0]) { o["copiaReg"] = copiaReg; o["copiaRegNodi"] = copiaRegNodi; }  // copia del registro
   } else if (errore[0]) {
     o["errore"] = errore;
   }

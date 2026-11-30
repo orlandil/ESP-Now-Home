@@ -14,7 +14,10 @@
 #include "uart_link.h"
 #include "uart_msgs.h"
 #include "ota_rx.h"
+#include "riavvio.h"
+#include <esp_wifi.h>
 
+static uint32_t restartAt = 0;   // U_SET_MAC: riavvio a quest'istante (0 = no)
 static const char FW_ID[] = ENH_FW_ID("radio", 0, 0);
 
 #define TX_QUEUE_LEN 8
@@ -341,9 +344,22 @@ static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
 
     case U_WHO: {
       URadioReady w;
-      esp_read_mac(w.mac, ESP_MAC_WIFI_STA);
+      esp_wifi_get_mac(WIFI_IF_STA, w.mac);   // quello in uso (anche se impostato con U_SET_MAC)
       w.fw = FW_VERSION;
       rete.send(U_READY, &w, sizeof(w));
+      break;
+    }
+
+    case U_SET_MAC: {   // radio sostituita: si prende il MAC della precedente, così i nodi restano abbinati
+      if (len != 6) return;
+      static const uint8_t zero[6] = {0};
+      Preferences p;
+      p.begin("radiocfg", false);
+      if (!memcmp(data, zero, 6)) p.remove("mac");
+      else p.putBytes("mac", data, 6);
+      p.end();
+      Serial.printf("Nuovo MAC dall'ESP rete: %s. Mi riavvio.\n", memcmp(data, zero, 6) ? macStr(data) : "quello della scheda");
+      restartAt = millis() + 300;   // dopo l'ACK UART (già partito) e qualche ms di margine
       break;
     }
 
@@ -409,17 +425,24 @@ void setup() {
   old.end();
 
   seqCounter.begin("radioseq");
-  if (!linkBegin()) {
+  // MAC della radio precedente (U_SET_MAC): i nodi abbinati mandano i loro messaggi a quello
+  uint8_t macSet[6];
+  Preferences cfg;
+  cfg.begin("radiocfg", true);
+  bool haMac = cfg.getBytes("mac", macSet, 6) == 6;
+  cfg.end();
+  if (!linkBegin(haMac ? macSet : nullptr)) {
     Serial.println("ERRORE: ESP-NOW non avviato");
     while (true) delay(1000);
   }
   rete.begin(Serial2, RADIO_UART_RX_PIN, RADIO_UART_TX_PIN, onUart);
 
   URadioReady r;
-  esp_read_mac(r.mac, ESP_MAC_WIFI_STA);
+  esp_wifi_get_mac(WIFI_IF_STA, r.mac);
   r.fw = FW_VERSION;
   rete.send(U_READY, &r, sizeof(r));
-  Serial.printf("MAC %s, canale %d. Attendo il registro dall'ESP rete...\n", macStr(r.mac), ESPNOW_CHANNEL);
+  Serial.printf("MAC %s%s, canale %d. Attendo il registro dall'ESP rete...\n", macStr(r.mac),
+                haMac ? " (della radio precedente, impostato dall'ESP rete)" : "", ESPNOW_CHANNEL);
   Serial.println("Comandi: stato, log");
 }
 
@@ -431,5 +454,6 @@ void loop() {
   rete.poll();
   readSerial();
   otaRxPoll();
+  if (restartAt && (int32_t)(millis() - restartAt) >= 0) riavvia();   // U_SET_MAC
   if (linkReceive(p, 1)) handlePacket(p);  // attesa di 1 ms che si interrompe all'arrivo di un pacchetto
 }

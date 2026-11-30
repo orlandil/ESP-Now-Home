@@ -25,9 +25,10 @@ static void onRecv(const esp_now_recv_info_t* info, const uint8_t* data, int len
   if (xQueueSend(rxQueue, &p, 0) != pdTRUE) rxDropped++;
 }
 
-bool linkBegin() {
+bool linkBegin(const uint8_t* mac) {
   WiFi.mode(WIFI_STA);
   WiFi.disconnect();
+  if (mac && esp_wifi_set_mac(WIFI_IF_STA, mac) != ESP_OK) Serial.println("MAC impostato non accettato: uso quello della scheda");
   esp_wifi_set_ps(WIFI_PS_NONE);  // nessun risparmio energetico: latenza bassa
   esp_wifi_set_promiscuous(true);
   esp_wifi_set_channel(ESPNOW_CHANNEL, WIFI_SECOND_CHAN_NONE);

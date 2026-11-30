@@ -13,6 +13,7 @@
 #include "espnow_link.h"
 #include "seq_counter.h"
 #include "ota_rx.h"
+#include "identifica.h"
 
 #ifndef NODE_TYPE
 #define NODE_TYPE 1
@@ -251,7 +252,8 @@ static void handlePacket(RxPacket& p) {
     CmdPayload c;
     memcpy(&c, pl, sizeof(c));
     lastRxSeq = h.seq;
-    lastResult = c.code == CMD_UNPAIR ? ACK_OK : execCmd(c);
+    lastResult = c.code == CMD_UNPAIR || c.code == CMD_IDENTIFY ? ACK_OK : execCmd(c);
+    if (c.code == CMD_IDENTIFY) identifyStart();
     sendAck(h.seq, lastResult);  // subito, prima delle scritture in flash
     stats.cmds++;
     prefs.putUInt("rxseq", lastRxSeq);
@@ -375,6 +377,7 @@ void loop() {
   }
 
   hwPoll();
+  identifyPoll();
   serviceButton();
   readSerial();
   otaRxPoll();

@@ -10,6 +10,8 @@
 //   /storico/dati/<MAC>/AAAA-MM-GG.csv     ogni 5 minuti: ora;temp;hum;...;batt     (una cartella per dispositivo,
 //   /storico/dati/<MAC>/ore-AAAA-MM.csv    ogni ora: data;ora;temp_min;temp_med;temp_max;...   per MAC: un id
 //   /storico/dati/<MAC>/nome.txt           nome del dispositivo                              riusato non mescola)
+//   /storico/config/registro.bin           copia del registro dei dispositivi (con le chiavi!) e del MAC della
+//                                          radio; registro-prec.bin = la copia di prima
 //   /storico/script/automazioni-AAAA-MM-GG_HH-MM-SS.c   copia di ogni versione salvata delle automazioni della pagina
 //                                          (l'originale resta in LittleFS: senza scheda le automazioni girano lo stesso)
 // La riga d'intestazione si ripete quando cambiano le colonne (e a ogni riavvio): chi legge la prende dove la trova.
@@ -47,6 +49,10 @@ void storicoEvento(EvTipo tipo, int i, const char* testo = "");
 void storicoMotivoRiavvio(const char* motivo);
 // Dopo "Salva e attiva": copia lo script sulla microSD (appena la scheda c'è e l'ora è valida; solo se è cambiato)
 void storicoCopiaScript();
+// A ogni modifica del registro (saveNodes): copia del registro sulla microSD (solo se è cambiato)
+void storicoCopiaRegistro();
+// Dalla pagina: rimette nel registro la copia della microSD (poi l'ESP rete va riavviato). false + err se non si può
+bool storicoRipristinaRegistro(String& err);
 void storicoJson(JsonObject o);       // stato della microSD per la pagina
 bool storicoSdPronta();
 void storicoPrint();                  // per la console

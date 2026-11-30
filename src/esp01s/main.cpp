@@ -25,6 +25,8 @@
 #ifndef LED_PIN
 #define LED_PIN 2
 #endif
+
+static uint32_t identUntil = 0;  // CMD_IDENTIFY: LED veloce fino a quest'istante (0 = no)
 #ifndef BUTTON_PIN
 #define BUTTON_PIN -1
 #endif
@@ -203,7 +205,8 @@ static void handlePacket(RxPacket& p) {
     CmdPayload c;
     memcpy(&c, pl, sizeof(c));
     lastRxSeq = h.seq;
-    lastResult = c.code == CMD_UNPAIR ? ACK_OK : execCmd(c);
+    lastResult = c.code == CMD_UNPAIR || c.code == CMD_IDENTIFY ? ACK_OK : execCmd(c);
+    if (c.code == CMD_IDENTIFY) identUntil = millis() + 10000;   // "Identifica": LED veloce per 10 s
     sendAck(h.seq, lastResult);  // subito, prima delle scritture in flash
     storeWrite("rxseq", &lastRxSeq, sizeof(lastRxSeq));
     persistRelay();
@@ -238,7 +241,10 @@ static void serviceButton() {
 
 static void serviceLed() {
 #if LED_PIN >= 0
-  bool on = !pairing.id && (millis() / 250) % 2;   // lampeggia finché non è abbinato
+  bool ident = identUntil && (int32_t)(millis() - identUntil) < 0;
+  if (!ident) identUntil = 0;
+  bool on = ident ? (millis() / 50) % 2                // "Identifica": veloce
+                  : !pairing.id && (millis() / 250) % 2;   // lampeggia finché non è abbinato
   digitalWrite(LED_PIN, on ? LOW : HIGH);
 #endif
 }

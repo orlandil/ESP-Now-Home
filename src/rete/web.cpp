@@ -11,7 +11,8 @@
 // Poi solo variazioni: {"evt":"node",...}, {"evt":"removed","id":7}, {"evt":"pair",...},
 // {"evt":"wifi",...}, {"evt":"msg","error":true,"text":"..."}, {"evt":"hb","up":s} ogni 5 s (battito).
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
-// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), fan {"mode","onC","offC"} (ventola.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}
+// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), fan {"mode","onC","offC"} (ventola.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"},
+// identify {"id"} (il LED del nodo lampeggia), sd_ripristina (dispositivi dalla copia sulla microSD, poi riavvio)
 // (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Aggiornamenti: {"evt":"ota","ota":{...}} (vedi otaStatusJson()).
 // {"cmd":"auth","pin":"...","session":false}: accesso senza creare un token (HMI, che ha il PIN nella sua configurazione).
 //
@@ -32,7 +33,8 @@
 //   GET  /ota/devices                           nodi registrati (X-Token o X-Pin)
 //
 // Storico su microSD (storico.h), X-Token o X-Pin:
-//   GET  /storico/file?p=eventi/2026-11.csv     un file sotto /storico (404 = non c'è; 503 = scheda assente)
+//   GET  /storico/file?p=eventi/2026-11.csv     un file sotto /storico (404 = non c'è; 503 = scheda assente;
+//                                               config/ no: la copia del registro contiene le chiavi dei nodi)
 //   {"evt":"sd","sd":{"ok":true,"mb":..,"liberiMb":..}} quando la scheda viene montata o tolta (anche nello snapshot)
 //   {"evt":"evento","e":{"data":"2026-11-29 15:42:07","tipo":"offline","id":7,"nome":"..","testo":".."}} a ogni evento
 //
@@ -692,6 +694,13 @@ static void handleCmd(uint32_t client, const char* text) {
   } else if (!strcmp(cmd, "stop")) {
     int i = nodeFromJson(client, d);
     if (i >= 0) nodeStop(i);
+  } else if (!strcmp(cmd, "sd_ripristina")) {  // rimette i dispositivi dalla copia sulla microSD, poi riavvio
+    String err;
+    if (storicoRipristinaRegistro(err)) restartAt = millis() + 2000;
+    else msgTo(client, true, ("Ripristino non riuscito: " + err).c_str());
+  } else if (!strcmp(cmd, "identify")) {      // {"id"}: il LED del nodo lampeggia per 10 s
+    int i = nodeFromJson(client, d);
+    if (i >= 0) nodeIdentify(i);
   } else if (!strcmp(cmd, "jog")) {           // {"id", "steps"} (anche negativi)
     int i = nodeFromJson(client, d);
     if (i >= 0) nodeJog(i, d["steps"] | 0);
@@ -1073,6 +1082,7 @@ static void onStoricoFile(AsyncWebServerRequest* req) {
   bool ok = p.length() && p.length() < 64 && p.indexOf("..") < 0 && p[0] != '/';
   for (size_t k = 0; ok && k < p.length(); k++) ok = isalnum((uint8_t)p[k]) || strchr("-_./", p[k]);
   if (!ok) { req->send(400, "text/plain", "Percorso non valido"); return; }
+  if (p.startsWith("config")) { req->send(403, "text/plain", "Non disponibile"); return; }
   if (!storicoSdPronta()) { req->send(503, "text/plain", "microSD non disponibile"); return; }
   String path = "/storico/" + p;
   if (!SD.exists(path)) { req->send(404, "text/plain", "Non trovato"); return; }

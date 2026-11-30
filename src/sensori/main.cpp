@@ -29,6 +29,7 @@
 #include "seq_counter.h"
 #include "ota_rx.h"
 #include "riavvio.h"
+#include "identifica.h"
 
 #ifndef NODE_TYPE
 #error "Definisci NODE_TYPE: 6 sensori, 3 PIR, 4 contatto"
@@ -273,7 +274,8 @@ static bool handlePacket(RxPacket& p, uint32_t waitSeq, bool* gotCmd = nullptr) 
     CmdPayload c;
     memcpy(&c, pl, sizeof(c));
     lastRxSeq = h.seq;
-    lastResult = c.code == CMD_GET || c.code == CMD_UNPAIR ? ACK_OK : ACK_ERR_CMD;
+    lastResult = c.code == CMD_GET || c.code == CMD_UNPAIR || c.code == CMD_IDENTIFY ? ACK_OK : ACK_ERR_CMD;
+    if (c.code == CMD_IDENTIFY) identifyStart();
     sendAck(h.seq, lastResult);
     prefs.putUInt("rxseq", lastRxSeq);
     if (c.code == CMD_GET) stateRequested = true;
@@ -438,6 +440,7 @@ static void batteryCycle() {
       next = FAIL_RETRY_S;
     }
   }
+  identifyWait();                          // "Identifica" ricevuto: si lampeggia prima di dormire
   if (!pairing.id) riavvia();              // UNPAIR ricevuto: si riparte con gli HELLO (vedi riavvio.h)
 
 #if IS_BINARY
@@ -552,6 +555,7 @@ void loop() {
     if (millis() - lastHeartbeat >= HEARTBEAT_MS) sendHeartbeat();
   }
 
+  identifyPoll();
   serviceButton();
   readSerial();
   otaRxPoll();

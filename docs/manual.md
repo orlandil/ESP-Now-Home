@@ -196,10 +196,27 @@ what it receives on its serial line and cannot read the files back.
   still live in the ESP rete's own memory and run even without the card: the copy is only a backup, made again when
   the card is put back if the script changed meanwhile. **⚙ → Storico (microSD)** shows the date of the last copy
   with **Scarica** (download). To restore a version, open the file and paste its text into the **</>** editor.
+- **Backup of the devices**: every change to the devices (pairing, name, room, removal) is also copied to
+  `storico/config/registro.bin` (the previous copy stays as `registro-prec.bin`), together with the MAC of the radio.
+  It contains the devices' **encryption keys**: keep the card as safe as a house key. It cannot be downloaded from
+  the page. See "Replacing the radio or the ESP rete" below.
 - With less than 10 % free space the oldest days of 5-minute data are deleted; hourly averages and events stay.
   An 8 GB card holds many years.
 - Measurements are saved only once the ESP rete knows the time (NTP); the events of the first seconds after a
   restart are kept and written as soon as the time is known.
+
+### Replacing the radio or the ESP rete
+
+The nodes are bound to the radio that paired them, and the ESP rete keeps the list of devices with their keys. If
+one of the two boards breaks, you do not need to pair everything again:
+- **New radio**: upload its firmware with the cable and plug it in. The ESP rete notices the different board and
+  gives it the MAC address of the previous radio (message on the page; the radio restarts by itself): the nodes go
+  on working. Do not keep the old radio switched on at the same time: two radios with the same address disturb each
+  other.
+- **New ESP rete** (needs the microSD): upload firmware and page, connect it to the WiFi, put in the **same microSD**,
+  then **⚙ → Storico (microSD) → Dispositivi → Ripristina** (restore; tap twice). The ESP rete takes back all the
+  devices, with names, rooms, keys and the radio's MAC, and restarts. The automations of the page are on the card
+  too (`storico/script`): paste the latest into the **</>** editor.
 
 ### The enclosure
 
@@ -514,6 +531,10 @@ detection with the area to watch).
 
 Devices switched on outside the 60 seconds are ignored (nobody can add themselves).
 
+**Which one is it?** **⋯** on the device → **Identifica** (identify): its LED blinks fast for 10 seconds (the blue
+LED of the C3 Super Mini, the RGB LED of the C3 DevKitM-1, the blue LED of the ESP-01S, the light of the camera).
+A battery node blinks when it next wakes up (within 5 minutes). Nodes with older firmware must be updated first.
+
 **Removing**: **⋯** on the device → **Rimuovi dispositivo** (remove device; tap twice to confirm).
 A battery node must then be reset by hand (RESET + BOOT 5 s) before it can be paired again.
 
@@ -691,6 +712,8 @@ The system works only inside the home: there is no cloud and no account, and not
 - **The configuration network** (`ESP-NOW-Home`, `ESP-NOW-Home-Cam`) has a fixed password, written in this
   manual. It turns on only when the home WiFi is missing for 30 s; whoever connects still needs the PIN. A
   password specific to each board is planned.
+- **The microSD holds the devices' keys** (backup of the devices, chapter 4): whoever takes the card can read them.
+  The page does not let you download that file.
 - **Physical access = full control**: with the USB cable you can read the keys and set a new PIN from the serial
   console (this is how a forgotten PIN is recovered). The firmware is not signed and the flash is not encrypted.
 - **Alexa** recognises Echo devices only by their IP address (a limit of the Hue emulation).
