@@ -7,7 +7,7 @@
 // Disposizione (vista dall'alto, il davanti è in basso):
 //
 //   ┌──────────────────────────────────┐   dietro
-//   │ [riserva SD/RTC]  [ ESP rete   ]◀─┼── antenna dell'ESP rete verso destra
+// ◘SD[modulo SD]      [ ESP rete   ]◀─┼── antenna dell'ESP rete verso destra
 //  ◀antenna[ ESP radio ] [HW-517]      │   (le due schede su pettini femmina sulla millefori 90 × 70)
 //   │                                  │   ← 15 mm liberi: la cella resta lontana dalle antenne
 //   ◘ USB-C [ UPS 18650 ▭▭▭▭▭▭▭▭▭▭ ]    │   davanti
@@ -26,6 +26,7 @@ mostra_componenti = true;
 sezione = false;
 
 use <../Logo/logo_enh.scad>   // logo del progetto (logo_enh, logo_enh_simbolo)
+use <../Common/antenna_mount.scad>   // foro per l'antenna esterna (antenna_foro)
 
 /* [Misure] */
 
@@ -33,7 +34,8 @@ use <../Logo/logo_enh.scad>   // logo del progetto (logo_enh, logo_enh_simbolo)
 millefori   = [90, 70, 1.5];
 ups         = [90, 42.5, 30];   // LX-2BUPS: circuito sopra 2 portabatterie 18650 (in parallelo), altezza totale
 ups_pcb_z   = 21.4;             // altezza del circuito dal fondo (modello 3D LX-2BUPS.3mf)
-ups_base    = [77, 41];         // ingombro dei 2 portabatterie sotto il circuito (modello 3D: 2 × 77 × 20,5)
+ups_base    = [78.7, 41];       // ingombro dei 2 portabatterie sotto il circuito (modello 3D: 2 × 77 × 20,5;
+                                // lunghezza +1,7 mm dopo la prima stampa di prova, 2026-11-29)
 ups_base_da_usb = 7.8;          // inizio dei portabatterie dalla punta della USB-C (modello 3D: il circuito sporge
                                 // 6,7 mm dal lato USB-C e 4,8 mm dal lato UPS±; la USB-C sporge 1,1 mm dal circuito)
 esp_rete    = [56, 28.05, 11];  // YD-ESP32-S3 (VCC-GND): circuito; le 2 USB-C su un lato corto
@@ -58,7 +60,7 @@ usb_ups_z   = 1.2;              // centro della USB-C dell'UPS sopra il suo circ
 usb_ups_foro = [13, 8];         // apertura per la spina USB-C (larghezza, altezza)
 led_da_usb  = 10;               // LED RGB dell'ESP rete: distanza dal bordo delle USB (dalle foto)
 led_spost   = 4;                // e spostamento dal centro, verso il retro della scatola
-millefori_fori_inset = 3.5;     // distanza dei fori di fissaggio della millefori dai bordi (fori da fare: Ø 3)
+millefori_fori = [85.5, 65.5];  // interasse dei fori di fissaggio della millefori (misurato, 2026-11-29), centrati
 
 // ---------------- Scatola ----------------
 parete   = 2.4;
@@ -89,6 +91,26 @@ linguetta_z     = 4;     // centro della linguetta sotto il bordo della scatola
 apertura = 0;            // solo per "assemblato": coperchio aperto di questi gradi, per controllare il movimento
 // Vite sul lato opposto alle linguette (davanti, al centro): colonnina a mensola nella parete, M3 × 10 autofilettante
 vite_davanti = true;
+/* [Modulo microSD] */
+// Modulo microSD SPI a 3,3 V (storico) con il suo pettine maschio da 6 saldato nell'angolo dietro a sinistra della millefori,
+// con la scheda verso la parete sinistra: sporge oltre la millefori (come la radio) e dalla fessura nella parete
+// si spinge/tira la scheda senza aprire la scatola. Misurati dall'utente (2026-11-30): circuito 17 × 18, presa sul
+// lato da 17, alta 2 e larga 14 sopra il circuito, circuito spesso 1. Stimati: lunghezza della presa, sporgenza
+// della microSD.
+sd = true;
+sd_mod   = [18, 17, 1];     // circuito del modulo: lungo (verso l'interno), largo (lato con la presa), spessore
+sd_presa = [15, 14, 2];     // presa della scheda (sopra il circuito, sul lato verso la parete)
+sd_scheda_sporge = 2;       // quanto la microSD inserita esce dalla presa
+sd_pettine = 2.5;           // plastica del pettine maschio tra millefori e modulo
+sd_fessura = [14, 4.5];     // fessura nella parete (larga, alta): la microSD è 11 × 0,8
+
+/* [Antenna esterna] */
+// Predisposizione per un'antenna esterna dell'ESP rete (connettore IPEX sulla scheda → cavetto → SMA o RP-SMA da
+// pannello): foro da 6,5 mm sul fianco destro, accanto all'antenna della scheda, chiuso da una pellicola da 0,4 mm
+// che si sfonda solo se serve. Il dado (8 mm) sta dentro, sopra l'antenna stampata e sotto il bordo del coperchio.
+antenna_esterna = true;
+ant_z = 27;              // centro del foro dal fondo interno
+
 vd_y   = 4;              // centro della vite dalla faccia interna della parete davanti
 vd_h   = 9;              // altezza della colonnina sotto il bordo della scatola
 
@@ -123,6 +145,17 @@ ventola_c = [ventola[0] / 2 + tolleranza + bordo_s + 0.5, int_y - ventola[1] / 2
 
 // interruttore: in mezzo tra la fine dell'UPS e la parete destra
 interr_x = (ups_pos[0] + ups[0] + int_x) / 2;
+// modulo SD: la microSD inserita arriva 1 mm dentro la fessura; allineato al lato dietro dell'ESP rete
+sd_pos = [-1 + sd_scheda_sporge, mf_pos[1] + millefori[1] - 3 - sd_mod[1], mf_top + sd_pettine];
+sd_scheda_z = sd_pos[2] + sd_mod[2] + sd_presa[2] / 2;   // centro della microSD
+if (sd) {
+  assert(sd_pos[0] + sd_mod[0] - 3 > mf_pos[0] + 1, "il pettine del modulo SD non sta sulla millefori");
+  assert(sd_pos[1] > radio_pos[1] + esp_radio[1] + 5, "il modulo SD è troppo vicino alla radio");
+  assert(sd_pos[0] + sd_mod[0] < rete_pos[0] - 3, "il modulo SD tocca l'ESP rete");
+}
+ant_y = rete_pos[1] + esp_rete[1] / 2;                 // all'altezza dell'antenna dell'ESP rete
+assert(ant_z + 13 / 2 <= int_z - bordo_h - tolleranza, "l'antenna esterna tocca il bordo del coperchio");
+assert(ant_z - 13 / 2 >= rete_pos[2] + 1.6 + 1, "l'antenna esterna tocca l'antenna dell'ESP rete");
 assert(int_x - (ups_pos[0] + ups[0]) >= interr_cornice[0] + 2, "niente spazio per l'interruttore accanto all'UPS");
 assert(interr_prof - interr_pannello < mf_pos[1], "l'interruttore tocca la millefori");
 linguette_x = [int_x * 0.2, int_x * 0.8];
@@ -177,8 +210,8 @@ module scatola() {
         translate([int_x / 2 - 3.5, -0.01, int_z - vd_h - vd_y - 3.5]) cube([7, 0.01, 0.01]);
       }
       // colonnine della millefori
-      for (x = [millefori_fori_inset, millefori[0] - millefori_fori_inset],
-           y = [millefori_fori_inset, millefori[1] - millefori_fori_inset])
+      for (x = [-1, 1] * millefori_fori[0] / 2 + [1, 1] * millefori[0] / 2,
+           y = [-1, 1] * millefori_fori[1] / 2 + [1, 1] * millefori[1] / 2)
         translate([mf_pos[0] + x, mf_pos[1] + y, 0]) colonnina(colonna_mf);
       // piedini
       for (x = [piede_d, int_x - piede_d], y = [piede_d, int_y - piede_d])
@@ -198,9 +231,20 @@ module scatola() {
     if (linguette) for (x = linguette_x)
       translate([x - linguetta_largo / 2 - linguetta_gioco, int_y - 1, int_z - linguetta_z - linguetta_s / 2 - linguetta_gioco])
         cube([linguetta_largo + 2 * linguetta_gioco, parete + 2, linguetta_s + 2 * linguetta_gioco]);
+    // modulo SD: fessura per la microSD nella parete sinistra e, fuori, un incavo per l'unghia
+    if (sd) {
+      translate([-parete - 1, sd_pos[1] + sd_mod[1] / 2 - sd_fessura[0] / 2, sd_scheda_z - sd_fessura[1] / 2])
+        cube([parete + 2, sd_fessura[0], sd_fessura[1]]);
+      translate([-parete - 0.01, sd_pos[1] + sd_mod[1] / 2, sd_scheda_z]) rotate([0, 90, 0])
+        hull() for (y = [-6, 6]) translate([0, y, 0]) cylinder(d = 8, h = 1.2);
+    }
+    // antenna esterna: foro sfondabile nel fianco destro (asse lungo x, pellicola verso fuori)
+    if (antenna_esterna) translate([int_x + parete, ant_y, ant_z]) rotate([0, -90, 0]) antenna_foro(parete);
     // feritoie di aspirazione in basso sui due fianchi (tra UPS e millefori e sotto la millefori)
     for (x = [-parete - 1, int_x - 1], i = [0 : floor((stacco + millefori[1] - 10) / 5) - 1])
-      translate([x, ups_pos[1] + ups[1] + 3 + i * 5, 2]) cube([parete + 2, 2.4, 12]);
+      let (y = ups_pos[1] + ups[1] + 3 + i * 5)
+        if (!(sd && x < 0 && y + 2.4 > sd_pos[1] - 3))   // a sinistra si fermano prima della fessura della SD
+          translate([x, y, 2]) cube([parete + 2, 2.4, 12]);
   }
 }
 
@@ -281,6 +325,19 @@ module componenti() {
   color("red", 0.5) translate(hw_pos) cube(hw517);
   color("gray", 0.5) translate([ventola_c[0] - ventola[0] / 2, ventola_c[1] - ventola[1] / 2, int_z - ventola[2]]) cube(ventola);
   color("yellow") translate([led_xy[0], led_xy[1], rete_pos[2] + esp_rete[2]]) sphere(d = 3);
+  // modulo SD con la microSD inserita
+  if (sd) {
+    color("purple", 0.7) translate(sd_pos) cube(sd_mod);
+    color("silver") translate(sd_pos + [0, (sd_mod[1] - sd_presa[1]) / 2, sd_mod[2]]) cube(sd_presa);
+    color("black") translate([-1, sd_pos[1] + sd_mod[1] / 2 - 5.5, sd_scheda_z - 0.4]) cube([sd_presa[0], 11, 0.8]);
+    color("black") translate(sd_pos + [sd_mod[0] - 4, (sd_mod[1] - 15.24) / 2, -sd_pettine]) cube([2.5, 15.24, sd_pettine]);
+  }
+  // antenna esterna: connettore SMA da pannello con il dado dentro, e l'antenna fuori
+  if (antenna_esterna) translate([int_x, ant_y, ant_z]) rotate([0, 90, 0]) {
+    color("gold") translate([0, 0, -10]) cylinder(d = 6.3, h = 10 + parete + 7);
+    color("gold") translate([0, 0, -3]) cylinder(d = 9.2, h = 3, $fn = 6);
+    color("black") translate([0, 0, parete + 7]) cylinder(d = 10, h = 30);
+  }
   // interruttore: cornice fuori, corpo dentro
   color("black") translate([interr_x - interr_cornice[0] / 2, -parete - 2, interr_z - interr_cornice[1] / 2]) cube([interr_cornice[0], 2, interr_cornice[1]]);
   color("dimgray", 0.7) translate([interr_x - interr_foro[0] / 2, -parete, interr_z - interr_foro[1] / 2]) cube([interr_foro[0], interr_prof, interr_foro[1]]);

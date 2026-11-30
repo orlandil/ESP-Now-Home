@@ -173,6 +173,10 @@ soltanto quello che riceve sulla seriale e non può rileggere i file.
  │ GND     ├──────────────┤ GND      │
  └─────────┘              └──────────┘
 ```
+- Nella scatola principale il modulo (17 × 18 mm) va **saldato con il suo pettine maschio** nell'angolo dietro a
+  sinistra della millefori, con la presa della scheda verso la parete sinistra: il modulo sporge oltre la millefori
+  come la radio, e la microSD si toglie e si rimette dalla **fessura nel fianco sinistro** (c'è un incavo per
+  l'unghia), senza aprire la scatola.
 - Scheda formattata **FAT32** (fino a 32 GB lo sono già; quelle più grandi vanno riformattate).
 - La scheda si può togliere e rimettere a sistema acceso: l'ESP rete riprova ogni 30 s. **⚙ → Storico (microSD)**
   dice se è pronta e quanto spazio resta; dalla console seriale: `storico`.
@@ -199,6 +203,12 @@ retro) e oltre una trentina di gradi si sfila. Le antenne delle due schede sporg
 **Interruttore di accensione** (sulla parete davanti, a destra): l'UPS non si spegne mai da solo, quindi c'è un
 interruttore a bilanciere (foro 6,6 × 19 mm, cornice 10 × 21). Va sul filo **+5 V tra l'uscita dell'UPS (UPS+) e la
 millefori**; il − resta collegato. Così a interruttore spento le celle continuano a caricarsi dalla USB-C.
+
+**Antenna esterna (facoltativa)**: sul fianco destro, accanto all'antenna dell'ESP rete, c'è un foro da 6,5 mm
+chiuso da una pellicola sottile. Serve se l'ESP rete ha il connettore IPEX per l'antenna esterna: si sfonda la
+pellicola con un cacciavite (o una punta da 6,5), si monta un connettore SMA o RP-SMA da pannello con il dado dentro
+e lo si collega alla scheda con un cavetto IPEX. Sulle schede con il connettore IPEX e l'antenna stampata può servire
+spostare un ponticello (resistenza da 0 Ω) per usare quella esterna: guarda la documentazione della scheda.
 
 ## 5. Nodo relè
 

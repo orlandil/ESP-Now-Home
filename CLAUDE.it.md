@@ -386,7 +386,7 @@ HMI e console seriale restano in italiano.
   cursore con valore e ora; al massimo 4 richieste insieme), CSV generato dalla pagina (italiano: ";" e virgola;
   inglese: "," e punto). Pulsante ↺ in alto → eventi per mese, filtro, CSV, aggiornamento in diretta. Impostazioni →
   Storico (microSD). Provato con l'ESP rete simulato (tools/screenshot.py simula la SD); scheda vera da provare.
-- Scatola: in quella principale manca ancora il posto per il modulo SD (da decidere con l'utente).
+- Scatola (2026-11-30): modulo SD dell'utente 17 × 18 × 1 (presa 2 × 14 sopra, sul lato da 17) saldato con il pettine maschio (2,5) nell'angolo dietro a sinistra della millefori, presa verso la parete sinistra, sporge oltre la millefori; fessura 14 × 4,5 nel fianco sinistro con incavo per l'unghia; le feritoie di sinistra si fermano prima. Parametri sd_* in main_box.scad (lunghezza della presa e sporgenza della microSD stimate).
 
 ### Altre funzioni (2026-11-28)
 - **App sul telefono = PWA** (scelta "senza complicazioni"): `data/manifest.json` (nome "ESP-NOW Home", breve "Casa",
@@ -441,9 +441,9 @@ della telecamera, storico su microSD (2026-11-29).
   (2 × 18650 in parallelo sotto il circuito, USB-C sul bordo a ~24 mm dal fondo, uscita UPS+/UPS− impostata a 5 V,
   verificato dall'utente): tenuto da una culla di 4 angolari. Ventola 50 mm nel coperchio, dietro a sinistra.
   Scatola ~116 × 138 × 46 mm. Portabatterie dal modello 3D dell'utente (case/models/LX-2BUPS.3mf, 2026-11-28):
-  77 × 41 mm, 7,8 mm dalla punta della USB-C, circuito a 21,4 mm dal fondo. Pettini femmina: 8,5 mm (standard, da
+  77 × 41 mm (culla allungata a 78,7 dopo la prima stampa di prova, 2026-11-29; fori della millefori a interasse 85,5 × 65,5, misurato), 7,8 mm dalla punta della USB-C, circuito a 21,4 mm dal fondo. Pettini femmina: 8,5 mm (standard, da
   confermare). Spigoli arrotondati (spigolo_r 3,5) e smussati (1,2); logo inciso 0,6 mm sul coperchio (parametro
-  logo: inciso/rilievo/nessuno; il coperchio si stampa a faccia in giù, quindi inciso). Interruttore a bilanciere
+  logo: inciso/rilievo/nessuno; il coperchio si stampa a faccia in giù, quindi inciso). Antenna esterna (2026-11-29, chiesta dall'utente: l'ESP rete ha il connettore IPEX): foro sfondabile da 6,5 mm (antenna_foro di case/Common) nel fianco destro accanto alla sua antenna, z 27 (dado tra l'antenna della scheda e il bordo del coperchio, con assert). Interruttore a bilanciere
   dell'utente (2026-11-29: foro 6,6 × 19, cornice 10 × 21, profondo 20) sulla parete davanti a destra dell'UPS, in
   verticale, parete assottigliata a 1,6 mm attorno; sul +5 V tra UPS+ e millefori (le celle si caricano anche da spento).
   Coperchio (2026-11-29, richiesta dell'utente): 2 linguette 12 × 2 mm sul lato dietro (ventola) in finestre della

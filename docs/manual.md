@@ -178,6 +178,10 @@ what it receives on its serial line and cannot read the files back.
  │ GND     ├──────────────┤ GND      │
  └─────────┘              └──────────┘
 ```
+- In the main box the module (17 × 18 mm) is **soldered with its male header** in the back-left corner of the
+  perfboard, with the card socket facing the left wall: the module sticks out past the perfboard like the radio, and
+  the microSD goes in and out through the **slot in the left wall** (with a notch for a fingernail), without opening
+  the box.
 - Card formatted **FAT32** (cards up to 32 GB are FAT32 out of the box; larger ones must be reformatted).
 - The card can be removed and put back with the system on: the ESP rete tries again every 30 s. **⚙ → Storico
   (microSD)** (Settings → History) shows whether it is ready and how much space is left; on the serial console:
@@ -204,6 +208,12 @@ about thirty degrees it comes off. The antennas of the two boards stick out of t
 **Power switch** (on the front wall, on the right): the UPS never switches off by itself, so there is a rocker
 switch (hole 6.6 × 19 mm, bezel 10 × 21). It goes on the **+5 V wire between the UPS output (UPS+) and the
 perfboard**; the − stays connected. That way, with the switch off, the cells keep charging from the USB-C.
+
+**External antenna (optional)**: on the right wall, next to the ESP rete's antenna, there is a 6.5 mm hole closed by a
+thin skin. It is for an ESP rete with an IPEX connector for an external antenna: push the skin out with a screwdriver
+(or a 6.5 mm drill bit), fit a panel SMA or RP-SMA connector with the nut inside and connect it to the board with an
+IPEX pigtail. On boards with both the IPEX connector and the printed antenna, a jumper (0 Ω resistor) may have to be
+moved to use the external one: see the board's documentation.
 
 ## 5. Relay node
 
