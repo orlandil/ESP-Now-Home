@@ -191,6 +191,11 @@ what it receives on its serial line and cannot read the files back.
   `storico/eventi/2026-11.csv` (one per month), `storico/dati/<MAC>/2026-11-29.csv` (every 5 minutes, one per day),
   `storico/dati/<MAC>/ore-2026-11.csv` (hourly min/average/max), `storico/dati/<MAC>/nome.txt` (device name).
   One folder per device, named after its MAC: a device removed and paired again keeps its history.
+- **Backup of the page automations**: every version saved with **Salva e attiva** is also copied to
+  `storico/script/automazioni-2026-11-30_14-15-00.c` (date and time of the save; old versions stay). The automations
+  still live in the ESP rete's own memory and run even without the card: the copy is only a backup, made again when
+  the card is put back if the script changed meanwhile. **⚙ → Storico (microSD)** shows the date of the last copy
+  with **Scarica** (download). To restore a version, open the file and paste its text into the **</>** editor.
 - With less than 10 % free space the oldest days of 5-minute data are deleted; hourly averages and events stay.
   An 8 GB card holds many years.
 - Measurements are saved only once the ESP rete knows the time (NTP); the events of the first seconds after a
@@ -577,7 +582,8 @@ The package is designed for panels built with *esphome-modular-lvgl-buttons* (it
 ## 14. Automations
 
 They are written in a simplified C directly from the page (**</>**), then **Verifica** (check) and **Salva e
-attiva** (save and enable). They run on the ESP rete 10 times per second. Devices are referred to **by their
+attiva** (save and enable). They run on the ESP rete 10 times per second. With the microSD, every saved version is
+also copied to the card (chapter 4, "History on microSD"). Devices are referred to **by their
 name**. The function names are Italian; the table below translates them.
 
 ```c

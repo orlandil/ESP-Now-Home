@@ -186,6 +186,12 @@ soltanto quello che riceve sulla seriale e non può rileggere i file.
   `storico/dati/<MAC>/ore-2026-11.csv` (minimo/media/massimo di ogni ora), `storico/dati/<MAC>/nome.txt` (nome del
   dispositivo). Una cartella per dispositivo, con il nome del suo MAC: un dispositivo rimosso e riabbinato ritrova
   il suo storico.
+- **Copia di sicurezza delle automazioni della pagina**: ogni versione salvata con **Salva e attiva** viene copiata
+  anche in `storico/script/automazioni-2026-11-30_14-15-00.c` (data e ora del salvataggio; le versioni vecchie
+  restano). Le automazioni stanno comunque nella memoria dell'ESP rete e girano anche senza scheda: la copia è solo
+  di sicurezza, e si rifà quando la scheda viene rimessa se nel frattempo lo script è cambiato. **⚙ → Storico
+  (microSD)** mostra la data dell'ultima copia con **Scarica**. Per recuperare una versione si apre il file e se ne
+  incolla il testo nell'editor **</>**.
 - Con meno del 10 % libero si cancellano i giorni più vecchi dei dati da 5 minuti; medie orarie ed eventi restano.
   Una scheda da 8 GB basta per molti anni.
 - Le misure si salvano solo quando l'ESP rete conosce l'ora (NTP); gli eventi dei primi secondi dopo un riavvio si
@@ -567,7 +573,8 @@ pagina `main_config_page`); per altri progetti ESPHome il componente `espnow_hom
 ## 14. Automazioni
 
 Si scrivono in un C semplificato direttamente dalla pagina (**</>**), poi *Verifica* e *Salva e attiva*.
-Girano sull'ESP rete 10 volte al secondo. Ci si riferisce ai dispositivi **con il loro nome**.
+Girano sull'ESP rete 10 volte al secondo. Con la microSD ogni versione salvata viene copiata anche sulla scheda
+(capitolo 4, "Storico su microSD"). Ci si riferisce ai dispositivi **con il loro nome**.
 
 ```c
 // Corridoio: con il movimento, se è buio, luce accesa per 3 minuti

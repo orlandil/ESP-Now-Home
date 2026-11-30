@@ -108,6 +108,7 @@ static void esegui() {
     return;
   }
   f.close();
+  storicoCopiaScript();   // copia di sicurezza sulla microSD (anche se lo script non parte: è comunque salvato)
   req.ok = load(req.src);
   if (!req.ok) {
     req.errore = stato.errore;

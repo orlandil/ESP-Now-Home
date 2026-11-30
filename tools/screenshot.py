@@ -37,7 +37,8 @@ snapshot = dict(evt="snapshot", nodes=nodes,
   script=dict(attivo=True, salvato=True),
   alexa=dict(on=True, echos=["192.168.1.60"]),
   fan=dict(temp=48.3, on=False, mode="auto", onC=55, offC=47, pin=21),
-  sd=dict(ok=True, tipo="SDHC/SDXC", schedaMb=31914, mb=31880, liberiMb=31402, dal="2026-06-02", dalMese="2026-05", scritte=148230, persi=0))
+  sd=dict(ok=True, tipo="SDHC/SDXC", schedaMb=31914, mb=31880, liberiMb=31402, dal="2026-06-02", dalMese="2026-05", scritte=148230, persi=0,
+          copiaScript=dt.datetime.fromtimestamp(NOW - 86400 * 2).strftime("%Y-%m-%d 18:42:05")))
 pair_open = dict(evt="pair", pair=dict(open=True, left=47, found=[
   dict(n=0, mac="24:6F:28:1A:20:A4", type="sensori", channels=1, rssi=-57),
   dict(n=1, mac="24:6F:28:1A:21:C9", type="rele", channels=4, rssi=-64)]))
@@ -106,6 +107,7 @@ DEC = dict(temp=2, temp2=2, batt=2, co2=0)
 def num(k, v): return f"{v:.{DEC.get(k, 1)}f}".replace(".", ",")
 def sd_file(path):
     parts = path.split("/")
+    if parts[0] == "script": return SCRIPT
     if parts[0] == "eventi":
         if parts[1] != dt.date.fromtimestamp(NOW).strftime("%Y-%m.csv"): return None
         righe = ["data;tipo;id;nome;testo"]

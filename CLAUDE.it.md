@@ -380,6 +380,14 @@ HMI e console seriale restano in italiano.
   dopo un offline da questo avvio: niente raffica a ogni riavvio), offline, movimento (PIR/telecamera, solo l'inizio),
   aperto/chiuso (contatti, solo i cambi, non il primo stato dopo l'avvio). Prima dell'NTP: fino a 16 tenuti in RAM
   con i millis e scritti con l'ora ricalcolata.
+- **Copia di sicurezza delle automazioni della pagina** (2026-11-30, scelta dell'utente: l'originale resta in
+  LittleFS, così le automazioni girano anche senza scheda; spostare lo script sulla SD è stato scartato): ogni versione
+  salvata viene copiata in `/storico/script/automazioni-AAAA-MM-GG_HH-MM-SS.c` (OP_SCRIPT nel task della SD, testo in
+  PSRAM). Parte dopo "Salva e attiva" (storicoCopiaScript()), all'avvio e quando la scheda viene (ri)montata, solo con
+  l'ora valida; saltata se il CRC32 è uguale a quello dell'ultima copia (NVS "storico": scriptcrc, scriptfile) e quel
+  file è ancora sulla scheda (una scheda nuova riceve la copia); se fallisce → si riprova. JSON `sd.copiaScript` (data
+  dell'ultima copia); pagina: Impostazioni → Storico la mostra con "Scarica" (download da /storico/file, senza BOM).
+  Le versioni non si cancellano mai (pochi KB l'una).
 - Pulizia ogni 10 min: sotto il 10 % libero si cancellano i file da 5 min dei giorni più vecchi (tutti i
   dispositivi) fino al 12 %; medie orarie ed eventi restano.
 - HTTP `GET /storico/file?p=<percorso sotto /storico>` (X-Token/X-Pin, percorso controllato, 404 = non c'è,
@@ -531,7 +539,7 @@ della telecamera, storico su microSD (2026-11-29).
 
 **Da decidere quando servirà**
 - Schede definitive per radio e nodi. Quante telecamere, interne/esterne, intervallo delle foto.
-- microSD sull'ESP rete: **fatto** (2026-11-29, vedi "Storico su microSD"). Ancora possibile: copie degli script sulla SD.
+- microSD sull'ESP rete: **fatto** (2026-11-29, vedi "Storico su microSD"). Copie degli script sulla SD: fatte il 2026-11-30.
 - **PIN a forza bruta** (revisione di sicurezza del 2026-11-30, lasciato in sospeso dall'utente): con 4 cifre e 5
   tentativi al minuto, chi è già sulla WiFi di casa prova tutti i PIN in ~33 h. Opzioni: PIN più lungo (6-8 cifre,
   già possibile), blocco progressivo (1, 2, 4, 8... min).

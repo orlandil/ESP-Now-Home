@@ -391,6 +391,13 @@ console stay in Italian.
   boot: no burst at every restart), offline, movimento (PIR/camera, start only), aperto/chiuso (contacts, changes
   only, not the first state after boot). Before NTP: up to 16 kept in RAM with millis and written with the
   back-computed time.
+- **Backup of the page automations** (2026-11-30, the user's choice: the original stays in LittleFS, so the
+  automations run without the card too; moving the script to the SD was ruled out): every saved version is copied to
+  `/storico/script/automazioni-AAAA-MM-GG_HH-MM-SS.c` (OP_SCRIPT in the SD task, text in PSRAM). Triggered after
+  "Salva e attiva" (storicoCopiaScript()), at start-up and whenever the card is (re)mounted, only with the time valid;
+  skipped if the CRC32 equals the last copy's (NVS "storico": scriptcrc, scriptfile) and that file is still on the
+  card (a new card gets a copy); failure → retried. JSON `sd.copiaScript` (date of the last copy); page: Settings →
+  Storico shows it with "Scarica" (download through /storico/file, no BOM). Versions are never deleted (a few KB each).
 - Cleanup every 10 min: below 10 % free, the oldest 5-min day files are deleted (all devices) until 12 %; hourly
   averages and events stay.
 - HTTP `GET /storico/file?p=<path under /storico>` (X-Token/X-Pin, path checked, 404 = missing, 503 = no card);
@@ -541,7 +548,7 @@ microSD (2026-11-29).
 
 **To decide when needed**
 - Final boards for radio and nodes. How many cameras, indoor/outdoor, snapshot interval.
-- microSD on the ESP rete: **done** (2026-11-29, see "History on microSD"). Still possible: script backups on the SD.
+- microSD on the ESP rete: **done** (2026-11-29, see "History on microSD"). Script backups on the SD: done on 2026-11-30.
 - **PIN brute force** (security review of 2026-11-30, left pending by the user): with 4 digits and 5 attempts per
   minute, someone already on the home WiFi tries every PIN in ~33 h. Options: longer PIN (6-8 digits, possible today),
   progressive lock-out (1, 2, 4, 8... min).

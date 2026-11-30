@@ -5,6 +5,9 @@
 #include <SD.h>
 #include <time.h>
 #include <Preferences.h>
+#include <LittleFS.h>
+#include <rom/crc.h>
+#include "auto_script.h"
 
 #define DIR_BASE        "/storico"
 #define CAMPIONE_MIN    5          // una riga di misure ogni 5 minuti
@@ -16,17 +19,21 @@
 #define MAX_ATTESA      16         // eventi arrivati prima che l'ora sia valida
 #define BIT_BATT        10         // colonna della batteria (dopo le MeasKind 1..9)
 #define N_COL           11
+#define DIR_SCRIPT      DIR_BASE "/script"   // copie delle automazioni della pagina
 
 // ============================================================
 // Task di scrittura
 // ============================================================
-enum Op : uint8_t { OP_APPEND, OP_SCRIVI };
+enum Op : uint8_t { OP_APPEND, OP_SCRIVI, OP_SCRIPT };
 struct Riga {               // in PSRAM; il task di scrittura la libera
   Op   op;
   bool intest;              // scrive l'intestazione anche se il file esiste già
   char path[64];
   char hdr[360];            // intestazione (scritta sempre in un file nuovo)
   char text[360];
+  char* blob;               // OP_SCRIPT: testo dello script (PSRAM, lo libera il task)
+  size_t blobLen;
+  uint32_t crc;
 };
 
 static QueueHandle_t coda;
@@ -41,6 +48,8 @@ static char dalMese[8] = "";      // mese più vecchio di medie orarie ed eventi
 static volatile bool infoNuove = false;   // spazio ricalcolato: la pagina va aggiornata
 static uint32_t provaAt = 0;
 static bool primaProva = true;
+static char ultimaCopia[24] = "";        // data e ora dell'ultima copia dello script (AAAA-MM-GG HH:MM:SS)
+static volatile bool copiaFallita = false;
 
 static void ensureDirs(const char* path) {
   char d[64];
@@ -100,12 +109,52 @@ static void monta() {
   schedaB = SD.cardSize();
   aggiornaSpazio();
   calcolaDal();
+  {
+    Preferences p;
+    p.begin("storico", true);
+    String u = p.getString("scriptfile", "");
+    p.end();
+    const char* d = strrchr(u.c_str(), '/');
+    ultimaCopia[0] = 0;
+    if (d && SD.exists(u) && strlen(d + 1) >= strlen("automazioni-") + 19) {
+      d += 1 + strlen("automazioni-");
+      snprintf(ultimaCopia, sizeof(ultimaCopia), "%.10s %.2s:%.2s:%.2s", d, d + 11, d + 14, d + 17);
+    }
+  }
   errore[0] = 0;
   montata = true;
   Serial.printf("microSD pronta: %.1f GB, liberi %.1f GB\n", totB / 1e9, liberoB / 1e9);
 }
 
+// Copia dello script: saltata se uguale all'ultima copiata (CRC in NVS) e quel file è ancora sulla scheda
+static bool scriviScript(const Riga* r) {
+  Preferences p;
+  p.begin("storico", false);
+  String ultimo = p.getString("scriptfile", "");
+  if (p.getULong("scriptcrc", 0) == r->crc && ultimo.length() && SD.exists(ultimo)) { p.end(); return true; }
+  ensureDirs(r->path);
+  File f = SD.open(r->path, FILE_WRITE);
+  bool ok = f && f.write((const uint8_t*)r->blob, r->blobLen) == r->blobLen;
+  if (f) f.close();
+  if (ok) {
+    p.putULong("scriptcrc", r->crc);
+    p.putString("scriptfile", r->path);
+    // dal nome: /storico/script/automazioni-AAAA-MM-GG_HH-MM-SS.c
+    const char* d = strrchr(r->path, '/') + 1 + strlen("automazioni-");
+    if (strlen(d) >= 19) {
+      char t[24];
+      snprintf(t, sizeof(t), "%.10s %.2s:%.2s:%.2s", d, d + 11, d + 14, d + 17);
+      strlcpy(ultimaCopia, t, sizeof(ultimaCopia));
+      infoNuove = true;
+    }
+    Serial.printf("Automazioni della pagina copiate sulla microSD: %s\n", r->path);
+  }
+  p.end();
+  return ok;
+}
+
 static bool scrivi(const Riga* r) {
+  if (r->op == OP_SCRIPT) return scriviScript(r);
   bool nuovo = !SD.exists(r->path);
   if (nuovo) ensureDirs(r->path);
   File f = SD.open(r->path, r->op == OP_SCRIVI ? FILE_WRITE : FILE_APPEND);
@@ -152,12 +201,14 @@ static void taskScrittura(void*) {
         scritte++;
       } else {
         persi++;
+        if (r->op == OP_SCRIPT) copiaFallita = true;
         if (montata) {  // scheda tolta o rovinata: si rimonta più tardi
           montata = false;
           strlcpy(errore, "errore di scrittura (scheda tolta?)", sizeof(errore));
           provaAt = millis();
         }
       }
+      free(r->blob);
       free(r);
     }
     if (montata && millis() - spazioAt > SPAZIO_OGNI_MS) {
@@ -178,6 +229,7 @@ static void accoda(Op op, const char* path, const char* hdr, const char* text, b
   strlcpy(r->path, path, sizeof(r->path));
   strlcpy(r->hdr, hdr ? hdr : "", sizeof(r->hdr));
   strlcpy(r->text, text ? text : "", sizeof(r->text));
+  r->blob = nullptr;
   if (xQueueSend(coda, &r, 0) != pdTRUE) { free(r); persi++; }
 }
 
@@ -357,6 +409,36 @@ static void chiudiOra(const struct tm& t) {
 }
 
 // ============================================================
+// Copia di sicurezza delle automazioni della pagina
+// ============================================================
+// Lo script vero resta in LittleFS (la scheda può mancare): qui solo una copia per ogni versione salvata,
+// in /storico/script/automazioni-AAAA-MM-GG_HH-MM-SS.c. Si fa dopo ogni "Salva e attiva", all'avvio e quando la
+// scheda viene (ri)montata, ma solo se il testo è cambiato dall'ultima copia (o quella copia non c'è più).
+static bool copiaDaFare = true;
+
+void storicoCopiaScript() { copiaDaFare = true; }
+
+static void copiaScript() {
+  if (!LittleFS.exists(SCRIPT_PATH)) { copiaDaFare = false; return; }
+  String s = scriptSource();
+  Riga* r = (Riga*)ps_malloc(sizeof(Riga));
+  char* b = (char*)ps_malloc(s.length() + 1);
+  if (!r || !b) { free(r); free(b); return; }   // si riprova al giro dopo
+  memcpy(b, s.c_str(), s.length() + 1);
+  memset(r, 0, sizeof(*r));
+  r->op = OP_SCRIPT;
+  r->blob = b;
+  r->blobLen = s.length();
+  r->crc = crc32_le(0, (const uint8_t*)b, s.length());
+  time_t now = time(nullptr);
+  struct tm t;
+  localtime_r(&now, &t);
+  strftime(r->path, sizeof(r->path), DIR_SCRIPT "/automazioni-%Y-%m-%d_%H-%M-%S.c", &t);
+  if (xQueueSend(coda, &r, 0) != pdTRUE) { free(b); free(r); return; }
+  copiaDaFare = false;
+}
+
+// ============================================================
 // In NVS: il riavvio con il watchdog RTC (riavvio.h) azzera anche la memoria RTC
 void storicoMotivoRiavvio(const char* m) {
   Preferences p;
@@ -389,8 +471,11 @@ void storicoPoll() {
   if (millis() - last < 1000) return;
   last = millis();
 
+  if (montata && !eraMontata) copiaDaFare = true;   // scheda appena messa: forse è nuova
   if (montata != eraMontata || infoNuove) { eraMontata = montata; infoNuove = false; uiSd(); }
+  if (copiaFallita) { copiaFallita = false; copiaDaFare = true; }
   if (!casaOraValida()) return;
+  if (copiaDaFare && montata) copiaScript();
 
   time_t now = time(nullptr);
   for (int k = 0; k < nAttesa; k++) {   // eventi arrivati prima dell'ora
@@ -427,6 +512,7 @@ void storicoJson(JsonObject o) {
     o["liberiMb"] = (uint32_t)(liberoB / 1000000);
     if (dal[0]) o["dal"] = dal;              // dati da 5 minuti
     if (dalMese[0]) o["dalMese"] = dalMese;  // medie orarie ed eventi
+    if (ultimaCopia[0]) o["copiaScript"] = ultimaCopia;  // ultima copia delle automazioni della pagina
   } else if (errore[0]) {
     o["errore"] = errore;
   }
@@ -436,8 +522,9 @@ void storicoJson(JsonObject o) {
 
 void storicoPrint() {
   if (montata) Serial.printf("microSD %s da %.1f GB: spazio %.2f GB, liberi %.2f GB; storico dal %s (5 minuti dal %s); "
-                             "righe scritte %u, perse %u\n", tipoScheda == CARD_SDHC ? "SDHC/SDXC" : tipoScheda == CARD_SD ? "SD" : "MMC",
-                             schedaB / 1e9, totB / 1e9, liberoB / 1e9, dalMese[0] ? dalMese : "-", dal[0] ? dal : "-", scritte, persi);
+                             "righe scritte %u, perse %u; ultima copia delle automazioni: %s\n", tipoScheda == CARD_SDHC ? "SDHC/SDXC" : tipoScheda == CARD_SD ? "SD" : "MMC",
+                             schedaB / 1e9, totB / 1e9, liberoB / 1e9, dalMese[0] ? dalMese : "-", dal[0] ? dal : "-", scritte, persi,
+                             ultimaCopia[0] ? ultimaCopia : "nessuna");
   else Serial.printf("microSD: non disponibile (%s); righe perse %u. Collegamenti: CS %d, MOSI %d, CLK %d, MISO %d, 3V3, GND\n",
                      errore[0] ? errore : "in prova", persi, SD_CS_PIN, SD_MOSI_PIN, SD_CLK_PIN, SD_MISO_PIN);
 }

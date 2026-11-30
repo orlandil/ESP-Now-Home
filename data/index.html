@@ -122,6 +122,7 @@ label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute
 input,select{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--text);font-size:16px}
 .btn{border:0;border-radius:10px;padding:11px 16px;cursor:pointer;font-weight:600;background:var(--off)}
 a.btn{color:var(--text)}
+#sdInfo a{color:var(--brand);font-weight:600;text-decoration:none}
 .btn.primary{background:var(--brand);color:var(--brand-text)}
 .btn.danger{background:none;color:var(--bad);padding-left:0;padding-right:0;align-self:flex-start}
 .btn:disabled{opacity:.5;cursor:default}
@@ -621,8 +622,11 @@ const EN = {
   "pronta": "ready", "Spazio": "Space", 
   "da {0} GB": "{0} GB", "{0} % usato · {1} GB liberi": "{0} % used · {1} GB free", "Righe perse": "Rows lost",
   "Data e ora": "Date and time", "media": "avg",
-  "Misure ogni 5 minuti e medie orarie di ogni dispositivo, eventi in un file al mese. Con meno del 10 % libero si cancellano i giorni più vecchi (le medie orarie restano).":
-    "Readings every 5 minutes and hourly averages for each device, events in one file per month. With less than 10 % free the oldest days are deleted (hourly averages stay).",
+  "Misure ogni 5 minuti e medie orarie di ogni dispositivo, eventi in un file al mese. Con meno del 10 % libero si cancellano i giorni più vecchi (le medie orarie restano). Ogni versione salvata delle automazioni della pagina viene copiata in /storico/script.":
+    "Readings every 5 minutes and hourly averages for each device, events in one file per month. With less than 10 % free the oldest days are deleted (hourly averages stay). Every saved version of the page automations is copied to /storico/script.",
+  "copia del {0}": "copy of {0}",
+  "Scarica": "Download", "Copia non trovata sulla microSD": "Copy not found on the microSD",
+  "Lettura dalla microSD non riuscita": "Could not read from the microSD",
   "Modulo microSD SPI a 3,3 V: CS → GPIO10, MOSI → GPIO11, CLK → GPIO12, MISO → GPIO13, 3V3, GND. Scheda FAT32.":
     "3.3 V SPI microSD module: CS → GPIO10, MOSI → GPIO11, CLK → GPIO12, MISO → GPIO13, 3V3, GND. FAT32 card.",
 };
@@ -1819,11 +1823,27 @@ function renderSd() {
     ? `<dt>${T("Stato")}</dt><dd>${T("pronta")} · ${esc(d.tipo || "")} ${T("da {0} GB", gb(d.schedaMb || d.mb))}</dd>
        <dt>${T("Spazio")}</dt><dd>${T("{0} % usato · {1} GB liberi", pct, gb(d.liberiMb))}
          <div class="bar" style="margin-top:6px"><div style="width:${pct}%"></div></div></dd>
+       ${d.copiaScript ? `<dt>${T("Automazioni")}</dt><dd>${T("copia del {0}", new Date(d.copiaScript.replace(" ", "T")).toLocaleString(locale(), {dateStyle: "short", timeStyle: "short"}))}
+         · <a href="#" id="sdScript">${T("Scarica")}</a></dd>` : ""}
        ${d.persi ? `<dt>${T("Righe perse")}</dt><dd style="color:var(--bad)">${d.persi}</dd>` : ""}`
     : `<dt>${T("Stato")}</dt><dd>${T("non disponibile")}${d.errore ? ` (${esc(tr(d.errore))})` : ""}</dd>`;
   $("#sdHint").textContent = T(d.ok
-    ? "Misure ogni 5 minuti e medie orarie di ogni dispositivo, eventi in un file al mese. Con meno del 10 % libero si cancellano i giorni più vecchi (le medie orarie restano)."
+    ? "Misure ogni 5 minuti e medie orarie di ogni dispositivo, eventi in un file al mese. Con meno del 10 % libero si cancellano i giorni più vecchi (le medie orarie restano). Ogni versione salvata delle automazioni della pagina viene copiata in /storico/script."
     : "Modulo microSD SPI a 3,3 V: CS → GPIO10, MOSI → GPIO11, CLK → GPIO12, MISO → GPIO13, 3V3, GND. Scheda FAT32.");
+  const link = $("#sdScript");
+  if (link) link.onclick = async e => {
+    e.preventDefault();
+    const name = `automazioni-${d.copiaScript.replace(" ", "_").replace(/:/g, "-")}.c`;
+    try {
+      const text = await sdFile(`script/${name}`);
+      if (!text) { toast(T("Copia non trovata sulla microSD"), true); return; }
+      const a = document.createElement("a");   // senza il BOM di download(): è codice, non un CSV
+      a.href = URL.createObjectURL(new Blob([text], {type: "text/plain;charset=utf-8"}));
+      a.download = name;
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    } catch (err) { toast(T("Lettura dalla microSD non riuscita"), true); }
+  };
 }
 
 // ---------------- Avvisi ----------------
