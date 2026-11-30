@@ -112,8 +112,11 @@ The **TX/RX** pins printed on the boards stay free: they are used for uploading 
 
 ### First start of the ESP rete
 
-1. Power the ESP rete: it does not know your WiFi yet and turns on its own network **`ESP-NOW-Home`**
-   (password **`espnowhome`**).
+1. Power the ESP rete with the USB cable connected to the PC and open the serial monitor (115200): at every start
+   it prints the **password of its configuration network**, for example
+   `Rete di configurazione (quando serve): "ESP-NOW-Home", password "k7mp-xq4r-2tzw"`. Each board has its own,
+   created at random the first time. **Write it on a label on the box.** Since it does not know your WiFi yet, the
+   ESP rete turns on its own network **`ESP-NOW-Home`** with that password.
 2. Connect with your phone: the configuration page opens by itself (otherwise open `http://192.168.4.1`).
 3. Log in with the default PIN **`1234`**, choose your home network, type the password, **Collega** (connect).
 4. The ESP rete restarts on the home WiFi. From then on the page is at **`http://esp-now-home.local`**
@@ -499,7 +502,8 @@ M3 × 10 self-tapping screws.
 
 ESP32-S3-CAM N16R8, environment `camera_s3`. USB power is enough (the camera and microSD pins are already on the
 board). It joins the WiFi like the ESP rete: the first time it turns on the **`ESP-NOW-Home-Cam`** network
-(password `espnowhome`) to choose the home WiFi.
+to choose the home WiFi, with a password of its own printed on the serial monitor at every start (write it on a
+label). Once it is connected, the password is also at the bottom of the camera's settings page.
 
 Then it is added like the other devices (chapter 11). On the page: preview, **diretta** (live view), flash (white
 LED) and **Archivio e impostazioni** (archive and settings: snapshots saved on the microSD, interval, motion
@@ -683,15 +687,10 @@ The system works only inside the home: there is no cloud and no account, and not
 **Known limits**
 - **The key travels in clear once**, at pairing (PAIR_OK). Someone listening exactly in those 60 s, within radio
   range, could capture it. Pair devices when nobody suspicious is around; a key exchange (ECDH) is planned.
-- **After the ESP radio restarts** it forgets the last counter of each node: until the node sends again, a
-  recorded old message could be accepted once more. A fix is planned.
 - **The page uses HTTP, not HTTPS**: inside the home network the PIN, the tokens and the camera key travel in clear.
   Only someone already connected to your WiFi can see them, and the WiFi itself is encrypted (WPA2/WPA3). From
   outside they travel inside the VPN.
 - **The PIN is short** (4-8 digits). With 4 digits, someone already on your WiFi can try them all in about 33 hours.
-- **The configuration network** (`ESP-NOW-Home`, `ESP-NOW-Home-Cam`) has a fixed password, written in this
-  manual. It turns on only when the home WiFi is missing for 30 s; whoever connects still needs the PIN. A
-  password specific to each board is planned.
 - **Physical access = full control**: with the USB cable you can read the keys and set a new PIN from the serial
   console (this is how a forgotten PIN is recovered). The firmware is not signed and the flash is not encrypted.
 - **Alexa** recognises Echo devices only by their IP address (a limit of the Hue emulation).

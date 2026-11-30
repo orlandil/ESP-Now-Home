@@ -3,7 +3,6 @@
 
 #define HOSTNAME     "esp-now-home"   // http://esp-now-home.local
 #define AP_SSID      "ESP-NOW-Home"   // rete di configurazione
-#define AP_PASS      "espnowhome"     // almeno 8 caratteri
 #define DEFAULT_PIN  "1234"
 
 void webBegin();

@@ -3,11 +3,16 @@
 // Registro, chiavi e decisioni stanno nell'ESP rete: la radio riceve id, MAC e chiavi via UART
 // e li tiene solo in RAM. Qui restano cifratura, ACK, ritrasmissioni e anti-duplicati.
 // Il monitor seriale (115200) serve solo per diagnostica: i comandi si danno dall'ESP rete.
+// Anti-replay: il seq dell'ultimo STATE di ogni nodo si salva in NVS ("rxseq"), con l'impronta della chiave, e si
+// riprende quando l'ESP rete rimanda il registro: dopo un riavvio della radio un vecchio STATE registrato da qualcuno
+// non passa più. Gli HEARTBEAT non si salvano (ripeterne uno vecchio fa solo sembrare online il nodo; salvarli
+// consumerebbe la flash): dopo un riavvio possono passare, ma non cambiano niente.
 // OTA: l'ESP rete manda alla radio i pezzi del firmware dei nodi (U_NODE_OTA, inoltrati come MSG_OTA)
 // e quelli del firmware della radio stessa (U_RADIO_OTA, scritti con ota_rx).
 #include <Arduino.h>
 #include <Preferences.h>
 #include <esp_mac.h>
+#include <esp_rom_crc.h>
 #include "protocol.h"
 #include "espnow_link.h"
 #include "seq_counter.h"
@@ -39,7 +44,8 @@ struct Peer {
   uint32_t awakeUntil;   // millis fino a cui il nodo è in ascolto
   bool     parked;       // comando in volo in attesa del prossimo risveglio
   uint8_t  wakeTries;
-  uint32_t lastRxSeq;    // anti-replay / duplicati per i messaggi del nodo (solo RAM)
+  uint32_t lastRxSeq;    // anti-replay / duplicati per i messaggi del nodo
+  bool     seqDirty;     // seq dell'ultimo STATE da salvare in NVS (lo fa il loop, non la ricezione)
   // comando in volo (uno per nodo, così l'ordine è garantito)
   bool     busy;
   uint8_t  buf[ESPNOW_MAX_LEN];
@@ -55,6 +61,7 @@ struct Peer {
 };
 
 static Peer peers[MAX_PEERS];
+static Preferences rxSeq;   // namespace "rxseq": chiave "n<id>" -> SeqRec
 static SeqCounter seqCounter;
 static UartLink rete;
 static bool verbose = false;
@@ -62,6 +69,44 @@ static bool verbose = false;
 static struct {
   uint32_t bad, unknown, authFail, replay, dupState;
 } stats;
+
+// ============================================================
+// seq dell'ultimo STATE in NVS
+// ============================================================
+struct SeqRec {
+  uint32_t keyTag;   // impronta della chiave: un nodo riabbinato (chiave nuova) riparte da zero
+  uint32_t seq;
+};
+
+static uint32_t keyTag(const uint8_t* key) { return esp_rom_crc32_le(0x454E4831, key, KEY_LEN); }
+
+static void seqKey(char* k, uint16_t id) { snprintf(k, 8, "n%u", id); }
+
+static uint32_t loadSeq(uint16_t id, const uint8_t* key) {
+  char k[8];
+  seqKey(k, id);
+  SeqRec r;
+  if (rxSeq.getBytes(k, &r, sizeof(r)) != sizeof(r) || r.keyTag != keyTag(key)) return 0;
+  return r.seq;
+}
+
+static void saveSeqs() {
+  for (int i = 0; i < MAX_PEERS; i++) {
+    Peer& p = peers[i];
+    if (!p.id || !p.seqDirty) continue;
+    p.seqDirty = false;
+    char k[8];
+    seqKey(k, p.id);
+    SeqRec r = {keyTag(p.key), p.lastRxSeq};
+    if (rxSeq.putBytes(k, &r, sizeof(r)) != sizeof(r)) Serial.printf("[nodo %u] seq non salvato in NVS\n", p.id);
+  }
+}
+
+static void forgetSeq(uint16_t id) {
+  char k[8];
+  seqKey(k, id);
+  if (rxSeq.isKey(k)) rxSeq.remove(k);
+}
 
 // ============================================================
 static int findById(uint16_t id) {
@@ -224,6 +269,7 @@ static void handlePacket(RxPacket& p) {
       sendAck(i, h.seq);
       if (h.seq == r.lastRxSeq) { stats.dupState++; nodeAwake(i); break; }  // ritrasmissione: solo ACK
       r.lastRxSeq = h.seq;
+      r.seqDirty = true;
       forwardNodeMsg(U_STATE, i, p.rssi, pl, h.len);
       nodeAwake(i);
       break;
@@ -283,8 +329,9 @@ static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
       memcpy(peers[i].key, s.key, KEY_LEN);
       peers[i].type = s.type;
       peers[i].sleepy = s.flags & PEER_SLEEPY;
-      Serial.printf("[nodo %u] %s, %s%s\n", s.id, macStr(s.mac), nodeTypeName(s.type),
-                    peers[i].sleepy ? ", a batteria" : "");
+      peers[i].lastRxSeq = loadSeq(s.id, s.key);   // dopo un riavvio della radio: i vecchi STATE restano fuori
+      Serial.printf("[nodo %u] %s, %s%s, ultimo seq %u\n", s.id, macStr(s.mac), nodeTypeName(s.type),
+                    peers[i].sleepy ? ", a batteria" : "", (unsigned)peers[i].lastRxSeq);
       break;
     }
 
@@ -299,7 +346,7 @@ static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
           keep = id == peers[i].id;
         }
         if (keep) kept++;
-        else { Serial.printf("[nodo %u] tolto\n", peers[i].id); removePeer(i); removed++; }
+        else { Serial.printf("[nodo %u] tolto\n", peers[i].id); forgetSeq(peers[i].id); removePeer(i); removed++; }
       }
       Serial.printf("Registro dall'ESP rete: %d nodi\n", kept);
       break;
@@ -409,6 +456,7 @@ void setup() {
   old.end();
 
   seqCounter.begin("radioseq");
+  rxSeq.begin("rxseq", false);
   if (!linkBegin()) {
     Serial.println("ERRORE: ESP-NOW non avviato");
     while (true) delay(1000);
@@ -431,5 +479,6 @@ void loop() {
   rete.poll();
   readSerial();
   otaRxPoll();
+  saveSeqs();
   if (linkReceive(p, 1)) handlePacket(p);  // attesa di 1 ms che si interrompe all'arrivo di un pacchetto
 }

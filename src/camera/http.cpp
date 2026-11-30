@@ -20,6 +20,7 @@
 // Porta 81:
 //   /stream               diretta MJPEG (un solo spettatore alla volta, al massimo 10 minuti per collegamento)
 // Con una chiave impostata (camKey) serve ?k=<chiave> o l'intestazione X-Key.
+#include "ap_pass.h"
 #include "camera.h"
 #include <esp_http_server.h>
 #include <WiFi.h>
@@ -151,6 +152,8 @@ static String statoJson() {
   JsonDocument d;
   d["ip"] = WiFi.localIP().toString();
   d["ssid"] = wifiSsid();
+  d["apSsid"] = CAM_AP_SSID;
+  d["apPass"] = apPassword("cam");   // /api/stato vuole la chiave (se la telecamera è abbinata)
   d["wifi"] = wifiCollegato();
   if (wifiCollegato()) d["rssi"] = WiFi.RSSI();
   d["oraOk"] = oraValida();

@@ -1,7 +1,7 @@
 // ESP rete — WiFi, pagina web e WebSocket.
 //
 // WiFi: se non c'è una rete salvata, o se non si collega entro 30 s, l'ESP rete accende anche
-// la propria rete "ESP-NOW-Home" (password "espnowhome") con portale: dal telefono si apre la pagina
+// la propria rete "ESP-NOW-Home" (password casuale della scheda, vedi ap_pass.h) con portale: dal telefono si apre la pagina
 // e si sceglie il WiFi di casa. Con la rete di configurazione accesa riprova il WiFi di casa ogni 2 min
 // (quando nessuno è collegato alla rete di configurazione), così dopo un blackout torna da sola.
 //
@@ -43,6 +43,7 @@
 //
 // I messaggi WebSocket arrivano nel task di AsyncTCP: si copiano in una coda e si elaborano in loop(),
 // così il nucleo (core.cpp) gira sempre in un solo task.
+#include "ap_pass.h"
 #include "web.h"
 #include "core.h"
 #include <WiFi.h>
@@ -275,7 +276,8 @@ static void wifiJson(JsonObject o) {
   o["mac"] = WiFi.macAddress();
   if (*radioMac()) o["radioMac"] = radioMac();
   o["ap"] = apOn;
-  if (apOn) o["apSsid"] = AP_SSID;
+  o["apSsid"] = AP_SSID;
+  o["apPass"] = apPassword("web");   // solo ai client con il PIN (wifiJson va nello snapshot dopo l'accesso)
   // diagnostica: da quanto è accesa e perché è ripartita l'ultima volta
   o["uptime"] = (uint32_t)(esp_timer_get_time() / 1000000);
   static const char* why[] = {"sconosciuto", "accensione", "pin esterno", "software", "errore (panic)",
@@ -427,12 +429,12 @@ static void startAp() {
   WiFi.setAutoReconnect(false);
   if (ssid.length() && !staConnected) WiFi.disconnect();  // i tentativi continui disturbano la rete AP
   WiFi.mode(WIFI_AP_STA);
-  WiFi.softAP(AP_SSID, AP_PASS);
+  WiFi.softAP(AP_SSID, apPassword("web").c_str());
   dns.start(53, "*", WiFi.softAPIP());
   apOn = true;
   apRetryAt = millis() + AP_RETRY_MS;
   Serial.printf("Rete di configurazione accesa: \"%s\", password \"%s\", poi apri http://%s\n",
-                AP_SSID, AP_PASS, WiFi.softAPIP().toString().c_str());
+                AP_SSID, apPassword("web").c_str(), WiFi.softAPIP().toString().c_str());
   broadcastWifi();
 }
 
@@ -1116,6 +1118,7 @@ void webBegin() {
   WiFi.setHostname(HOSTNAME);
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
+  Serial.printf("Rete di configurazione (quando serve): \"%s\", password \"%s\"\n", AP_SSID, apPassword("web").c_str());
   if (ssid.length()) {
     Serial.printf("Mi collego al WiFi \"%s\"...\n", ssid.c_str());
     WiFi.begin(ssid.c_str(), pass.c_str());
@@ -1191,7 +1194,7 @@ void webPrintStatus() {
   else Serial.printf("WiFi: \"%s\" non collegato\n", ssid.c_str());
   if (apOn)
     Serial.printf("Rete di configurazione: \"%s\" password \"%s\" -> http://%s (%d collegati)\n", AP_SSID,
-                  AP_PASS, WiFi.softAPIP().toString().c_str(), WiFi.softAPgetStationNum());
+                  apPassword("web").c_str(), WiFi.softAPIP().toString().c_str(), WiFi.softAPgetStationNum());
   int n = 0;
   for (uint32_t a : authed) if (a) n++;
   Serial.printf("Pagine collegate: %d%s\n", n, pin == DEFAULT_PIN ? "  (PIN predefinito " DEFAULT_PIN ": cambialo!)" : "");

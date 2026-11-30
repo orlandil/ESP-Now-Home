@@ -108,8 +108,11 @@ console stay in Italian.
   is in flight. HEARTBEAT without ACK; CMD and STATE with ACK.
 - Phase 1: the radio kept the registry (id, MAC, key, type) in NVS and had a serial console. From phase 2 the
   registry moved to the ESP rete and the radio receives the keys over UART.
-- Known limits: PAIR_OK carries the key in clear (mitigated by the 60 s window; ECDH in the future). The radio keeps
-  the nodes' last seq only in RAM: after it restarts, a replay is possible.
+- Known limits: PAIR_OK carries the key in clear (mitigated by the 60 s window; ECDH in the future).
+- Anti-replay across radio restarts (2026-11-30, tested: relay OK after a radio restart): the radio saves the seq of
+  every new STATE in NVS "rxseq" (key "n<id>", record {crc32 of the key, seq}, written from loop()) and reloads it at
+  U_PEER_SET; a re-paired node (new key) starts from 0; U_PEER_SYNC removes the record. HEARTBEATs are not saved
+  (replaying one only marks the node online). Safe because every node's counter is in flash blocks (never goes back).
 
 ### Details fixed in phase 2
 - UART radio GPIO17 TX / GPIO16 RX ⇄ ESP rete (S3) GPIO18 RX / GPIO17 TX, common GND (pins in `uart_msgs.h`). The
@@ -126,7 +129,7 @@ console stay in Italian.
 - Rete firmware split into `core` (registry, radio, pairing), `web` (WiFi, HTTP, WebSocket), `console` (serial).
   WebSocket messages go through a FreeRTOS queue: the core runs only in the loop() task.
 - WiFi: credentials in NVS (namespace "web"). With no saved network, or no connection for 30 s, the "ESP-NOW-Home"
-  configuration network turns on (password "espnowhome", captive portal on 192.168.4.1); from there it retries the
+  configuration network turns on (random per-board password, see below; captive portal on 192.168.4.1); from there it retries the
   home WiFi every 2 min if nobody is connected. After connecting, the configuration network stays 2 min, then turns
   off.
 - Fixed address http://esp-now-home.local (mDNS). Single page `data/index.html` (LittleFS, no external libraries).
@@ -212,7 +215,7 @@ console stay in Italian.
 - Pairing reset without a button: 3 power-ons in a row under 5 s ("boots" counter in LittleFS).
 - Identity card role "nodo8266": the ESP rete (otaCheckId) requires "nodo8266" for nodes with CAP_ESP8266 and "nodo"
   for the others; node JSON with `esp8266`; tools/ota.py picks the right nodes (ESP01S define). Firmware ~318 KB out
-  of ~958 KB. **Tested by the user on 2026-11-28**: upload via CH340 (auto-reset OK), pairing and encrypted commands
+  of ~958 KB. **Tested by the user on 2026-11-28** (no clicks at power-on and pairing reset with 3 quick power-ons: OK, 2026-11-30): upload via CH340 (auto-reset OK), pairing and encrypted commands
   OK (BearSSL ⇄ PSA compatible), OTA in 34 s OK (22 s with the window). Relay **active low** (with HIGH it worked
   backwards and flickered at boot: GPIO0 high at boot = relay off, the firmware switched it on). preinit() sets the
   pin to "off" before anything else, setup() restores the previous state.
@@ -303,7 +306,7 @@ console stay in Italian.
 - `src/camera/`: camera.h (description), foto.cpp (camera initialised at UXGA to allow any resolution, mutex on the
   photos, archive task: /YYYYMMDD/HH/HHMMSS.jpg aligned to the interval, cleanup by days and below 10 % free),
   http.cpp (esp_http_server: port 80 page/photos/API/archive/OTA with CORS; port 81 /stream MJPEG, one viewer, max
-  10 min), main.cpp (WiFi from NVS "cam", configuration network "ESP-NOW-Home-Cam"/"espnowhome" like the ESP rete,
+  10 min), main.cpp (WiFi from NVS "cam", configuration network "ESP-NOW-Home-Cam" with its random password like the ESP rete,
   NTP, mDNS esp-now-home-cam.local), pagina.h (test page and WiFi selection).
 - Access key camKey (empty = open): set by the ESP rete at pairing (step 2).
 - OTA: `pio run -e camera -t ota` → POST /api/ota (checks the ESP32 chip and the "camera" identity card); host in
@@ -416,7 +419,7 @@ console stay in Italian.
   (needs HTTPS). When it comes back to the foreground after > 20 s the page reopens the WebSocket. Android over HTTP:
   full screen only with chrome://flags → "Insecure origins treated as secure".
 - **Enclosure fan** (`src/rete/ventola.*`): GPIO21 → HW-517 MOSFET module, small 5 V or 12 V fan, pin high = on
-  (`FAN_ACTIVE_HIGH`, to be verified). S3 internal temperature (`temperatureRead()`, moving average every 2 s).
+  (`FAN_ACTIVE_HIGH`, verified by the user on 2026-11-30: "Sempre accesa" and automatic 40/37 OK; the HW-517 works with a steady level, PWM only for speed). S3 internal temperature (`temperatureRead()`, moving average every 2 s).
   Automatic 55/47 °C (on for at least 1 min), always on, off; NVS "fan"; silent sensor → on. Page: Impostazioni →
   Ventola. WebSocket `fan`. Board in open air: ~44 °C. The radio (ESP32) has no reliable sensor.
 - **Status LED** (`src/rete/led.*`, 2026-11-28, the user's choice): RGB GPIO48 at low brightness (24/255). Priority:
@@ -435,7 +438,7 @@ archive, pairing), local Alexa, remote access with Tailscale, battery reed conta
 first upload over USB on /dev/ttyACM0, calibration from the page), ESP-01S relay (dedicated ESP8266 firmware, OTA
 included), windowed OTA to the nodes, status LED. Tests done: stress test of 10000 commands in 70 s without losses
 (average latency 6.6 ms); OTA radio ~44 s, C3 node 64 s (1 MB), ESP-01S 22 s (320 KB).
-Done but not yet tested on real hardware: sensors node, PIR, fan, phone app on Android (iPhone OK), camera motion detection, history on
+Done but not yet tested on real hardware: sensors node, PIR, phone app on Android (iPhone OK), camera motion detection, history on
 microSD (2026-11-29).
 
 ## Open points
@@ -443,8 +446,7 @@ microSD (2026-11-29).
 - Sensors node with real sensors ("Sensori: ..." line on the serial monitor), also `_batt`; PIR.
 - Motor node: HMI slot with the position, Alexa "at 30 %", uncertain position after a power cut while moving
   (end stops chosen from the page, automatic calibration and approach: tested by the user, OK, 2026-11-30).
-- Fan: direction of the HW-517 module ("Sempre accesa"), thresholds with the box closed.
-- ESP-01S relay module: no clicks at power-on with RELAY_ACTIVE LOW, 3 quick power-ons.
+- Fan: thresholds with the box closed (direction and automatic mode tested by the user, OK, 2026-11-30).
 - Phone app on Android (iPhone: tested by the user, OK, 2026-11-30). Camera motion: sensitivity, burst, automation.
 - Automations: sunset, accendi_per, avviso, crash protection.
 - Wiring of the Super Mini battery (manual: + to the 5V pin): confirm with the battery reed.
@@ -535,12 +537,13 @@ microSD (2026-11-29).
   every enclosure is a test.
 - Possible: fan speed (PWM, if the HW-517 handles it), PAIR_OK with ECDH instead of the key in clear.
 - **Security** (security review of 2026-11-30, agreed with the user):
-  - **Replay after a radio restart**: the radio keeps the nodes' last seq only in RAM. Fix: the ESP rete stores the
-    last seq per node and sends it to the radio together with the keys (U_PEER_SET / U_PEER_SYNC), or the radio
-    saves it itself.
-  - **Configuration network with a fixed password** ("espnowhome", public in the repository; it turns on after
-    30 s without the home WiFi). Proposal: a password derived from the MAC, printed on the serial monitor (and on
-    a label on the box), for both the ESP rete and the camera.
+  - Replay after a radio restart: **done** on 2026-11-30 (the radio saves the seq itself, see phase 1).
+  - Configuration network password: **done** on 2026-11-30 (tested on ESP rete and camera). Not derived from the
+    MAC (the AP broadcasts its MAC and the code is public: anyone could compute it): `lib/protocol/ap_pass.h`
+    creates a random one (12 characters a-z/2-9 without 0/o/1/l/i, `xxxx-xxxx-xxxx`, esp_random() after WiFi.mode)
+    the first time, NVS "appass" in "web" / "cam". Printed on the serial monitor at every start; ESP rete: wifi
+    JSON `apSsid`/`apPass` (only to clients with PIN/token), Settings → WiFi with "write it on a label"; camera:
+    `/api/stato` (with the key), line at the bottom of its settings.
 
 **To do (the user, home network)**
 - DHCP reservation of the Echo in the router (Alexa authorises Echo devices by IP). ESP rete: reserved by the user on

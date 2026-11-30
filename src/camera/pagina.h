@@ -61,7 +61,7 @@ input[type=range]{width:100%;padding:0}label{display:flex;flex-direction:column;
   <label>Risoluzione<select id="cRis"><option value="10">640×480</option><option value="11">800×600</option><option value="12">1024×768</option><option value="13">1280×720</option><option value="14">1280×1024</option><option value="15">1600×1200</option></select></label>
   <label>Qualità<select id="cQua"><option value="8">alta (foto più pesanti)</option><option value="12">media</option><option value="20">bassa (più leggere)</option></select></label>
   <label>Orientamento<select id="cCap"><option value="0">normale</option><option value="1">capovolta (180°)</option></select></label>
-</div><p class="muted">Le modifiche valgono subito. <a href="/wifi" style="color:var(--accent)">Cambia WiFi</a></p></div>
+</div><p class="muted">Le modifiche valgono subito. <a href="/wifi" style="color:var(--accent)">Cambia WiFi</a></p><p class="muted" id="apInfo"></p></div>
 
 <h2>Movimento</h2>
 <div class="card">
@@ -91,7 +91,7 @@ const EN={"Telecamera":"Camera","Foto":"Photo","● Movimento":"● Motion","Dir
 "Tieni le foto per":"Keep photos for","finché c'è spazio":"while there is space","3 giorni":"3 days","7 giorni":"7 days","14 giorni":"14 days",
 "30 giorni":"30 days","90 giorni":"90 days","Risoluzione":"Resolution","Qualità":"Quality","alta (foto più pesanti)":"high (bigger photos)",
 "media":"medium","bassa (più leggere)":"low (smaller)","Orientamento":"Orientation","normale":"normal","capovolta (180°)":"upside down (180°)",
-"Le modifiche valgono subito.":"Changes apply at once.","Cambia WiFi":"Change WiFi","Movimento":"Motion","Rileva il movimento":"Detect motion",
+"Le modifiche valgono subito.":"Changes apply at once.","Rete di configurazione (se manca il WiFi): «{0}», password {1}":"Configuration network (when the WiFi is missing): “{0}”, password {1}","Cambia WiFi":"Change WiFi","Movimento":"Motion","Rileva il movimento":"Detect motion",
 "no":"no","sì (confronto tra le foto)":"yes (comparing photos)","Sensibilità":"Sensitivity","1 (poca)":"1 (low)","10 (tanta)":"10 (high)",
 "Raffica fino a":"Burst until","10 s dopo l'ultimo movimento":"10 s after the last motion","30 s dopo l'ultimo movimento":"30 s after the last motion",
 "1 min dopo l'ultimo movimento":"1 min after the last motion","2 min dopo l'ultimo movimento":"2 min after the last motion",
@@ -145,6 +145,7 @@ function stato(){
     $("#bFlash").style.display=s.flash===false?"none":"";
     const cam=!s.camera.ok?T("CAMERA NON AVVIATA · "):s.camera.psram?"":T("PSRAM assente: massimo 640×480 · ");
     $("#stato").textContent=`${cam}${ora} · ${sd} · ${T("{0} foto salvate dall'avvio",s.salvate)}${s.rssi!=null?` · WiFi ${s.rssi} dBm`:""}`;
+    if(s.apPass)$("#apInfo").textContent=T("Rete di configurazione (se manca il WiFi): «{0}», password {1}",s.apSsid,s.apPass);
     movStato(s.movimento);
     for(const [id,k] of [["#mAtt","attivo"],["#mSens","sens"],["#mDur","durata"],["#mFps","fps"]]){
       const el=$(id); if(document.activeElement===el)continue;

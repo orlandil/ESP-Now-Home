@@ -105,7 +105,11 @@ HMI e console seriale restano in italiano.
 - Fase 1: la radio tiene il registro (id, MAC, chiave, tipo) in NVS e ha una console seriale.
   Dalla fase 2 il registro passa all'ESP rete e la radio riceve le chiavi via UART.
 - Limiti noti: il PAIR_OK porta la chiave in chiaro (mitigato dalla finestra di 60 s; in futuro ECDH).
-  La radio tiene l'ultimo seq dei nodi solo in RAM: dopo un suo riavvio un replay è possibile.
+- Anti-replay anche dopo un riavvio della radio (2026-11-30, provato: relè OK dopo un riavvio della radio): la radio
+  salva il seq di ogni STATE nuovo in NVS "rxseq" (chiave "n<id>", record {crc32 della chiave, seq}, scritto dal
+  loop()) e lo riprende al U_PEER_SET; un nodo riabbinato (chiave nuova) riparte da 0; U_PEER_SYNC toglie il record.
+  Gli HEARTBEAT non si salvano (ripeterne uno fa solo sembrare online il nodo). Sicuro perché il contatore di ogni
+  nodo sta in flash a blocchi (non torna mai indietro).
 
 ### Dettagli fissati nella fase 2
 - UART radio GPIO17 TX / GPIO16 RX ⇄ ESP rete (S3) GPIO18 RX / GPIO17 TX, GND comune (pin in `uart_msgs.h`).
@@ -122,7 +126,7 @@ HMI e console seriale restano in italiano.
 - Firmware rete diviso in `core` (registro, radio, abbinamento), `web` (WiFi, HTTP, WebSocket), `console` (seriale).
   I messaggi WebSocket passano da una coda FreeRTOS: il core gira solo nel task di loop().
 - WiFi: credenziali in NVS (namespace "web"). Senza rete salvata o senza collegamento per 30 s si accende la rete di
-  configurazione "ESP-NOW-Home" (password "espnowhome", portale captive su 192.168.4.1); da lì riprova il WiFi di casa
+  configurazione "ESP-NOW-Home" (password casuale della scheda, vedi sotto; portale captive su 192.168.4.1); da lì riprova il WiFi di casa
   ogni 2 min se nessuno è collegato. Dopo il collegamento la rete di configurazione resta 2 min, poi si spegne.
 - Indirizzo fisso http://esp-now-home.local (mDNS). Pagina unica `data/index.html` (LittleFS, niente librerie esterne).
 - Niente confirm()/alert() nella pagina: i mini-browser dei portali captive li bloccano in silenzio.
@@ -204,7 +208,7 @@ HMI e console seriale restano in italiano.
 - Reset dell'abbinamento senza tasto: 3 accensioni di fila sotto i 5 s (contatore "boots" in LittleFS).
 - Carta d'identità ruolo "nodo8266": l'ESP rete (otaCheckId) vuole "nodo8266" per i nodi con CAP_ESP8266 e "nodo"
   per gli altri; JSON dei nodi con `esp8266`; tools/ota.py sceglie i nodi giusti (define ESP01S).
-  Firmware ~318 KB su ~958 KB. **Provato dall'utente il 2026-11-28**: caricamento via CH340 (auto-reset OK),
+  Firmware ~318 KB su ~958 KB. **Provato dall'utente il 2026-11-28** (niente scatti all'accensione e reset con 3 accensioni rapide: OK, 2026-11-30): caricamento via CH340 (auto-reset OK),
   abbinamento e comandi cifrati OK (BearSSL ⇄ PSA compatibili), OTA in 34 s OK (22 s con la finestra). Relè **attivo basso** (con HIGH
   andava al contrario e sfarfallava all'avvio: GPIO0 alto al boot = relè spento, il firmware lo accendeva).
   preinit() fissa il pin su "spento" prima di tutto, setup() lo rimette com'era.
@@ -291,7 +295,7 @@ HMI e console seriale restano in italiano.
 - `src/camera/`: camera.h (descrizione), foto.cpp (camera inizializzata a UXGA per poter scegliere qualsiasi risoluzione,
   mutex sulle foto, task archivio: /AAAAMMGG/HH/HHMMSS.jpg allineate all'intervallo, pulizia per giorni e sotto il 10%
   libero), http.cpp (esp_http_server: porta 80 pagina/foto/API/archivio/OTA con CORS; porta 81 /stream MJPEG, uno
-  spettatore, max 10 min), main.cpp (WiFi da NVS "cam", rete di configurazione "ESP-NOW-Home-Cam"/"espnowhome" come
+  spettatore, max 10 min), main.cpp (WiFi da NVS "cam", rete di configurazione "ESP-NOW-Home-Cam" con la sua password casuale come
   l'ESP rete, NTP, mDNS esp-now-home-cam.local), pagina.h (pagina di prova e scelta del WiFi).
 - Chiave d'accesso camKey (vuota = libera): la imposterà l'ESP rete all'abbinamento (passo 2).
 - OTA: `pio run -e camera -t ota` → POST /api/ota (controlla chip ESP32 e carta d'identità "camera"); host in
@@ -407,7 +411,7 @@ HMI e console seriale restano in italiano.
   service worker (serve HTTPS). Al ritorno in primo piano dopo > 20 s la pagina rifà il WebSocket. Android in HTTP:
   a tutto schermo solo con chrome://flags → "Insecure origins treated as secure".
 - **Ventola della scatola** (`src/rete/ventola.*`): GPIO21 → modulo MOSFET HW-517, ventolina 3 cm 5 V o 12 V, pin alto
-  = accesa (`FAN_ACTIVE_HIGH`, da verificare). Temperatura interna dell'S3 (`temperatureRead()`, media mobile ogni 2 s).
+  = accesa (`FAN_ACTIVE_HIGH`, verificato dall'utente il 2026-11-30: "Sempre accesa" e automatica 40/37 OK; l'HW-517 va bene con un livello fisso, il PWM serve solo per la velocità). Temperatura interna dell'S3 (`temperatureRead()`, media mobile ogni 2 s).
   Automatica 55/47 °C (almeno 1 min accesa), sempre accesa, spenta; NVS "fan"; sensore muto → accesa. Pagina:
   Impostazioni → Ventola. WebSocket `fan`. A scheda all'aria: ~44 °C. La radio (ESP32) non ha un sensore affidabile.
 
@@ -426,7 +430,7 @@ Fatto e provato su hardware: protocollo e radio, ESP rete (registro, abbinamento
 nodo motore passo-passo (Super Mini, primo caricamento via USB su /dev/ttyACM0, taratura dalla pagina),
 relè ESP-01S (firmware dedicato ESP8266, OTA incluso), OTA a finestra verso i nodi, LED di stato.
 Prove fatte: stress 10000 comandi in 70 s senza perdite (latenza media 6,6 ms); OTA radio ~44 s, nodo C3 64 s (1 MB), ESP-01S 22 s (320 KB).
-Fatto ma non ancora provato con l'hardware vero: nodo sensori, PIR, ventola, app sul telefono su Android (iPhone OK), movimento
+Fatto ma non ancora provato con l'hardware vero: nodo sensori, PIR, app sul telefono su Android (iPhone OK), movimento
 della telecamera, storico su microSD (2026-11-29).
 
 ## Punti aperti
@@ -434,8 +438,7 @@ della telecamera, storico su microSD (2026-11-29).
 - Nodo sensori con i sensori veri (riga "Sensori: ..." del monitor seriale), anche `_batt`; PIR.
 - Nodo motore: slot HMI con la posizione, Alexa "al 30 %", posizione incerta dopo un blackout in movimento
   (finecorsa scelti dalla pagina, taratura automatica e accostamento: provati dall'utente, OK, 2026-11-30).
-- Ventola: verso del modulo HW-517 ("Sempre accesa"), soglie a scatola chiusa.
-- Modulo relè ESP-01S: niente scatti all'accensione con RELAY_ACTIVE LOW, 3 accensioni rapide.
+- Ventola: soglie a scatola chiusa (verso e modo automatico provati dall'utente, OK, 2026-11-30).
 - App sul telefono su Android (iPhone: provata dall'utente, OK, 2026-11-30). Movimento della telecamera: sensibilità, raffica, automazione.
 - Automazioni: tramonto, accendi_per, avviso, protezione crash.
 - Collegamento della batteria della Super Mini (manuale: + al pin 5V): confermare con il reed a batteria.
@@ -526,12 +529,13 @@ della telecamera, storico su microSD (2026-11-29).
   di ogni case è una prova.
 - Possibili: velocità della ventola (PWM, se l'HW-517 lo regge), PAIR_OK con ECDH invece della chiave in chiaro.
 - **Sicurezza** (revisione di sicurezza del 2026-11-30, concordata con l'utente):
-  - **Replay dopo un riavvio della radio**: la radio tiene l'ultimo seq dei nodi solo in RAM. Correzione: l'ESP rete
-    memorizza l'ultimo seq di ogni nodo e lo manda alla radio insieme alle chiavi (U_PEER_SET / U_PEER_SYNC), oppure
-    la radio lo salva da sé.
-  - **Rete di configurazione con password fissa** ("espnowhome", pubblica nel repository; si accende dopo 30 s senza
-    la WiFi di casa). Proposta: password ricavata dal MAC, scritta sul monitor seriale (e su un'etichetta sulla
-    scatola), sia per l'ESP rete sia per la telecamera.
+  - Replay dopo un riavvio della radio: **fatto** il 2026-11-30 (la radio salva il seq da sé, vedi fase 1).
+  - Password della rete di configurazione: **fatto** il 2026-11-30 (provato su ESP rete e telecamera). Non ricavata
+    dal MAC (la rete trasmette il suo MAC e il codice è pubblico: chiunque la calcolerebbe): `lib/protocol/ap_pass.h`
+    ne crea una casuale (12 caratteri a-z/2-9 senza 0/o/1/l/i, `xxxx-xxxx-xxxx`, esp_random() dopo WiFi.mode) la
+    prima volta, NVS "appass" in "web" / "cam". Scritta sul monitor seriale a ogni avvio; ESP rete: JSON wifi
+    `apSsid`/`apPass` (solo ai client con PIN/token), Impostazioni → WiFi con "scrivila su un'etichetta"; telecamera:
+    `/api/stato` (con la chiave), riga in fondo alle impostazioni.
 
 **Da fare (l'utente, rete di casa)**
 - Prenotazione DHCP dell'Echo nel router (Alexa autorizza gli Echo per IP). ESP rete: prenotata dall'utente il

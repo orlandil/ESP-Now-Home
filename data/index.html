@@ -171,6 +171,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 
 /* ---- avvisi ---- */
 #toasts{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:20;width:min(440px,calc(100vw - 24px))}
+#toasts[popover]{margin:0;inset:auto;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));border:0;padding:0;background:none;overflow:visible}
 .toast{background:var(--text);color:var(--bg);border-radius:12px;padding:10px 14px;font-size:15px;box-shadow:0 4px 16px rgba(0,0,0,.2)}
 .toast.error{background:var(--bad);color:#fff}
 
@@ -546,7 +547,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 </div></dialog>
 
 <datalist id="roomList"></datalist>
-<div id="toasts"></div>
+<div id="toasts" popover="manual"></div>
 
 <script>
 "use strict";
@@ -562,7 +563,9 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 let LANG = localStorage.getItem("lang") || (/^it\b/i.test(navigator.language || "it") ? "it" : "en");
 const EN = {
   // intestazione, accesso, finestre
-  "Casa": "Home", "App sul telefono": "Phone app", "Entra": "Log in", "Collegamento": "Connection", "Aggiungi dispositivo": "Add device",
+  "Casa": "Home", "App sul telefono": "Phone app",
+  "rete “{0}” (si accende se manca il WiFi)": "network “{0}” (turns on when the WiFi is missing)", "password": "password",
+  "Scrivila su un'etichetta sulla scatola: serve se il WiFi di casa cambia o non risponde.": "Write it on a label on the box: you need it if the home WiFi changes or stops answering.", "Entra": "Log in", "Collegamento": "Connection", "Aggiungi dispositivo": "Add device",
   "Automazioni": "Automations", "Impostazioni": "Settings", "Chiudi": "Close", "Dispositivo": "Device",
   "Nome": "Name", "Stanza": "Room", "es. Sala": "e.g. Living room", "Dopo un blackout": "After a power cut",
   "Torna com'era": "Back as it was", "Spento": "Off", "Acceso": "On", "Visibile su Alexa": "Visible on Alexa",
@@ -1230,7 +1233,9 @@ function renderWifi() {
     const u = w.uptime, gg = Math.floor(u / 86400), hh = Math.floor(u % 86400 / 3600), mm = Math.floor(u % 3600 / 60);
     rows += `<dt>${T("Accesa da")}</dt><dd>${gg ? T("{0} g ", gg) : ""}${hh} h ${mm} min · ${T("ultimo riavvio")}: ${esc(tr(w.reset))}</dd>`;
   }
-  if (w.ap) rows += `<dt>${T("Configurazione")}</dt><dd>${T("rete “{0}” attiva", esc(w.apSsid))}</dd>`;
+  if (w.apPass) rows += `<dt>${T("Configurazione")}</dt><dd>${T(w.ap ? "rete “{0}” attiva" : "rete “{0}” (si accende se manca il WiFi)", esc(w.apSsid))}
+    · ${T("password")} <code style="white-space:nowrap">${esc(w.apPass)}</code><br><span class="muted" style="font-size:13px">${T("Scrivila su un'etichetta sulla scatola: serve se il WiFi di casa cambia o non risponde.")}</span></dd>`;
+  else if (w.ap) rows += `<dt>${T("Configurazione")}</dt><dd>${T("rete “{0}” attiva", esc(w.apSsid))}</dd>`;
   $("#wifiInfo").innerHTML = rows;
   if (!$("#wifiSsid").value && w.ssid) $("#wifiSsid").value = w.ssid;
 }
@@ -1915,8 +1920,11 @@ function toast(text, error) {
   const t = document.createElement("div");
   t.className = "toast" + (error ? " error" : "");
   t.textContent = text;
-  $("#toasts").append(t);
-  setTimeout(() => t.remove(), error ? 6000 : 3500);
+  const box = $("#toasts");
+  box.append(t);
+  // popover: sta nel "top layer", sopra le finestre aperte (showModal); riaperto per finire sopra all'ultima
+  if (box.showPopover) { try { if (box.matches(":popover-open")) box.hidePopover(); box.showPopover(); } catch (e) {} }
+  setTimeout(() => { t.remove(); if (!box.children.length && box.hidePopover) try { box.hidePopover(); } catch (e) {} }, error ? 6000 : 3500);
 }
 
 // ---------------- Eventi ----------------

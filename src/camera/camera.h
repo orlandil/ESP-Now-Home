@@ -1,7 +1,7 @@
 // ESP-NOW Home — firmware della telecamera (ESP32-CAM AI-Thinker con PSRAM e microSD).
 //
 // Sul WiFi di casa (non ESP-NOW). Senza rete salvata, o senza collegamento per 30 s, accende la rete di
-// configurazione "ESP-NOW-Home-Cam" (password "espnowhome", pagina su 192.168.4.1) per scegliere il WiFi.
+// configurazione "ESP-NOW-Home-Cam" (password casuale della scheda, vedi ap_pass.h; pagina su 192.168.4.1) per scegliere il WiFi.
 //
 //   foto.cpp   camera (una sola risoluzione, scelta nelle impostazioni), microSD, foto periodiche in
 //              /AAAAMMGG/HH/HHMMSS.jpg, pulizia dei giorni vecchi, elenchi dell'archivio
@@ -20,7 +20,6 @@
 
 #define CAM_HOSTNAME "esp-now-home-cam"     // http://esp-now-home-cam.local
 #define CAM_AP_SSID  "ESP-NOW-Home-Cam"
-#define CAM_AP_PASS  "espnowhome"
 #define CAM_TZ       "CET-1CEST,M3.5.0,M10.5.0/3"
 // Scheda: AI-Thinker ESP32-CAM (predefinita) oppure ESP32-S3-CAM N16R8 (-DCAM_BOARD_S3, schema Freenove / S3-EYE)
 #ifndef CAM_FLASH_PIN

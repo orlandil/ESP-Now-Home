@@ -1,4 +1,5 @@
 // ESP-NOW Home — firmware "camera" (ESP32-CAM AI-Thinker). Descrizione in camera.h.
+#include "ap_pass.h"
 #include "camera.h"
 #include <WiFi.h>
 #include <ESPmDNS.h>
@@ -91,11 +92,11 @@ void wifiSalva(const char* s, const char* p) {
 static void startAp() {
   if (apOn) return;
   WiFi.mode(WIFI_AP_STA);
-  WiFi.softAP(CAM_AP_SSID, CAM_AP_PASS);
+  WiFi.softAP(CAM_AP_SSID, apPassword("cam").c_str());
   dns.start(53, "*", WiFi.softAPIP());
   apOn = true;
   apRetryAt = millis() + AP_RETRY_MS;
-  Log.printf("Rete di configurazione: \"%s\", password \"%s\", poi apri http://%s\n", CAM_AP_SSID, CAM_AP_PASS,
+  Log.printf("Rete di configurazione: \"%s\", password \"%s\", poi apri http://%s\n", CAM_AP_SSID, apPassword("cam").c_str(),
                 WiFi.softAPIP().toString().c_str());
 }
 
@@ -174,6 +175,7 @@ void setup() {
   WiFi.setHostname(CAM_HOSTNAME);
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);  // diretta fluida
+  Log.printf("Rete di configurazione (quando serve): \"%s\", password \"%s\"\n", CAM_AP_SSID, apPassword("cam").c_str());
   if (ssid.length()) {
     Log.printf("Mi collego al WiFi \"%s\"...\n", ssid.c_str());
     WiFi.begin(ssid.c_str(), pass.c_str());

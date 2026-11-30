@@ -107,8 +107,11 @@ I pin stampati **TX/RX** delle schede restano liberi: servono per il caricamento
 
 ### Primo avvio dell'ESP rete
 
-1. Accendi l'ESP rete: non conosce ancora il tuo WiFi e accende la sua rete **`ESP-NOW-Home`**
-   (password **`espnowhome`**).
+1. Accendi l'ESP rete con il cavo USB collegato al PC e apri il monitor seriale (115200): a ogni avvio scrive la
+   **password della sua rete di configurazione**, per esempio
+   `Rete di configurazione (quando serve): "ESP-NOW-Home", password "k7mp-xq4r-2tzw"`. Ogni scheda ha la sua,
+   creata a caso la prima volta. **Scrivila su un'etichetta sulla scatola.** Non conoscendo ancora il tuo WiFi,
+   l'ESP rete accende la sua rete **`ESP-NOW-Home`** con quella password.
 2. Collegati con il telefono: si apre da sola la pagina di configurazione (altrimenti apri `http://192.168.4.1`).
 3. Entra con il PIN predefinito **`1234`**, scegli la rete di casa, scrivi la password, **Collega**.
 4. L'ESP rete si riavvia sul WiFi di casa. Da lì la pagina è su **`http://esp-now-home.local`**
@@ -491,7 +494,8 @@ Ambienti `*_batt`: il nodo dorme (deep sleep), si sveglia, misura, invia e torna
 
 ESP32-S3-CAM N16R8, ambiente `camera_s3`. Basta l'alimentazione USB (i pin della camera e della microSD sono già
 sulla scheda). Si collega al WiFi come l'ESP rete: la prima volta accende la rete **`ESP-NOW-Home-Cam`**
-(password `espnowhome`) per scegliere il WiFi di casa.
+per scegliere il WiFi di casa, con una password tutta sua che compare sul monitor seriale a ogni avvio (scrivila su
+un'etichetta). Quando è collegata, la password è anche in fondo alle impostazioni della pagina della telecamera.
 
 Poi si aggiunge come gli altri dispositivi (capitolo 11). Sulla pagina: anteprima, **diretta**, flash (LED bianco)
 e **Archivio e impostazioni** (foto salvate sulla microSD, intervallo, rilevamento del movimento con la zona da
@@ -671,15 +675,10 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 - **La chiave viaggia in chiaro una volta**, all'abbinamento (PAIR_OK). Chi ascoltasse proprio in quei 60 s, a
   portata di radio, potrebbe catturarla. Abbina i dispositivi quando non c'è nessuno di sospetto nei paraggi; è
   previsto uno scambio di chiavi (ECDH).
-- **Dopo un riavvio dell'ESP radio** si perde l'ultimo contatore di ogni nodo: finché il nodo non trasmette di nuovo,
-  un vecchio messaggio registrato potrebbe essere accettato ancora una volta. È prevista una correzione.
 - **La pagina usa HTTP, non HTTPS**: dentro la rete di casa PIN, token e chiave delle telecamere viaggiano in chiaro.
   Li vede solo chi è già collegato alla tua WiFi, che a sua volta è cifrata (WPA2/WPA3). Da fuori viaggiano dentro
   la VPN.
 - **Il PIN è corto** (4-8 cifre). Con 4 cifre, chi è già sulla tua WiFi può provarle tutte in circa 33 ore.
-- **La rete di configurazione** (`ESP-NOW-Home`, `ESP-NOW-Home-Cam`) ha una password fissa, scritta in questo
-  manuale. Si accende solo quando la WiFi di casa manca da 30 s; chi si collega deve comunque conoscere il PIN. È
-  prevista una password diversa per ogni scheda.
 - **Accesso fisico = controllo completo**: con il cavo USB si leggono le chiavi e dalla console seriale si imposta
   un PIN nuovo (è così che si recupera un PIN dimenticato). Il firmware non è firmato e la flash non è cifrata.
 - **Alexa** riconosce gli Echo solo dall'indirizzo IP (limite dell'emulazione Hue).

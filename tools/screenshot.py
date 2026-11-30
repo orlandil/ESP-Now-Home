@@ -30,7 +30,7 @@ nodes = [
 for n in nodes: n["mac"] = mac(n["id"])
 snapshot = dict(evt="snapshot", nodes=nodes,
   pair=dict(open=False, left=0, found=[]),
-  wifi=dict(configured=True, ssid="CasaMia", connected=True, ip="192.168.1.50", rssi=-48, host="esp-now-home.local",
+  wifi=dict(configured=True, ssid="CasaMia", connected=True, ip="192.168.1.50", rssi=-48, host="esp-now-home.local", apSsid="ESP-NOW-Home", apPass="k7mp-xq4r-2tzw",
             mac="24:6F:28:00:00:01", radioMac="24:6F:28:00:00:02", ap=False, uptime=273600, reset="accensione", heap=152000),
   defaultPin=False, ota=dict(active=False),
   casa=dict(label="Bologna", lat=44.494, lon=11.343, timeOk=True, now=NOW, sunrise="07:22", sunset="16:41", auto=True),
