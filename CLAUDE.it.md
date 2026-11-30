@@ -402,7 +402,7 @@ HMI e console seriale restano in italiano.
   Priorità: OTA viola veloce · rete di configurazione blu lento · radio muta rosso che respira (1,5 s, luminosità piena 24/255) · automazioni disattivate giallo ·
   abbinamento azzurro · tutto ok "respiro" verde ogni 10 s (1 s di dissolvenza, massimo 8/255: più tenue degli allarmi, richiesta dell'utente). radioAlive() = ACK UART negli ultimi 45 s; se la radio tace
   da 20 s corePoll manda U_PING (0x18, nessuna risposta: la radio conferma ogni pacchetto prima di leggerlo, va bene
-  anche il firmware vecchio). Provato dall'utente il 2026-11-28: colori giusti.
+  anche il firmware vecchio). Provato dall'utente il 2026-11-28: colori giusti; comportamento dopo un OTA OK (2026-11-30).
 - **Battito** (2026-11-28): l'ESP rete manda {"evt":"hb","up"} ogni 5 s; la pagina fa lampeggiare il pallino a ogni
   messaggio e, senza messaggi per 15 s, rifà il WebSocket. L'HMI ignora "hb".
 
@@ -424,7 +424,7 @@ della telecamera, storico su microSD (2026-11-29).
 - Ventola: verso del modulo HW-517 ("Sempre accesa"), soglie a scatola chiusa.
 - Modulo relè ESP-01S: niente scatti all'accensione con RELAY_ACTIVE LOW, 3 accensioni rapide.
 - App sul telefono su Android (iPhone: provata dall'utente, OK, 2026-11-30). Movimento della telecamera: sensibilità, raffica, automazione.
-- Automazioni: tramonto, accendi_per, avviso, protezione crash. LED RGB dell'ESP rete spento dopo un OTA.
+- Automazioni: tramonto, accendi_per, avviso, protezione crash.
 - Collegamento della batteria della Super Mini (manuale: + al pin 5V): confermare con il reed a batteria.
 
 **Da fare (software)**

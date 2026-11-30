@@ -413,7 +413,7 @@ console stay in Italian.
   automations disabled: yellow · pairing: light blue · all OK: green "breath" every 10 s (1 s fade, max 8/255:
   softer than the alarms, at the user's request). radioAlive() = UART ACK within the last 45 s; if the radio has
   been silent for 20 s corePoll sends U_PING (0x18, no reply: the radio acknowledges every packet before reading
-  it, so the old firmware works too). Tested by the user on 2026-11-28: colours correct.
+  it, so the old firmware works too). Tested by the user on 2026-11-28: colours correct; behaviour after an OTA OK (2026-11-30).
 - **Heartbeat** (2026-11-28): the ESP rete sends {"evt":"hb","up"} every 5 s; the page blinks the dot at every
   message and, with no messages for 15 s, reopens the WebSocket. The HMI ignores "hb".
 
@@ -435,7 +435,7 @@ microSD (2026-11-29).
 - Fan: direction of the HW-517 module ("Sempre accesa"), thresholds with the box closed.
 - ESP-01S relay module: no clicks at power-on with RELAY_ACTIVE LOW, 3 quick power-ons.
 - Phone app on Android (iPhone: tested by the user, OK, 2026-11-30). Camera motion: sensitivity, burst, automation.
-- Automations: sunset, accendi_per, avviso, crash protection. ESP rete RGB LED behaviour after an OTA.
+- Automations: sunset, accendi_per, avviso, crash protection.
 - Wiring of the Super Mini battery (manual: + to the 5V pin): confirm with the battery reed.
 
 **To do (software)**
