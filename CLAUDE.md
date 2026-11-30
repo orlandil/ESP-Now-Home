@@ -400,7 +400,7 @@ console stay in Italian.
 - Enclosure (2026-11-30): the user's SD module 17 × 18 × 1 (socket 2 × 14 on top, on the 17 side) soldered with its male header (2.5) in the back-left corner of the perfboard, socket facing the left wall, sticking out past the perfboard; 14 × 4.5 slot in the left wall with a fingernail notch; the left vents stop before it. sd_* parameters in main_box.scad (socket length and card overhang estimated).
 
 ### Other functions (2026-11-28)
-- **Phone app = PWA** (the "no complications" choice): `data/manifest.json` (name "ESP-NOW Home", short "Casa",
+- **Phone app = PWA** (the "no complications" choice; tested by the user on iPhone on 2026-11-30: OK): `data/manifest.json` (name "ESP-NOW Home", short "Casa",
   icons icona-app-192/512) + apple-mobile-web-app-* meta; "Add to Home screen" from the IP address. No service worker
   (needs HTTPS). When it comes back to the foreground after > 20 s the page reopens the WebSocket. Android over HTTP:
   full screen only with chrome://flags → "Insecure origins treated as secure".
@@ -424,7 +424,7 @@ archive, pairing), local Alexa, remote access with Tailscale, battery reed conta
 first upload over USB on /dev/ttyACM0, calibration from the page), ESP-01S relay (dedicated ESP8266 firmware, OTA
 included), windowed OTA to the nodes, status LED. Tests done: stress test of 10000 commands in 70 s without losses
 (average latency 6.6 ms); OTA radio ~44 s, C3 node 64 s (1 MB), ESP-01S 22 s (320 KB).
-Done but not yet tested on real hardware: sensors node, PIR, fan, phone app, camera motion detection, history on
+Done but not yet tested on real hardware: sensors node, PIR, fan, phone app on Android (iPhone OK), camera motion detection, history on
 microSD (2026-11-29).
 
 ## Open points
@@ -434,7 +434,7 @@ microSD (2026-11-29).
   (end stops chosen from the page, automatic calibration and approach: tested by the user, OK, 2026-11-30).
 - Fan: direction of the HW-517 module ("Sempre accesa"), thresholds with the box closed.
 - ESP-01S relay module: no clicks at power-on with RELAY_ACTIVE LOW, 3 quick power-ons.
-- Phone app (iPhone / Android). Camera motion: sensitivity, burst, automation.
+- Phone app on Android (iPhone: tested by the user, OK, 2026-11-30). Camera motion: sensitivity, burst, automation.
 - Automations: sunset, accendi_per, avviso, crash protection. ESP rete RGB LED behaviour after an OTA.
 - Wiring of the Super Mini battery (manual: + to the 5V pin): confirm with the battery reed.
 

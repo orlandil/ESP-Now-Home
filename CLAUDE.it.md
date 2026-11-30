@@ -389,7 +389,7 @@ HMI e console seriale restano in italiano.
 - Scatola (2026-11-30): modulo SD dell'utente 17 × 18 × 1 (presa 2 × 14 sopra, sul lato da 17) saldato con il pettine maschio (2,5) nell'angolo dietro a sinistra della millefori, presa verso la parete sinistra, sporge oltre la millefori; fessura 14 × 4,5 nel fianco sinistro con incavo per l'unghia; le feritoie di sinistra si fermano prima. Parametri sd_* in main_box.scad (lunghezza della presa e sporgenza della microSD stimate).
 
 ### Altre funzioni (2026-11-28)
-- **App sul telefono = PWA** (scelta "senza complicazioni"): `data/manifest.json` (nome "ESP-NOW Home", breve "Casa",
+- **App sul telefono = PWA** (scelta "senza complicazioni"; provata dall'utente su iPhone il 2026-11-30: OK): `data/manifest.json` (nome "ESP-NOW Home", breve "Casa",
   icone icona-app-192/512) + meta apple-mobile-web-app-*; "Aggiungi a schermata Home" dall'indirizzo IP. Niente
   service worker (serve HTTPS). Al ritorno in primo piano dopo > 20 s la pagina rifà il WebSocket. Android in HTTP:
   a tutto schermo solo con chrome://flags → "Insecure origins treated as secure".
@@ -413,7 +413,7 @@ Fatto e provato su hardware: protocollo e radio, ESP rete (registro, abbinamento
 nodo motore passo-passo (Super Mini, primo caricamento via USB su /dev/ttyACM0, taratura dalla pagina),
 relè ESP-01S (firmware dedicato ESP8266, OTA incluso), OTA a finestra verso i nodi, LED di stato.
 Prove fatte: stress 10000 comandi in 70 s senza perdite (latenza media 6,6 ms); OTA radio ~44 s, nodo C3 64 s (1 MB), ESP-01S 22 s (320 KB).
-Fatto ma non ancora provato con l'hardware vero: nodo sensori, PIR, ventola, app sul telefono, movimento
+Fatto ma non ancora provato con l'hardware vero: nodo sensori, PIR, ventola, app sul telefono su Android (iPhone OK), movimento
 della telecamera, storico su microSD (2026-11-29).
 
 ## Punti aperti
@@ -423,7 +423,7 @@ della telecamera, storico su microSD (2026-11-29).
   (finecorsa scelti dalla pagina, taratura automatica e accostamento: provati dall'utente, OK, 2026-11-30).
 - Ventola: verso del modulo HW-517 ("Sempre accesa"), soglie a scatola chiusa.
 - Modulo relè ESP-01S: niente scatti all'accensione con RELAY_ACTIVE LOW, 3 accensioni rapide.
-- App sul telefono (iPhone / Android). Movimento della telecamera: sensibilità, raffica, automazione.
+- App sul telefono su Android (iPhone: provata dall'utente, OK, 2026-11-30). Movimento della telecamera: sensibilità, raffica, automazione.
 - Automazioni: tramonto, accendi_per, avviso, protezione crash. LED RGB dell'ESP rete spento dopo un OTA.
 - Collegamento della batteria della Super Mini (manuale: + al pin 5V): confermare con il reed a batteria.
 
