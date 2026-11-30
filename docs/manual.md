@@ -27,8 +27,9 @@ brackets: with the page in English you will see the text in brackets.
 15. [Alexa](#15-alexa)
 16. [Access from outside the home](#16-access-from-outside-the-home)
 17. [Updating the firmware over the air](#17-updating-the-firmware-over-the-air)
-18. [Pin summary](#18-pin-summary)
-19. [Common problems](#19-common-problems)
+18. [Security](#18-security)
+19. [Pin summary](#19-pin-summary)
+20. [Common problems](#20-common-problems)
 
 ---
 
@@ -655,7 +656,49 @@ from outside.
 - Typical duration: ESP rete ~30 s, radio ~45 s, ESP32-C3 node ~1 minute, ESP-01S relay ~20 s.
 - Battery nodes receive the update at their next wake-up and stay awake until it is finished.
 
-## 18. Pin summary
+## 18. Security
+
+The system works only inside the home: there is no cloud and no account, and nothing is reachable from the internet.
+
+**What is protected**
+
+| Part | Protection |
+|---|---|
+| Radio (nodes ⇄ ESP radio) | every message after pairing is encrypted and authenticated with **AES-128-GCM**, with a **key of its own for each node**. A neighbour with an ESP32 can neither read the messages nor send fake commands. A **counter** that is never reused, not even after a power cut, rejects recorded messages sent again (*replay*) |
+| Pairing | a new device is accepted only during the **60 s** after **Aggiungi dispositivo** (add device), and only after you confirm it on the page or the HMI |
+| Web page, app, HMI | access with the **PIN**; the browser then keeps a random token (64 bits from the chip's hardware generator; at most 8 remembered devices). **5 wrong PINs = 1 minute lock-out**, for the page and the OTA alike. Changing the PIN logs out every device that was remembered |
+| WiFi devices (HMI relay, cameras) | they can send commands only with the PIN or with the key received at pairing; otherwise they can only show up as "found" during the 60 s search |
+| Cameras | photos, live view and archive require the camera's key, set by the ESP rete at pairing |
+| Alexa | off by default; when it is on, it answers only the Echo devices linked during the 5-minute **Collega un Echo** window (the others get an error) |
+| Firmware update (OTA) | requires the PIN; the ESP rete refuses a firmware of the wrong kind and checks its MD5 before activating it |
+| From outside the home | no port open on the router: only through a VPN (Tailscale, chapter 16), which is encrypted |
+
+**Known limits**
+- **The key travels in clear once**, at pairing (PAIR_OK). Someone listening exactly in those 60 s, within radio
+  range, could capture it. Pair devices when nobody suspicious is around; a key exchange (ECDH) is planned.
+- **After the ESP radio restarts** it forgets the last counter of each node: until the node sends again, a
+  recorded old message could be accepted once more. A fix is planned.
+- **The page uses HTTP, not HTTPS**: inside the home network the PIN, the tokens and the camera key travel in clear.
+  Only someone already connected to your WiFi can see them, and the WiFi itself is encrypted (WPA2/WPA3). From
+  outside they travel inside the VPN.
+- **The PIN is short** (4-8 digits). With 4 digits, someone already on your WiFi can try them all in about 33 hours.
+- **The configuration network** (`ESP-NOW-Home`, `ESP-NOW-Home-Cam`) has a fixed password, written in this
+  manual. It turns on only when the home WiFi is missing for 30 s; whoever connects still needs the PIN. A
+  password specific to each board is planned.
+- **Physical access = full control**: with the USB cable you can read the keys and set a new PIN from the serial
+  console (this is how a forgotten PIN is recovered). The firmware is not signed and the flash is not encrypted.
+- **Alexa** recognises Echo devices only by their IP address (a limit of the Hue emulation).
+
+**What you can do**
+- Change the default PIN (`1234`) at once and use **at least 6 digits** (**Impostazioni → PIN di accesso**).
+- Keep the home WiFi with **WPA2 or WPA3** and a good password; put guests on the router's **guest network**.
+- **Never open ports** on the router towards the ESPs: for access from outside use only the VPN.
+- Reserve the IP of the Echo devices in the router (DHCP reservation), so that no other device takes it.
+- Keep the box in a place that is not freely accessible to strangers.
+- Never publish the PIN, the `secrets.yaml` of Home Assistant, the `.ovpn` files or the `platformio.ini` with
+  `custom_ota_pin`.
+
+## 19. Pin summary
 
 | Board | Pin | Use |
 |---|---|---|
@@ -681,7 +724,7 @@ from outside.
 | **PIR / contact** (C3 Super Mini) | GPIO3 | PIR output / reed to GND |
 | | GPIO4 | battery (divider) |
 
-## 19. Common problems
+## 20. Common problems
 
 | Problem | What to do |
 |---|---|
