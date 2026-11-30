@@ -164,7 +164,7 @@ HMI e console seriale restano in italiano.
   (anche in PicoC). HMI: slot per ogni misura (enh:<id>/t|h|press|lux|co2|sound|gas|temp2), compilato dall'utente
   con ESPHome il 2026-11-28: OK. Pagina provata con l'ESP rete simulato; sensori veri da provare.
 
-### Nodo motore (NODE_MOTOR = 7, 2026-11-28, provato dall'utente con 28BYJ-48 + ULN2003: abbinamento, taratura, uso OK)
+### Nodo motore (NODE_MOTOR = 7, 2026-11-28, provato dall'utente con 28BYJ-48 + ULN2003: abbinamento, taratura, uso OK; finecorsa, taratura automatica e accostamento OK il 2026-11-30)
 - `src/nodi/motore.h` (incluso da src/nodi/main.cpp, che ha gli agganci hwBegin/hwPoll/execCmd/buildState/printState/
   persistState/buttonShort/consoleCmd anche per il relè), ambiente `nodo_motore` (C3 Super Mini).
   28BYJ-48 + ULN2003: IN1-IN4 su GPIO4,5,6,7 (`MOTOR_PINS`); switch (NO verso GND, pull-up) chiuso GPIO3, aperto GPIO10.
@@ -419,8 +419,8 @@ della telecamera, storico su microSD (2026-11-29).
 ## Punti aperti
 **Da provare (l'utente, quando ha l'hardware)**
 - Nodo sensori con i sensori veri (riga "Sensori: ..." del monitor seriale), anche `_batt`; PIR.
-- Nodo motore: finecorsa (scelta dalla pagina, taratura automatica,
-  accostamento), slot HMI con la posizione, Alexa "al 30 %", posizione incerta dopo un blackout in movimento.
+- Nodo motore: slot HMI con la posizione, Alexa "al 30 %", posizione incerta dopo un blackout in movimento
+  (finecorsa scelti dalla pagina, taratura automatica e accostamento: provati dall'utente, OK, 2026-11-30).
 - Ventola: verso del modulo HW-517 ("Sempre accesa"), soglie a scatola chiusa.
 - Modulo relè ESP-01S: niente scatti all'accensione con RELAY_ACTIVE LOW, 3 accensioni rapide.
 - App sul telefono (iPhone / Android). Movimento della telecamera: sensibilità, raffica, automazione.

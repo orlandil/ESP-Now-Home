@@ -172,7 +172,7 @@ console stay in Italian.
   one slot per measurement (enh:<id>/t|h|press|lux|co2|sound|gas|temp2), compiled by the user with ESPHome on
   2026-11-28: OK. Page tested with the simulated ESP rete; real sensors still to be tested.
 
-### Motor node (NODE_MOTOR = 7, 2026-11-28, tested by the user with 28BYJ-48 + ULN2003: pairing, calibration, use OK)
+### Motor node (NODE_MOTOR = 7, 2026-11-28, tested by the user with 28BYJ-48 + ULN2003: pairing, calibration, use OK; end stops, automatic calibration and approach OK on 2026-11-30)
 - `src/nodi/motore.h` (included by src/nodi/main.cpp, which has the hooks hwBegin/hwPoll/execCmd/buildState/
   printState/persistState/buttonShort/consoleCmd for the relay too), environment `nodo_motore` (C3 Super Mini).
   28BYJ-48 + ULN2003: IN1-IN4 on GPIO4,5,6,7 (`MOTOR_PINS`); switches (NO to GND, pull-up) closed GPIO3, open GPIO10.
@@ -430,8 +430,8 @@ microSD (2026-11-29).
 ## Open points
 **To be tested (by the user, when the hardware is available)**
 - Sensors node with real sensors ("Sensori: ..." line on the serial monitor), also `_batt`; PIR.
-- Motor node: end stops (chosen from the page, automatic calibration, approach), HMI slot with the position, Alexa
-  "at 30 %", uncertain position after a power cut while moving.
+- Motor node: HMI slot with the position, Alexa "at 30 %", uncertain position after a power cut while moving
+  (end stops chosen from the page, automatic calibration and approach: tested by the user, OK, 2026-11-30).
 - Fan: direction of the HW-517 module ("Sempre accesa"), thresholds with the box closed.
 - ESP-01S relay module: no clicks at power-on with RELAY_ACTIVE LOW, 3 quick power-ons.
 - Phone app (iPhone / Android). Camera motion: sensitivity, burst, automation.
