@@ -92,6 +92,12 @@ h2{font-size:15px;font-weight:600;color:var(--muted);text-transform:uppercase;le
 .mslider{width:100%;accent-color:var(--accent);margin:0}
 .mbtns{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .mbtns .btn{padding:8px 0}
+.mstate.hot{color:var(--accent);font-weight:600}
+.tset{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:6px;text-align:center;font-variant-numeric:tabular-nums}
+.tset .btn{padding:8px 0}
+.tset span{font-size:14px}
+.tmodes{gap:4px;grid-template-columns:auto auto auto}
+.tmodes .btn{font-size:12.5px;padding:8px 4px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jog{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
 .jog .btn{font-size:14px}
 .jog .btn{padding:9px 0}
@@ -299,6 +305,20 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     </select></label>
     <button type="button" class="btn" data-act="calib" data-what="reset">Ripristina la taratura di fabbrica</button>
   </section>
+  <section class="sect hidden" id="editThermo">
+    <h4>Termostato</h4>
+    <label>Sensore di riferimento <select id="thSrc"></select></label>
+    <label>Funzione <select id="thCool">
+      <option value="0">Riscaldamento</option>
+      <option value="1">Raffrescamento</option>
+    </select></label>
+    <label>Isteresi <select id="thHyst"></select></label>
+    <p class="muted" id="thInfo"></p>
+    <p class="muted" data-l="it">Le modifiche valgono subito. La temperatura la manda l'ESP rete ogni minuto: se non arriva
+      per 5 minuti il relè si spegne. Fra un cambio e l'altro del relè passa almeno 1 minuto.</p>
+    <p class="muted" data-l="en">Changes apply at once. The ESP rete sends the temperature every minute: if none arrives
+      for 5 minutes the relay turns off. At least 1 minute passes between two relay changes.</p>
+  </section>
   <dl class="kv" id="editInfo"></dl>
   <button class="btn primary" type="submit">Salva</button>
   <button class="btn danger" type="button" id="removeBtn">Rimuovi dispositivo</button>
@@ -412,7 +432,8 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       The function names are Italian.</p>
     <table>
       <tr><td><code>muovi(n, pct)</code> <code>ferma(n)</code> <code>posizione(n)</code> <code>in_movimento(n)</code></td><td>stepper motor: move, stop, position 0-100 %, moving</td></tr>
-      <tr><td><code>temperatura(n)</code> <code>umidita(n)</code> <code>batteria(n)</code> <code>pressione(n)</code> (hPa) <code>luce(n)</code> (lux) <code>co2(n)</code> (ppm) <code>rumore(n)</code> <code>rumore_picco(n)</code> (0-100) <code>aria(n)</code> (kΩ, BME680) <code>temperatura_sonda(n)</code> (DS18B20)</td><td>temperature, humidity, battery, pressure, light, CO₂, noise, noise peak, air, probe temperature (double); with no data: <code>isnan(value)</code> is true</td></tr>
+      <tr><td><code>imposta_soglia(n, °C)</code> <code>soglia(n)</code></td><td>thermostat: set point; <code>accendi</code>/<code>spegni</code> = auto/off, <code>acceso</code> = relay on now</td></tr>
+      <tr><td><code>temperatura(n)</code> <code>umidita(n)</code> <code>batteria(n)</code> <code>pressione(n)</code> (hPa) <code>luce(n)</code> (lux) <code>co2(n)</code> (ppm) <code>rumore(n)</code> <code>rumore_picco(n)</code> (0-100) <code>aria(n)</code> (kΩ, BME680 / MiCS-5524) <code>temperatura_sonda(n)</code> (DS18B20)</td><td>temperature, humidity, battery, pressure, light, CO₂, noise, noise peak, air, probe temperature (double); with no data: <code>isnan(value)</code> is true</td></tr>
       <tr><td><code>acceso(n[,ch])</code> <code>spento(n[,ch])</code> <code>aperto(n)</code> <code>chiuso(n)</code> <code>movimento(n)</code> (PIR or camera) <code>online(n)</code></td><td>on, off, open, closed, motion, online: true/false (false if the device does not answer)</td></tr>
       <tr><td><code>da_quanto(n)</code></td><td>seconds since the last change of a contact or PIR</td></tr>
       <tr><td><code>accendi(n[,ch])</code> <code>spegni(n[,ch])</code></td><td>switch on / off: sent only when needed, can be called every run</td></tr>
@@ -433,7 +454,8 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       I nomi tra virgolette sono quelli dei dispositivi sulla pagina. <code>#include &lt;math.h&gt;</code> per sqrt, fabs, ... I parametri tra [ ] sono facoltativi.</p>
     <table>
       <tr><td><code>muovi(n, pct)</code> <code>ferma(n)</code> <code>posizione(n)</code> <code>in_movimento(n)</code></td><td>motore passo-passo: posizione 0-100 %</td></tr>
-      <tr><td><code>temperatura(n)</code> <code>umidita(n)</code> <code>batteria(n)</code> <code>pressione(n)</code> (hPa) <code>luce(n)</code> (lux) <code>co2(n)</code> (ppm) <code>rumore(n)</code> <code>rumore_picco(n)</code> (0-100) <code>aria(n)</code> (kΩ, BME680) <code>temperatura_sonda(n)</code> (DS18B20)</td><td>valori (double); se manca il dato: <code>isnan(valore)</code> è vero</td></tr>
+      <tr><td><code>imposta_soglia(n, °C)</code> <code>soglia(n)</code></td><td>termostato: soglia; <code>accendi</code>/<code>spegni</code> = automatico/spento, <code>acceso</code> = relè acceso adesso</td></tr>
+      <tr><td><code>temperatura(n)</code> <code>umidita(n)</code> <code>batteria(n)</code> <code>pressione(n)</code> (hPa) <code>luce(n)</code> (lux) <code>co2(n)</code> (ppm) <code>rumore(n)</code> <code>rumore_picco(n)</code> (0-100) <code>aria(n)</code> (kΩ, BME680 / MiCS-5524) <code>temperatura_sonda(n)</code> (DS18B20)</td><td>valori (double); se manca il dato: <code>isnan(valore)</code> è vero</td></tr>
       <tr><td><code>acceso(n[,ch])</code> <code>spento(n[,ch])</code> <code>aperto(n)</code> <code>chiuso(n)</code> <code>movimento(n)</code> (PIR o telecamera) <code>online(n)</code></td><td>vero/falso (falso se il dispositivo non risponde)</td></tr>
       <tr><td><code>da_quanto(n)</code></td><td>secondi dall'ultimo cambio di un contatto o PIR</td></tr>
       <tr><td><code>accendi(n[,ch])</code> <code>spegni(n[,ch])</code></td><td>partono solo se serve: si possono chiamare a ogni giro</td></tr>
@@ -618,6 +640,17 @@ const EN = {
   " · scarica": " · low", "adesso": "now", "da {0} min": "for {0} min", "da {0} h": "for {0} h", "da {0} g": "for {0} d",
   "Sonda": "Probe", "Pressione": "Pressure", "Luce": "Light", "Rumore": "Noise", "Aria": "Air",
   "Relè {0} canali": "{0}-channel relay", "Relè": "Relay", "Temperatura e umidità": "Temperature and humidity", "Sensori": "Sensors",
+  "Termostato": "Thermostat", "In attesa dello stato": "Waiting for the state",
+  "Scegli il sensore (⋯ → Termostato)": "Choose the sensor (⋯ → Thermostat)",
+  "Nessuna temperatura dal sensore: relè spento": "No temperature from the sensor: relay off",
+  "Termostato spento": "Thermostat off", "Sempre acceso": "Always on", "Scalda": "Heating", "Raffresca": "Cooling",
+  "Non scalda": "Not heating", "Non raffresca": "Not cooling", "Auto": "Auto", "Soglia": "Set point",
+  "Abbassa la soglia": "Lower the set point", "Alza la soglia": "Raise the set point",
+  "Sensore di riferimento": "Reference sensor", "Funzione": "Function", "Isteresi": "Hysteresis",
+  "Riscaldamento": "Heating", "Raffrescamento": "Cooling",
+  "— nessuno —": "— none —", " · sonda": " · probe", "Sensore {0} (non disponibile)": "Sensor {0} (not available)",
+  "Soglia {0}: si accende a {1} o meno e si spegne quando arriva a {0}.": "Set point {0}: turns on at {1} or below and off when it reaches {0}.",
+  "Soglia {0}: si accende a {1} o più e si spegne quando scende a {0}.": "Set point {0}: turns on at {1} or above and off when it drops to {0}.",
   "Motore passo-passo": "Stepper motor", "Sensore di movimento": "Motion sensor", "Contatto porta/finestra": "Door/window contact",
   // abbinamento
   "es. Luce cucina": "e.g. Kitchen light", "es. Cucina": "e.g. Kitchen", "Indietro": "Back", "Aggiungi": "Add",
@@ -711,6 +744,11 @@ const SRV = [
   [/^Automazioni: nessun dispositivo si chiama "(.*)"$/, 'Automations: no device is called "$1"'],
   [/^Automazioni: "(.*)" non è un relè \(o non ha il canale (\d+)\)$/, 'Automations: "$1" is not a relay (or has no channel $2)'],
   [/^Automazioni: "(.*)" non è un motore$/, 'Automations: "$1" is not a motor'],
+  [/^Automazioni: "(.*)" non è un termostato$/, 'Automations: "$1" is not a thermostat'],
+  [/^(.*) non è un termostato$/, "$1 is not a thermostat"],
+  [/^(.*): soglia fuori dai limiti \(da -20 a 90 °C\)$/, "$1: set point out of range (-20 to 90 °C)"],
+  [/^(.*): isteresi fuori dai limiti \(da 0,1 a 5 °C\)$/, "$1: hysteresis out of range (0.1 to 5 °C)"],
+  [/^Sensore non trovato$/, "Sensor not found"],
   [/^Automazioni: troppi accendi_per\(\) contemporanei$/, "Automations: too many accendi_per() at the same time"],
   [/^Automazioni: troppi appena\(\)\/ogni\(\)\/cambiato\(\) \(massimo (\d+)\)$/, "Automations: too many appena()/ogni()/cambiato() (at most $1)"],
   [/^Automazioni disattivate: l'ESP rete si è bloccata (\d+) volte di fila.*/, "Automations disabled: the ESP rete crashed $1 times in a row. Fix automazioni.cpp and upload again (pio run -e rete -t ota)"],
@@ -900,6 +938,8 @@ const handlers = {
     n._t = Date.now();
     S.nodes.set(n.id, n);
     (n.on || []).forEach((_, ch) => clearPending(n.id, ch));
+    const tp = thSetPend.get(n.id);
+    if (tp && n.thermo?.set === tp.v) { clearTimeout(tp.timer); thSetPend.delete(n.id); }
     renderRooms();
     if (editId === n.id && $("#editDlg").open) fillEditInfo(n);
   },
@@ -1040,6 +1080,24 @@ function card(n) {
           <button class="btn" data-act="mmove" data-id="${n.id}" data-pct="100" ${dis} aria-label="${T("Apri")}">▲</button>
         </div></div>`;
     }
+  } else if (n.typeId === 8) {
+    // termostato: temperatura del sensore scelto, stato del relè, soglia − / +, Spento / Auto / Acceso
+    const t = n.thermo || {};
+    if (t.mode == null) body = `<div class="status">${T("In attesa dello stato")}</div>`;
+    else {
+      const cur = thermoTemp(n), dis = usable ? "" : "disabled", set = thSetPend.get(n.id)?.v ?? t.set;
+      const note = !t.src ? `<div class="status bad">${T("Scegli il sensore (⋯ → Termostato)")}</div>`
+                 : t.mode === "auto" && !t.tempOk ? `<div class="status bad">${T("Nessuna temperatura dal sensore: relè spento")}</div>` : "";
+      const act = t.mode === "off" ? T("Termostato spento") : t.mode === "on" ? T("Sempre acceso")
+                : T(t.on ? (t.cool ? "Raffresca" : "Scalda") : (t.cool ? "Non raffresca" : "Non scalda"));
+      const mb = (m, l) => `<button class="btn ${t.mode === m ? "on" : ""}" data-act="tmode" data-id="${n.id}" data-mode="${m}" ${dis} aria-pressed="${t.mode === m}">${T(l)}</button>`;
+      body = `${note}<div class="motor">
+        <div class="mtop"><span class="big">${cur != null ? cur.toFixed(1) : "–"}<small>°C</small></span><span class="mstate ${t.on ? "hot" : ""}">${act}</span></div>
+        <div class="tset"><button class="btn" data-act="tset" data-id="${n.id}" data-d="-0.5" ${dis} aria-label="${T("Abbassa la soglia")}">−</button>
+          <span><span class="muted2">${T("Soglia")}</span><br><b>${set.toFixed(1)} °C</b></span>
+          <button class="btn" data-act="tset" data-id="${n.id}" data-d="0.5" ${dis} aria-label="${T("Alza la soglia")}">+</button></div>
+        <div class="mbtns tmodes">${mb("off", "Spento")}${mb("auto", "Auto")}${mb("on", "Acceso")}</div></div>`;
+    }
   } else if (n.typeId === 6) {
     // sensori riconosciuti da soli: temperatura e umidità in grande, le altre misure sotto
     const m = n.meas || {};
@@ -1096,6 +1154,61 @@ function toggleSwitch(id, ch) {
   pending.set(`${id}/${ch}`, setTimeout(() => { pending.delete(`${id}/${ch}`); renderRooms(); }, 3000));
   renderRooms();
 }
+
+// ---------------- Termostato ----------------
+// temperatura del sensore scelto: dal nodo del sensore (si aggiorna con lui), altrimenti quella mandata con il termostato
+function thermoTemp(n) {
+  const t = n.thermo;
+  if (!t?.src) return null;
+  const s = S.nodes.get(t.src);
+  if (s) {
+    if (s.status !== "online") return null;
+    const v = t.kind === "temp2" ? s.meas?.temp2 : (s.meas?.temp ?? s.temp);
+    if (v != null) return v;
+  }
+  return t.srcTemp ?? null;
+}
+// soglia: i tocchi su − / + si sommano e partono insieme dopo 0,7 s
+const thSetPend = new Map();   // id -> {v, timer}
+function thermoStep(id, d) {
+  const n = S.nodes.get(id), t = n?.thermo;
+  if (!t || t.set == null) return;
+  const p = thSetPend.get(id) || {};
+  clearTimeout(p.timer);
+  const v = Math.min(90, Math.max(-20, Math.round(((p.v ?? t.set) + d) * 2) / 2));
+  thSetPend.set(id, {v, timer: setTimeout(() => {
+    send({cmd: "thermo", id, set: v});
+    thSetPend.set(id, {v, timer: setTimeout(() => { thSetPend.delete(id); renderRooms(); }, 5000)});
+  }, 700)});
+  renderRooms();
+}
+const fmtC = v => (LANG === "it" ? v.toFixed(1).replace(".", ",") : v.toFixed(1)) + " °C";
+function thermoSources(n) {
+  const opts = [`<option value="0:temp">${T("— nessuno —")}</option>`];
+  const list = [...S.nodes.values()].filter(x => x.id !== n.id).sort((a, b) => a.name.localeCompare(b.name, "it"));
+  let found = !n.thermo?.src;
+  for (const x of list) {
+    const has = k => x.meas?.[k] != null || x.kinds?.includes(k) || (k === "temp" && x.temp != null);
+    for (const k of ["temp", "temp2"]) {
+      if (!has(k)) continue;
+      const val = `${x.id}:${k}`;
+      if (x.id === n.thermo?.src && k === (n.thermo.kind || "temp")) found = true;
+      opts.push(`<option value="${val}">${esc(x.name)}${k === "temp2" ? T(" · sonda") : ""}${x.room ? ` (${esc(x.room)})` : ""}</option>`);
+    }
+  }
+  if (!found) opts.push(`<option value="${n.thermo.src}:${n.thermo.kind || "temp"}">${T("Sensore {0} (non disponibile)", n.thermo.src)}</option>`);
+  return opts.join("");
+}
+function fillThermoInfo(n) {
+  const t = n.thermo || {};
+  if (t.set == null) { $("#thInfo").textContent = ""; return; }
+  const h = t.hyst || 0.5, on = t.cool ? t.set + h : t.set - h;
+  $("#thInfo").textContent = T(t.cool ? "Soglia {0}: si accende a {1} o più e si spegne quando scende a {0}."
+                                      : "Soglia {0}: si accende a {1} o meno e si spegne quando arriva a {0}.", fmtC(t.set), fmtC(on));
+}
+$("#thSrc").onchange = () => { const [src, kind] = $("#thSrc").value.split(":"); send({cmd: "thermo", id: editId, src: +src, kind}); };
+$("#thHyst").onchange = () => send({cmd: "thermo", id: editId, hyst: +$("#thHyst").value});
+$("#thCool").onchange = () => send({cmd: "thermo", id: editId, cool: $("#thCool").value === "1"});
 
 // ---------------- Abbinamento ----------------
 function openPair() {
@@ -1154,7 +1267,7 @@ const MEAS_ROWS = [
   ["gas", "Aria", v => `${v.toFixed(0)} kΩ`],
 ];
 function typeLabel(t, ch) {
-  return t === "telecamera" ? T("Telecamera") : t === "rele" ? (ch > 1 ? T("Relè {0} canali", ch) : T("Relè")) : t === "temp/umid" ? T("Temperatura e umidità") : t === "sensori" ? T("Sensori") : t === "motore" ? T("Motore passo-passo")
+  return t === "telecamera" ? T("Telecamera") : t === "rele" ? (ch > 1 ? T("Relè {0} canali", ch) : T("Relè")) : t === "temp/umid" ? T("Temperatura e umidità") : t === "sensori" ? T("Sensori") : t === "motore" ? T("Motore passo-passo") : t === "termostato" ? T("Termostato")
     : t === "PIR" ? T("Sensore di movimento") : t === "contatto" ? T("Contatto porta/finestra") : t;
 }
 
@@ -1167,8 +1280,19 @@ function openEdit(id) {
   $("#editName").value = n.name;
   $("#editRoom").value = n.room;
   $("#editPowerWrap").classList.toggle("hidden", n.typeId !== 1);
-  $("#editAlexaWrap").classList.toggle("hidden", (n.typeId !== 1 && n.typeId !== 7) || !S.alexa.on);
+  $("#editAlexaWrap").classList.toggle("hidden", ![1, 7, 8].includes(n.typeId) || !S.alexa.on);
   $("#editMotor").classList.toggle("hidden", n.typeId !== 7);
+  $("#editThermo").classList.toggle("hidden", n.typeId !== 8);
+  if (n.typeId === 8) {
+    const t = n.thermo || {};
+    $("#thSrc").innerHTML = thermoSources(n);
+    $("#thSrc").value = `${t.src || 0}:${t.src ? t.kind || "temp" : "temp"}`;
+    $("#thCool").value = t.cool ? "1" : "0";
+    const hs = [0.2, 0.3, 0.5, 1, 1.5, 2];
+    if (t.hyst != null && !hs.includes(t.hyst)) hs.push(t.hyst), hs.sort((a, b) => a - b);
+    $("#thHyst").innerHTML = hs.map(v => `<option value="${v}">${fmtC(v)}</option>`).join("");
+    $("#thHyst").value = String(t.hyst ?? 0.5);
+  }
   if (n.typeId === 7) $("#editEnds").value = String(n.ends === 2 ? 3 : n.ends || 0);
   if (n.typeId === 7) $("#editSpeed").value = String([20, 40, 60, 80, 100].reduce((a, b) => Math.abs(b * 10 - (n.speed || 600)) < Math.abs(a * 10 - (n.speed || 600)) ? b : a));
   $("#editAlexa").checked = n.alexa !== false;
@@ -1181,6 +1305,7 @@ function openEdit(id) {
   $("#editDlg").showModal();
 }
 function fillEditInfo(n) {
+  if (n.typeId === 8) fillThermoInfo(n);
   if (n.typeId === 7) {
     $("#autoCalBtn").disabled = !(n.ends & 1) || !!n.moving;
     $("#autoCalBtn").textContent = T(n.ends === 3 ? "Taratura automatica" : "Trova lo 0 % (finecorsa)");
@@ -1203,7 +1328,7 @@ $("#editForm").onsubmit = e => {
   const pw = $("#editPower").value;
   if (S.nodes.get(editId)?.typeId === 1 && pw !== $("#editPower").dataset.orig) send({cmd:"blackout", id: editId, mode: pw});
   const ax = $("#editAlexa").checked ? "1" : "0";
-  if ([1, 7].includes(S.nodes.get(editId)?.typeId) && ax !== $("#editAlexa").dataset.orig) send({cmd:"alexa_dev", id: editId, visible: ax === "1"});
+  if ([1, 7, 8].includes(S.nodes.get(editId)?.typeId) && ax !== $("#editAlexa").dataset.orig) send({cmd:"alexa_dev", id: editId, visible: ax === "1"});
   $("#editDlg").close();
 };
 // conferma con un secondo tocco (niente confirm(), vedi sopra)
@@ -1350,7 +1475,7 @@ $("#alexaStop").onclick = () => send({cmd:"alexa_link_stop"});
 // ---------------- Aggiornamento del firmware ----------------
 // Il file .bin si prende dalla cartella del progetto sul PC (lo crea PlatformIO compilando)
 function otaEnv(n) {
-  const base = {1: "nodo_rele", 2: "nodo_temp", 3: "nodo_pir", 4: "nodo_contatto"}[n.typeId] || "?";
+  const base = {1: "nodo_rele", 2: "nodo_temp", 3: "nodo_pir", 4: "nodo_contatto", 6: "nodo_sensori", 7: "nodo_motore", 8: "nodo_termostato"}[n.typeId] || "?";
   return base + (n.battery && n.typeId !== 1 ? "_batt" : "");
 }
 function fillOtaDevices() {
@@ -1937,6 +2062,8 @@ document.addEventListener("click", e => {
     case "switch": toggleSwitch(id, +el.dataset.ch); break;
     case "mmove": send({cmd: "move", id, pct: +el.dataset.pct}); break;
     case "mstop": send({cmd: "stop", id}); break;
+    case "tset": thermoStep(id, +el.dataset.d); break;
+    case "tmode": send({cmd: "thermo", id, mode: el.dataset.mode}); break;
     case "jog": send({cmd: "jog", id: editId, steps: +el.dataset.steps}); break;
     case "calib": send({cmd: "calib", id: editId, what: el.dataset.what}); break;
     case "edit": openEdit(id); break;

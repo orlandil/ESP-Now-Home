@@ -53,7 +53,7 @@ Nodes ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / HMI
 
 ### Device types (NodeType in protocol.h)
 1 relay (also multi-channel, local button, state after a power cut) · 2 temp/humidity (old, only read by the ESP
-rete) · 3 PIR (AM312) · 4 reed contact · 5 camera (WiFi) · 6 self-detected sensors · 7 stepper motor.
+rete) · 3 PIR (AM312) · 4 reed contact · 5 camera (WiFi) · 6 self-detected sensors · 7 stepper motor · 8 thermostat.
 The relay also exists for ESP-01S modules (ESP8266, dedicated firmware `src/esp01s`).
 Sensors: send on change and in any case every 5 min; battery voltage with a warning.
 
@@ -204,6 +204,29 @@ console stay in Italian.
   ◀ ▶ = ±128 steps, "Qui è chiuso", "Qui è aperto", end stops, reverse direction, automatic calibration, speed, reset)
   and a live "Switch" row. HMI: switch slot with text "apre 35 %" (state "on:text", the text after the colon goes
   under the icon, hmi_slots.h), tap = toggle command (other end or stop); "posizione" sensor.
+
+### Thermostat node (NODE_THERMO = 8, 2026-12-01, requested by the user; to be tested on hardware)
+- "In practice a relay" with a set point, a selectable hysteresis and a reference sensor chosen among the available
+  ones (any node with M_TEMP, also the M_TEMP2 probe). `src/nodi/termostato.h` (hooks like motore.h), environment
+  `nodo_termostato` (C3 Super Mini, relay GPIO4 = first of RELAY_PINS, RELAY_ACTIVE).
+- **The logic runs on the node** (safe): the ESP rete only feeds it the temperature (CMD_TEMP, tenths of °C as 16 bits
+  in channel/value, `cmdValue16()`, TEMP_NONE = sensor missing/offline) at every change and every 60 s (`thermoFeed()`
+  in corePoll, TAG_SILENT, only to online thermostats; resent at once after radioSync / a source change). No
+  temperature for 5 min → relay off. Heating: on at ≤ set − hyst, off at ≥ set (cooling the other way). At least 1 min
+  between two relay changes decided by the temperature; user commands and the safety switch-off apply at once.
+- Commands: CMD_SET 1/0 = auto/off, CMD_TOGGLE = auto ↔ off (BOOT button, HMI, Alexa), CMD_SETPOINT (16 bit, -20…90 °C),
+  CMD_THERMO with ThermoCfg (TC_MODE off/auto/on, TC_HYST 1-50 tenths, TC_COOL). ThermoState: on, mode, flags
+  (TF_COOL, TF_TEMP_OK), temp_c10, set_c10, hyst_c10. Mode/set/hyst/cool in the node's NVS; after a power cut the
+  relay stays off until the first temperature.
+- ESP rete: Node.thermoSrc (uint16) + thermoKind take 3 of the 4 spare bytes (same saved size); a removed source is
+  cleared. JSON `thermo` {src, kind, srcTemp, on, mode, cool, tempOk, temp, set, hyst}; WebSocket `thermo` {id, mode?,
+  set?, hyst?, cool?, src?, kind?}. Alexa: light on = mode ≠ off. Automations: accendi/spegni = auto/off, acceso =
+  relay on now, `imposta_soglia(n, °C)` (not resent if already set, max once per 5 s), `soglia(n)` (also PicoC).
+- Page: card with the source temperature (read live from the source node), Scalda/Non scalda, set point − / + (0.5,
+  sent 0.7 s after the last tap), Spento/Auto/Acceso; Modifica → Termostato (sensor, Riscaldamento/Raffrescamento,
+  hysteresis 0.2-2 with the "on at / off at" line). HMI: switch slot "on:scalda 20.4°" / "on:20.4° > 21.5°" + sensor
+  slot "temperatura" (compiled and uploaded to both panels by the user on 2026-12-01). Tested with the simulated ESP rete
+  (tools/screenshot.py has a thermostat).
 
 ### ESP-01S relay module (2026-11-28, the user's choice: dedicated firmware, no general port)
 - `src/esp01s/` (main.cpp + esp8266.h/.cpp), environment `nodo_esp01s` (platform espressif8266, esp01_1m,
@@ -438,11 +461,13 @@ archive, pairing), local Alexa, remote access with Tailscale, battery reed conta
 first upload over USB on /dev/ttyACM0, calibration from the page), ESP-01S relay (dedicated ESP8266 firmware, OTA
 included), windowed OTA to the nodes, status LED. Tests done: stress test of 10000 commands in 70 s without losses
 (average latency 6.6 ms); OTA radio ~44 s, C3 node 64 s (1 MB), ESP-01S 22 s (320 KB).
-Done but not yet tested on real hardware: sensors node, PIR, phone app on Android (iPhone OK), camera motion detection, history on
+Done but not yet tested on real hardware: sensors node, PIR, thermostat node, phone app on Android (iPhone OK), camera motion detection, history on
 microSD (2026-11-29).
 
 ## Open points
 **To be tested (by the user, when the hardware is available)**
+- Thermostat node: first upload over USB (`nodo_termostato`), pairing, sensor choice, switching with the hysteresis,
+  relay off after 5 min without the ESP rete; the new HMI slots (compiled and uploaded: OK).
 - Sensors node with real sensors ("Sensori: ..." line on the serial monitor), also `_batt`; PIR.
 - Motor node: HMI slot with the position, Alexa "at 30 %", uncertain position after a power cut while moving
   (end stops chosen from the page, automatic calibration and approach: tested by the user, OK, 2026-11-30).
@@ -467,18 +492,27 @@ microSD (2026-11-29).
   (case/models/LX-2BUPS.3mf, 2026-11-28): 77 × 41 mm (cradle lengthened to 78.7 after the first test print, 2026-11-29; perfboard holes 85.5 × 65.5 apart, measured), 7.8 mm from the tip of the USB-C, board 21.4 mm above the
   bottom. Female headers: 8.5 mm (standard, to be confirmed). Rounded (spigolo_r 3.5) and chamfered (1.2) edges;
   logo engraved 0.6 mm in the lid (parameter logo: inciso/rilievo/nessuno; the lid prints face down, so engraved).
-  External antenna (2026-11-29, requested by the user: the ESP rete has the IPEX connector): knock-out 6.5 mm hole (case/Common antenna_foro) in the right wall next to its antenna, z 27 (nut between the board antenna and the lid rim, asserts). The user's rocker switch (2026-11-29: hole 6.6 × 19, bezel 10 × 21, 20 deep) on the front wall right of the UPS,
+  External antenna (2026-11-29, requested by the user: the ESP rete has the IPEX connector): knock-out 6.5 mm hole (case/Common antenna_foro) in the right wall next to its antenna, z 27 (nut between the board antenna and the lid rim, asserts). The user's rocker switch (2026-11-29: hole 6.6 × 19, widened to 7.1 × 19.5 after the test print on 2026-11-30; bezel 10 × 21, 20 deep) on the front wall right of the UPS,
   vertical, wall thinned to 1.6 mm around it; on the +5 V between UPS+ and the perfboard (cells charge even when off).
   Lid (2026-11-29, requested by the user): 2 tabs 12 × 2 mm on the back (fan) side into slots in the wall (0.6
   clearance), it pivots on the inner edge of the wall; the top of the back wall is carved along the path (module
   spazzata, 0-45°). Check: parte="urto" with apertura=N (empty = no collision; tested 5-45°). On the opposite side
   (front, middle) an M3 × 10 screw in a wall-mounted post with a 45° underside (user's proposal, 2026-11-29; checked:
-  no collision with the UPS or when opening). Design **approved by the user on 2026-11-29** (first print = test). Fan moved inside the
+  no collision with the UPS or when opening). **Boards on the perfboard grid + 1:1 template** (2026-11-30, requested
+  by the user): `millefori_griglia` [31, 26] at 2.54 centred (counted by the user), `foro(i, j)`; header rows 25.4 mm apart
+  (YD-ESP32-S3 from the STEP model: 2 × 22, pins centred on the PCB; DevKit 2 × 15 assumed the same); radio first pin
+  on column 0, `radio_pin1` 12.5 mm from the antenna end (estimate) decides mf_pos[0] (perfboard moved 3.7 mm left,
+  box size unchanged, posts follow); ESP rete pins from column `rete_pin_i` 9 to 30, rows `rete_j` 14/24; radio rows
+  0/10; SD header column 0, j 18-23 (card ~1.7 mm into the slot, asserts). parte="dima" → `main_box_template.pdf/svg`
+  (centred on A4, dots cleared under the labels, 50 mm ruler, wiring notes). Design **approved by the user on 2026-11-29** (first print = test). Fan moved inside the
   lid's rim (it overlapped it by 1 mm). Print files:
   `openscad -o "case/Main box/main_box_<part>.3mf" -D 'parte="scatola"'` (or coperchio).
-- **MiCS-5524** (CO/VOC gas sensor, analogue output + heater pin): it is the "mcs5524" asked for at the start, mistaken
-  for the SCD40/41. To be added to the sensors node (ADC; hard to detect automatically: maybe chosen with
-  build_flags).
+- **MiCS-5524** (CO/VOC gas sensor; it is the "mcs5524" asked for at the start, mistaken for the SCD40/41): **done in
+  software on 2026-11-30, the user does not have the sensor yet** (to be tested). Enabled with `-DMICS_PIN=0` (commented
+  line in [env:nodo_sensori]; not detectable), CHIP_MICS5524 = 15, reported as **M_GAS** like the BME680 (sensor
+  resistance in ohm, higher = cleaner air; BME680 wins if both): page, history, `aria()`, HMI unchanged. Module at 5 V,
+  EN to GND, output through a 100k+100k divider to GPIO0 (MICS_DIV 2), Rs = MICS_RL·(MICS_VCC−Vout)/Vout with
+  MICS_RL 47 kΩ **to be checked on the real module**; first reading 3 min after power-on; ignored on battery.
 - **Logo for 3D drawings** (2026-11-28, requested by the user): `case/Logo/logo_enh.scad` (`use <../Logo/logo_enh.scad>`,
   `logo_enh(width)` symbol + name, `logo_enh_simbolo(width)`, 2D and centred: engraved or raised with linear_extrude;
   at least 45 mm wide) with `case/Logo/logo_text.svg`; for other CAD programs `case/Logo/logo_enh_2d.svg` / `.dxf` (100 mm).
@@ -535,7 +569,7 @@ microSD (2026-11-29).
 - Other 3D-printed enclosures (nodes, motor, camera): inventory in CLAUDE.local.md, measurements and photos in case/;
   STEP models of the boards in case/models/ (PC only, sources in its README). OpenSCAD → 3MF/STL; the first print of
   every enclosure is a test.
-- Possible: fan speed (PWM, if the HW-517 handles it), PAIR_OK with ECDH instead of the key in clear.
+- Possible: fan speed (PWM; the user doubts it is needed, 2026-11-30: low priority), PAIR_OK with ECDH instead of the key in clear.
 - **Security** (security review of 2026-11-30, agreed with the user):
   - Replay after a radio restart: **done** on 2026-11-30 (the radio saves the seq itself, see phase 1).
   - Configuration network password: **done** on 2026-11-30 (tested on ESP rete and camera). Not derived from the
@@ -552,9 +586,8 @@ microSD (2026-11-29).
 **To decide when needed**
 - Final boards for radio and nodes. How many cameras, indoor/outdoor, snapshot interval.
 - microSD on the ESP rete: **done** (2026-11-29, see "History on microSD"). Script backups on the SD: done on 2026-11-30.
-- **PIN brute force** (security review of 2026-11-30, left pending by the user): with 4 digits and 5 attempts per
-  minute, someone already on the home WiFi tries every PIN in ~33 h. Options: longer PIN (6-8 digits, possible today),
-  progressive lock-out (1, 2, 4, 8... min).
+- PIN brute force (4 digits, ~33 h for someone already on the WiFi): risk accepted by the user on 2026-11-30, removed
+  from the points (do not propose it again; the manual's Security chapter still lists it as a known limit).
 
 **Practical notes**
 - Battery reed in a separate project `reed_batt/` (custom_sdkconfig: core_dir ~/.platformio-reed, ~12 GB, first build

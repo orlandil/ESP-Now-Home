@@ -45,7 +45,8 @@ static bool allowed(uint32_t ip) {
 // Luci: ogni canale di un relè visibile. id Hue = id del nodo * 10 + canale
 // ============================================================
 static bool visible(int i) {
-  return nodes[i].id && nodes[i].confirmed && (nodes[i].type == NODE_RELAY || nodes[i].type == NODE_MOTOR) &&
+  return nodes[i].id && nodes[i].confirmed &&
+         (nodes[i].type == NODE_RELAY || nodes[i].type == NODE_MOTOR || nodes[i].type == NODE_THERMO) &&
          !(nodes[i].opts & OPT_NO_ALEXA);
 }
 
@@ -56,6 +57,9 @@ static void lightJson(JsonObject o, int i, int ch) {
     uint8_t pct = rt[i].hasMotor ? rt[i].motor.pct : 0;
     st["on"] = pct > 0;
     st["bri"] = max(1, pct * 254 / 100);
+  } else if (n.type == NODE_THERMO) {   // termostato: acceso = automatico o sempre acceso, spento = spento
+    st["on"] = rt[i].hasThermo && rt[i].thermo.mode != TM_OFF;
+    st["bri"] = 254;
   } else {
     st["on"] = rt[i].hasRelay && ((rt[i].relay.mask >> ch) & 1);
     st["bri"] = 254;

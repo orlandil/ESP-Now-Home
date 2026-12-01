@@ -95,7 +95,8 @@ data).
 - **ESP-NOW nodes** (ESP32-C3): relays (also multi-channel, local button), PIR, door contact, a "sensors" node that
   detects by itself what is connected (AHT10/20, SHT3x/4x, HTU21D, BMP280, BME280/680, BH1750, SCD40/41, DS18B20,
   DHT22, MAX4466) and a **stepper motor** node (28BYJ-48) for curtains and valves, calibrated from the page, with
-  optional end-stop switches. Sensors can also run on battery with deep sleep. Dedicated firmware for the cheap
+  optional end-stop switches, and a **thermostat** (a relay with set point and hysteresis, driven by any temperature
+  sensor chosen on the page). Sensors can also run on battery with deep sleep. Dedicated firmware for the cheap
   "ESP-01S Relay" modules (ESP8266). Messages encrypted with AES-128-GCM and an anti-replay counter.
 - **ESP radio** (ESP32): ESP-NOW only, forwards to the ESP rete over UART.
 - **ESP rete** (ESP32-S3): device registry, pairing, web page (WebSocket, PIN), automations in C++ or written from
@@ -122,8 +123,8 @@ All design decisions, protocol details and the status of each phase are in [`CLA
 
 ## Building
 PlatformIO + Arduino framework (core 3.x through pioarduino), one environment per board in `platformio.ini`
-(`radio`, `rete`, `nodo_rele`, `nodo_esp01s`, `nodo_sensori`, `nodo_motore`, `nodo_pir`, `nodo_contatto`,
-`camera_s3`, ...). The battery door sensor is a separate project in `reed_batt/`.
+(`radio`, `rete`, `nodo_rele`, `nodo_esp01s`, `nodo_sensori`, `nodo_motore`, `nodo_termostato`, `nodo_pir`,
+`nodo_contatto`, `camera_s3`, ...). The battery door sensor is a separate project in `reed_batt/`.
 
 ```
 pio run -e rete -t upload      # first upload, with the cable

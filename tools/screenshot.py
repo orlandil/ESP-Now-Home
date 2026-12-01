@@ -26,6 +26,8 @@ nodes = [
   dict(id=12, name="Tenda soggiorno", room="Soggiorno", type="motore", typeId=7, channels=1, status="online", rssi=-56, ago=5,
        pos=35, target=80, moving=1, calibrated=True, uncertain=False, endstop=True, ends=3, atClosed=False, atOpen=False, autocal=False, reversed=False, steps=5017, travel=14336, speed=600, alexa=True),
   dict(id=11, name="Abat-jour", room="Studio", type="rele", typeId=1, channels=1, status="offline", alexa=True),
+  dict(id=13, name="Termosifone", room="Soggiorno", type="termostato", typeId=8, channels=1, status="online", rssi=-57, ago=20, alexa=True,
+       thermo=dict(src=3, kind="temp", srcTemp=21.4, on=True, mode="auto", cool=False, tempOk=True, temp=21.4, set=21.5, hyst=0.5)),
 ]
 for n in nodes: n["mac"] = mac(n["id"])
 snapshot = dict(evt="snapshot", nodes=nodes,
@@ -149,6 +151,12 @@ def ws_handler(ws):
             ws.send(json.dumps(dict(evt="auth", ok=True, token="demo"))); ws.send(json.dumps(snapshot))
         elif c.get("cmd") == "pair":
             ws.send(json.dumps(pair_open))
+        elif c.get("cmd") == "thermo":   # termostato: applica il comando e rimanda il nodo
+            n = next(x for x in nodes if x["id"] == c["id"]); t = n["thermo"]
+            for k in ("mode", "set", "hyst", "cool", "src", "kind"):
+                if k in c: t[k] = c[k]
+            t["on"] = t["mode"] == "on" or (t["mode"] == "auto" and t["temp"] < t["set"])
+            ws.send(json.dumps(dict(evt="node", node=n)))
     ws.on_message(on_msg)
 
 def new_page(b, scheme, phone):

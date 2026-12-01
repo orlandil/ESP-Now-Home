@@ -20,6 +20,7 @@
 #include "esphome/core/preferences.h"
 #include "esphome/components/switch/switch.h"
 
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -40,6 +41,9 @@ struct EnhNode {
   // motore (tipo 7): posizione 0-100 (-1 = non nota), 0 fermo / 1 apre / 2 chiude
   int pos = -1;
   uint8_t moving = 0;
+  // termostato (tipo 8): interruttore = automatico/spento; temperatura del sensore scelto (NAN = non disponibile)
+  bool has_thermo = false, thermo_relay = false, thermo_cool = false;
+  float thermo_temp = NAN, thermo_set = NAN;
   bool has_bin = false, active = false;
   uint16_t batt = 0;
   std::string ip, cam_key;  // dispositivi WiFi / telecamere

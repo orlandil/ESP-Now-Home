@@ -2,7 +2,9 @@
 // Misure in mm, prese da case/measurements.xlsx. Si apre con OpenSCAD (openscad.org):
 //   F5 = anteprima, F6 = calcolo, poi File → Export → STL o 3MF.
 // "parte" sceglie cosa disegnare: "assemblato" (con le schede in trasparenza, per controllare),
-// "scatola", "coperchio", "stampa" (scatola e coperchio affiancati, pronti per la stampa).
+// "scatola", "coperchio", "stampa" (scatola e coperchio affiancati, pronti per la stampa),
+// "dima" (la millefori 1:1 vista dal lato dei componenti, con i pettini da saldare: esportala in SVG/PDF e stampala
+// al 100 %; main_box_template.pdf/svg).
 //
 // Disposizione (vista dall'alto, il davanti è in basso):
 //
@@ -18,7 +20,7 @@
 
 /* [Cosa disegnare] */
 // assemblato = tutto montato per controllare; stampa = scatola e coperchio affiancati
-parte = "assemblato"; // [assemblato, scatola, coperchio, stampa]
+parte = "assemblato"; // [assemblato, scatola, coperchio, stampa, dima]
 // Solo in "assemblato":
 mostra_coperchio = true;
 mostra_componenti = true;
@@ -41,14 +43,14 @@ ups_base_da_usb = 7.8;          // inizio dei portabatterie dalla punta della US
 esp_rete    = [56, 28.05, 11];  // YD-ESP32-S3 (VCC-GND): circuito; le 2 USB-C su un lato corto
 rete_antenna = 7;               // l'antenna del modulo sporge oltre il circuito, dal lato opposto alle USB
 esp_radio   = [53.3, 28.5, 5];  // ESP32 DevKit 30 pin, USB-C; antenna al capo opposto alla USB
-radio_sporge = 8;               // la radio sporge oltre la millefori dal lato dell'antenna (niente rame sotto)
+radio_sporge = 8;               // spazio a sinistra della millefori riservato all'antenna della radio (larghezza scatola)
 hw517       = [34, 18, 11];
 ventola     = [50, 50, 11];
 ventola_fori = 40;              // interasse dei fori della ventola
 ventola_foro_d = 4.3;
 // Interruttore di accensione a bilanciere (l'UPS non ha un suo interruttore): va sul + dei 5 V tra l'UPS e la
 // millefori, così le celle continuano a caricarsi anche a sistema spento. Sulla parete davanti, a destra dell'UPS.
-interr_foro    = [6.6, 19];     // foro nel pannello (larghezza, altezza): montato in verticale
+interr_foro    = [7.1, 19.5];   // foro nel pannello (larghezza, altezza): montato in verticale (+0,5 dopo la stampa di prova)
 interr_cornice = [10, 21];      // cornice che resta fuori
 interr_prof    = 20;            // profondità dietro al pannello
 interr_pannello = 1.6;          // parete assottigliata attorno al foro: gli scatti a molla tengono pannelli sottili
@@ -61,6 +63,17 @@ usb_ups_foro = [13, 8];         // apertura per la spina USB-C (larghezza, altez
 led_da_usb  = 10;               // LED RGB dell'ESP rete: distanza dal bordo delle USB (dalle foto)
 led_spost   = 4;                // e spostamento dal centro, verso il retro della scatola
 millefori_fori = [85.5, 65.5];  // interasse dei fori di fissaggio della millefori (misurato, 2026-11-29), centrati
+// Griglia della millefori e pettini (2026-11-30): le schede stanno sui fori veri, così scatola e dima coincidono
+millefori_griglia = [31, 26];   // fori (lungo × largo) a passo 2,54, centrati: contati dall'utente (2026-11-30)
+passo       = 2.54;
+file_pettini = 25.4;            // distanza tra le due file di pin: ESP rete (modello 3D, 2 × 22) e radio (DevKit 2 × 15)
+rete_pin_i  = 9;                // ESP rete: colonna del primo pin dal lato delle USB (i 22 pin arrivano alla colonna 30)
+rete_j      = 14;               // ESP rete: fila davanti dei pin (l'altra è 10 fori più in là)
+radio_j     = 0;                // radio: fila davanti dei pin
+radio_pin1  = 12.5;             // radio: dal capo dell'antenna al centro del primo pin (STIMA: da misurare)
+sd_i        = 0;                // modulo SD: colonna del pettine (la più vicina alla parete sinistra)
+sd_j        = 18;               // modulo SD: primo dei 6 pin (fino a sd_j + 5)
+sd_pin_da_bordo = 2.75;         // modulo SD: dal bordo interno del circuito alla fila del pettine (stima)
 
 // ---------------- Scatola ----------------
 parete   = 2.4;
@@ -133,11 +146,21 @@ int_z = max(ups[2] + spazio_sopra, alto_schede + spazio_sopra + ventola[2]);
 // Posizioni (angolo in basso a sinistra, coordinate interne)
 ups_pos = [0.5, gioco, 0];   // contro la parete sinistra: la spina deve arrivare alla USB-C
 ups_base_pos = [ups_pos[0] + ups_base_da_usb, ups_pos[1] + (ups[1] - ups_base[1]) / 2, 0];
-mf_pos  = [gioco + radio_sporge, gioco + ups[1] + stacco, colonna_mf];
+// griglia dei fori: g0 = primo foro dall'angolo della millefori; foro(i, j) in coordinate della millefori
+g0 = [(millefori[0] - (millefori_griglia[0] - 1) * passo) / 2, (millefori[1] - (millefori_griglia[1] - 1) * passo) / 2];
+function foro(i, j) = g0 + [i, j] * passo;
+// la millefori sta in modo che l'antenna della radio (primo pin sulla colonna 0) arrivi a "gioco" dalla parete
+mf_pos  = [gioco + max(0, radio_pin1 - g0[0]), gioco + ups[1] + stacco, colonna_mf];
 mf_top  = colonna_mf + millefori[2];
-radio_pos = mf_pos + [-radio_sporge, 3, millefori[2] + pettine_h];                      // antenna a sinistra, fuori dalla millefori
-hw_pos    = mf_pos + [millefori[0] - hw517[0] - 1, 3 + (esp_radio[1] - hw517[1]) / 2, millefori[2]];
-rete_pos  = mf_pos + [millefori[0] - esp_rete[0], millefori[1] - esp_rete[1] - 3, millefori[2] + pettine_h]; // antenna a destra, fuori dalla millefori
+// radio: 2 × 15 pin dalla colonna 0, antenna a sinistra fuori dalla griglia (niente rame sotto)
+radio_pos = mf_pos + [g0[0] - radio_pin1, foro(0, radio_j)[1] - (esp_radio[1] - file_pettini) / 2, millefori[2] + pettine_h];
+hw_pos    = mf_pos + [millefori[0] - hw517[0] - 1, radio_pos[1] - mf_pos[1] + (esp_radio[1] - hw517[1]) / 2, millefori[2]];
+// ESP rete: 2 × 22 pin centrati sul circuito, dalla colonna rete_pin_i; antenna a destra oltre l'ultima colonna
+rete_pos  = mf_pos + [foro(rete_pin_i, 0)[0] - (esp_rete[0] - 21 * passo) / 2,
+                      foro(0, rete_j)[1] - (esp_rete[1] - file_pettini) / 2, millefori[2] + pettine_h];
+assert(rete_pin_i + 21 <= millefori_griglia[0] - 1, "i pin dell'ESP rete escono dalla griglia");
+assert(rete_j + 10 <= millefori_griglia[1] - 1 && radio_j + 10 < rete_j, "file dei pin fuori dalla griglia o sovrapposte");
+assert(radio_pos[1] + esp_radio[1] + 3 < rete_pos[1], "radio ed ESP rete troppo vicine");
 led_xy    = [rete_pos[0] + led_da_usb, rete_pos[1] + esp_rete[1] / 2 + led_spost];
 // ventola sopra la radio e la zona di riserva (a sinistra): lascia libero il LED dell'ESP rete per la guida di luce
 // (dentro il bordo del coperchio, che occupa tolleranza + bordo_s dalle pareti)
@@ -145,11 +168,14 @@ ventola_c = [ventola[0] / 2 + tolleranza + bordo_s + 0.5, int_y - ventola[1] / 2
 
 // interruttore: in mezzo tra la fine dell'UPS e la parete destra
 interr_x = (ups_pos[0] + ups[0] + int_x) / 2;
-// modulo SD: la microSD inserita arriva 1 mm dentro la fessura; allineato al lato dietro dell'ESP rete
-sd_pos = [-1 + sd_scheda_sporge, mf_pos[1] + millefori[1] - 3 - sd_mod[1], mf_top + sd_pettine];
+// modulo SD: pettine sulla colonna sd_i (pin j = sd_j..sd_j+5), circuito verso la parete sinistra
+sd_pos = [mf_pos[0] + foro(sd_i, 0)[0] + sd_pin_da_bordo - sd_mod[0],
+          mf_pos[1] + foro(0, sd_j)[1] + 2.5 * passo - sd_mod[1] / 2, mf_top + sd_pettine];
 sd_scheda_z = sd_pos[2] + sd_mod[2] + sd_presa[2] / 2;   // centro della microSD
 if (sd) {
-  assert(sd_pos[0] + sd_mod[0] - 3 > mf_pos[0] + 1, "il pettine del modulo SD non sta sulla millefori");
+  assert(sd_pos[0] - sd_scheda_sporge <= 0.5, "la microSD non arriva alla fessura della parete");
+  assert(sd_pos[0] - sd_scheda_sporge > -parete + 0.4, "la microSD esce dalla parete");
+  assert(sd_j + 5 <= millefori_griglia[1] - 1, "il pettine del modulo SD esce dalla griglia");
   assert(sd_pos[1] > radio_pos[1] + esp_radio[1] + 5, "il modulo SD è troppo vicino alla radio");
   assert(sd_pos[0] + sd_mod[0] < rete_pos[0] - 3, "il modulo SD tocca l'ESP rete");
 }
@@ -330,7 +356,7 @@ module componenti() {
     color("purple", 0.7) translate(sd_pos) cube(sd_mod);
     color("silver") translate(sd_pos + [0, (sd_mod[1] - sd_presa[1]) / 2, sd_mod[2]]) cube(sd_presa);
     color("black") translate([-1, sd_pos[1] + sd_mod[1] / 2 - 5.5, sd_scheda_z - 0.4]) cube([sd_presa[0], 11, 0.8]);
-    color("black") translate(sd_pos + [sd_mod[0] - 4, (sd_mod[1] - 15.24) / 2, -sd_pettine]) cube([2.5, 15.24, sd_pettine]);
+    color("black") translate(sd_pos + [sd_mod[0] - sd_pin_da_bordo - 1.25, (sd_mod[1] - 6 * passo) / 2, -sd_pettine]) cube([2.5, 6 * passo, sd_pettine]);
   }
   // antenna esterna: connettore SMA da pannello con il dado dentro, e l'antenna fuori
   if (antenna_esterna) translate([int_x, ant_y, ant_z]) rotate([0, 90, 0]) {
@@ -341,6 +367,59 @@ module componenti() {
   // interruttore: cornice fuori, corpo dentro
   color("black") translate([interr_x - interr_cornice[0] / 2, -parete - 2, interr_z - interr_cornice[1] / 2]) cube([interr_cornice[0], 2, interr_cornice[1]]);
   color("dimgray", 0.7) translate([interr_x - interr_foro[0] / 2, -parete, interr_z - interr_foro[1] / 2]) cube([interr_foro[0], interr_prof, interr_foro[1]]);
+}
+
+// ---------------- Dima della millefori (1:1, vista dal lato dei componenti, il davanti in basso) ----------------
+// Coordinate della millefori: (0, 0) = angolo davanti a sinistra. Pallini = fori della griglia; quadrati = pin dei
+// pettini da saldare; rettangoli sottili = ingombro delle schede (le antenne escono dalla griglia: niente rame sotto).
+module contorno(p, d, s = 0.3) { translate(p) difference() { square(d); translate([s, s]) square(d - [2 * s, 2 * s]); } }
+module pin(i, j) { translate(foro(i, j)) difference() { square(1.9, center = true); square(1.2, center = true); } }
+module scritta(p, t, h = 2.2) { translate(p) text(t, size = h, font = "Liberation Sans"); }
+module dima() {   // centrata: l'esportazione in PDF mette l'origine al centro del foglio A4
+  translate([-millefori[0] / 2, -millefori[1] / 2 + 10]) dima_disegno();
+}
+module dima_disegno() {
+  m = [mf_pos[0], mf_pos[1]];
+  // scritte sulla millefori: [posizione, testo, altezza]; sotto ognuna i pallini dei fori non si disegnano
+  scritte = [
+    [foro(2, radio_j + 4.3), "ESP radio (DevKit 30 pin)", 2.2],
+    [foro(2, radio_j + 2.3), "<- antenna fuori dalla millefori", 1.6],
+    [foro(rete_pin_i + 3, rete_j + 5.6), "ESP rete (YD-ESP32-S3)", 2.2],
+    [foro(rete_pin_i + 3, rete_j + 3.6), "USB qui  ·  antenna ->", 1.6],
+    [[hw_pos[0] - m[0] + 2, hw_pos[1] - m[1] + hw517[1] / 2 - 1], "HW-517 ventola", 1.8],
+    if (sd) [[foro(sd_i, 0)[0] - 1.5, sd_pos[1] - m[1] - 3.4], "<- microSD", 1.8],
+  ];
+  function largo(t, h) = len(t) * h * 0.62;
+  contorno([0, 0], [millefori[0], millefori[1]]);
+  difference() {
+    for (i = [0 : millefori_griglia[0] - 1], j = [0 : millefori_griglia[1] - 1]) translate(foro(i, j)) circle(d = 0.6, $fn = 8);
+    for (t = scritte) translate(t[0] - [1, 1]) square([largo(t[1], t[2]) + 2, t[2] + 2]);
+  }
+  for (t = scritte) scritta(t[0], t[1], t[2]);
+  for (x = [-1, 1], y = [-1, 1])                                   // fori di fissaggio
+    translate([millefori[0] / 2 + x * millefori_fori[0] / 2, millefori[1] / 2 + y * millefori_fori[1] / 2])
+      difference() { circle(d = 4); circle(d = 3.2); }
+  for (i = [0 : 14], j = [radio_j, radio_j + 10]) pin(i, j);                       // radio: 2 × 15
+  contorno([radio_pos[0], radio_pos[1]] - m, [esp_radio[0], esp_radio[1]], 0.2);
+  for (i = [rete_pin_i : rete_pin_i + 21], j = [rete_j, rete_j + 10]) pin(i, j);   // ESP rete: 2 × 22
+  contorno([rete_pos[0], rete_pos[1]] - m, [esp_rete[0], esp_rete[1]], 0.2);
+  if (sd) {                                                                         // modulo SD: 1 × 6
+    for (j = [sd_j : sd_j + 5]) pin(sd_i, j);
+    contorno([sd_pos[0], sd_pos[1]] - m, [sd_mod[0], sd_mod[1]], 0.2);
+  }
+  contorno([hw_pos[0], hw_pos[1]] - m, [hw517[0], hw517[1]], 0.2);
+  // righello per controllare la scala e note sotto la millefori
+  translate([0, -6]) { square([50, 0.3]); for (k = [0 : 5]) translate([k * 10, 0]) square([0.3, k % 5 ? 1.5 : 2.5]); }
+  scritta([53, -6.2], "50 mm: controlla la scala (stampa al 100 %)", 1.6);
+  note = [
+    "ESP-NOW Home · millefori della scatola principale · 1:1 dal lato dei componenti · davanti (UPS) in basso",
+    "quadrati = pin dei pettini da saldare · cerchi grandi = fori di fissaggio · rettangoli = ingombro delle schede",
+    "radio GPIO17 TX -> rete GPIO18 RX · radio GPIO16 RX <- rete GPIO17 TX · GND in comune · 5 V a VIN / 5V",
+    "microSD: CS 10 · MOSI 11 · CLK 12 · MISO 13 · 3V3 · GND (ESP rete) · ventola: GPIO21 -> SIG dell'HW-517",
+    str("Griglia ", millefori_griglia[0], " × ", millefori_griglia[1], " fori · da controllare: file dei pettini della radio a 25,4 mm, primo pin a ",
+        radio_pin1, " mm dall'antenna (stima)"),
+  ];
+  for (k = [0 : len(note) - 1]) scritta([0, -10.5 - k * 2.6], note[k], 1.6);
 }
 
 if (parte == "assemblato") {
@@ -359,6 +438,8 @@ if (parte == "assemblato") {
 } else if (parte == "urto") {
   // controllo: quello che il coperchio, aperto di "apertura" gradi, compenetra nella scatola (vuoto = nessun urto)
   intersection() { scatola(); coperchio_montato(apertura); }
+} else if (parte == "dima") {
+  dima();
 } else if (parte == "stampa") {
   translate([0, 0, fondo + piede_h]) scatola();
   translate([int_x + 2 * parete + 10, int_y, coperchio_s]) rotate([180, 0, 0]) coperchio();

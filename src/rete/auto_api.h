@@ -62,7 +62,7 @@ float luce(const char* nome);               // lux
 float co2(const char* nome);                // ppm (SCD40/41)
 float rumore(const char* nome);             // livello medio 0-100 (MAX4466, non calibrato in dB)
 float rumore_picco(const char* nome);       // picco 0-100 nel periodo
-float aria(const char* nome);               // BME680: resistenza del gas in kΩ (più alta = aria più pulita)
+float aria(const char* nome);               // BME680 o MiCS-5524: resistenza del gas in kΩ (più alta = aria più pulita)
 float temperatura_sonda(const char* nome);  // DS18B20 quando sul nodo c'è anche un altro sensore di temperatura
 float batteria(const char* nome);
 bool  acceso(const char* nome, int ch = 0);
@@ -78,6 +78,10 @@ void  muovi(const char* nome, int pct);     // va alla posizione (non rimanda il
 void  ferma(const char* nome);
 float posizione(const char* nome);          // 0-100, NAN se non disponibile
 bool  in_movimento(const char* nome);
+
+// termostato: accendi = automatico, spegni = spento; acceso() dice se il relè sta scaldando (o raffrescando)
+void  imposta_soglia(const char* nome, float gradi);   // non rimanda il comando se la soglia è già quella
+float soglia(const char* nome);             // °C, NAN se non disponibile
 
 // comandi
 void accendi(const char* nome, int ch = 0);

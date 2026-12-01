@@ -24,7 +24,9 @@ struct Node {
   uint8_t  caps;         // Caps dall'HELLO (CAP_BATTERY = dorme, comandi in coda)
   uint8_t  opts;         // NodeOpts (scelte dell'utente)
   uint16_t measKinds;    // nodo "sensori": bit k = misura MeasKind k vista (per HMI e pagina prima del primo STATE)
-  uint8_t  spare[4];     // riserva: aggiungere campi qui senza cambiare la dimensione salvata
+  uint16_t thermoSrc;    // termostato: id del nodo con il sensore di temperatura (0 = nessuno)
+  uint8_t  thermoKind;   // termostato: M_TEMP o M_TEMP2 (sonda)
+  uint8_t  spare[1];     // riserva: aggiungere campi qui senza cambiare la dimensione salvata
 };
 
 enum NodeOpts : uint8_t {
@@ -43,6 +45,10 @@ struct NodeRt {
   uint16_t   hum_c100;
   bool       hasMotor;   // nodo motore
   MotorState motor;
+  bool       hasThermo;  // termostato
+  ThermoState thermo;
+  int16_t    thermoSent; // ultima temperatura mandata al termostato (decimi di °C)
+  uint32_t   thermoSentAt; // millis dell'invio (0 = da mandare subito)
   uint16_t   measMask;   // nodo "sensori": bit k = misura k presente in meas[k]
   int32_t    meas[M_COUNT];
   uint8_t    measChip[M_COUNT];
@@ -84,6 +90,13 @@ bool nodeMove(int i, uint8_t pct);      // 0-100 %
 bool nodeStop(int i);
 bool nodeJog(int i, int steps);         // passi (anche negativi), senza limiti: per la taratura
 bool nodeCalib(int i, uint8_t what, uint8_t value = 0);  // MotorCalib
+// termostato (NODE_THERMO)
+bool nodeThermoMode(int i, uint8_t mode);      // ThermoMode
+bool nodeSetpoint(int i, float c);             // soglia in °C
+bool nodeHyst(int i, float c);                 // isteresi in °C (0,1-5)
+bool nodeThermoCool(int i, bool cool);         // false = riscalda, true = raffresca
+bool nodeThermoSource(int i, uint16_t srcId, uint8_t kind);  // sensore di riferimento (0 = nessuno)
+float thermoSourceTemp(int i);                 // temperatura del sensore scelto, NAN se non disponibile
 bool nodeRemove(int i);
 void nodeEdit(int i, const char* name, const char* room);
 void nodeSetAlexa(int i, bool visible);

@@ -24,7 +24,7 @@ namespace esphome::espnow_home {
 static const char *const TAG = "espnow_home";
 
 // Stessi valori di lib/protocol/protocol.h di ESP-NOW Home
-enum : uint8_t { NODE_RELAY = 1, NODE_TEMP_HUM = 2, NODE_PIR = 3, NODE_CONTACT = 4, NODE_CAMERA = 5, NODE_SENSORS = 6, NODE_MOTOR = 7 };
+enum : uint8_t { NODE_RELAY = 1, NODE_TEMP_HUM = 2, NODE_PIR = 3, NODE_CONTACT = 4, NODE_CAMERA = 5, NODE_SENSORS = 6, NODE_MOTOR = 7, NODE_THERMO = 8 };
 
 // Misure del nodo "sensori": chiave, nome nello slot, formato
 struct MeasInfo { const char *key, *label, *fmt; };
@@ -445,6 +445,17 @@ static void parse_node(JsonObjectConst o, EnhNode &n) {
     n.channels = 1;
     n.mask = (n.pos > 0 || n.moving == 1) ? 1 : 0;
   }
+  JsonObjectConst th = o["thermo"];
+  n.has_thermo = n.type == NODE_THERMO && th["mode"].is<const char *>();
+  if (n.has_thermo) {   // termostato: interruttore "automatico (o sempre acceso) / spento"
+    n.has_relay = true;
+    n.channels = 1;
+    n.mask = strcmp(th["mode"] | "off", "off") ? 1 : 0;
+    n.thermo_relay = th["on"] | false;
+    n.thermo_cool = th["cool"] | false;
+    n.thermo_set = th["set"] | NAN;
+    n.thermo_temp = th["srcTemp"] | NAN;
+  }
   n.meas.clear();
   for (JsonPairConst kv : o["meas"].as<JsonObjectConst>()) n.meas.emplace_back(kv.key().c_str(), kv.value().as<float>());
   for (JsonVariantConst k : o["kinds"].as<JsonArrayConst>()) n.meas.emplace_back(std::string(k | ""), NAN);
@@ -575,6 +586,9 @@ void EspNowHome::rebuild_lists_() {
     if (n->type == NODE_MOTOR) {
       add(tn, ti, name, base + "0");
       add(sn, si, name + " posizione", base + "pos");
+    } else if (n->type == NODE_THERMO) {
+      add(tn, ti, name, base + "0");
+      add(sn, si, name + " temperatura", base + "t");
     } else if (n->type == NODE_RELAY) {
       for (int ch = 0; ch < n->channels; ch++)
         add(tn, ti, n->channels > 1 ? name + " " + std::to_string(ch + 1) : name, base + std::to_string(ch));
@@ -627,6 +641,20 @@ std::string EspNowHome::state_of(const std::string &entity) const {
              n->moving == 1 ? "apre " : n->moving == 2 ? "chiude " : "", n->pos);
     return buf;
   }
+  if (n->type == NODE_THERMO) {
+    // interruttore: "on:scalda 20.4°" o "on:20.4° > 21°" (testo sotto l'icona); sensore: temperatura
+    if (!n->has_thermo) return "unavailable";
+    if (part == "t") {
+      if (std::isnan(n->thermo_temp)) return "unavailable";
+      snprintf(buf, sizeof(buf), "%.1f \xC2\xB0" "C", n->thermo_temp);
+      return buf;
+    }
+    if (std::isnan(n->thermo_temp)) snprintf(buf, sizeof(buf), "%s:soglia %.1f\xC2\xB0", n->mask ? "on" : "off", n->thermo_set);
+    else if (n->thermo_relay) snprintf(buf, sizeof(buf), "%s:%s %.1f\xC2\xB0", n->mask ? "on" : "off",
+                                       n->thermo_cool ? "raffr." : "scalda", n->thermo_temp);
+    else snprintf(buf, sizeof(buf), "%s:%.1f\xC2\xB0 > %.1f\xC2\xB0", n->mask ? "on" : "off", n->thermo_temp, n->thermo_set);
+    return buf;
+  }
   if (part[0] >= '0' && part[0] <= '9') {
     int ch = atoi(part.c_str());
     if (!n->has_relay || ch >= n->channels) return "unavailable";
@@ -675,7 +703,7 @@ bool EspNowHome::toggle(const std::string &entity) {
   if (n == nullptr || !n->has_relay || part[0] < '0' || part[0] > '9') return false;
   int ch = atoi(part.c_str());
   JsonDocument d;
-  if (n->type == NODE_MOTOR) {   // come il tasto del nodo: all'altro capo, o si ferma se si sta muovendo
+  if (n->type == NODE_MOTOR || n->type == NODE_THERMO) {   // motore: come il tasto del nodo; termostato: auto <-> spento
     d["cmd"] = "toggle";
     d["id"] = id;
     d["ch"] = 0;

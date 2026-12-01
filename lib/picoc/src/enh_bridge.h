@@ -14,6 +14,8 @@ void enh_muovi(const char *nome, int pct);
 void enh_ferma(const char *nome);
 double enh_posizione(const char *nome);
 int enh_in_movimento(const char *nome);
+void enh_imposta_soglia(const char *nome, double gradi);
+double enh_soglia(const char *nome);
 double enh_pressione(const char *nome);
 double enh_luce(const char *nome);
 double enh_co2(const char *nome);

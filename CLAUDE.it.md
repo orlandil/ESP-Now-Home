@@ -50,7 +50,7 @@ Nodi ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / HMI 
 
 ### Tipi di dispositivo (NodeType in protocol.h)
 1 relè (anche multicanale, tasto locale, stato dopo blackout) · 2 temp/umid (vecchio, solo letto dall'ESP rete) ·
-3 PIR (AM312) · 4 contatto reed · 5 telecamera (WiFi) · 6 sensori riconosciuti da soli · 7 motore passo-passo.
+3 PIR (AM312) · 4 contatto reed · 5 telecamera (WiFi) · 6 sensori riconosciuti da soli · 7 motore passo-passo · 8 termostato.
 Il relè c'è anche per i moduli ESP-01S (ESP8266, firmware dedicato `src/esp01s`).
 Sensori: invio su variazione e comunque ogni 5 min; tensione della batteria con avviso.
 
@@ -197,6 +197,31 @@ HMI e console seriale restano in italiano.
   ±1024, ◀ ▶ = ±128 passi, "Qui è chiuso", "Qui è aperto", finecorsa, Inverti verso, Taratura automatica, velocità,
   ripristino) e riga "Switch" in diretta. HMI: slot interruttore con testo "apre 35 %" (stato "on:testo", il testo dopo
   i due punti va sotto l'icona, hmi_slots.h), tocco = comando toggle (altro capo o stop); sensore "posizione".
+
+### Nodo termostato (NODE_THERMO = 8, 2026-12-01, chiesto dall'utente; da provare sull'hardware)
+- "Di fatto un relè" con soglia, isteresi selezionabile e sensore di riferimento scelto tra quelli disponibili
+  (qualsiasi nodo con M_TEMP, anche la sonda M_TEMP2). `src/nodi/termostato.h` (agganci come motore.h), ambiente
+  `nodo_termostato` (C3 Super Mini, relè GPIO4 = il primo di RELAY_PINS, RELAY_ACTIVE).
+- **La logica gira sul nodo** (sicuro): l'ESP rete gli manda solo la temperatura (CMD_TEMP, decimi di °C a 16 bit in
+  channel/value, `cmdValue16()`, TEMP_NONE = sensore assente/offline) a ogni cambio e ogni 60 s (`thermoFeed()` in
+  corePoll, TAG_SILENT, solo ai termostati online; rimandata subito dopo radioSync / cambio di sensore). Senza
+  temperatura per 5 min → relè spento. Riscalda: acceso a ≤ soglia − isteresi, spento a ≥ soglia (raffresca al
+  contrario). Almeno 1 min fra due cambi del relè decisi dalla temperatura; comandi dell'utente e spegnimento di
+  sicurezza valgono subito.
+- Comandi: CMD_SET 1/0 = automatico/spento, CMD_TOGGLE = automatico ↔ spento (tasto BOOT, HMI, Alexa), CMD_SETPOINT
+  (16 bit, -20…90 °C), CMD_THERMO con ThermoCfg (TC_MODE spento/auto/acceso, TC_HYST 1-50 decimi, TC_COOL).
+  ThermoState: on, mode, flags (TF_COOL, TF_TEMP_OK), temp_c10, set_c10, hyst_c10. Modo/soglia/isteresi/funzione in
+  NVS sul nodo; dopo un blackout il relè resta spento fino alla prima temperatura.
+- ESP rete: Node.thermoSrc (uint16) + thermoKind occupano 3 dei 4 byte di riserva (stessa dimensione salvata); un
+  sensore rimosso viene tolto. JSON `thermo` {src, kind, srcTemp, on, mode, cool, tempOk, temp, set, hyst}; WebSocket
+  `thermo` {id, mode?, set?, hyst?, cool?, src?, kind?}. Alexa: luce accesa = modo ≠ spento. Automazioni:
+  accendi/spegni = automatico/spento, acceso = relè acceso adesso, `imposta_soglia(n, °C)` (non rimanda se è già
+  quella, al massimo una volta ogni 5 s), `soglia(n)` (anche PicoC).
+- Pagina: scheda con la temperatura del sensore (letta dal nodo del sensore, sempre aggiornata), Scalda/Non scalda,
+  soglia − / + (0,5, parte 0,7 s dopo l'ultimo tocco), Spento/Auto/Acceso; Modifica → Termostato (sensore,
+  Riscaldamento/Raffrescamento, isteresi 0,2-2 con la riga "si accende a / si spegne a"). HMI: slot interruttore
+  "on:scalda 20.4°" / "on:20.4° > 21.5°" + slot sensore "temperatura" (compilato e caricato dall'utente sui due
+  pannelli il 2026-12-01). Provato con l'ESP rete simulata (tools/screenshot.py ha un termostato).
 
 ### Modulo relè ESP-01S (2026-11-28, scelta dell'utente: firmware dedicato, niente porting generale)
 - `src/esp01s/` (main.cpp + esp8266.h/.cpp), ambiente `nodo_esp01s` (platform espressif8266, esp01_1m,
@@ -430,11 +455,13 @@ Fatto e provato su hardware: protocollo e radio, ESP rete (registro, abbinamento
 nodo motore passo-passo (Super Mini, primo caricamento via USB su /dev/ttyACM0, taratura dalla pagina),
 relè ESP-01S (firmware dedicato ESP8266, OTA incluso), OTA a finestra verso i nodi, LED di stato.
 Prove fatte: stress 10000 comandi in 70 s senza perdite (latenza media 6,6 ms); OTA radio ~44 s, nodo C3 64 s (1 MB), ESP-01S 22 s (320 KB).
-Fatto ma non ancora provato con l'hardware vero: nodo sensori, PIR, app sul telefono su Android (iPhone OK), movimento
+Fatto ma non ancora provato con l'hardware vero: nodo sensori, PIR, nodo termostato, app sul telefono su Android (iPhone OK), movimento
 della telecamera, storico su microSD (2026-11-29).
 
 ## Punti aperti
 **Da provare (l'utente, quando ha l'hardware)**
+- Nodo termostato: primo caricamento via USB (`nodo_termostato`), abbinamento, scelta del sensore, scatti con
+  l'isteresi, relè spento dopo 5 min senza ESP rete; gli slot nuovi dell'HMI (compilazione e caricamento: OK).
 - Nodo sensori con i sensori veri (riga "Sensori: ..." del monitor seriale), anche `_batt`; PIR.
 - Nodo motore: slot HMI con la posizione, Alexa "al 30 %", posizione incerta dopo un blackout in movimento
   (finecorsa scelti dalla pagina, taratura automatica e accostamento: provati dall'utente, OK, 2026-11-30).
@@ -460,16 +487,28 @@ della telecamera, storico su microSD (2026-11-29).
   77 × 41 mm (culla allungata a 78,7 dopo la prima stampa di prova, 2026-11-29; fori della millefori a interasse 85,5 × 65,5, misurato), 7,8 mm dalla punta della USB-C, circuito a 21,4 mm dal fondo. Pettini femmina: 8,5 mm (standard, da
   confermare). Spigoli arrotondati (spigolo_r 3,5) e smussati (1,2); logo inciso 0,6 mm sul coperchio (parametro
   logo: inciso/rilievo/nessuno; il coperchio si stampa a faccia in giù, quindi inciso). Antenna esterna (2026-11-29, chiesta dall'utente: l'ESP rete ha il connettore IPEX): foro sfondabile da 6,5 mm (antenna_foro di case/Common) nel fianco destro accanto alla sua antenna, z 27 (dado tra l'antenna della scheda e il bordo del coperchio, con assert). Interruttore a bilanciere
-  dell'utente (2026-11-29: foro 6,6 × 19, cornice 10 × 21, profondo 20) sulla parete davanti a destra dell'UPS, in
+  dell'utente (2026-11-29: foro 6,6 × 19, allargato a 7,1 × 19,5 dopo la stampa di prova il 2026-11-30; cornice 10 × 21, profondo 20) sulla parete davanti a destra dell'UPS, in
   verticale, parete assottigliata a 1,6 mm attorno; sul +5 V tra UPS+ e millefori (le celle si caricano anche da spento).
   Coperchio (2026-11-29, richiesta dell'utente): 2 linguette 12 × 2 mm sul lato dietro (ventola) in finestre della
   parete (gioco 0,6), ruota sullo spigolo interno della parete; la cima della parete dietro è scavata lungo il percorso
   (module spazzata, 0-45°). Controllo: parte="urto" con apertura=N (vuoto = nessun urto; provato 5-45°). Sul lato
   opposto (davanti, al centro) vite M3 × 10 in una colonnina a mensola sotto a 45° (proposta dell'utente, 2026-11-29;
-  verificato: nessun urto con UPS e apertura). Disegno **approvato dall'utente il 2026-11-29** (prima stampa = prova). Ventola
+  verificato: nessun urto con UPS e apertura). **Schede sulla griglia della millefori + dima 1:1** (2026-11-30, chiesta
+  dall'utente): `millefori_griglia` [31, 26] a 2,54 centrata (contata dall'utente), `foro(i, j)`; file dei pettini a 25,4 mm
+  (YD-ESP32-S3 dal modello STEP: 2 × 22, pin centrati sul circuito; DevKit 2 × 15 supposta uguale); primo pin della
+  radio sulla colonna 0, `radio_pin1` 12,5 mm dal capo dell'antenna (stima) decide mf_pos[0] (millefori spostata di
+  3,7 mm a sinistra, scatola uguale, colonnine al seguito); pin dell'ESP rete dalla colonna `rete_pin_i` 9 alla 30,
+  file `rete_j` 14/24; radio file 0/10; pettine della SD colonna 0, j 18-23 (scheda ~1,7 mm dentro la fessura, assert).
+  parte="dima" → `main_box_template.pdf/svg` (centrata sull'A4, pallini tolti sotto le scritte, righello da 50 mm, note
+  sui collegamenti). Disegno **approvato dall'utente il 2026-11-29** (prima stampa = prova). Ventola
   spostata dentro il bordo del coperchio (prima lo toccava di 1 mm). File da stampare: `openscad -o "case/Main box/main_box_<parte>.3mf" -D 'parte="scatola"'` (o coperchio).
-- **MiCS-5524** (sensore di gas CO/VOC, uscita analogica + pin di riscaldamento): è il "mcs5524" chiesto all'inizio,
-  scambiato per l'SCD40/41. Va aggiunto al nodo sensori (ADC, riconoscimento difficile: forse scelta da build_flags).
+- **MiCS-5524** (sensore di gas CO/VOC; è il "mcs5524" chiesto all'inizio, scambiato per l'SCD40/41): **fatto nel
+  software il 2026-11-30, l'utente non ha ancora il sensore** (da provare). Si attiva con `-DMICS_PIN=0` (riga commentata
+  in [env:nodo_sensori]; non si riconosce da solo), CHIP_MICS5524 = 15, inviato come **M_GAS** come il BME680
+  (resistenza del sensore in ohm, più alta = aria più pulita; se ci sono tutti e due vince il BME680): pagina, storico,
+  `aria()`, HMI invariati. Modulo a 5 V, EN a GND, uscita con partitore 100k+100k su GPIO0 (MICS_DIV 2),
+  Rs = MICS_RL·(MICS_VCC−Vout)/Vout con MICS_RL 47 kΩ **da controllare sul modulo vero**; prima misura 3 min dopo
+  l'accensione; ignorato a batteria.
 - **Logo per i disegni 3D** (2026-11-28, richiesta dell'utente): `case/Logo/logo_enh.scad` (`use <../Logo/logo_enh.scad>`,
   `logo_enh(largo)` simbolo + scritta, `logo_enh_simbolo(largo)`, 2D centrati: inciso o in rilievo con linear_extrude;
   almeno 45 mm di larghezza) con `case/Logo/logo_text.svg`; per altri CAD `case/Logo/logo_enh_2d.svg` / `.dxf` (100 mm).
@@ -527,7 +566,7 @@ della telecamera, storico su microSD (2026-11-29).
 - Altri case stampati in 3D (nodi, motore, telecamera): inventario in CLAUDE.local.md, misure e foto in case/;
   modelli STEP delle schede in case/models/ (solo sul PC, fonti nel README). OpenSCAD → 3MF/STL; la prima stampa
   di ogni case è una prova.
-- Possibili: velocità della ventola (PWM, se l'HW-517 lo regge), PAIR_OK con ECDH invece della chiave in chiaro.
+- Possibili: velocità della ventola (PWM; l'utente dubita che serva, 2026-11-30: poco prioritaria), PAIR_OK con ECDH invece della chiave in chiaro.
 - **Sicurezza** (revisione di sicurezza del 2026-11-30, concordata con l'utente):
   - Replay dopo un riavvio della radio: **fatto** il 2026-11-30 (la radio salva il seq da sé, vedi fase 1).
   - Password della rete di configurazione: **fatto** il 2026-11-30 (provato su ESP rete e telecamera). Non ricavata
@@ -544,9 +583,8 @@ della telecamera, storico su microSD (2026-11-29).
 **Da decidere quando servirà**
 - Schede definitive per radio e nodi. Quante telecamere, interne/esterne, intervallo delle foto.
 - microSD sull'ESP rete: **fatto** (2026-11-29, vedi "Storico su microSD"). Copie degli script sulla SD: fatte il 2026-11-30.
-- **PIN a forza bruta** (revisione di sicurezza del 2026-11-30, lasciato in sospeso dall'utente): con 4 cifre e 5
-  tentativi al minuto, chi è già sulla WiFi di casa prova tutti i PIN in ~33 h. Opzioni: PIN più lungo (6-8 cifre,
-  già possibile), blocco progressivo (1, 2, 4, 8... min).
+- PIN a forza bruta (4 cifre, ~33 h per chi è già sulla WiFi): rischio accettato dall'utente il 2026-11-30, tolto dai
+  punti (non riproporlo; nel capitolo Sicurezza del manuale resta tra i limiti noti).
 
 **Note pratiche**
 - Reed a batteria in progetto separato `reed_batt/` (custom_sdkconfig: core_dir ~/.platformio-reed, ~12 GB, prima

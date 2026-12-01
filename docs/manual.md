@@ -78,6 +78,7 @@ You need [PlatformIO](https://platformio.org/) (in VS Code). Each board has its 
 | ESP-01S relay | `nodo_esp01s` |
 | Sensors node | `nodo_sensori` (USB powered) · `nodo_sensori_batt` (battery) |
 | Motor node | `nodo_motore` |
+| Thermostat | `nodo_termostato` |
 | PIR | `nodo_pir` · `nodo_pir_batt` |
 | Door contact | `nodo_contatto` · on battery: the `reed_batt/` project |
 | Camera | `camera_s3` |
@@ -214,8 +215,15 @@ on the back side: slide them into the slots in the wall holding the lid tilted, 
 remove the **front screw** (M3 × 10 self-tapping, in the middle), lift the front (it pivots on the back) and past
 about thirty degrees it comes off. The antennas of the two boards stick out of the perfboard, on opposite sides of the enclosure.
 
+**Perfboard template**: print `case/Main box/main_box_template.pdf` at **100 %** (check the 50 mm ruler) and lay it
+on the perfboard, component side up, front (UPS) at the bottom. The squares are the header pins to solder: 2 × 15
+for the radio, 2 × 22 for the ESP rete (female headers, rows 25.4 mm apart) and 1 × 6 for the microSD module
+(its own male header). It is made for a 7 × 9 cm perfboard with **31 × 26 holes**: with a different count, or if the
+radio's first pin is not about 12.5 mm from the end with the antenna, the template and the box are redrawn together
+(parameters `millefori_griglia` and `radio_pin1` in the .scad).
+
 **Power switch** (on the front wall, on the right): the UPS never switches off by itself, so there is a rocker
-switch (hole 6.6 × 19 mm, bezel 10 × 21). It goes on the **+5 V wire between the UPS output (UPS+) and the
+switch (hole 7.1 × 19.5 mm, bezel 10 × 21). It goes on the **+5 V wire between the UPS output (UPS+) and the
 perfboard**; the − stays connected. That way, with the switch off, the cells keep charging from the USB-C.
 
 **External antenna (optional)**: on the right wall, next to the ESP rete's antenna, there is a 6.5 mm hole closed by a
@@ -245,6 +253,38 @@ An ESP32-C3 DevKitM-1 board + a relay module (preferably with an optocoupler).
 
 > ⚠️ **230 V**: mains wires go only on the relay's COM/NO terminals, inside a closed box.
 > If you are not experienced, have an electrician do it.
+
+### Thermostat node
+
+A relay that switches **by itself** on a temperature, like the enclosure fan: for an electric radiator, a boiler
+(the "TA" room-thermostat contact), a heating mat, a fan or an air conditioner. Environment `nodo_termostato`
+(ESP32-C3 Super Mini), wiring as for the relay node above: relay on **GPIO4** (`-DRELAY_PINS=n` to change it,
+`-DRELAY_ACTIVE=LOW` for modules that switch on with a low pin).
+
+The node has no sensor of its own: you choose the **reference sensor** among the ones you already have (any device
+with a temperature, also the DS18B20 probe of a sensors node), and the ESP rete sends its temperature to the
+thermostat every minute and at every change. The decision is taken **by the node**: if the ESP rete, the radio or the
+sensor stop answering, after **5 minutes without a temperature the relay turns off**.
+
+On the page, the thermostat card shows the temperature of the sensor, what the relay is doing (*Scalda*, heating),
+the **set point** with **− / +** (steps of 0.5 °C) and three buttons: **Spento** (off), **Auto** (automatic),
+**Acceso** (always on). In **⋯ → Termostato**:
+- **Sensore di riferimento** (reference sensor).
+- **Funzione** (function): **Riscaldamento** (heating: on below the set point) or **Raffrescamento** (cooling: on
+  above it).
+- **Isteresi** (hysteresis), 0.2 to 2 °C. Heating, set point 20 °C, hysteresis 0.5: it turns on at **19.5 °C** or
+  below and turns off when it reaches **20 °C** (cooling: on at 20.5, off at 20). The line below the choices spells
+  out the two temperatures.
+
+Between two relay changes decided by the temperature at least **1 minute** passes (boilers and compressors do not
+like rapid clicks); your commands (mode, set point) apply at once. Mode, set point, hysteresis and function stay in
+the node: after a power cut it starts again as it was, with the relay off until the first temperature arrives.
+BOOT button: short press = Auto ↔ Spento, 5 s = forget the pairing. On the HMI and with Alexa it is a switch
+(on = automatic, off = off); in automations `accendi`/`spegni` set automatic/off, `acceso` says whether the relay is on
+now, `imposta_soglia(n, °C)` and `soglia(n)` change and read the set point (chapter 14).
+
+> ⚠️ For a **boiler**, the relay goes in place of (or in parallel with) the room thermostat contact, the two "TA"
+> terminals: a dry contact, no 230 V. Check the boiler's manual.
 
 ### ESP-01S relay module (ESP8266)
 
@@ -296,6 +336,7 @@ An **ESP32-C3 Super Mini** board, environment `nodo_sensori` (or `nodo_sensori_b
 | DS18B20 | temperature (also as a waterproof probe) | single wire, GPIO10 |
 | DHT22, DHT11 | temperature, humidity | single wire, GPIO10 |
 | MAX4466 | noise (level 0-100) | analogue, GPIO1 |
+| MiCS-5524 | gas: CO, alcohols, VOC (air quality; USB power only, must be enabled, see below) | analogue, GPIO0 |
 
 ### I2C sensors (all on the same 4 wires)
 
@@ -349,6 +390,31 @@ water, soil, outdoors on a cable).
 ```
 The level goes from 0 (silence) to 100 (full scale): these are not real decibels, but they work for automations
 (e.g. "loud noise at night"). The trimmer on the back of the module sets the sensitivity.
+
+### MiCS-5524 gas sensor (optional)
+
+It is the only sensor that is **not detected by itself** (it only has an analogue output): enable it by removing
+the `;` from the `-DMICS_PIN=0` line of `[env:nodo_sensori]` in `platformio.ini` and uploading the firmware again.
+USB power only: the heater draws about 30 mA.
+
+```
+   ESP32-C3 Super Mini                       MiCS-5524
+  ┌───────────────┐                        ┌──────────┐
+  │  5V           ├────────────────────────┤ 5V (VCC) │
+  │  GND          ├──────────────┬─────────┤ GND      │
+  │               │              └─────────┤ EN       │  (EN to GND = heater on)
+  │  GPIO0        ├──┬── 100 kΩ ───────────┤ A0 (OUT) │
+  └───────────────┘  └── 100 kΩ ── GND     └──────────┘
+```
+The module's output goes up to 5 V: the divider with two 100 kΩ resistors halves it (the GPIO takes 3.3 V at most).
+The reading is the **sensor resistance in kΩ**, like the BME680's "air quality": the higher, the cleaner the air; it
+drops with CO, alcohol, solvents, smoke. It is not a concentration in ppm: it is for noticing changes (e.g.
+`if (aria("cucina") < 50) avviso(...)`, with the threshold chosen by looking at the chart).
+- The first reading comes **3 minutes** after power-on (the heater must warm up); in its first days the sensor
+  settles and the values drift slowly.
+- The calculation uses the module's load resistor, `MICS_RL` (47 kΩ unless set): when you have the module, check
+  the one between the A0 output and GND and set it with `-DMICS_RL=...`.
+- If there is also a BME680, "air quality" comes from the BME680.
 
 ### Checking what it found
 
@@ -528,6 +594,8 @@ A battery node must then be reset by hand (RESET + BOOT 5 s) before it can be pa
 - Devices are grouped by **room**; **⋯** on each opens name, room, details (and calibration for motors).
   - **Relay**: tap the switch. **Sensors**: temperature and humidity in large type, the other measurements below.
   - **Motor**: position in %, slider (starts when you release it), **▼ ■ ▲** = close, stop, open.
+  - **Thermostat**: temperature of its sensor, set point with **− / +**, **Spento / Auto / Acceso** (off, automatic,
+    always on); sensor, function and hysteresis in **⋯** (chapter 5).
   - **Camera**: preview; tap it for the live view and the archive.
 - **📈** on a sensor (or battery) card: the **history** of its measurements, as charts over 24 hours, 7 days, 30 days
   or a year (move the finger or the mouse over a chart to read the values; over 30 days and a year the shaded band
@@ -580,6 +648,8 @@ The package is designed for panels built with *esphome-modular-lvgl-buttons* (it
 - **Relay**: tap = on/off. **Sensors**: one slot per measurement (temperature, humidity, pressure, light, CO₂, ...).
 - **Motor**: the slot shows the position under the icon ("apre 35 %", opening 35 %); a tap takes it to the other
   end, or stops it if it is moving. There is also a "posizione" (position) sensor slot.
+- **Thermostat**: switch slot (on = automatic, off = off) with the temperature under the icon ("scalda 20.4°" while
+  heating, otherwise temperature > set point); a "temperatura" sensor slot shows its sensor's temperature.
 - **Cameras**: tap = image.
 - **Config → Aggiungi** (add): search for and pair a new device from the panel.
 - Optional: `enh_relay` exposes the panel's own relay as an ESP-NOW Home device.
@@ -622,6 +692,7 @@ if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
 | `acceso(n)` `spento(n)` `aperto(n)` `chiuso(n)` `movimento(n)` `online(n)` | true/false: on, off, open, closed, motion, online |
 | `accendi(n)` `spegni(n)` `commuta(n)` `accendi_per(n, secondi)` | commands: switch on, off, toggle, on for N seconds (the channel is an optional second number: `accendi("Luci", 1)`) |
 | `muovi(n, pct)` `ferma(n)` `posizione(n)` `in_movimento(n)` | stepper motor: move, stop, position (0-100 %), moving |
+| `imposta_soglia(n, gradi)` `soglia(n)` | thermostat: change / read the set point (e.g. 18 °C at night). `accendi`/`spegni` = automatic/off, `acceso` = relay on now |
 | `avviso("text", ...)` | message on the page (like `printf`) |
 | `ora()` `minuto()` `giorno_settimana()` `alle(h, m)` `tra(h1, m1, h2, m2)` | time: hour, minute, weekday, at h:m, between two times |
 | `buio(min)` `giorno(min)` `dopo_alba(min)` `dopo_tramonto(min)` | sun: dark, daylight, after sunrise, after sunset (needs the location in **Impostazioni → Casa**) |
@@ -633,8 +704,8 @@ times in a row, the automations disable themselves (warning on the page) until y
 
 ## 15. Alexa
 
-Alexa sees relays and motors as **lights** (for a motor, the brightness is the position), without skills and
-without the cloud.
+Alexa sees relays, motors and thermostats as **lights** (for a motor, the brightness is the position; a thermostat
+turns on = automatic, off = off), without skills and without the cloud.
 1. **Impostazioni → Alexa**: enable it, then **Collega un Echo** (link an Echo; the window stays open 5 minutes).
 2. In the Alexa app: *Devices → + → Add Device → Light → Other → Discover devices*.
 3. "Alexa, turn on Living room light". A relay is hidden from Alexa in **Modifica → Visibile su Alexa** (visible on
@@ -722,11 +793,14 @@ The system works only inside the home: there is no cloud and no account, and not
 | **Sensors node** (C3 Super Mini) | GPIO6 / GPIO7 | I2C SDA / SCL |
 | | GPIO10 | DS18B20 or DHT (with 4.7 kΩ to 3.3 V) |
 | | GPIO1 | MAX4466 |
+| | GPIO0 (optional) | MiCS-5524 with `-DMICS_PIN=0` (100 kΩ + 100 kΩ divider) |
 | | GPIO4 | battery (1 MΩ + 1 MΩ divider) |
 | | GPIO9 (BOOT) | 5 s = forget the pairing |
 | **Motor node** (C3 Super Mini) | GPIO4, 5, 6, 7 | IN1-IN4 of the ULN2003 driver |
 | | GPIO3 / GPIO10 (optional) | closed / open end stop, to GND |
 | | GPIO9 (BOOT) | short = other end / stop, 5 s = forget |
+| **Thermostat** (C3 Super Mini) | GPIO4 | relay (temperature from a sensor chosen on the page) |
+| | GPIO9 (BOOT) | short = automatic / off, 5 s = forget |
 | **PIR / contact** (C3 Super Mini) | GPIO3 | PIR output / reed to GND |
 | | GPIO4 | battery (divider) |
 

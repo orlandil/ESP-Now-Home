@@ -1,4 +1,5 @@
-// ESP-NOW Home — firmware "nodi": nodo relè (NODE_TYPE 1) e nodo motore passo-passo (NODE_TYPE 7, vedi motore.h).
+// ESP-NOW Home — firmware "nodi": nodo relè (NODE_TYPE 1), nodo motore passo-passo (NODE_TYPE 7, vedi motore.h)
+// e termostato (NODE_TYPE 8, vedi termostato.h).
 // I sensori sono in src/sensori.
 //
 // Collegamenti predefiniti (ESP32-C3 DevKitM-1), modificabili con build_flags:
@@ -148,8 +149,10 @@ static const char FW_ID[] = ENH_FW_ID("nodo", NODE_TYPE, 0);
 
 #elif NODE_TYPE == 7
 #include "motore.h"
+#elif NODE_TYPE == 8
+#include "termostato.h"
 #else
-#error "src/nodi: NODE_TYPE 1 (rele') o 7 (motore); i sensori sono in src/sensori"
+#error "src/nodi: NODE_TYPE 1 (rele'), 7 (motore) o 8 (termostato); i sensori sono in src/sensori"
 #endif
 
 // ============================================================

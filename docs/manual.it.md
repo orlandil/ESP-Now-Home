@@ -73,6 +73,7 @@ Serve [PlatformIO](https://platformio.org/) (in VS Code). Ogni scheda ha il suo 
 | Relè ESP-01S | `nodo_esp01s` |
 | Nodo sensori | `nodo_sensori` (da USB) · `nodo_sensori_batt` (a batteria) |
 | Nodo motore | `nodo_motore` |
+| Termostato | `nodo_termostato` |
 | PIR | `nodo_pir` · `nodo_pir_batt` |
 | Contatto porta | `nodo_contatto` · a batteria: progetto `reed_batt/` |
 | Telecamera | `camera_s3` |
@@ -210,8 +211,15 @@ linguette sul lato dietro: si infilano nelle finestre della parete tenendolo inc
 per aprirlo si toglie la **vite davanti** (M3 × 10 autofilettante, al centro), si solleva il davanti (ruota sul
 retro) e oltre una trentina di gradi si sfila. Le antenne delle due schede sporgono dalla millefori, ai lati opposti della scatola.
 
+**Dima della millefori**: stampa `case/Main box/main_box_template.pdf` al **100 %** (controlla il righello da 50 mm)
+e appoggiala sulla millefori dal lato dei componenti, con il davanti (UPS) in basso. I quadrati sono i pin dei
+pettini da saldare: 2 × 15 per la radio, 2 × 22 per l'ESP rete (pettini femmina, file a 25,4 mm) e 1 × 6 per il
+modulo microSD (il suo pettine maschio). È fatta per una millefori da 7 × 9 cm con **31 × 26 fori**: con un numero
+diverso, o se il primo pin della radio non sta a circa 12,5 mm dal capo con l'antenna, si ridisegnano insieme dima e
+scatola (parametri `millefori_griglia` e `radio_pin1` nel .scad).
+
 **Interruttore di accensione** (sulla parete davanti, a destra): l'UPS non si spegne mai da solo, quindi c'è un
-interruttore a bilanciere (foro 6,6 × 19 mm, cornice 10 × 21). Va sul filo **+5 V tra l'uscita dell'UPS (UPS+) e la
+interruttore a bilanciere (foro 7,1 × 19,5 mm, cornice 10 × 21). Va sul filo **+5 V tra l'uscita dell'UPS (UPS+) e la
 millefori**; il − resta collegato. Così a interruttore spento le celle continuano a caricarsi dalla USB-C.
 
 **Antenna esterna (facoltativa)**: sul fianco destro, accanto all'antenna dell'ESP rete, c'è un foro da 6,5 mm
@@ -240,6 +248,38 @@ Scheda ESP32-C3 DevKitM-1 + un modulo relè (meglio se con optoisolatore).
 
 > ⚠️ **230 V**: i fili della rete elettrica vanno solo sui morsetti COM/NO del relè, in una scatola chiusa.
 > Se non sei pratico, fallo fare a un elettricista.
+
+### Nodo termostato
+
+Un relè che si accende e si spegne **da solo** in base a una temperatura, come la ventola della scatola: per un
+termosifone elettrico, una caldaia (il contatto "TA" del termostato ambiente), un tappetino riscaldante, un
+ventilatore o un condizionatore. Ambiente `nodo_termostato` (ESP32-C3 Super Mini), collegamenti come il nodo relè qui
+sopra: relè su **GPIO4** (`-DRELAY_PINS=n` per cambiarlo, `-DRELAY_ACTIVE=LOW` per i moduli che si accendono con il
+pin basso).
+
+Il nodo non ha un sensore suo: il **sensore di riferimento** si sceglie tra quelli che hai già (qualsiasi dispositivo
+con una temperatura, anche la sonda DS18B20 di un nodo sensori) e l'ESP rete manda la sua temperatura al termostato
+ogni minuto e a ogni cambio. La decisione la prende **il nodo**: se l'ESP rete, la radio o il sensore smettono di
+rispondere, dopo **5 minuti senza temperatura il relè si spegne**.
+
+Nella pagina la scheda del termostato mostra la temperatura del sensore, cosa sta facendo il relè (*Scalda*), la
+**soglia** con **− / +** (passi di 0,5 °C) e tre pulsanti: **Spento**, **Auto** (automatico), **Acceso** (sempre
+acceso). In **⋯ → Termostato**:
+- **Sensore di riferimento**.
+- **Funzione**: **Riscaldamento** (acceso sotto la soglia) o **Raffrescamento** (acceso sopra).
+- **Isteresi**, da 0,2 a 2 °C. Riscaldamento, soglia 20 °C, isteresi 0,5: si accende a **19,5 °C** o meno e si spegne
+  quando arriva a **20 °C** (raffrescamento: acceso a 20,5, spento a 20). La riga sotto le scelte scrive le due
+  temperature.
+
+Fra due cambi del relè decisi dalla temperatura passa almeno **1 minuto** (caldaie e compressori non amano gli scatti
+ravvicinati); i tuoi comandi (modo, soglia) valgono subito. Modo, soglia, isteresi e funzione restano nel nodo: dopo un
+blackout riparte com'era, con il relè spento finché non arriva la prima temperatura. Tasto BOOT: pressione breve =
+Auto ↔ Spento, 5 s = dimentica l'abbinamento. Sull'HMI e con Alexa è un interruttore (acceso = automatico, spento =
+spento); nelle automazioni `accendi`/`spegni` mettono automatico/spento, `acceso` dice se il relè è acceso adesso,
+`imposta_soglia(n, °C)` e `soglia(n)` cambiano e leggono la soglia (capitolo 14).
+
+> ⚠️ Per una **caldaia** il relè va al posto del (o in parallelo al) contatto del termostato ambiente, i due morsetti
+> "TA": un contatto pulito, niente 230 V. Controlla il manuale della caldaia.
 
 ### Modulo relè ESP-01S (ESP8266)
 
@@ -290,6 +330,7 @@ Scheda **ESP32-C3 Super Mini**, ambiente `nodo_sensori` (o `nodo_sensori_batt`).
 | DS18B20 | temperatura (anche sonda impermeabile) | filo singolo, GPIO10 |
 | DHT22, DHT11 | temperatura, umidità | filo singolo, GPIO10 |
 | MAX4466 | rumore (livello 0-100) | analogico, GPIO1 |
+| MiCS-5524 | gas: CO, alcoli, VOC (qualità dell'aria; solo da USB, va attivato, vedi sotto) | analogico, GPIO0 |
 
 ### Sensori I2C (tutti sugli stessi 4 fili)
 
@@ -343,6 +384,31 @@ terreno, esterno con il cavo).
 ```
 Il livello va da 0 (silenzio) a 100 (fondo scala): non sono decibel veri, ma servono per le automazioni
 (es. "rumore forte di notte"). Il trimmer sul retro del modulo regola la sensibilità.
+
+### Sensore di gas MiCS-5524 (facoltativo)
+
+È l'unico sensore che **non si riconosce da solo** (ha solo un'uscita analogica): si attiva togliendo il `;` dalla
+riga `-DMICS_PIN=0` di `[env:nodo_sensori]` in `platformio.ini` e ricaricando il firmware. Solo da USB: il riscaldatore
+consuma circa 30 mA.
+
+```
+   ESP32-C3 Super Mini                       MiCS-5524
+  ┌───────────────┐                        ┌──────────┐
+  │  5V           ├────────────────────────┤ 5V (VCC) │
+  │  GND          ├──────────────┬─────────┤ GND      │
+  │               │              └─────────┤ EN       │  (EN a GND = riscaldatore acceso)
+  │  GPIO0        ├──┬── 100 kΩ ───────────┤ A0 (OUT) │
+  └───────────────┘  └── 100 kΩ ── GND     └──────────┘
+```
+L'uscita del modulo arriva fino a 5 V: il partitore con due resistenze da 100 kΩ la dimezza (il GPIO regge al
+massimo 3,3 V). La misura è la **resistenza del sensore in kΩ**, come la "qualità dell'aria" del BME680: più è alta,
+più l'aria è pulita; scende con CO, alcol, solventi, fumo. Non è una concentrazione in ppm: serve per accorgersi dei
+cambiamenti (es. `if (aria("cucina") < 50) avviso(...)`, con la soglia scelta guardando il grafico).
+- La prima misura arriva **3 minuti** dopo l'accensione (il riscaldatore deve scaldarsi); i primi giorni di vita il
+  sensore si assesta e i valori scendono o salgono piano.
+- Il calcolo usa la resistenza di carico del modulo, `MICS_RL` (47 kΩ se non indicato): quando hai il modulo, guarda
+  quella tra l'uscita A0 e GND e scrivila con `-DMICS_RL=...`.
+- Se c'è anche un BME680, la "qualità dell'aria" viene dal BME680.
 
 ### Verificare cosa ha trovato
 
@@ -519,6 +585,8 @@ Un nodo a batteria va poi resettato a mano (RESET + BOOT 5 s) per poterlo riabbi
 - I dispositivi sono divisi per **stanza**; *⋯* su ognuno apre nome, stanza, dettagli (e la taratura per i motori).
   - **Relè**: tocca l'interruttore. **Sensori**: temperatura e umidità in grande, le altre misure sotto.
   - **Motore**: posizione in %, cursore (parte quando lo rilasci), **▼ ■ ▲** = chiudi, ferma, apri.
+  - **Termostato**: temperatura del suo sensore, soglia con **− / +**, **Spento / Auto / Acceso**; sensore, funzione
+    e isteresi in **⋯** (capitolo 5).
   - **Telecamera**: anteprima; toccala per la diretta e l'archivio.
 - **📈** sulla scheda di un sensore (o di un dispositivo a batteria): lo **storico** delle misure, in grafici su 24 ore,
   7 giorni, 30 giorni o un anno (passa con il dito o il mouse sul grafico per leggere i valori; su 30 giorni e un anno
@@ -571,6 +639,8 @@ pagina `main_config_page`); per altri progetti ESPHome il componente `espnow_hom
 - **Relè**: tocco = acceso/spento. **Sensori**: uno slot per misura (temperatura, umidità, pressione, luce, CO₂, ...).
 - **Motore**: lo slot mostra la posizione sotto l'icona ("apre 35 %"); il tocco lo porta all'altro capo, o lo ferma
   se si sta muovendo. C'è anche lo slot sensore "posizione".
+- **Termostato**: slot interruttore (acceso = automatico, spento = spento) con la temperatura sotto l'icona ("scalda
+  20.4°" mentre scalda, altrimenti temperatura > soglia); lo slot sensore "temperatura" mostra quella del suo sensore.
 - **Telecamere**: tocco = immagine.
 - *Config → Aggiungi*: cerca e abbina un dispositivo nuovo dal pannello.
 - Facoltativo: `enh_relay` espone il relè del pannello come dispositivo di ESP-NOW Home.
@@ -612,6 +682,7 @@ if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
 | `acceso(n)` `spento(n)` `aperto(n)` `chiuso(n)` `movimento(n)` `online(n)` | vero/falso |
 | `accendi(n)` `spegni(n)` `commuta(n)` `accendi_per(n, secondi)` | comandi (il canale è un secondo numero facoltativo: `accendi("Luci", 1)`) |
 | `muovi(n, pct)` `ferma(n)` `posizione(n)` `in_movimento(n)` | motore passo-passo (posizione 0-100 %) |
+| `imposta_soglia(n, gradi)` `soglia(n)` | termostato: cambia / legge la soglia (es. 18 °C di notte). `accendi`/`spegni` = automatico/spento, `acceso` = relè acceso adesso |
 | `avviso("testo", ...)` | messaggio sulla pagina (come `printf`) |
 | `ora()` `minuto()` `giorno_settimana()` `alle(h, m)` `tra(h1, m1, h2, m2)` | tempo |
 | `buio(min)` `giorno(min)` `dopo_alba(min)` `dopo_tramonto(min)` | sole (serve la posizione in *Impostazioni → Casa*) |
@@ -623,7 +694,8 @@ tre volte di fila, le automazioni si disattivano da sole (avviso sulla pagina) f
 
 ## 15. Alexa
 
-Alexa vede i relè e i motori come **luci** (per un motore la luminosità è la posizione), senza skill e senza cloud.
+Alexa vede relè, motori e termostati come **luci** (per un motore la luminosità è la posizione; un termostato acceso =
+automatico, spento = spento), senza skill e senza cloud.
 1. *Impostazioni → Alexa*: attiva, poi **Collega un Echo** (la finestra resta aperta 5 minuti).
 2. Nell'app Alexa: *Dispositivi → + → Aggiungi dispositivo → Luce → Altro → Cerca dispositivi*.
 3. "Alexa, accendi Luce soggiorno". Un relè si nasconde ad Alexa da *Modifica → Visibile su Alexa*.
@@ -710,11 +782,14 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 | **Nodo sensori** (C3 Super Mini) | GPIO6 / GPIO7 | I2C SDA / SCL |
 | | GPIO10 | DS18B20 o DHT (con 4,7 kΩ verso 3,3 V) |
 | | GPIO1 | MAX4466 |
+| | GPIO0 (facoltativo) | MiCS-5524 con `-DMICS_PIN=0` (partitore 100 kΩ + 100 kΩ) |
 | | GPIO4 | batteria (partitore 1 MΩ + 1 MΩ) |
 | | GPIO9 (BOOT) | 5 s = dimentica l'abbinamento |
 | **Nodo motore** (C3 Super Mini) | GPIO4, 5, 6, 7 | IN1-IN4 del driver ULN2003 |
 | | GPIO3 / GPIO10 (facoltativi) | finecorsa del chiuso / dell'aperto, verso GND |
 | | GPIO9 (BOOT) | breve = altro capo / ferma, 5 s = dimentica |
+| **Termostato** (C3 Super Mini) | GPIO4 | relè (temperatura da un sensore scelto nella pagina) |
+| | GPIO9 (BOOT) | breve = automatico / spento, 5 s = dimentica |
 | **PIR / contatto** (C3 Super Mini) | GPIO3 | uscita PIR / reed verso GND |
 | | GPIO4 | batteria (partitore) |
 

@@ -244,6 +244,10 @@ static void detect() {
     }
   }
   if (micDetect()) add(CHIP_MAX4466, 0);
+#ifdef MICS_PIN
+  if (onBattery) Serial.println("MiCS-5524 impostato ma ignorato: a batteria il riscaldatore consumerebbe troppo");
+  else add(CHIP_MICS5524, 0);                     // non si riconosce da solo: c'è perché è stato compilato con MICS_PIN
+#endif
   det.magic = FOUND_MAGIC;
 }
 
@@ -283,6 +287,9 @@ static void setupChips() {
         dht->begin();
         break;
       case CHIP_MAX4466: pinMode(MIC_PIN, INPUT); analogSetPinAttenuation(MIC_PIN, ADC_11db); break;
+#ifdef MICS_PIN
+      case CHIP_MICS5524: pinMode(MICS_PIN, INPUT); analogSetPinAttenuation(MICS_PIN, ADC_11db); break;
+#endif
     }
     chipReady[k] = ok;
   }
@@ -307,6 +314,9 @@ void sensorsPrintFound() {
   if (!det.n) {
     Serial.println("Nessun sensore trovato: controlla i collegamenti (I2C su GPIO" ENH_STR(SDA_PIN) "/" ENH_STR(SCL_PIN)
                    ", sonda su GPIO" ENH_STR(DATA_PIN) ", microfono su GPIO" ENH_STR(MIC_PIN) ")");
+#ifdef MICS_PIN
+  Serial.println("MiCS-5524 su GPIO" ENH_STR(MICS_PIN) ": prima misura 3 minuti dopo l'accensione");
+#endif
     return;
   }
   Serial.print("Sensori:");
@@ -365,6 +375,17 @@ uint8_t sensorsRead(Measure* out) {
           if (!isnan(t) && !isnan(h)) { put(r, M_TEMP, t, 100); put(r, M_HUM, h, 100); }
         }
         break;
+#ifdef MICS_PIN
+      case CHIP_MICS5524: {
+        if (millis() < MICS_WARMUP_MS) break;     // riscaldatore ancora freddo
+        uint32_t mv = 0;
+        for (int k = 0; k < 16; k++) mv += analogReadMilliVolts(MICS_PIN);
+        float vout = mv / 16.0f * MICS_DIV;       // tensione all'uscita del modulo
+        if (vout < 20 || vout >= MICS_VCC - 20) break;   // scollegato o fuori scala
+        put(r, M_GAS, (float)MICS_RL * (MICS_VCC - vout) / vout, 1);   // Rs = RL · (Vcc − Vout) / Vout
+        break;
+      }
+#endif
       case CHIP_MAX4466:
         if (onBattery) micSample(200);
         if (micBlocks) {

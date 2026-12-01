@@ -73,11 +73,13 @@ float batteria(const char* n) {
 }
 bool acceso(const char* n, int ch) {
   int i = find(n);
+  if (i >= 0 && nodes[i].type == NODE_THERMO) return rt[i].online && rt[i].hasThermo && ch == 0 && rt[i].thermo.on;
   return i >= 0 && rt[i].online && rt[i].hasRelay && ch >= 0 && ch < rt[i].relay.channels &&
          ((rt[i].relay.mask >> ch) & 1);
 }
 bool spento(const char* n, int ch) {
   int i = find(n);
+  if (i >= 0 && nodes[i].type == NODE_THERMO) return rt[i].online && rt[i].hasThermo && ch == 0 && !rt[i].thermo.on;
   return i >= 0 && rt[i].online && rt[i].hasRelay && ch >= 0 && ch < rt[i].relay.channels &&
          !((rt[i].relay.mask >> ch) & 1);
 }
@@ -110,7 +112,7 @@ static struct { bool valid, on; uint32_t at; } pend[MAX_PEERS][MAX_CH];
 static struct { uint16_t id; uint8_t ch; uint32_t until; } timers[MAX_TIMERS];
 
 static bool relayOk(int i, int ch) {
-  if (nodes[i].type != NODE_RELAY || ch < 0 || ch >= nodes[i].channels || ch >= MAX_CH) {
+  if ((nodes[i].type != NODE_RELAY && nodes[i].type != NODE_THERMO) || ch < 0 || ch >= nodes[i].channels || ch >= MAX_CH) {
     static uint16_t warned = 0;
     if (warned != nodes[i].id) {
       warned = nodes[i].id;
@@ -123,7 +125,10 @@ static bool relayOk(int i, int ch) {
 
 static void want(int i, int ch, bool on) {
   if (!relayOk(i, ch) || !rt[i].online) return;
-  if (rt[i].hasRelay && (bool)((rt[i].relay.mask >> ch) & 1) == on) {
+  // termostato: accendi = automatico, spegni = spento (il relè lo decide lui)
+  bool now = nodes[i].type == NODE_THERMO ? rt[i].hasThermo && rt[i].thermo.mode != TM_OFF
+                                          : rt[i].hasRelay && ((rt[i].relay.mask >> ch) & 1);
+  if ((nodes[i].type == NODE_THERMO ? rt[i].hasThermo : rt[i].hasRelay) && now == on) {
     pend[i][ch].valid = false;
     return;
   }
@@ -178,6 +183,29 @@ float posizione(const char* n) {
 bool in_movimento(const char* n) {
   int i = find(n);
   return i >= 0 && rt[i].online && rt[i].hasMotor && rt[i].motor.moving;
+}
+
+// ---------------- Termostato ----------------
+static struct { bool valid; int16_t c10; uint32_t at; } tpend[MAX_PEERS];
+static bool thermoOkAuto(int i) {
+  if (nodes[i].type == NODE_THERMO) return true;
+  static uint16_t warned = 0;
+  if (warned != nodes[i].id) { warned = nodes[i].id; notify(true, "Automazioni: \"%s\" non è un termostato", nodes[i].name); }
+  return false;
+}
+void imposta_soglia(const char* n, float gradi) {
+  int i = find(n);
+  if (i < 0 || !thermoOkAuto(i) || !rt[i].online || isnan(gradi)) return;
+  int16_t c10 = lroundf(constrain(gradi, -20.0f, 90.0f) * 10);
+  if (rt[i].hasThermo && rt[i].thermo.set_c10 == c10) { tpend[i].valid = false; return; }   // è già quella
+  auto& p = tpend[i];
+  if (p.valid && p.c10 == c10 && millis() - p.at < RESEND_MS) return;
+  nodeSetpoint(i, c10 / 10.0f);
+  p = {true, c10, millis()};
+}
+float soglia(const char* n) {
+  int i = find(n);
+  return i >= 0 && nodes[i].type == NODE_THERMO && rt[i].online && rt[i].hasThermo ? rt[i].thermo.set_c10 / 10.0f : NAN;
 }
 
 void accendi_per(const char* n, uint32_t secondi, int ch) {
@@ -357,6 +385,8 @@ void enh_muovi(const char* n, int pct) { muovi(n, pct); }
 void enh_ferma(const char* n) { ferma(n); }
 double enh_posizione(const char* n) { return posizione(n); }
 int enh_in_movimento(const char* n) { return in_movimento(n); }
+void enh_imposta_soglia(const char* n, double gradi) { imposta_soglia(n, gradi); }
+double enh_soglia(const char* n) { return soglia(n); }
 double enh_pressione(const char* n) { return pressione(n); }
 double enh_luce(const char* n) { return luce(n); }
 double enh_co2(const char* n) { return co2(n); }

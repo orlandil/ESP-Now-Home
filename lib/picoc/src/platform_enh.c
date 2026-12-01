@@ -8,6 +8,7 @@
  *   int da_quanto(nome)
  *   void accendi(nome[, ch]), spegni(nome[, ch]), commuta(nome[, ch]), accendi_per(nome, secondi[, ch])
  *   void muovi(nome, pct), ferma(nome); double posizione(nome); int in_movimento(nome)   (nodo motore)
+ *   void imposta_soglia(nome, gradi); double soglia(nome)   (termostato: accendi/spegni = automatico/spento)
  *   void avviso(formato, ...)              %d %i %u %ld %f %.1f %s %c %%
  *   int ora_valida(), ora(), minuto(), giorno_settimana(), alle(h, m), tra(h1, m1, h2, m2)
  *   int dopo_alba([min]), dopo_tramonto([min]), buio([min]), giorno([min]), minuti_alba(), minuti_tramonto()
@@ -164,6 +165,8 @@ static void Cmuovi(struct ParseState *P, struct Value *R, struct Value **A, int 
 static void Cferma(struct ParseState *P, struct Value *R, struct Value **A, int N) { if (!dryRun) enh_ferma(NOME(0)); }
 static void Cposizione(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->FP = enh_posizione(NOME(0)); }
 static void Cin_movimento(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->Integer = enh_in_movimento(NOME(0)); }
+static void Cimposta_soglia(struct ParseState *P, struct Value *R, struct Value **A, int N) { if (!dryRun) enh_imposta_soglia(NOME(0), A[1]->Val->FP); }
+static void Csoglia(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->FP = enh_soglia(NOME(0)); }
 static void Cspegni(struct ParseState *P, struct Value *R, struct Value **A, int N) { if (!dryRun) enh_spegni(NOME(0), OPT(1, 1, 0)); }
 static void Ccommuta(struct ParseState *P, struct Value *R, struct Value **A, int N) { if (!dryRun) enh_commuta(NOME(0), OPT(1, 1, 0)); }
 static void Caccendi_per(struct ParseState *P, struct Value *R, struct Value **A, int N)
@@ -252,6 +255,8 @@ static struct LibraryFunction EnhFunctions[] = {
     {Cferma, "void ferma(char *);"},
     {Cposizione, "double posizione(char *);"},
     {Cin_movimento, "int in_movimento(char *);"},
+    {Cimposta_soglia, "void imposta_soglia(char *, double);"},
+    {Csoglia, "double soglia(char *);"},
     {Cspegni, "void spegni(char *, ...);"},
     {Ccommuta, "void commuta(char *, ...);"},
     {Caccendi_per, "void accendi_per(char *, int, ...);"},

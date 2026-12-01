@@ -11,7 +11,7 @@
 // Poi solo variazioni: {"evt":"node",...}, {"evt":"removed","id":7}, {"evt":"pair",...},
 // {"evt":"wifi",...}, {"evt":"msg","error":true,"text":"..."}, {"evt":"hb","up":s} ogni 5 s (battito).
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
-// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), fan {"mode","onC","offC"} (ventola.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}
+// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}
 // (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Aggiornamenti: {"evt":"ota","ota":{...}} (vedi otaStatusJson()).
 // {"cmd":"auth","pin":"...","session":false}: accesso senza creare un token (HMI, che ha il PIN nella sua configurazione).
 //
@@ -212,6 +212,24 @@ static void nodeJson(JsonObject o, int i) {
     o["travel"] = m.travel;
     o["speed"] = m.speed;
   }
+  if (n.type == NODE_THERMO) {
+    JsonObject t = o["thermo"].to<JsonObject>();
+    t["src"] = n.thermoSrc;                       // id del sensore scelto (0 = nessuno)
+    t["kind"] = n.thermoKind == M_TEMP2 ? "temp2" : "temp";
+    float st = thermoSourceTemp(i);
+    if (!isnan(st)) t["srcTemp"] = roundf(st * 10) / 10;   // temperatura del sensore adesso
+    if (rt[i].hasThermo) {
+      const ThermoState& s = rt[i].thermo;
+      static const char* modes[] = {"off", "auto", "on"};
+      t["on"] = (bool)s.on;                       // relè acceso
+      t["mode"] = s.mode <= TM_ON ? modes[s.mode] : "?";
+      t["cool"] = (bool)(s.flags & TF_COOL);
+      t["tempOk"] = (bool)(s.flags & TF_TEMP_OK); // il nodo ha una temperatura recente
+      if (s.temp_c10 != TEMP_NONE) t["temp"] = s.temp_c10 / 10.0;   // quella che usa il nodo
+      t["set"] = s.set_c10 / 10.0;
+      t["hyst"] = s.hyst_c10 / 10.0;
+    }
+  }
   if (rt[i].measMask) {   // nodo "sensori": tutte le misure + i chip trovati; temp/hum anche come i vecchi nodi
     JsonObject m = o["meas"].to<JsonObject>();
     JsonArray chips = o["sensors"].to<JsonArray>();
@@ -236,7 +254,7 @@ static void nodeJson(JsonObject o, int i) {
   }
   if (nodeOnBattery(i)) o["battery"] = true;
   if (nodes[i].caps & CAP_ESP8266) o["esp8266"] = true;
-  if (n.type == NODE_RELAY || n.type == NODE_MOTOR) o["alexa"] = !(n.opts & OPT_NO_ALEXA);
+  if (n.type == NODE_RELAY || n.type == NODE_MOTOR || n.type == NODE_THERMO) o["alexa"] = !(n.opts & OPT_NO_ALEXA);
   if (nodeOnWifi(i)) {
     o["wifi"] = true;
     if (rt[i].ip) o["ip"] = IPAddress(rt[i].ip).toString();
@@ -704,6 +722,16 @@ static void handleCmd(uint32_t client, const char* text) {
              : !strcmp(w, "reset") ? CAL_RESET : !strcmp(w, "ends") ? CAL_ENDS : !strcmp(w, "auto") ? CAL_AUTO
              : !strcmp(w, "reverse") ? CAL_REVERSE : -1;
     if (i >= 0 && what >= 0) nodeCalib(i, what, d["value"] | 0);
+  } else if (!strcmp(cmd, "thermo")) {        // termostato: {"id", "mode"?, "set"?, "hyst"?, "cool"?, "src"?, "kind"?}
+    int i = nodeFromJson(client, d);
+    if (i < 0) return;
+    const char* m = d["mode"] | "";
+    int mode = !strcmp(m, "off") ? TM_OFF : !strcmp(m, "auto") ? TM_AUTO : !strcmp(m, "on") ? TM_ON : -1;
+    if (mode >= 0) nodeThermoMode(i, mode);
+    if (d["set"].is<float>()) nodeSetpoint(i, d["set"].as<float>());
+    if (d["hyst"].is<float>()) nodeHyst(i, d["hyst"].as<float>());
+    if (d["cool"].is<bool>()) nodeThermoCool(i, d["cool"].as<bool>());
+    if (d["src"].is<int>()) nodeThermoSource(i, d["src"].as<int>(), !strcmp(d["kind"] | "", "temp2") ? M_TEMP2 : M_TEMP);
   } else if (!strcmp(cmd, "blackout")) {
     int i = nodeFromJson(client, d);
     const char* m = d["mode"] | "";

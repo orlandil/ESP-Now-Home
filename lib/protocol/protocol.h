@@ -44,6 +44,7 @@ enum NodeType : uint8_t {
   NODE_CAMERA    = 5,  // telecamera (dispositivo WiFi, non ESP-NOW)
   NODE_SENSORS   = 6,  // sensori riconosciuti da soli (SensorsState: elenco di misure)
   NODE_MOTOR     = 7,  // motore passo-passo (28BYJ-48 + ULN2003): tende, valvole... (MotorState)
+  NODE_THERMO    = 8,  // termostato: relè con soglia e isteresi; la temperatura gliela manda l'ESP rete (ThermoState)
 };
 
 // Direzione del messaggio: entra nel nonce, così radio e nodo non riusano mai lo stesso nonce
@@ -90,6 +91,16 @@ enum CmdCode : uint8_t {
   CMD_JOG      = 8,  // channel bit 0: 1 = indietro; bit 1: value in quarti di giro (1024 passi) invece che passi / 16
                      // (fino a 64 giri per comando, senza limiti di corsa: per la taratura)
   CMD_CALIB    = 9,  // channel: MotorCalib; value = velocità per CAL_SPEED
+  // termostato (NODE_THERMO). CMD_SET 1/0 = automatico / spento, CMD_TOGGLE = passa dall'uno all'altro
+  // (tasto, HMI, Alexa). Valori a 16 bit: (channel << 8) | value, vedi cmdValue16()
+  CMD_TEMP     = 10, // temperatura del sensore scelto in decimi di °C (TEMP_NONE = sensore non disponibile)
+  CMD_SETPOINT = 11, // soglia in decimi di °C
+  CMD_THERMO   = 12, // channel: ThermoCfg
+};
+enum ThermoCfg : uint8_t {
+  TC_MODE = 0,       // value = ThermoMode
+  TC_HYST = 1,       // value = isteresi in decimi di °C (1-50)
+  TC_COOL = 2,       // value 0 = riscalda (acceso sotto la soglia), 1 = raffresca (acceso sopra)
 };
 enum MotorCalib : uint8_t {
   CAL_ZERO  = 0,     // la posizione attuale è 0 % (chiuso)
@@ -107,6 +118,8 @@ struct __attribute__((packed)) CmdPayload {
   uint8_t channel;
   uint8_t value;
 };
+inline int16_t cmdValue16(const CmdPayload& c) { return (int16_t)((c.channel << 8) | c.value); }
+#define TEMP_NONE INT16_MIN   // CMD_TEMP / ThermoState: nessuna temperatura
 
 enum AckResult : uint8_t { ACK_OK = 0, ACK_ERR_CMD = 1, ACK_ERR_ARG = 2, ACK_ERR_OTA = 3 };
 
@@ -140,13 +153,13 @@ enum MeasKind : uint8_t {
   M_CO2,            // ppm
   M_SOUND,          // rumore: livello medio, % del fondo scala × 10 (non calibrato in dB)
   M_SOUND_PEAK,     // rumore: picco nel periodo, % × 10
-  M_GAS,            // BME680: resistenza del gas in ohm (più alta = aria più pulita)
+  M_GAS,            // BME680 o MiCS-5524: resistenza del sensore di gas in ohm (più alta = aria più pulita)
   M_TEMP2,          // seconda temperatura (sonda DS18B20 quando c'è già un altro sensore di temperatura)
   M_COUNT
 };
 enum SensorChip : uint8_t {
   CHIP_NONE = 0, CHIP_AHT10, CHIP_AHT20, CHIP_BMP280, CHIP_BME280, CHIP_BME680, CHIP_SHT3X, CHIP_SHT4X,
-  CHIP_HTU21D, CHIP_BH1750, CHIP_SCD4X, CHIP_DS18B20, CHIP_DHT22, CHIP_DHT11, CHIP_MAX4466, CHIP_COUNT
+  CHIP_HTU21D, CHIP_BH1750, CHIP_SCD4X, CHIP_DS18B20, CHIP_DHT22, CHIP_DHT11, CHIP_MAX4466, CHIP_MICS5524, CHIP_COUNT
 };
 struct __attribute__((packed)) Measure {
   uint8_t kind;     // MeasKind
@@ -183,6 +196,23 @@ struct __attribute__((packed)) MotorState {
   int32_t  pos;       // passi (mezzo passo) dallo 0 %
   int32_t  travel;    // passi tra 0 % e 100 %
   uint16_t speed;     // passi al secondo
+};
+
+// ---------------- Termostato (NODE_THERMO) ----------------
+// Riscalda: il relè si accende a soglia − isteresi e si spegne quando arriva alla soglia (raffresca: al contrario).
+// Senza temperatura per 5 minuti (ESP rete o sensore spenti) il relè si spegne.
+enum ThermoMode : uint8_t { TM_OFF = 0, TM_AUTO = 1, TM_ON = 2 };   // spento, automatico, sempre acceso
+enum ThermoFlags : uint8_t {
+  TF_COOL    = 0x01,   // raffresca
+  TF_TEMP_OK = 0x02,   // temperatura ricevuta da poco
+};
+struct __attribute__((packed)) ThermoState {
+  uint8_t on;          // relè acceso adesso
+  uint8_t mode;        // ThermoMode
+  uint8_t flags;       // ThermoFlags
+  int16_t temp_c10;    // ultima temperatura ricevuta (TEMP_NONE = nessuna)
+  int16_t set_c10;     // soglia
+  uint8_t hyst_c10;    // isteresi
 };
 
 // PIR (1 = movimento) e contatto (1 = aperto)

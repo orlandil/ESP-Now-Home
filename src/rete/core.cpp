@@ -167,14 +167,19 @@ void radioSync() {
   for (int i = 0; i < MAX_PEERS; i++) if (nodes[i].id) sendPeerSet(i);
   sendPeerSync();
   for (int i = 0; i < MAX_PEERS; i++)
-    if (nodes[i].id && nodes[i].confirmed && (nodes[i].type == NODE_RELAY || nodes[i].type == NODE_MOTOR) && !nodeOnWifi(i))
+    if (nodes[i].id && nodes[i].confirmed && !nodeOnWifi(i) &&
+        (nodes[i].type == NODE_RELAY || nodes[i].type == NODE_MOTOR || nodes[i].type == NODE_THERMO)) {
       sendCmd(i, CMD_GET, 0, 0, TAG_SILENT);
+      rt[i].thermoSentAt = 0;   // termostati: la temperatura si rimanda subito
+    }
 }
 
 static void forgetNode(int i) {
   uint16_t id = nodes[i].id;
   memset(&nodes[i], 0, sizeof(Node));
   memset(&rt[i], 0, sizeof(NodeRt));
+  for (int k = 0; k < MAX_PEERS; k++)   // termostati che usavano questo sensore: restano senza
+    if (nodes[k].id && nodes[k].thermoSrc == id) { nodes[k].thermoSrc = 0; uiNodeChanged(k); }
   saveNodes();
   sendPeerSync();
   uiNodeRemoved(id);
@@ -218,6 +223,63 @@ bool nodeJog(int i, int steps) {   // fino a 4080 passi in sedicesimi, oltre in 
   return motorOk(i) && sendCmd(i, CMD_JOG, (steps < 0 ? 1 : 0) | (coarse ? 2 : 0), v, newTag());
 }
 bool nodeCalib(int i, uint8_t what, uint8_t value) { return motorOk(i) && sendCmd(i, CMD_CALIB, what, value, newTag()); }
+
+// ---------------- Termostato ----------------
+static bool thermoOk(int i) {
+  if (nodes[i].type == NODE_THERMO) return true;
+  notify(true, "%s non è un termostato", nodes[i].name);
+  return false;
+}
+static bool sendCmd16(int i, uint8_t code, int16_t v, uint16_t tag) {
+  return sendCmd(i, code, (uint16_t)v >> 8, v & 0xFF, tag);
+}
+bool nodeThermoMode(int i, uint8_t mode) { return thermoOk(i) && mode <= TM_ON && sendCmd(i, CMD_THERMO, TC_MODE, mode, newTag()); }
+bool nodeSetpoint(int i, float c) {
+  if (!thermoOk(i)) return false;
+  if (isnan(c) || c < -20 || c > 90) { notify(true, "%s: soglia fuori dai limiti (da -20 a 90 °C)", nodes[i].name); return false; }
+  return sendCmd16(i, CMD_SETPOINT, lroundf(c * 10), newTag());
+}
+bool nodeHyst(int i, float c) {
+  if (!thermoOk(i)) return false;
+  int v = lroundf(c * 10);
+  if (isnan(c) || v < 1 || v > 50) { notify(true, "%s: isteresi fuori dai limiti (da 0,1 a 5 °C)", nodes[i].name); return false; }
+  return sendCmd(i, CMD_THERMO, TC_HYST, v, newTag());
+}
+bool nodeThermoCool(int i, bool cool) { return thermoOk(i) && sendCmd(i, CMD_THERMO, TC_COOL, cool, newTag()); }
+bool nodeThermoSource(int i, uint16_t srcId, uint8_t kind) {
+  if (!thermoOk(i)) return false;
+  if (kind != M_TEMP && kind != M_TEMP2) kind = M_TEMP;
+  if (srcId && findById(srcId) < 0) { notify(true, "Sensore non trovato"); return false; }
+  nodes[i].thermoSrc = srcId;
+  nodes[i].thermoKind = kind;
+  saveNodes();
+  rt[i].thermoSentAt = 0;   // la nuova temperatura parte subito
+  uiNodeChanged(i);
+  return true;
+}
+float thermoSourceTemp(int i) {
+  int j = findById(nodes[i].thermoSrc);
+  if (j < 0 || !rt[j].online) return NAN;
+  return nodeMeasure(j, nodes[i].thermoKind == M_TEMP2 ? M_TEMP2 : M_TEMP);
+}
+// Manda a ogni termostato la temperatura del suo sensore: subito quando cambia, comunque ogni minuto.
+// Il nodo decide da solo; se non riceve niente per 5 minuti spegne il relè.
+static void thermoFeed() {
+  static uint32_t last = 0;
+  if (millis() - last < 500) return;
+  last = millis();
+  for (int i = 0; i < MAX_PEERS; i++) {
+    if (!nodes[i].id || nodes[i].type != NODE_THERMO || !nodes[i].confirmed || nodeOnWifi(i)) continue;
+    if (!rt[i].online) { rt[i].thermoSentAt = 0; continue; }
+    float t = thermoSourceTemp(i);
+    int16_t v = isnan(t) ? TEMP_NONE : (int16_t)lroundf(t * 10);
+    if (rt[i].thermoSentAt && v == rt[i].thermoSent && millis() - rt[i].thermoSentAt < 60000) continue;
+    if (!sendCmd16(i, CMD_TEMP, v, TAG_SILENT)) continue;
+    if (v != rt[i].thermoSent) uiNodeChanged(i);   // pagina e HMI vedono la temperatura nuova anche sul termostato
+    rt[i].thermoSent = v;
+    rt[i].thermoSentAt = millis() | 1;
+  }
+}
 
 bool nodeRemove(int i) {
   if (nodeOnBattery(i)) {
@@ -629,6 +691,14 @@ static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
             Serial.printf("[nodo %u %s] motore %u %%%s\n", nodes[i].id, nodes[i].name, m.pct,
                           m.moving ? (m.moving == 1 ? " (apre)" : " (chiude)") : "");
           uiNodeChanged(i);
+        } else if (nodes[i].type == NODE_THERMO && plen == sizeof(ThermoState)) {
+          memcpy(&rt[i].thermo, pl, sizeof(ThermoState));
+          rt[i].hasThermo = true;
+          const ThermoState& t = rt[i].thermo;
+          Serial.printf("[nodo %u %s] termostato %s, soglia %.1f, rele' %s\n", nodes[i].id, nodes[i].name,
+                        t.mode == TM_OFF ? "spento" : t.mode == TM_ON ? "sempre acceso" : "automatico",
+                        t.set_c10 / 10.0, t.on ? "ACCESO" : "spento");
+          uiNodeChanged(i);
         } else if (sensorState(i, pl, plen)) {
           uiNodeChanged(i);
         } else if (coreVerbose) {
@@ -779,6 +849,7 @@ void corePoll() {
     radio.send(U_PING);
   }
   checkTimers();
+  thermoFeed();
   checkStress();
   otaPoll();
 }

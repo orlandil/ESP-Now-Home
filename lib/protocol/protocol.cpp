@@ -107,6 +107,7 @@ const char* nodeTypeName(uint8_t t) {
     case NODE_CAMERA: return "telecamera";
     case NODE_SENSORS: return "sensori";
     case NODE_MOTOR: return "motore";
+    case NODE_THERMO: return "termostato";
     default: return "?";
   }
 }
@@ -127,6 +128,6 @@ float measValue(uint8_t kind, int32_t v) {
 
 const char* chipName(uint8_t chip) {
   static const char* n[] = {"?", "AHT10", "AHT20", "BMP280", "BME280", "BME680", "SHT3x", "SHT4x", "HTU21D",
-                            "BH1750", "SCD4x", "DS18B20", "DHT22", "DHT11", "MAX4466"};
+                            "BH1750", "SCD4x", "DS18B20", "DHT22", "DHT11", "MAX4466", "MiCS-5524"};
   return chip < CHIP_COUNT ? n[chip] : "?";
 }
