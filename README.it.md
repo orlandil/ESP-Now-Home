@@ -13,6 +13,27 @@ Sistema domotico **completamente locale**, solo hardware ESP32: un'alternativa a
 Relè, sensori e telecamere si comandano da pagina web, pannello touch e Alexa. Tutto resta in casa: niente
 account, niente server esterni, funziona anche senza internet.
 
+<p align="center"><img src="docs/screenshot/demo.it.gif" alt="La pagina web sul telefono: un relè acceso e spento, la soglia di un termostato alzata" width="300"></p>
+
+## Perché non ESPHome + Home Assistant?
+
+ESPHome e Home Assistant sono ottimi, e i pannelli touch di questo progetto sono ESPHome. ESP-NOW Home fa una scelta
+diversa: un sistema piccolo e autonomo in cui **la centrale è anch'essa un ESP32**.
+
+- **Nessun server da tenere acceso**: niente Raspberry Pi, Docker o database. Due ESP32 in una scatola su una mensola
+  (con un UPS) sono tutta la centrale; pagina, automazioni, Alexa e storico su microSD girano lì.
+- **Nodi su ESP-NOW, non sul WiFi di casa**: rispondono in pochi millisecondi, i sensori a batteria si svegliano,
+  inviano e tornano a dormire per mesi, e tutto funziona anche con il router spento o mentre lo cambi.
+- **Cifratura per ogni nodo**: AES-128-GCM con una chiave per dispositivo e un contatore anti-replay che sopravvive ai
+  blackout, sopra ESP-NOW (la cui cifratura nativa arriva a 17 dispositivi).
+- **Un dispositivo nuovo in un minuto**: lo carichi una volta, premi *Aggiungi dispositivo* nella pagina, gli dai un
+  nome. Niente YAML per ogni dispositivo; gli aggiornamenti dopo vanno senza cavo, anche ai nodi a batteria.
+- **Alexa in locale** senza skill né cloud (emula un bridge Hue), **automazioni in C** scritte nella pagina,
+  telecamere con rilevamento del movimento confrontando le immagini.
+
+Se usi già Home Assistant puoi tenerlo: il sistema non ne ha bisogno, ma non lo intralcia (l'accesso da fuori, in
+questo progetto, passa dal componente Tailscale di Home Assistant).
+
 ## Come è fatta la rete
 
 ```
@@ -127,4 +148,17 @@ pio run -e rete -t ota         # poi senza cavo (PIN: variabile ENH_PIN o quello
 pio run -e rete -t otafs       # pagina web
 ```
 
+**Firmware già pronti**: ogni [release](https://github.com/orlandil/ESP-Now-Home/releases/latest) ha i file `.bin`
+di ogni scheda. I `*-factory.bin` sono immagini complete per il primo caricamento via USB all'indirizzo 0x0 (es.
+`esptool.py write_flash 0x0 rete-factory.bin`, oppure dal browser con l'[ESP Web Flasher di
+Espressif](https://espressif.github.io/esptool-js/)); gli altri servono per gli aggiornamenti senza cavo dalla pagina
+(*Impostazioni → Aggiornamento del firmware*). Il manuale è [`docs/manual.it.md`](docs/manual.it.md).
+
 Lingua del progetto: italiano. La pagina web si può vedere anche in inglese (⚙ → Lingua).
+
+## Licenza
+
+[MIT](LICENSE): puoi usarlo, modificarlo e costruirci sopra, anche per scopi commerciali, mantenendo l'avviso di
+copyright. Le parti di altri mantengono la loro licenza: l'interprete PicoC in `lib/picoc` è BSD-3-Clause ([la sua
+licenza](lib/picoc/src/LICENSE)), le librerie scaricate da PlatformIO (ArduinoJson, ESPAsyncWebServer, Adafruit, ...)
+hanno le loro, e le lettere del logo sono disegnate dal font Space Grotesk (SIL Open Font License).

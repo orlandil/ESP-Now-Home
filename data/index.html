@@ -643,8 +643,8 @@ const EN = {
   "Termostato": "Thermostat", "In attesa dello stato": "Waiting for the state",
   "Scegli il sensore (⋯ → Termostato)": "Choose the sensor (⋯ → Thermostat)",
   "Nessuna temperatura dal sensore: relè spento": "No temperature from the sensor: relay off",
-  "Termostato spento": "Thermostat off", "Sempre acceso": "Always on", "Scalda": "Heating", "Raffresca": "Cooling",
-  "Non scalda": "Not heating", "Non raffresca": "Not cooling", "Auto": "Auto", "Soglia": "Set point",
+  "Sempre acceso": "Always on", "Scalda": "Heating", "Raffresca": "Cooling",
+  "Non scalda": "Not heating", "Non raffresca": "Not cooling", "Auto": "Auto", "Soglia": "Target",
   "Abbassa la soglia": "Lower the set point", "Alza la soglia": "Raise the set point",
   "Sensore di riferimento": "Reference sensor", "Funzione": "Function", "Isteresi": "Hysteresis",
   "Riscaldamento": "Heating", "Raffrescamento": "Cooling",
@@ -1088,7 +1088,7 @@ function card(n) {
       const cur = thermoTemp(n), dis = usable ? "" : "disabled", set = thSetPend.get(n.id)?.v ?? t.set;
       const note = !t.src ? `<div class="status bad">${T("Scegli il sensore (⋯ → Termostato)")}</div>`
                  : t.mode === "auto" && !t.tempOk ? `<div class="status bad">${T("Nessuna temperatura dal sensore: relè spento")}</div>` : "";
-      const act = t.mode === "off" ? T("Termostato spento") : t.mode === "on" ? T("Sempre acceso")
+      const act = t.mode === "off" ? T("Spento") : t.mode === "on" ? T("Sempre acceso")
                 : T(t.on ? (t.cool ? "Raffresca" : "Scalda") : (t.cool ? "Non raffresca" : "Non scalda"));
       const mb = (m, l) => `<button class="btn ${t.mode === m ? "on" : ""}" data-act="tmode" data-id="${n.id}" data-mode="${m}" ${dis} aria-pressed="${t.mode === m}">${T(l)}</button>`;
       body = `${note}<div class="motor">

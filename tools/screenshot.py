@@ -151,6 +151,9 @@ def ws_handler(ws):
             ws.send(json.dumps(dict(evt="auth", ok=True, token="demo"))); ws.send(json.dumps(snapshot))
         elif c.get("cmd") == "pair":
             ws.send(json.dumps(pair_open))
+        elif c.get("cmd") == "set":      # relè: applica e rimanda il nodo (per la GIF del README)
+            n = next(x for x in nodes if x["id"] == c["id"]); n["on"][c.get("ch", 0)] = bool(c.get("on"))
+            ws.send(json.dumps(dict(evt="node", node=n)))
         elif c.get("cmd") == "thermo":   # termostato: applica il comando e rimanda il nodo
             n = next(x for x in nodes if x["id"] == c["id"]); t = n["thermo"]
             for k in ("mode", "set", "hyst", "cool", "src", "kind"):

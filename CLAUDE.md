@@ -82,6 +82,17 @@ HMI): the page translates them with the regular expressions in `SRV` / `tr()`. *
 message (notify, msgTo, reqFail, otaAbort...) is added or changed, EN or SRV is updated too.** HMI and serial
 console stay in Italian.
 
+### Publication (2026-12-01, the user's choice)
+- **MIT license** (LICENSE, copyright "orlandil", not the real name); PicoC stays BSD-3, logo letters from Space
+  Grotesk (OFL): noted in the README. GitHub description and topics in English.
+- README: demo GIF (`docs/screenshot/demo.gif` / `demo.it.gif`, made with the simulated ESP rete, which now applies
+  `set` and `thermo`), section "Why not ESPHome + Home Assistant?", ready-made firmware, license.
+- Releases with the `.bin` of every board: `<env>.bin` for OTA, `<env>-factory.bin` for the first USB upload at 0x0
+  (pioarduino's firmware.factory.bin; for the ESP rete merged with the page's littlefs at 0xc90000), `nodo_esp01s.bin`
+  already full. reed_batt is not included (separate project, very long build).
+- Social preview `logo/social-preview.png` (English, phone with the page): GitHub has no API for it, the user uploads
+  it in Settings → Social preview. Drafts of the posts (Reddit, HA forum...) in `progetto_claude/` (not in git).
+
 ### Logo (2026-11-28, chosen by the user)
 - Folder `logo/` (description in logo/README.md, generator `logo/genera.py` with Space Grotesk Bold as paths).
   Symbol = "network of nodes shaped like a house" (5 petrol-blue nodes, ESP rete orange in the middle),

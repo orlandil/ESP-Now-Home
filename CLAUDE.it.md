@@ -79,6 +79,17 @@ all'HMI): la pagina li traduce con le espressioni regolari di `SRV` / `tr()`. **
 della pagina o un messaggio dell'ESP rete (notify, msgTo, reqFail, otaAbort...) si aggiorna anche EN o SRV.**
 HMI e console seriale restano in italiano.
 
+### Pubblicazione (2026-12-01, scelta dell'utente)
+- **Licenza MIT** (LICENSE, copyright "orlandil", non il nome vero); PicoC resta BSD-3, lettere del logo da Space
+  Grotesk (OFL): scritto nel README. Descrizione e topic di GitHub in inglese.
+- README: GIF dimostrativa (`docs/screenshot/demo.gif` / `demo.it.gif`, fatta con l'ESP rete simulata, che ora applica
+  `set` e `thermo`), sezione "Perché non ESPHome + Home Assistant?", firmware già pronti, licenza.
+- Release con i `.bin` di ogni scheda: `<ambiente>.bin` per l'OTA, `<ambiente>-factory.bin` per il primo caricamento
+  via USB a 0x0 (firmware.factory.bin di pioarduino; per l'ESP rete unito al littlefs della pagina a 0xc90000),
+  `nodo_esp01s.bin` già completo. reed_batt non c'è (progetto a parte, compilazione lunghissima).
+- Anteprima social `logo/social-preview.png` (inglese, telefono con la pagina): GitHub non ha un'API, la carica
+  l'utente da Settings → Social preview. Bozze dei post (Reddit, forum di HA...) in `progetto_claude/` (fuori da git).
+
 ### Logo (2026-11-28, scelto dall'utente)
 - Cartella `logo/` (descrizione in logo/README.it.md, generatore `logo/genera.py` con Space Grotesk Bold in tracciati).
   Simbolo = "rete di nodi a forma di casa" (5 nodi blu petrolio, ESP rete arancio al centro), **invariato**; nome

@@ -18,6 +18,27 @@ in English (⚙ → Lingua → English); the HMI panel stays in Italian. Two nam
 come up everywhere: **ESP rete** ("network ESP", the board on the home WiFi) and **ESP radio** (the board that only
 speaks ESP-NOW).
 
+<p align="center"><img src="docs/screenshot/demo.gif" alt="The web page on a phone: a relay switched on and off, a thermostat's target raised" width="300"></p>
+
+## Why not ESPHome + Home Assistant?
+
+ESPHome and Home Assistant are excellent, and the touch panels of this project are ESPHome. ESP-NOW Home is a
+different trade-off: a small, self-contained system where **the hub is itself an ESP32**.
+
+- **No server to keep running**: no Raspberry Pi, no Docker, no database. Two ESP32 boards in a box on a shelf (with
+  a UPS) are the whole hub; the page, the automations, Alexa and the history on microSD all run there.
+- **Nodes on ESP-NOW, not on the home WiFi**: they answer in a few milliseconds, battery sensors wake up, send and
+  sleep again for months, and everything keeps working when the router is off or being replaced.
+- **Encrypted per node**: AES-128-GCM with a key per device and an anti-replay counter that survives power cuts,
+  on top of ESP-NOW (whose native encryption is limited to 17 peers).
+- **Add a device in a minute**: flash it once, press *Add device* on the page, give it a name. No YAML per device;
+  later updates go over the air, also to battery nodes.
+- **Local Alexa** without skills or cloud (Hue bridge emulation), **automations in C** written in the page, cameras
+  with motion detection by image comparison.
+
+If you already run Home Assistant you can keep it: the system does not need it, but it does not get in the way
+(remote access in this project goes through Home Assistant's Tailscale add-on).
+
 ## How the network is built
 
 ```
@@ -131,3 +152,16 @@ pio run -e rete -t upload      # first upload, with the cable
 pio run -e rete -t ota         # then over the air (PIN: ENH_PIN variable or the default one)
 pio run -e rete -t otafs       # web page
 ```
+
+**Ready-made firmware**: every [release](https://github.com/orlandil/ESP-Now-Home/releases/latest) has the `.bin`
+files of each board. The `*-factory.bin` files are complete images for the first upload over USB at address 0x0
+(e.g. `esptool.py write_flash 0x0 rete-factory.bin`, or the browser-based
+[ESP Web Flasher by Espressif](https://espressif.github.io/esptool-js/)); the others are for over-the-air updates from
+the page (*Settings → Firmware update*). The user manual is [`docs/manual.md`](docs/manual.md).
+
+## License
+
+[MIT](LICENSE): use it, change it, build on it, also commercially, keeping the copyright notice. Third-party parts
+keep their own licenses: the PicoC interpreter in `lib/picoc` is BSD-3-Clause ([its license](lib/picoc/src/LICENSE)),
+the libraries downloaded by PlatformIO (ArduinoJson, ESPAsyncWebServer, Adafruit, ...) have theirs, and the logo
+lettering is drawn from the Space Grotesk font (SIL Open Font License).
