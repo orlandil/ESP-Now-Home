@@ -541,6 +541,27 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     </div>
   </section>
   <section class="sect">
+    <h4>MQTT</h4>
+    <form id="mqttForm" class="dlg" style="padding:0">
+      <label class="check"><input type="checkbox" id="mqttOn"> Usa MQTT (Home Assistant, Node-RED, openHAB…)</label>
+      <div id="mqttBody" class="dlg" style="padding:0">
+        <dl class="kv" id="mqttInfo"></dl>
+        <div class="row">
+          <label>Broker <input id="mqttHost" autocomplete="off" placeholder="es. 192.168.1.5"></label>
+          <label>Porta <input id="mqttPort" type="number" inputmode="numeric" min="1" max="65535"></label>
+        </div>
+        <div class="row">
+          <label>Utente <input id="mqttUser" autocomplete="off"></label>
+          <label>Password <input id="mqttPass" type="password" autocomplete="new-password"></label>
+        </div>
+        <label>Prefisso degli argomenti <input id="mqttPrefix" autocomplete="off" placeholder="enh"></label>
+        <label class="check"><input type="checkbox" id="mqttDisc"> Discovery di Home Assistant (i dispositivi compaiono da soli)</label>
+        <p class="muted" id="mqttHint"></p>
+      </div>
+      <button class="btn" type="submit">Salva</button>
+    </form>
+  </section>
+  <section class="sect">
     <h4>PIN di accesso</h4>
     <form id="pinForm" class="dlg" style="padding:0">
       <div class="row">
@@ -615,6 +636,15 @@ const EN = {
   "Ventola": "Fan", "Funzionamento": "Mode", "Automatica (secondo la temperatura)": "Automatic (by temperature)",
   "Sempre accesa": "Always on", "Spenta": "Off", "Accendi sopra (°C)": "On above (°C)", "Spegni sotto (°C)": "Off below (°C)",
   "Usa Alexa in locale (i relè diventano luci per gli Echo di casa)": "Use Alexa locally (the relays become lights for the Echos at home)",
+  "Usa MQTT (Home Assistant, Node-RED, openHAB…)": "Use MQTT (Home Assistant, Node-RED, openHAB…)", "Porta": "Port",
+  "Utente": "User", "es. 192.168.1.5": "e.g. 192.168.1.5", "Prefisso degli argomenti": "Topic prefix",
+  "Discovery di Home Assistant (i dispositivi compaiono da soli)": "Home Assistant discovery (devices show up by themselves)",
+  "collegato": "connected", "Messaggi": "Messages", "{0} pubblicati · {1} comandi ricevuti": "{0} published · {1} commands received",
+  "(salvata)": "(saved)",
+  "broker non raggiungibile": "broker not reachable", "utente o password errati": "wrong user or password",
+  "collegamento rifiutato dal broker": "connection refused by the broker", "collegamento perso": "connection lost",
+  "Stati in {0}/<id>/state, comandi in {0}/<id>/set/… (manuale, capitolo MQTT). <id> = numero del dispositivo in Modifica.":
+    "States in {0}/<id>/state, commands in {0}/<id>/set/… (manual, MQTT chapter). <id> = device number in Edit.",
   "Collega un Echo": "Link an Echo", "Basta così": "Done", "PIN di accesso": "Access PIN", "Attuale": "Current", "Nuovo": "New",
   "Cambia PIN": "Change PIN", "Aggiornamento del firmware": "Firmware update", "Aggiorna": "Update", "Annulla": "Cancel",
   "Esci da questo dispositivo": "Log out of this device",
@@ -734,6 +764,11 @@ const SRV = [
   [/^Posizione salvata$/, "Location saved"],
   [/^Coordinate non valide$/, "Invalid coordinates"],
   [/^Ventola: impostazioni salvate$/, "Fan: settings saved"],
+  [/^MQTT: impostazioni salvate$/, "MQTT: settings saved"],
+  [/^MQTT: manca l'indirizzo del broker$/, "MQTT: the broker address is missing"],
+  [/^MQTT: porta non valida$/, "MQTT: invalid port"],
+  [/^MQTT: prefisso non valido.*/, "MQTT: invalid prefix (letters, digits, _ - /)"],
+  [/^MQTT: indirizzo del broker troppo lungo$/, "MQTT: broker address too long"],
   [/^Soglie non valide: .*/, "Invalid thresholds: off at least 3 °C below on, between 30 and 85 °C"],
   [/^Comando sconosciuto$/, "Unknown command"],
   [/^Troppi tentativi: riprova tra un minuto$/, "Too many attempts: try again in a minute"],
@@ -856,7 +891,7 @@ function translateStatic() {
   });
 }
 
-const S = { nodes: new Map(), pair: {open:false,left:0,found:[]}, wifi: {}, ota: {}, casa: {}, fan: {}, script: {}, alexa: {}, sd: {}, defaultPin: false, connected: false, authed: false };
+const S = { nodes: new Map(), pair: {open:false,left:0,found:[]}, wifi: {}, ota: {}, casa: {}, fan: {}, mqtt: {}, script: {}, alexa: {}, sd: {}, defaultPin: false, connected: false, authed: false };
 let ws, pairTimer, pairDeadline = 0, editId = 0, acceptN = -1, otaXhr = null;
 const pending = new Map();   // "id/ch" -> timeout
 
@@ -928,7 +963,7 @@ const handlers = {
   snapshot(m) {
     S.nodes.clear();
     m.nodes.forEach(n => { n._t = Date.now(); S.nodes.set(n.id, n); });
-    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.sd = m.sd || {};
+    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.mqtt = m.mqtt || {}; S.sd = m.sd || {};
     pairDeadline = Date.now() + S.pair.left * 1000;
     renderAll();
     // primo avvio senza WiFi: impostazioni subito aperte
@@ -960,6 +995,7 @@ const handlers = {
   ota(m) { S.ota = m.ota || {}; renderOta(); renderBanners(); },
   casa(m) { S.casa = m.casa || {}; renderCasa(); renderBanners(); },
   fan(m) { S.fan = m.fan || {}; renderFan(); },
+  mqtt(m) { S.mqtt = m.mqtt || {}; renderMqtt(); },
   alexa(m) { S.alexa = m.alexa || {}; alexaDeadline = Date.now() + (S.alexa.link || 0) * 1000; renderAlexa(); },
   script(m) { S.script = m.script || {}; renderBanners(); if ($("#autoDlg").open) autoShowState(); },
   msg(m) { toast(tr(m.text), m.error); },
@@ -1346,7 +1382,7 @@ $("#removeBtn").onclick = () => {
 };
 
 // ---------------- Impostazioni ----------------
-function openSettings() { renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillOtaDevices(); renderOta(); $("#netList").innerHTML = ""; $("#setDlg").showModal(); }
+function openSettings() { renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillMqtt(); fillOtaDevices(); renderOta(); $("#netList").innerHTML = ""; $("#setDlg").showModal(); }
 function renderWifi() {
   const w = S.wifi;
   if (!w) return;
@@ -1444,6 +1480,32 @@ $("#fanForm").onsubmit = e => {
   const onC = parseFloat($("#fanOn").value), offC = parseFloat($("#fanOff").value);
   if (isNaN(onC) || isNaN(offC) || offC > onC - 3) { toast(T("La soglia di spegnimento deve stare almeno 3 °C sotto quella di accensione"), true); return; }
   send({cmd: "fan", mode: $("#fanMode").value, onC, offC});
+};
+
+// ---------------- MQTT (mqtt.h) ----------------
+function renderMqtt() {
+  const q = S.mqtt || {};
+  if (q.on == null) return;
+  $("#mqttInfo").innerHTML = q.on ? `<dt>${T("Stato")}</dt><dd>${q.connected ? T("collegato") : T("non collegato") + (q.error ? " · " + T(q.error) : "")}</dd>
+    <dt>${T("Messaggi")}</dt><dd>${T("{0} pubblicati · {1} comandi ricevuti", q.sent || 0, q.cmds || 0)}</dd>` : "";
+  $("#mqttPass").placeholder = q.hasPass ? T("(salvata)") : "";
+  $("#mqttHint").textContent = T("Stati in {0}/<id>/state, comandi in {0}/<id>/set/… (manuale, capitolo MQTT). <id> = numero del dispositivo in Modifica.", q.prefix || "enh");
+}
+function fillMqtt() {
+  const q = S.mqtt || {};
+  $("#mqttOn").checked = !!q.on; $("#mqttHost").value = q.host || ""; $("#mqttPort").value = q.port || 1883;
+  $("#mqttUser").value = q.user || ""; $("#mqttPass").value = ""; $("#mqttPrefix").value = q.prefix || "enh";
+  $("#mqttDisc").checked = q.disc !== false;
+  $("#mqttBody").classList.toggle("hidden", !q.on);
+  renderMqtt();
+}
+$("#mqttOn").onchange = () => $("#mqttBody").classList.toggle("hidden", !$("#mqttOn").checked);
+$("#mqttForm").onsubmit = e => {
+  e.preventDefault();
+  const c = {cmd: "mqtt", on: $("#mqttOn").checked, host: $("#mqttHost").value.trim(), port: parseInt($("#mqttPort").value) || 1883,
+    user: $("#mqttUser").value.trim(), prefix: $("#mqttPrefix").value.trim() || "enh", disc: $("#mqttDisc").checked};
+  if ($("#mqttPass").value) c.pass = $("#mqttPass").value;
+  send(c);
 };
 
 // ---------------- Alexa ----------------
@@ -2100,7 +2162,7 @@ function applyLang() {
   const p0 = $("#casaProv").options[0]; if (p0) p0.textContent = T("— scegli —");
   renderBanners();
   if (!S.authed) return;
-  renderRooms(); renderPair(); renderWifi(); renderOta(); renderCasa(); renderFan(); renderAlexa(); fillOtaDevices();
+  renderRooms(); renderPair(); renderWifi(); renderOta(); renderCasa(); renderFan(); renderMqtt(); renderAlexa(); fillOtaDevices();
   const n = S.nodes.get(editId);
   if (n && $("#editDlg").open) { fillEditInfo(n); if (!$("#removeBtn").dataset.armed) $("#removeBtn").textContent = T("Rimuovi dispositivo"); }
   if ($("#autoDlg").open) autoShowState();

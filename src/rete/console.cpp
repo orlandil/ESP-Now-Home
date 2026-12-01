@@ -5,6 +5,7 @@
 #include "espnow_link.h"  // macStr()
 #include "ota.h"
 #include "casa.h"
+#include "mqtt.h"
 #include "storico.h"
 
 static void cmdHelp() {
@@ -29,6 +30,7 @@ static void cmdHelp() {
       "  ota [annulla]                 stato dell'aggiornamento del firmware / lo interrompe\n"
       "  casa                          ora, posizione, alba e tramonto, stato delle automazioni\n"
       "  storico                       stato della microSD dello storico\n"
+      "  mqtt                          stato del collegamento MQTT\n"
       "  log                           log dettagliato on/off");
 }
 
@@ -127,6 +129,7 @@ static void handleLine(char* line) {
     else Serial.println("PIN cambiato");
   }
   else if (!strcmp(cmd, "storico")) storicoPrint();
+  else if (!strcmp(cmd, "mqtt")) mqttPrintStatus();
   else if (!strcmp(cmd, "casa")) {
     casaPrint();
     Serial.printf("Automazioni: %s\n", autoEnabled() ? "attive" : "DISATTIVATE (crash ripetuti)");

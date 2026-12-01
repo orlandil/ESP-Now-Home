@@ -20,7 +20,7 @@ Come montare, collegare e usare il sistema. Per i dettagli tecnici (protocolli, 
 12. [La pagina web e l'app sul telefono](#12-la-pagina-web-e-lapp-sul-telefono)
 13. [Il pannello HMI (ESPHome)](#13-il-pannello-hmi-esphome)
 14. [Automazioni](#14-automazioni)
-15. [Alexa](#15-alexa)
+15. [Alexa e MQTT](#15-alexa-e-mqtt)
 16. [Accesso da fuori casa](#16-accesso-da-fuori-casa)
 17. [Aggiornare il firmware senza cavo](#17-aggiornare-il-firmware-senza-cavo)
 18. [Sicurezza](#18-sicurezza)
@@ -692,13 +692,45 @@ if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
 L'elenco completo è nell'**aiuto** dell'editor. Un errore mostra la riga; se un'automazione blocca la scheda per
 tre volte di fila, le automazioni si disattivano da sole (avviso sulla pagina) finché non le correggi.
 
-## 15. Alexa
+## 15. Alexa e MQTT
+
+### Alexa
 
 Alexa vede relè, motori e termostati come **luci** (per un motore la luminosità è la posizione; un termostato acceso =
 automatico, spento = spento), senza skill e senza cloud.
 1. *Impostazioni → Alexa*: attiva, poi **Collega un Echo** (la finestra resta aperta 5 minuti).
 2. Nell'app Alexa: *Dispositivi → + → Aggiungi dispositivo → Luce → Altro → Cerca dispositivi*.
 3. "Alexa, accendi Luce soggiorno". Un relè si nasconde ad Alexa da *Modifica → Visibile su Alexa*.
+
+### MQTT (Home Assistant, Node-RED, openHAB…)
+
+Facoltativo e **spento di serie**: finché è spento l'ESP rete non apre nessun collegamento. Serve un **broker** MQTT
+nella rete di casa (in Home Assistant: il componente aggiuntivo *Mosquitto broker*, poi l'integrazione *MQTT*).
+1. *Impostazioni → MQTT*: spunta **Usa MQTT**, poi scrivi l'indirizzo del **Broker** (es. l'IP di Home Assistant),
+   la **Porta** (di solito 1883), **Utente** e **Password** del broker (in Home Assistant, un utente creato apposta)
+   → **Salva**. La riga **Stato** dice **collegato**, oppure perché non lo è.
+2. Con **Discovery di Home Assistant** spuntato i dispositivi compaiono da soli in Home Assistant (*Impostazioni →
+   Dispositivi e servizi → MQTT*), con il nome e la stanza della pagina: relè = interruttori, motore = tapparella
+   (posizione 0-100 %), termostato = clima (spento / riscalda o raffresca, soglia), sensori, movimento e contatti,
+   tensione e batteria scarica, segnale (disattivato di serie). Rinominando o togliendo un dispositivo dalla pagina
+   si aggiorna anche Home Assistant.
+3. Gli altri programmi (Node-RED, openHAB, ioBroker…) usano direttamente gli argomenti. Prefisso `enh` (si può
+   cambiare); `<id>` = il numero del dispositivo che si vede in **Modifica**:
+
+| Argomento | Contenuto |
+|---|---|
+| `enh/status` | `online` / `offline` (l'ESP rete; `offline` anche quando sparisce) |
+| `enh/<id>/state` | stato in JSON, es. `{"name":"Lampada","room":"Sala","type":"rele","on":[true],"rssi":-52}`; secondo il dispositivo anche `temp`, `hum`, `press`, `lux`, `co2`, `batt` (V), `lowBatt`, `active` (movimento / contatto aperto), `pos`, `moving`, `thermo` |
+| `enh/<id>/avail` | `online` / `offline` (il dispositivo) |
+| `enh/<id>/set/relay1` | `ON`, `OFF` o `TOGGLE` (`relay2`… per gli altri canali) |
+| `enh/<id>/set/position` | motore: `0`-`100` |
+| `enh/<id>/set/cover` | motore: `OPEN`, `CLOSE`, `STOP` |
+| `enh/<id>/set/mode` | termostato: `off`, `auto`, `on` |
+| `enh/<id>/set/setpoint` | termostato: soglia in °C, es. `21.5` |
+
+L'ESP rete resta al comando: pagina, HMI, automazioni e Alexa funzionano anche senza broker, e i comandi che arrivano
+da MQTT passano dagli stessi controlli di quelli della pagina. Gli stati sono *conservati* (retained): chi si collega
+dopo trova subito l'ultimo stato. MQTT semplice su TCP (senza TLS), dentro la rete di casa come la pagina.
 
 ## 16. Accesso da fuori casa
 
@@ -741,6 +773,7 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 | Telecamere | foto, live e archivio richiedono la chiave della telecamera, impostata dall'ESP rete all'abbinamento |
 | Alexa | spenta di default; quando è accesa risponde solo agli Echo collegati durante la finestra **Collega un Echo** di 5 minuti (gli altri ricevono un errore) |
 | Aggiornamento del firmware (OTA) | richiede il PIN; l'ESP rete rifiuta un firmware del tipo sbagliato e ne controlla l'MD5 prima di attivarlo |
+| MQTT | spento di serie; la password del broker resta nell'ESP rete e non viene mai rimandata alla pagina |
 | Da fuori casa | nessuna porta aperta sul router: solo attraverso una VPN (Tailscale, capitolo 16), che è cifrata |
 
 **Limiti noti**
@@ -754,6 +787,8 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 - **Accesso fisico = controllo completo**: con il cavo USB si leggono le chiavi e dalla console seriale si imposta
   un PIN nuovo (è così che si recupera un PIN dimenticato). Il firmware non è firmato e la flash non è cifrata.
 - **Alexa** riconosce gli Echo solo dall'indirizzo IP (limite dell'emulazione Hue).
+- **MQTT** è senza TLS: chi può pubblicare sul broker può comandare i dispositivi. Proteggi il broker con utente e
+  password (Mosquitto di Home Assistant lo fa di serie).
 
 **Cosa puoi fare tu**
 - Cambia subito il PIN predefinito (`1234`) e usa **almeno 6 cifre** (**Impostazioni → PIN di accesso**).

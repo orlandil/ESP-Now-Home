@@ -35,8 +35,11 @@ different trade-off: a small, self-contained system where **the hub is itself an
   later updates go over the air, also to battery nodes.
 - **Local Alexa** without skills or cloud (Hue bridge emulation), **automations in C** written in the page, cameras
   with motion detection by image comparison.
+- **MQTT** (optional) with **Home Assistant discovery**: the devices show up by themselves in Home Assistant,
+  Node-RED or openHAB, with their names and rooms.
 
-If you already run Home Assistant you can keep it: the system does not need it, but it does not get in the way
+If you already run Home Assistant you can keep it: the system does not need it, but with MQTT the devices appear in
+it by themselves ([manual, chapter 15](docs/manual.md#mqtt-home-assistant-node-red-openhab)), and it does not get in the way
 (remote access in this project goes through Home Assistant's Tailscale add-on).
 
 ## How the network is built
@@ -81,6 +84,7 @@ controls to the web page, the panel and Alexa.
 | ESP radio ⇄ ESP rete | **UART** (3 wires: TX, RX, GND) at 921600 baud, packets with CRC16 and acknowledgement | ESP-NOW wants a fixed radio channel, while the home WiFi changes it whenever it likes: with two boards each keeps its own |
 | ESP rete ⇄ web page and HMI | **WiFi**, HTTP + **WebSocket** with JSON messages (same messages for page and panel), PIN access | Instant updates on every open screen, no app to install |
 | ESP rete ⇄ Alexa | **WiFi**, the ESP rete presents itself as a Philips Hue bridge (SSDP + HTTP) | Voice control without skills or the manufacturer's cloud; only authorised Echo devices |
+| ESP rete ⇄ MQTT broker (optional) | **WiFi**, MQTT 3.1.1 over TCP: JSON states, simple commands, Home Assistant discovery | Home Assistant, Node-RED, openHAB… see and control the devices; off by default |
 | ESP rete ⇄ cameras | **WiFi**, WebSocket for pairing and motion, HTTP for snapshots, live view (MJPEG) and archive | Images are too heavy for ESP-NOW |
 | Away from home | **Tailscale** (VPN) with Home Assistant as subnet router | No port open on the router: the ESPs stay invisible from the internet |
 | Updates | **OTA** from the page or from PlatformIO: ESP rete directly, radio over UART, nodes over ESP-NOW | No cable after the first upload |

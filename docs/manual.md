@@ -24,7 +24,7 @@ brackets: with the page in English you will see the text in brackets.
 12. [The web page and the phone app](#12-the-web-page-and-the-phone-app)
 13. [The HMI panel (ESPHome)](#13-the-hmi-panel-esphome)
 14. [Automations](#14-automations)
-15. [Alexa](#15-alexa)
+15. [Alexa and MQTT](#15-alexa-and-mqtt)
 16. [Access from outside the home](#16-access-from-outside-the-home)
 17. [Updating the firmware over the air](#17-updating-the-firmware-over-the-air)
 18. [Security](#18-security)
@@ -702,7 +702,9 @@ if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
 The full list is in the editor's **aiuto** (help). An error shows the line; if an automation crashes the board three
 times in a row, the automations disable themselves (warning on the page) until you fix them.
 
-## 15. Alexa
+## 15. Alexa and MQTT
+
+### Alexa
 
 Alexa sees relays, motors and thermostats as **lights** (for a motor, the brightness is the position; a thermostat
 turns on = automatic, off = off), without skills and without the cloud.
@@ -710,6 +712,37 @@ turns on = automatic, off = off), without skills and without the cloud.
 2. In the Alexa app: *Devices → + → Add Device → Light → Other → Discover devices*.
 3. "Alexa, turn on Living room light". A relay is hidden from Alexa in **Modifica → Visibile su Alexa** (visible on
    Alexa).
+
+### MQTT (Home Assistant, Node-RED, openHAB…)
+
+Optional and **off by default**: while it is off the ESP rete opens no connection. It needs an MQTT **broker** on the
+home network (in Home Assistant: the *Mosquitto broker* add-on, then the *MQTT* integration).
+1. **Impostazioni → MQTT**: tick **Usa MQTT** (use MQTT), then write the **Broker** address (e.g. the IP of Home
+   Assistant), **Porta** (port, usually 1883), **Utente** and **Password** (user and password of the broker; in Home
+   Assistant, a user created for this) → **Salva** (save). The **Stato** (status) line says **collegato** (connected),
+   or why it is not.
+2. With **Discovery di Home Assistant** ticked, the devices show up in Home Assistant by themselves (*Settings →
+   Devices & services → MQTT*), with the name and room of the page: relays = switches, motor = cover (position
+   0-100 %), thermostat = climate (off / heating or cooling, set point), sensors, motion and door sensors, battery
+   voltage and low battery, signal strength (disabled by default). Renaming or removing a device on the page updates
+   Home Assistant too.
+3. Other programs (Node-RED, openHAB, ioBroker…) use the topics directly. Prefix `enh` (can be changed); `<id>` = the
+   device number shown in **Modifica** (edit):
+
+| Topic | Content |
+|---|---|
+| `enh/status` | `online` / `offline` (the ESP rete; `offline` also when it disappears) |
+| `enh/<id>/state` | state in JSON, e.g. `{"name":"Lamp","room":"Living room","type":"rele","on":[true],"rssi":-52}`; depending on the device also `temp`, `hum`, `press`, `lux`, `co2`, `batt` (V), `lowBatt`, `active` (motion / contact open), `pos`, `moving`, `thermo` |
+| `enh/<id>/avail` | `online` / `offline` (the device) |
+| `enh/<id>/set/relay1` | `ON`, `OFF` or `TOGGLE` (`relay2`… for the other channels) |
+| `enh/<id>/set/position` | motor: `0`-`100` |
+| `enh/<id>/set/cover` | motor: `OPEN`, `CLOSE`, `STOP` |
+| `enh/<id>/set/mode` | thermostat: `off`, `auto`, `on` |
+| `enh/<id>/set/setpoint` | thermostat: set point in °C, e.g. `21.5` |
+
+The ESP rete stays in charge: page, HMI, automations and Alexa keep working without the broker, and commands that
+arrive over MQTT go through the same checks as those from the page. States are *retained*: whoever connects later
+finds the last state at once. Plain MQTT over TCP (no TLS), inside the home network like the page.
 
 ## 16. Access from outside the home
 
@@ -752,6 +785,7 @@ The system works only inside the home: there is no cloud and no account, and not
 | WiFi devices (HMI relay, cameras) | they can send commands only with the PIN or with the key received at pairing; otherwise they can only show up as "found" during the 60 s search |
 | Cameras | photos, live view and archive require the camera's key, set by the ESP rete at pairing |
 | Alexa | off by default; when it is on, it answers only the Echo devices linked during the 5-minute **Collega un Echo** window (the others get an error) |
+| MQTT | off by default; the broker's password stays in the ESP rete and is never sent back to the page |
 | Firmware update (OTA) | requires the PIN; the ESP rete refuses a firmware of the wrong kind and checks its MD5 before activating it |
 | From outside the home | no port open on the router: only through a VPN (Tailscale, chapter 16), which is encrypted |
 
@@ -765,6 +799,8 @@ The system works only inside the home: there is no cloud and no account, and not
 - **Physical access = full control**: with the USB cable you can read the keys and set a new PIN from the serial
   console (this is how a forgotten PIN is recovered). The firmware is not signed and the flash is not encrypted.
 - **Alexa** recognises Echo devices only by their IP address (a limit of the Hue emulation).
+- **MQTT** has no TLS: whoever can publish on the broker can command the devices. Protect the broker with a user
+  and password (Mosquitto in Home Assistant does it by default).
 
 **What you can do**
 - Change the default PIN (`1234`) at once and use **at least 6 digits** (**Impostazioni → PIN di accesso**).

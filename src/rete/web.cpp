@@ -11,7 +11,7 @@
 // Poi solo variazioni: {"evt":"node",...}, {"evt":"removed","id":7}, {"evt":"pair",...},
 // {"evt":"wifi",...}, {"evt":"msg","error":true,"text":"..."}, {"evt":"hb","up":s} ogni 5 s (battito).
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
-// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}
+// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}
 // (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Aggiornamenti: {"evt":"ota","ota":{...}} (vedi otaStatusJson()).
 // {"cmd":"auth","pin":"...","session":false}: accesso senza creare un token (HMI, che ha il PIN nella sua configurazione).
 //
@@ -63,6 +63,7 @@
 #include "alexa.h"
 #include "ventola.h"
 #include "storico.h"
+#include "mqtt.h"
 #include <SD.h>
 
 #define MAX_SESSIONS     8        // token ricordati (dispositivi che restano collegati)
@@ -320,6 +321,7 @@ static void sendSnapshot(uint32_t client) {
   scriptStatusJson(d["script"].to<JsonObject>());
   alexaStatusJson(d["alexa"].to<JsonObject>());
   fanJson(d["fan"].to<JsonObject>());
+  mqttJson(d["mqtt"].to<JsonObject>());
   storicoJson(d["sd"].to<JsonObject>());
   sendTo(client, d);
 }
@@ -347,6 +349,14 @@ void uiFan() {
   JsonDocument d;
   d["evt"] = "fan";
   fanJson(d["fan"].to<JsonObject>());
+  broadcast(d);
+}
+
+void uiMqtt() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "mqtt";
+  mqttJson(d["mqtt"].to<JsonObject>());
   broadcast(d);
 }
 
@@ -389,6 +399,7 @@ static void msgTo(uint32_t client, bool error, const char* text) {
 
 // ---------------- Notifiche dal nucleo ----------------
 void uiNodeChanged(int i) {
+  mqttNodeChanged(i);
   if (!anyAuthed() || i < 0 || !nodes[i].id) return;
   JsonDocument d;
   d["evt"] = "node";
@@ -397,6 +408,7 @@ void uiNodeChanged(int i) {
 }
 
 void uiNodeRemoved(uint16_t id) {
+  mqttNodeRemoved(id);
   if (!anyAuthed()) return;
   JsonDocument d;
   d["evt"] = "removed";
@@ -643,6 +655,7 @@ static void handleDevCmd(uint32_t client, const char* cmd, JsonDocument& d) {
     wifiDevState(i, s);
   } else if (!strcmp(cmd, "dev_result")) {
     wifiDevResult(i, d["tag"] | 0, d["result"] | ACK_OK);
+    if (findById(wdev[k].id) < 0) wdev[k].id = 0;   // era la risposta a CMD_UNPAIR: rimosso
   } else if (!strcmp(cmd, "dev_hb")) {
     wifiDevAlive(i, d["rssi"] | 0);
   }
@@ -658,7 +671,8 @@ bool wifiDevSendCmd(uint16_t id, uint16_t tag, const CmdPayload& c) {
     d["ch"] = c.channel;
     d["val"] = c.value;
     sendTo(w.client, d);
-    if (c.code == CMD_UNPAIR) w.id = 0;
+    // CMD_UNPAIR: l'id resta finché non arriva il dev_result, che toglie il nodo dal registro (azzerandolo qui
+    // la risposta veniva scartata e il dispositivo restava registrato: serviva un secondo "Rimuovi")
     return true;
   }
   return false;
@@ -788,6 +802,12 @@ static void handleCmd(uint32_t client, const char* text) {
   } else if (!strcmp(cmd, "fan")) {
     if (fanSet(d["mode"] | "auto", d["onC"] | NAN, d["offC"] | NAN)) msgTo(client, false, "Ventola: impostazioni salvate");
     else msgTo(client, true, "Soglie non valide: spegni almeno 3 °C sotto accendi, tra 30 e 85 °C");
+  } else if (!strcmp(cmd, "mqtt")) {
+    const char* err = "";
+    if (mqttSet(d["on"] | false, d["host"] | "", d["port"] | 1883, d["user"] | "",
+                d["pass"].is<const char*>() ? d["pass"].as<const char*>() : nullptr, d["prefix"] | "enh", d["disc"] | true, &err))
+      msgTo(client, false, "MQTT: impostazioni salvate");
+    else msgTo(client, true, err);
   } else if (!strcmp(cmd, "ota_abort")) {
     otaAbort("annullato");
   } else {

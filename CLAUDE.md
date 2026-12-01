@@ -386,6 +386,30 @@ console stay in Italian.
 - Tested from the PC: SSDP, description, light list, on/off (JSON and form), 403 for the unauthorised. **Tested by
   the user with their Echo on 2026-11-27: all OK** (discovery and voice commands).
 
+### MQTT (2026-12-01, requested by the user to attract users; the user has no broker: tested by Claude)
+- `src/rete/mqtt.*`, only on the ESP rete (nodes, radio, cameras unchanged). **Off by default**: no connection, no
+  work. esp-mqtt from the framework (MQTT 3.1.1 over TCP, no TLS); +110 KB of flash (1.53 of 6.55 MB).
+- Settings in NVS "mqtt" (on, host, port, user, pass, prefix "enh", disc); page Impostazioni → MQTT (password never
+  sent back: `hasPass`); WebSocket `mqtt` command/event (also in the snapshot); console `mqtt`.
+- Topics: `P/status` (LWT, retained), `P/<id>/state` JSON retained (built in mqtt.cpp, NOT nodeJson: no camKey),
+  `P/<id>/avail`, `P/<id>/set/relay<N>|position|cover|mode|setpoint`, `P/bridge/state` every 60 s (chip temp, fan).
+  Commands from the client task go to loop() through a queue (like the WebSocket). Publications: queue of PSRAM copies
+  + task `mqttTx` with esp_mqtt_client_publish (esp_mqtt_client_enqueue sent ~1 message/s: the client task sends one
+  per loop); txMutex around destroy. One device per mqttPoll, while ≤ 16 messages are waiting.
+- HA discovery (per component, abbreviated keys, full topics): switch per relay channel, cover (motor), climate
+  (thermostat: modes off + heat or cool, set point, action), sensors per MeasKind (persistent measKinds, so entities do
+  not vanish after a restart), battery V + low battery, binary_sensor motion/door, RSSI (disabled by default),
+  bridge device "ESP-NOW Home" (chip temperature, fan). unique_id = enh_<MAC>_<object>; availability = P/status AND
+  P/<id>/avail. Republished when the signature changes (name, room, type, channels, kinds, cool, prefix), on
+  `homeassistant/status` = online and at every connection; a removed device clears its configs and retained topics.
+- Tested on 2026-12-01 with the real ESP rete and an amqtt broker on the PC: connection, discovery of the 7 devices in
+  < 1 s, a simulated WiFi relay commanded via MQTT (ON/OFF/TOGGLE, state back in 30-135 ms), rename, HA restart,
+  removal, broker down (page unaffected, "broker non raggiungibile", automatic reconnection). All discovery payloads
+  (real ones + those of sensors/battery/contact rebuilt from the code) validated with the schemas and the template
+  engine of Home Assistant 2026.11.3: 31/31 OK, no key dropped. Not yet tried with a real Home Assistant.
+- Found while testing (pre-existing): removing a WiFi device (HMI relay, camera) needed two presses, because
+  wifiDevSendCmd zeroed the id on CMD_UNPAIR and the dev_result was discarded. Now the id is cleared after the result.
+
 ### Remote access (2026-11-28)
 - **Final choice: Tailscale on Home Assistant** (tested by the user from the phone on 2026-11-28: works). HA's
   Tailscale add-on: `advertise_routes: [192.168.1.0/24]` (previously empty), `userspace_networking: false`,
@@ -472,7 +496,7 @@ archive, pairing), local Alexa, remote access with Tailscale, battery reed conta
 first upload over USB on /dev/ttyACM0, calibration from the page), ESP-01S relay (dedicated ESP8266 firmware, OTA
 included), windowed OTA to the nodes, status LED. Tests done: stress test of 10000 commands in 70 s without losses
 (average latency 6.6 ms); OTA radio ~44 s, C3 node 64 s (1 MB), ESP-01S 22 s (320 KB).
-Done but not yet tested on real hardware: sensors node, PIR, thermostat node, phone app on Android (iPhone OK), camera motion detection, history on
+Done but not yet tested on real hardware: sensors node, PIR, thermostat node, phone app on Android (iPhone OK), camera motion detection, MQTT with a real Home Assistant (tested with a test broker and the HA schemas), history on
 microSD (2026-11-29).
 
 ## Open points

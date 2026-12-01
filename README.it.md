@@ -30,8 +30,11 @@ diversa: un sistema piccolo e autonomo in cui **la centrale è anch'essa un ESP3
   nome. Niente YAML per ogni dispositivo; gli aggiornamenti dopo vanno senza cavo, anche ai nodi a batteria.
 - **Alexa in locale** senza skill né cloud (emula un bridge Hue), **automazioni in C** scritte nella pagina,
   telecamere con rilevamento del movimento confrontando le immagini.
+- **MQTT** (facoltativo) con la **discovery di Home Assistant**: i dispositivi compaiono da soli in Home Assistant,
+  Node-RED o openHAB, con i loro nomi e stanze.
 
-Se usi già Home Assistant puoi tenerlo: il sistema non ne ha bisogno, ma non lo intralcia (l'accesso da fuori, in
+Se usi già Home Assistant puoi tenerlo: il sistema non ne ha bisogno, ma con MQTT i dispositivi ci compaiono da soli
+([manuale, capitolo 15](docs/manual.it.md#mqtt-home-assistant-node-red-openhab)), e non lo intralcia (l'accesso da fuori, in
 questo progetto, passa dal componente Tailscale di Home Assistant).
 
 ## Come è fatta la rete
@@ -76,6 +79,7 @@ e offre i comandi a pagina web, pannello e Alexa.
 | ESP radio ⇄ ESP rete | **UART** (3 fili: TX, RX, GND) a 921600 baud, pacchetti con CRC16 e conferma | ESP-NOW vuole un canale radio fisso, il WiFi di casa lo cambia quando vuole: separando le due schede ognuna tiene il suo |
 | ESP rete ⇄ pagina web e HMI | **WiFi**, HTTP + **WebSocket** con messaggi JSON (stessi messaggi per pagina e pannello), accesso con PIN | Aggiornamenti istantanei su tutti gli schermi aperti, nessuna app da installare |
 | ESP rete ⇄ Alexa | **WiFi**, l'ESP rete si presenta come un bridge Philips Hue (SSDP + HTTP) | Comandi vocali senza skill e senza cloud del produttore; solo gli Echo autorizzati |
+| ESP rete ⇄ broker MQTT (facoltativo) | **WiFi**, MQTT 3.1.1 su TCP: stati in JSON, comandi semplici, discovery di Home Assistant | Home Assistant, Node-RED, openHAB… vedono e comandano i dispositivi; spento di serie |
 | ESP rete ⇄ telecamere | **WiFi**, WebSocket per abbinamento e movimento, HTTP per foto, diretta (MJPEG) e archivio | Le immagini sono troppo pesanti per ESP-NOW |
 | Fuori casa | **Tailscale** (VPN) tramite Home Assistant come subnet router | Nessuna porta aperta sul router: gli ESP restano invisibili da internet |
 | Aggiornamenti | **OTA** dalla pagina o da PlatformIO: ESP rete diretta, radio via UART, nodi via ESP-NOW | Nessun cavo dopo il primo caricamento |

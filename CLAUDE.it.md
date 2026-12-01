@@ -377,6 +377,33 @@ HMI e console seriale restano in italiano.
 - Provata dal PC: SSDP, description, elenco luci, on/off (JSON e modulo), 403 per i non autorizzati.
   **Provata dall'utente con il suo Echo il 2026-11-27: tutto OK** (ricerca e comandi vocali).
 
+### MQTT (2026-12-01, richiesto dall'utente per attirare utenti; l'utente non ha un broker: provato da Claude)
+- `src/rete/mqtt.*`, solo sull'ESP rete (nodi, radio, telecamere invariati). **Spento di serie**: nessun collegamento,
+  nessun lavoro. esp-mqtt del framework (MQTT 3.1.1 su TCP, senza TLS); +110 KB di flash (1,53 su 6,55 MB).
+- Impostazioni in NVS "mqtt" (on, host, port, user, pass, prefix "enh", disc); pagina Impostazioni → MQTT (la
+  password non torna mai alla pagina: `hasPass`); comando/evento WebSocket `mqtt` (anche nello snapshot); console `mqtt`.
+- Argomenti: `P/status` (testamento, conservato), `P/<id>/state` JSON conservato (fatto in mqtt.cpp, NON nodeJson:
+  niente camKey), `P/<id>/avail`, `P/<id>/set/relay<N>|position|cover|mode|setpoint`, `P/bridge/state` ogni 60 s
+  (temperatura del chip, ventola). I comandi passano dal task del client a loop() con una coda (come il WebSocket).
+  Pubblicazioni: coda di copie in PSRAM + task `mqttTx` con esp_mqtt_client_publish (esp_mqtt_client_enqueue ne
+  mandava ~1 al secondo: il task del client ne spedisce uno per giro); txMutex attorno a destroy. Un dispositivo per
+  mqttPoll, finché in coda ci sono ≤ 16 messaggi.
+- Discovery di HA (per componente, chiavi abbreviate, argomenti completi): switch per canale dei relè, cover (motore),
+  climate (termostato: modi off + heat o cool, soglia, azione), sensori per MeasKind (measKinds persistente: le entità
+  non spariscono dopo un riavvio), tensione + batteria scarica, binary_sensor movimento/porta, RSSI (disattivato di
+  serie), dispositivo "ESP-NOW Home" (temperatura del chip, ventola). unique_id = enh_<MAC>_<oggetto>; disponibilità =
+  P/status E P/<id>/avail. Ripubblicata quando cambia la firma (nome, stanza, tipo, canali, misure, cool, prefisso), a
+  `homeassistant/status` = online e a ogni collegamento; un dispositivo rimosso cancella config e argomenti conservati.
+- Provato il 2026-12-01 con l'ESP rete vera e un broker amqtt sul PC: collegamento, discovery dei 7 dispositivi in
+  < 1 s, un relè WiFi simulato comandato via MQTT (ON/OFF/TOGGLE, stato di ritorno in 30-135 ms), rinomina, riavvio
+  di HA, rimozione, broker spento (pagina normale, "broker non raggiungibile", ricollegamento da solo). Tutti i
+  messaggi di discovery (quelli veri + quelli di sensori/batteria/contatto ricostruiti dal codice) validati con gli
+  schemi e il motore dei template di Home Assistant 2026.11.3: 31/31 OK, nessuna chiave scartata. Non ancora provato
+  con un Home Assistant vero.
+- Trovato durante le prove (c'era già): togliere un dispositivo WiFi (relè dell'HMI, telecamera) richiedeva due
+  "Rimuovi", perché wifiDevSendCmd azzerava l'id al CMD_UNPAIR e il dev_result veniva scartato. Ora l'id si azzera
+  dopo la risposta.
+
 ### Accesso remoto (2026-11-28)
 - **Scelta definitiva: Tailscale su Home Assistant** (provato dall'utente dal telefono il 2026-11-28: funziona).
   App Tailscale di HA: `advertise_routes: [192.168.1.0/24]` (prima era vuoto), `userspace_networking: false`,
@@ -467,7 +494,7 @@ nodo motore passo-passo (Super Mini, primo caricamento via USB su /dev/ttyACM0, 
 relè ESP-01S (firmware dedicato ESP8266, OTA incluso), OTA a finestra verso i nodi, LED di stato.
 Prove fatte: stress 10000 comandi in 70 s senza perdite (latenza media 6,6 ms); OTA radio ~44 s, nodo C3 64 s (1 MB), ESP-01S 22 s (320 KB).
 Fatto ma non ancora provato con l'hardware vero: nodo sensori, PIR, nodo termostato, app sul telefono su Android (iPhone OK), movimento
-della telecamera, storico su microSD (2026-11-29).
+della telecamera, MQTT con un Home Assistant vero (provato con un broker di prova e gli schemi di HA), storico su microSD (2026-11-29).
 
 ## Punti aperti
 **Da provare (l'utente, quando ha l'hardware)**
