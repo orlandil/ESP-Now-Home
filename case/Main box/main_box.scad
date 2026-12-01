@@ -36,8 +36,8 @@ use <../Common/antenna_mount.scad>   // foro per l'antenna esterna (antenna_foro
 millefori   = [90, 70, 1.5];
 ups         = [90, 42.5, 30];   // LX-2BUPS: circuito sopra 2 portabatterie 18650 (in parallelo), altezza totale
 ups_pcb_z   = 21.4;             // altezza del circuito dal fondo (modello 3D LX-2BUPS.3mf)
-ups_base    = [78.7, 41];       // ingombro dei 2 portabatterie sotto il circuito (modello 3D: 2 × 77 × 20,5;
-                                // lunghezza +1,7 mm dopo la prima stampa di prova, 2026-11-29)
+ups_base    = [79.7, 41];       // ingombro dei 2 portabatterie sotto il circuito (modello 3D: 2 × 77 × 20,5;
+                                // lunghezza +1,7 mm dopo la prima stampa di prova, 2026-11-29, altro +1 il 2026-12-01)
 ups_base_da_usb = 7.8;          // inizio dei portabatterie dalla punta della USB-C (modello 3D: il circuito sporge
                                 // 6,7 mm dal lato USB-C e 4,8 mm dal lato UPS±; la USB-C sporge 1,1 mm dal circuito)
 esp_rete    = [56, 28.05, 11];  // YD-ESP32-S3 (VCC-GND): circuito; le 2 USB-C su un lato corto
@@ -162,9 +162,13 @@ assert(rete_pin_i + 21 <= millefori_griglia[0] - 1, "i pin dell'ESP rete escono 
 assert(rete_j + 10 <= millefori_griglia[1] - 1 && radio_j + 10 < rete_j, "file dei pin fuori dalla griglia o sovrapposte");
 assert(radio_pos[1] + esp_radio[1] + 3 < rete_pos[1], "radio ed ESP rete troppo vicine");
 led_xy    = [rete_pos[0] + led_da_usb, rete_pos[1] + esp_rete[1] / 2 + led_spost];
-// ventola sopra la radio e la zona di riserva (a sinistra): lascia libero il LED dell'ESP rete per la guida di luce
-// (dentro il bordo del coperchio, che occupa tolleranza + bordo_s dalle pareti)
-ventola_c = [ventola[0] / 2 + tolleranza + bordo_s + 0.5, int_y - ventola[1] / 2 - tolleranza - bordo_s - 0.5];
+// ventola sopra la radio e la zona di riserva (a sinistra), dentro il bordo del coperchio (tolleranza + bordo_s dalle
+// pareti); il più indietro possibile ma davanti al tubetto della guida di luce del LED dell'ESP rete (d 7), che le
+// stava dentro dopo lo spostamento della millefori (segnalato dall'utente, 2026-12-01)
+ventola_c = [ventola[0] / 2 + tolleranza + bordo_s + 0.5,
+             min(int_y - ventola[1] / 2 - tolleranza - bordo_s - 0.5, led_xy[1] - 3.5 - 1 - ventola[1] / 2)];
+assert(led_xy[0] - 3.5 > ventola_c[0] + ventola[0] / 2 || led_xy[1] - 3.5 > ventola_c[1] + ventola[1] / 2,
+       "la guida di luce del LED finisce dentro la ventola");
 
 // interruttore: in mezzo tra la fine dell'UPS e la parete destra
 interr_x = (ups_pos[0] + ups[0] + int_x) / 2;

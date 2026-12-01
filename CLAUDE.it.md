@@ -493,9 +493,9 @@ della telecamera, storico su microSD (2026-11-29).
   (VCC-GND, 63,5 × 28 con l'antenna che sporge ~7 mm, 2 USB-C su un lato corto, LED RGB a ~10 mm dalle USB); radio =
   DevKit 30 pin USB-C (53,3 × 28,5, fori 47 × 22). Antenne fuori dalla millefori (niente rame sotto). UPS = LX-2BUPS
   (2 × 18650 in parallelo sotto il circuito, USB-C sul bordo a ~24 mm dal fondo, uscita UPS+/UPS− impostata a 5 V,
-  verificato dall'utente): tenuto da una culla di 4 angolari. Ventola 50 mm nel coperchio, dietro a sinistra.
+  verificato dall'utente): tenuto da una culla di 4 angolari. Ventola 50 mm nel coperchio, a sinistra, subito davanti alla guida di luce del LED (prima le stava sopra: spostata il 2026-12-01, assert).
   Scatola ~116 × 138 × 46 mm. Portabatterie dal modello 3D dell'utente (case/models/LX-2BUPS.3mf, 2026-11-28):
-  77 × 41 mm (culla allungata a 78,7 dopo la prima stampa di prova, 2026-11-29; fori della millefori a interasse 85,5 × 65,5, misurato), 7,8 mm dalla punta della USB-C, circuito a 21,4 mm dal fondo. Pettini femmina: 8,5 mm (standard, da
+  77 × 41 mm (culla allungata a 78,7 dopo la prima stampa di prova, 2026-11-29, e a 79,7 il 2026-12-01; fori della millefori a interasse 85,5 × 65,5, misurato), 7,8 mm dalla punta della USB-C, circuito a 21,4 mm dal fondo. Pettini femmina: 8,5 mm (standard, da
   confermare). Spigoli arrotondati (spigolo_r 3,5) e smussati (1,2); logo inciso 0,6 mm sul coperchio (parametro
   logo: inciso/rilievo/nessuno; il coperchio si stampa a faccia in giù, quindi inciso). Antenna esterna (2026-11-29, chiesta dall'utente: l'ESP rete ha il connettore IPEX): foro sfondabile da 6,5 mm (antenna_foro di case/Common) nel fianco destro accanto alla sua antenna, z 27 (dado tra l'antenna della scheda e il bordo del coperchio, con assert). Interruttore a bilanciere
   dell'utente (2026-11-29: foro 6,6 × 19, allargato a 7,1 × 19,5 dopo la stampa di prova il 2026-11-30; cornice 10 × 21, profondo 20) sulla parete davanti a destra dell'UPS, in

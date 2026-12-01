@@ -499,8 +499,8 @@ microSD (2026-11-29).
   RGB LED ~10 mm from the USB end); radio = 30-pin DevKit USB-C (53.3 × 28.5, holes 47 × 22). Antennas outside the
   perfboard (no copper underneath). UPS = LX-2BUPS (2 × 18650 in parallel under the board, USB-C on the edge ~24 mm
   from the bottom, UPS+/UPS− output set to 5 V, verified by the user): held by a cradle of 4 corner pieces. 50 mm fan
-  in the lid, back left. Enclosure ~116 × 138 × 46 mm. Battery holders from the user's 3D model
-  (case/models/LX-2BUPS.3mf, 2026-11-28): 77 × 41 mm (cradle lengthened to 78.7 after the first test print, 2026-11-29; perfboard holes 85.5 × 65.5 apart, measured), 7.8 mm from the tip of the USB-C, board 21.4 mm above the
+  in the lid, on the left, just in front of the LED light pipe (it used to sit over it: moved on 2026-12-01, assert). Enclosure ~116 × 138 × 46 mm. Battery holders from the user's 3D model
+  (case/models/LX-2BUPS.3mf, 2026-11-28): 77 × 41 mm (cradle lengthened to 78.7 after the first test print, 2026-11-29, and to 79.7 on 2026-12-01; perfboard holes 85.5 × 65.5 apart, measured), 7.8 mm from the tip of the USB-C, board 21.4 mm above the
   bottom. Female headers: 8.5 mm (standard, to be confirmed). Rounded (spigolo_r 3.5) and chamfered (1.2) edges;
   logo engraved 0.6 mm in the lid (parameter logo: inciso/rilievo/nessuno; the lid prints face down, so engraved).
   External antenna (2026-11-29, requested by the user: the ESP rete has the IPEX connector): knock-out 6.5 mm hole (case/Common antenna_foro) in the right wall next to its antenna, z 27 (nut between the board antenna and the lid rim, asserts). The user's rocker switch (2026-11-29: hole 6.6 × 19, widened to 7.1 × 19.5 after the test print on 2026-11-30; bezel 10 × 21, 20 deep) on the front wall right of the UPS,
