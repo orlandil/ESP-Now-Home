@@ -96,8 +96,9 @@ h2{font-size:15px;font-weight:600;color:var(--muted);text-transform:uppercase;le
 .tset{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:6px;text-align:center;font-variant-numeric:tabular-nums}
 .tset .btn{padding:8px 0}
 .tset span{font-size:14px}
-.tmodes{gap:4px;grid-template-columns:auto auto auto}
-.tmodes .btn{font-size:12.5px;padding:8px 4px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tmodes{grid-template-columns:1fr 1fr}
+.tmodes .btn{font-size:14px;padding:8px 4px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tmodes .btn.wide{grid-column:1 / -1}
 .jog{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
 .jog .btn{font-size:14px}
 .jog .btn{padding:9px 0}
@@ -644,7 +645,7 @@ const EN = {
   "Scegli il sensore (⋯ → Termostato)": "Choose the sensor (⋯ → Thermostat)",
   "Nessuna temperatura dal sensore: relè spento": "No temperature from the sensor: relay off",
   "Sempre acceso": "Always on", "Scalda": "Heating", "Raffresca": "Cooling",
-  "Non scalda": "Not heating", "Non raffresca": "Not cooling", "Auto": "Auto", "Soglia": "Target",
+  "Non scalda": "Not heating", "Non raffresca": "Not cooling", "Automatico": "Automatic", "Soglia": "Target",
   "Abbassa la soglia": "Lower the set point", "Alza la soglia": "Raise the set point",
   "Sensore di riferimento": "Reference sensor", "Funzione": "Function", "Isteresi": "Hysteresis",
   "Riscaldamento": "Heating", "Raffrescamento": "Cooling",
@@ -1090,13 +1091,13 @@ function card(n) {
                  : t.mode === "auto" && !t.tempOk ? `<div class="status bad">${T("Nessuna temperatura dal sensore: relè spento")}</div>` : "";
       const act = t.mode === "off" ? T("Spento") : t.mode === "on" ? T("Sempre acceso")
                 : T(t.on ? (t.cool ? "Raffresca" : "Scalda") : (t.cool ? "Non raffresca" : "Non scalda"));
-      const mb = (m, l) => `<button class="btn ${t.mode === m ? "on" : ""}" data-act="tmode" data-id="${n.id}" data-mode="${m}" ${dis} aria-pressed="${t.mode === m}">${T(l)}</button>`;
+      const mb = (m, l) => `<button class="btn ${t.mode === m ? "on" : ""} ${m === "auto" ? "wide" : ""}" data-act="tmode" data-id="${n.id}" data-mode="${m}" ${dis} aria-pressed="${t.mode === m}">${T(l)}</button>`;
       body = `${note}<div class="motor">
         <div class="mtop"><span class="big">${cur != null ? cur.toFixed(1) : "–"}<small>°C</small></span><span class="mstate ${t.on ? "hot" : ""}">${act}</span></div>
         <div class="tset"><button class="btn" data-act="tset" data-id="${n.id}" data-d="-0.5" ${dis} aria-label="${T("Abbassa la soglia")}">−</button>
           <span><span class="muted2">${T("Soglia")}</span><br><b>${set.toFixed(1)} °C</b></span>
           <button class="btn" data-act="tset" data-id="${n.id}" data-d="0.5" ${dis} aria-label="${T("Alza la soglia")}">+</button></div>
-        <div class="mbtns tmodes">${mb("off", "Spento")}${mb("auto", "Auto")}${mb("on", "Acceso")}</div></div>`;
+        <div class="mbtns tmodes">${mb("off", "Spento")}${mb("on", "Acceso")}${mb("auto", "Automatico")}</div></div>`;
     }
   } else if (n.typeId === 6) {
     // sensori riconosciuti da soli: temperatura e umidità in grande, le altre misure sotto
