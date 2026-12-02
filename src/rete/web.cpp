@@ -11,7 +11,7 @@
 // Poi solo variazioni: {"evt":"node",...}, {"evt":"removed","id":7}, {"evt":"pair",...},
 // {"evt":"wifi",...}, {"evt":"msg","error":true,"text":"..."}, {"evt":"hb","up":s} ogni 5 s (battito).
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
-// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}
+// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}
 // (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Aggiornamenti: {"evt":"ota","ota":{...}} (vedi otaStatusJson()).
 // {"cmd":"auth","pin":"...","session":false}: accesso senza creare un token (HMI, che ha il PIN nella sua configurazione).
 //
@@ -64,10 +64,11 @@
 #include "ventola.h"
 #include "storico.h"
 #include "mqtt.h"
+#include "camext.h"
 #include <SD.h>
 
-#define MAX_SESSIONS     8        // token ricordati (dispositivi che restano collegati)
-#define MAX_WS_CLIENTS   8
+#define MAX_SESSIONS     16       // token ricordati (dispositivi che restano collegati)
+#define MAX_WS_CLIENTS   12       // lwIP regge 16 collegamenti TCP in tutto: 4 restano a HTTP e MQTT
 #define WS_QUEUE_LEN     16
 #define WS_MSG_MAX       400
 #define WS_DISCONNECT    0xFFFF
@@ -76,7 +77,7 @@
 #define AP_LINGER_MS     120000   // dopo il collegamento la rete di configurazione resta 2 min
 #define LOGIN_MAX_FAIL   5
 #define LOGIN_LOCK_MS    60000
-#define MAX_WIFI_DEVS    4
+#define MAX_WIFI_DEVS    8        // telecamere e relè degli HMI collegati insieme
 #define HEARTBEAT_UI_MS  5000     // {"evt":"hb"} a pagina e HMI
 #define OTA_MAX_IMAGE    (2 * 1024 * 1024)  // firmware di radio e nodi, tenuto in PSRAM
 #define OTA_STALL_MS     15000              // trasferimento HTTP fermo: si annulla
@@ -322,6 +323,7 @@ static void sendSnapshot(uint32_t client) {
   alexaStatusJson(d["alexa"].to<JsonObject>());
   fanJson(d["fan"].to<JsonObject>());
   mqttJson(d["mqtt"].to<JsonObject>());
+  camextJson(d["extcams"].to<JsonArray>());
   storicoJson(d["sd"].to<JsonObject>());
   sendTo(client, d);
 }
@@ -349,6 +351,14 @@ void uiFan() {
   JsonDocument d;
   d["evt"] = "fan";
   fanJson(d["fan"].to<JsonObject>());
+  broadcast(d);
+}
+
+void uiExtcams() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "extcams";
+  camextJson(d["extcams"].to<JsonArray>());
   broadcast(d);
 }
 
@@ -808,6 +818,13 @@ static void handleCmd(uint32_t client, const char* text) {
                 d["pass"].is<const char*>() ? d["pass"].as<const char*>() : nullptr, d["prefix"] | "enh", d["disc"] | true, &err))
       msgTo(client, false, "MQTT: impostazioni salvate");
     else msgTo(client, true, err);
+  } else if (!strcmp(cmd, "extcam")) {
+    const char* err = "";
+    if (camextSet(d["id"] | 0, d["name"] | "", d["room"] | "", d["foto"] | "", d["live"] | "", &err)) msgTo(client, false, "Telecamera salvata");
+    else msgTo(client, true, err);
+  } else if (!strcmp(cmd, "extcam_del")) {
+    if (camextDel(d["id"] | 0)) msgTo(client, false, "Telecamera tolta");
+    else msgTo(client, true, "Telecamera non trovata");
   } else if (!strcmp(cmd, "ota_abort")) {
     otaAbort("annullato");
   } else {
@@ -1159,7 +1176,8 @@ void webBegin() {
   pass = wprefs.getString("pass", "");
   pin = wprefs.getString("pin", DEFAULT_PIN);
   memset(tokens, 0, sizeof(tokens));
-  if (wprefs.getBytesLength("tokens") == sizeof(tokens)) wprefs.getBytes("tokens", tokens, sizeof(tokens));
+  // un elenco salvato più corto (erano 8 fino al 2026-12-02) si tiene com'è
+  if (wprefs.getBytesLength("tokens") <= sizeof(tokens)) wprefs.getBytes("tokens", tokens, sizeof(tokens));
   tokenNext = wprefs.getUChar("toknext", 0) % MAX_SESSIONS;
 
   WiFi.persistent(false);

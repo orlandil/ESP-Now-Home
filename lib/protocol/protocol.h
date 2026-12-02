@@ -15,7 +15,8 @@
 #define MAX_RETRIES          3      // ritrasmissioni dopo il primo invio (4 tentativi in tutto)
 #define HEARTBEAT_MS         60000
 #define OFFLINE_AFTER_MISSED 3
-#define MAX_PEERS            20     // limite di peer registrati in ESP-NOW
+#define MAX_PEERS            60     // dispositivi nel registro (ESP rete e radio); multiplo di 20: vedi saveNodes() in core.cpp
+#define ESPNOW_PEERS         20     // limite di ESP-NOW: schede registrate insieme, la radio le scambia al volo
 #define KEY_LEN              16
 #define TAG_LEN              8
 #define SEQ_BLOCK            1000   // il contatore si salva in NVS ogni SEQ_BLOCK messaggi

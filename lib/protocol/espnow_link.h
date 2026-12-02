@@ -19,7 +19,7 @@ bool linkBegin();
 // Preleva un pacchetto ricevuto (riempito dal callback ESP-NOW). wait_ms = 0: non attende.
 bool linkReceive(RxPacket& p, uint32_t wait_ms = 0);
 
-// Invia a `mac`. Se il peer non è registrato lo aggiunge; oltre MAX_PEERS toglie il meno usato.
+// Invia a `mac`. Se il peer non è registrato lo aggiunge; oltre ESPNOW_PEERS toglie il meno usato.
 bool linkSend(const uint8_t mac[6], const uint8_t* data, size_t len);
 
 // Toglie un peer (per esempio dopo la rimozione di un nodo).

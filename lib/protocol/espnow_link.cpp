@@ -12,7 +12,7 @@ static QueueHandle_t rxQueue = nullptr;
 static std::atomic<uint32_t> rxDropped{0};
 
 struct PeerSlot { bool used; uint8_t mac[6]; uint32_t lastUse; };
-static PeerSlot peers[MAX_PEERS];
+static PeerSlot peers[ESPNOW_PEERS];
 
 // Gira nel task WiFi: copia e basta, l'elaborazione avviene in loop().
 static void onRecv(const esp_now_recv_info_t* info, const uint8_t* data, int len) {
@@ -44,7 +44,7 @@ bool linkReceive(RxPacket& p, uint32_t wait_ms) {
 }
 
 static int findSlot(const uint8_t mac[6]) {
-  for (int i = 0; i < MAX_PEERS; i++)
+  for (int i = 0; i < ESPNOW_PEERS; i++)
     if (peers[i].used && memcmp(peers[i].mac, mac, 6) == 0) return i;
   return -1;
 }
@@ -55,10 +55,10 @@ static bool ensurePeer(const uint8_t mac[6]) {
 
   // posto libero, altrimenti il meno usato di recente
   int victim = -1;
-  for (int k = 0; k < MAX_PEERS; k++) if (!peers[k].used) { victim = k; break; }
+  for (int k = 0; k < ESPNOW_PEERS; k++) if (!peers[k].used) { victim = k; break; }
   if (victim < 0) {
     victim = 0;
-    for (int k = 1; k < MAX_PEERS; k++)
+    for (int k = 1; k < ESPNOW_PEERS; k++)
       if ((int32_t)(peers[k].lastUse - peers[victim].lastUse) < 0) victim = k;
     esp_now_del_peer(peers[victim].mac);
     peers[victim].used = false;

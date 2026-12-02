@@ -10,7 +10,7 @@
 
 #define ULINK_ACK_TIMEOUT_MS 20
 #define ULINK_MAX_RETRIES    5
-#define ULINK_QUEUE_LEN      48
+#define ULINK_QUEUE_LEN      48   // lunghezza di serie della coda di invio
 #define ULINK_HDR            3
 #define ULINK_MAX_DATA       (UART_MAX_PAYLOAD - ULINK_HDR)
 #define ULINK_ACK_TYPE       0x00
@@ -21,7 +21,8 @@ class UartLink {
   typedef void (*Handler)(uint8_t type, const uint8_t* data, uint8_t len);
   struct Stats { uint32_t sent, retries, dropped, received, dups, overflow; };
 
-  void begin(HardwareSerial& s, int rxPin, int txPin, Handler h);
+  // queueLen (max 255): pacchetti in attesa di invio; la coda va in PSRAM se c'è.
+  void begin(HardwareSerial& s, int rxPin, int txPin, Handler h, uint8_t queueLen = ULINK_QUEUE_LEN);
   // Mette in coda un pacchetto. false = coda piena o dati troppo lunghi.
   bool send(uint8_t type, const void* data = nullptr, uint8_t len = 0);
   // Da chiamare spesso nel loop: legge, consegna, conferma, ritrasmette.
@@ -41,7 +42,8 @@ class UartLink {
   HardwareSerial* s_ = nullptr;
   Handler h_ = nullptr;
   UartFrameParser parser_;
-  Item q_[ULINK_QUEUE_LEN];
+  Item* q_ = nullptr;
+  uint8_t qLen_ = 0;
   uint8_t qHead_ = 0, qCount_ = 0;
   bool inFlight_ = false;
   uint8_t txSeq_ = 0, attempts_ = 0;

@@ -1,8 +1,15 @@
 #include "uart_link.h"
 #include <esp_random.h>
+#include <esp_heap_caps.h>
 #include <string.h>
 
-void UartLink::begin(HardwareSerial& s, int rxPin, int txPin, Handler h) {
+void UartLink::begin(HardwareSerial& s, int rxPin, int txPin, Handler h, uint8_t queueLen) {
+  q_ = (Item*)heap_caps_calloc(queueLen, sizeof(Item), MALLOC_CAP_SPIRAM);
+  if (!q_) {   // senza PSRAM: in RAM interna, non più di quella di serie
+    if (queueLen > ULINK_QUEUE_LEN) queueLen = ULINK_QUEUE_LEN;
+    q_ = (Item*)calloc(queueLen, sizeof(Item));
+  }
+  qLen_ = q_ ? queueLen : 0;
   s_ = &s;
   h_ = h;
   session_ = (uint16_t)esp_random();
@@ -12,8 +19,8 @@ void UartLink::begin(HardwareSerial& s, int rxPin, int txPin, Handler h) {
 
 bool UartLink::send(uint8_t type, const void* data, uint8_t len) {
   if (len > ULINK_MAX_DATA || type == ULINK_ACK_TYPE) return false;
-  if (qCount_ >= ULINK_QUEUE_LEN) { stats_.overflow++; return false; }
-  Item& it = q_[(qHead_ + qCount_) % ULINK_QUEUE_LEN];
+  if (qCount_ >= qLen_) { stats_.overflow++; return false; }
+  Item& it = q_[(qHead_ + qCount_) % qLen_];
   it.type = type;
   it.len = len;
   if (len) memcpy(it.data, data, len);
@@ -40,7 +47,7 @@ void UartLink::transmit() {
 
 void UartLink::popHead() {
   inFlight_ = false;
-  qHead_ = (qHead_ + 1) % ULINK_QUEUE_LEN;
+  qHead_ = (qHead_ + 1) % qLen_;
   qCount_--;
 }
 

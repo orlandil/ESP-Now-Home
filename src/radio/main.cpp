@@ -22,7 +22,9 @@
 
 static const char FW_ID[] = ENH_FW_ID("radio", 0, 0);
 
-#define TX_QUEUE_LEN 8
+#define TX_QUEUE_LEN 8        // messaggi in attesa per ogni nodo
+#define TX_POOL_LEN  64       // messaggi in attesa in tutto: posti comuni a tutti i nodi (60 code da 8 non stanno in RAM)
+#define TX_IN_FLIGHT 8        // nodi con un comando in volo insieme: oltre, la coda di invio di ESP-NOW si riempie
 #define SLEEPY_WINDOW_MS 80   // dopo un messaggio di un nodo a batteria: tempo per mandargli i comandi
 #define SLEEPY_MAX_WAKES 3    // risvegli senza ACK prima di dare il comando per perso
 #define SLEEPY_OTA_MS    2000 // nodo a batteria che si aggiorna: resta sveglio, si continua a mandare
@@ -33,6 +35,7 @@ struct QMsg {
   uint8_t  type;
   uint8_t  len;
   uint8_t  data[MAX_PAYLOAD];
+  int8_t   next;         // prossimo della stessa coda (o dei posti liberi), -1 = ultimo
 };
 
 struct Peer {
@@ -56,11 +59,13 @@ struct Peer {
   uint8_t  attempts;
   QMsg     cur;
   // coda dei messaggi in attesa
-  QMsg     q[TX_QUEUE_LEN];
-  uint8_t  qHead, qCount;
+  int8_t   qHead, qTail; // indici in pool, validi se qCount > 0
+  uint8_t  qCount;
 };
 
 static Peer peers[MAX_PEERS];
+static QMsg pool[TX_POOL_LEN];
+static int8_t poolFree = -1;   // primo posto libero
 static Preferences rxSeq;   // namespace "rxseq": chiave "n<id>" -> SeqRec
 static SeqCounter seqCounter;
 static UartLink rete;
@@ -137,13 +142,35 @@ static bool awake(const Peer& p) { return !p.sleepy || (int32_t)(p.awakeUntil - 
 // sempre, anche se la radio si è appena riavviata e non sa più che il nodo a batteria è sveglio.
 static bool otaFollowUp(const QMsg& m) { return m.type == MSG_OTA && m.data[0] != OTA_BEGIN; }
 
+static void poolBegin() {
+  for (int k = 0; k < TX_POOL_LEN; k++) pool[k].next = k + 1 < TX_POOL_LEN ? k + 1 : -1;
+  poolFree = 0;
+}
+
+// Toglie il primo messaggio dalla coda del nodo e rende libero il suo posto
+static void qPop(Peer& p) {
+  int8_t k = p.qHead;
+  p.qHead = pool[k].next;
+  p.qCount--;
+  pool[k].next = poolFree;
+  poolFree = k;
+}
+
+static int inFlight() {
+  int n = 0;
+  for (int i = 0; i < MAX_PEERS; i++) if (peers[i].busy && !peers[i].parked) n++;
+  return n;
+}
+
 static void pumpTx(int i) {
   Peer& p = peers[i];
   if (p.busy || p.qCount == 0) return;
-  if (!awake(p) && !otaFollowUp(p.q[p.qHead])) return;
-  p.cur = p.q[p.qHead];
-  p.qHead = (p.qHead + 1) % TX_QUEUE_LEN;
-  p.qCount--;
+  const QMsg& first = pool[p.qHead];
+  if (!awake(p) && !otaFollowUp(first)) return;
+  // chi dorme ascolta per pochi ms e un aggiornamento non deve rallentare: loro non aspettano il turno
+  if (!p.sleepy && first.type != MSG_OTA && inFlight() >= TX_IN_FLIGHT) return;
+  p.cur = first;
+  qPop(p);
   p.seq = seqCounter.next();
   p.len = protoBuild(p.buf, p.cur.type, p.id, p.seq, p.cur.data, p.cur.len, p.key, DIR_TO_NODE);
   if (!p.len) return;
@@ -287,6 +314,7 @@ static void handlePacket(RxPacket& p) {
 // Messaggi dall'ESP rete
 // ============================================================
 static void removePeer(int i) {
+  while (peers[i].qCount) qPop(peers[i]);
   linkRemovePeer(peers[i].mac);
   memset(&peers[i], 0, sizeof(Peer));
 }
@@ -295,8 +323,14 @@ static void enqueue(uint16_t id, uint16_t tag, uint8_t type, const uint8_t* data
   int i = findById(id);
   if (i < 0) { sendResult(id, tag, RES_UNKNOWN_ID); return; }
   Peer& p = peers[i];
-  if (p.qCount >= TX_QUEUE_LEN || len > MAX_PAYLOAD) { sendResult(id, tag, RES_QUEUE_FULL); return; }
-  QMsg& m = p.q[(p.qHead + p.qCount) % TX_QUEUE_LEN];
+  if (p.qCount >= TX_QUEUE_LEN || poolFree < 0 || len > MAX_PAYLOAD) { sendResult(id, tag, RES_QUEUE_FULL); return; }
+  int8_t k = poolFree;
+  QMsg& m = pool[k];
+  poolFree = m.next;
+  m.next = -1;
+  if (p.qCount) pool[p.qTail].next = k;
+  else p.qHead = k;
+  p.qTail = k;
   m.tag = tag;
   m.type = type;
   m.len = len;
@@ -455,6 +489,7 @@ void setup() {
   if (old.isKey("peers")) old.clear();
   old.end();
 
+  poolBegin();
   seqCounter.begin("radioseq");
   rxSeq.begin("rxseq", false);
   if (!linkBegin()) {

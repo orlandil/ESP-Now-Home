@@ -36,7 +36,7 @@ Nodi ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / HMI 
   Heartbeat ogni 60 s, offline dopo 3 mancati. Sensori a batteria: invio + deep sleep, comandi in coda.
   Messaggi: HELLO, PAIR_OK, CMD, STATE, ACK, HEARTBEAT.
 - **Cifratura**: AES-128 applicativa (chiave per nodo + contatore anti-replay), NON la cifratura nativa
-  ESP-NOW (limite 17 peer cifrati). Max 20 peer registrati: la radio li aggiunge/rimuove al volo.
+  ESP-NOW (limite 17 peer cifrati). Max 20 peer registrati in ESP-NOW: la radio li aggiunge/rimuove al volo.
 - **UART** (radio ⇄ rete): 921600 baud 8N1. Pacchetto: 0xAA, lunghezza, tipo, payload, CRC16. Ogni pacchetto confermato.
 - **WebSocket** (rete ⇄ browser/HMI): JSON, identico per web e HMI. Alla connessione snapshot completo, poi solo variazioni.
   Es: `{"cmd":"set","id":12,"on":true}` · `{"evt":"state","id":7,"temp":21.4,"hum":48}`. Accesso con PIN.
@@ -126,7 +126,7 @@ HMI e console seriale restano in italiano.
 - UART radio GPIO17 TX / GPIO16 RX ⇄ ESP rete (S3) GPIO18 RX / GPIO17 TX, GND comune (pin in `uart_msgs.h`).
   I pin stampati TX/RX (UART0) restano liberi per caricamento e log.
 - `UartLink` (`lib/protocol/uart_link.*`): payload = sessione (2 byte casuali per avvio) | seq | dati;
-  ACK tipo 0, ritrasmissione dopo 20 ms fino a 5 volte, un pacchetto in volo, coda di 48.
+  ACK tipo 0, ritrasmissione dopo 20 ms fino a 5 volte, un pacchetto in volo, coda di 48 (ESP rete: 250).
 - Messaggi in `uart_msgs.h`. La radio inoltra sempre HELLO, STATE nuovi, HEARTBEAT ed esiti dei comandi (U_RESULT con tag);
   la finestra di abbinamento, l'offline e i nomi li gestisce l'ESP rete.
 - ESP rete: registro in NVS (namespace "rete": id, MAC, chiave, tipo, canali, confermato, nome, stanza).
@@ -146,7 +146,7 @@ HMI e console seriale restano in italiano.
   Dopo un otafs la pagina va ricaricata nel browser.
 - Niente avviso "PIN predefinito" sulla pagina (tolto il 2026-11-26 su richiesta dell'utente). Il PIN usato da
   tools/ota.py: variabile ENH_PIN, altrimenti custom_ota_pin se presente, altrimenti il predefinito (vedi CLAUDE.local.md).
-- Accesso: PIN (predefinito 1234, 4-8 cifre) → token casuale salvato nel browser (max 8 in NVS); 5 errori = blocco 1 min.
+- Accesso: PIN (predefinito 1234, 4-8 cifre) → token casuale salvato nel browser (max 16 in NVS); 5 errori = blocco 1 min.
   Cambiare il PIN invalida tutti i token. Il protocollo WebSocket è descritto in testa a `src/rete/web.cpp`.
 
 ### Dettagli fissati nella fase 4
@@ -404,6 +404,34 @@ HMI e console seriale restano in italiano.
   "Rimuovi", perché wifiDevSendCmd azzerava l'id al CMD_UNPAIR e il dev_result veniva scartato. Ora l'id si azzera
   dopo la risposta.
 
+### Quanti dispositivi (2026-12-02, richiesto dall'utente: il più possibile, per non toccare più il software)
+- **60 dispositivi** (`MAX_PEERS`; erano 20), **8 dispositivi WiFi** collegati insieme (`MAX_WIFI_DEVS`; erano 4), **12
+  WebSocket** (`MAX_WS_CLIENTS`; erano 8: lwIP regge 16 collegamenti TCP in tutto), 16 browser ricordati (`MAX_SESSIONS`;
+  erano 8). `ESPNOW_PEERS` = 20 resta (limite di ESP-NOW: la radio scambia le schede registrate).
+- Registro in NVS a blocchi di 20 ("nodes", "nodes1", "nodes2"): il primo è identico al vecchio registro (nessuna
+  conversione), si scrivono solo i blocchi cambiati (CRC).
+- Radio: 64 posti in comune per i messaggi in attesa (max 8 per nodo) invece di una coda per nodo (meno RAM di prima con
+  20 nodi); al massimo 8 nodi con un comando in volo (esclusi nodi a batteria e OTA). Coda di invio UART dell'ESP rete
+  250 in PSRAM (due radioSync() completi), radio 48. Coda dello storico 256, stato per nodo in PSRAM.
+- Componente HMI: MAX_MESSAGE 64 KB (lo snapshot con 60 dispositivi si avvicina ai vecchi 32 KB): serve solo oltre ~45
+  dispositivi, lo compila l'utente da ESPHome. I nodi non vanno aggiornati. Radio ed ESP rete si aggiornano insieme.
+- Coda della radio provata sul PC. Caricato il 2026-12-02 (radio, ESP rete, pagina): i 7 dispositivi abbinati sono rimasti,
+  relè sul C3 comandato (27-127 ms), un cambio di stanza conservato dopo un riavvio, 8 WebSocket in più insieme a HMI e telecamera: nessuno
+  chiuso, heap libero ~123 KB. Non provabili: 60 nodi veri, i blocchi del registro dopo il primo; componente HMI non ancora ricompilato.
+
+### Telecamere di altri sistemi (2026-12-02, richiesto dall'utente: solo anteprima e diretta, YAML di HA non toccati)
+- `src/rete/camext.*`: elenco (max 8, NVS "camext", JSON) di nome, stanza, indirizzo della foto e della diretta (solo
+  http://, controllati). L'ESP rete tiene solo l'elenco; le immagini le legge **il browser**, solo con la pagina aperta.
+  Non sono dispositivi abbinati: nessun posto nel registro né WiFi, niente flash, archivio, movimento, automazioni, HMI, MQTT.
+- WebSocket `extcam` {id 0 = nuova, name, room, foto, live}, `extcam_del` {id}, evento `extcams` (anche nello snapshot).
+- Pagina: stessa scheda e stessa finestra delle nostre (`S.ext`, id negativi, `camNode()`), Impostazioni → Telecamere di
+  altri sistemi. Ridisegnare la pagina riusa le immagini già caricate (anche per le nostre); un'anteprima alla volta per
+  telecamera, ogni 15 s. Diretta senza il primo fotogramma entro 10 s → si torna alle foto (uno stream ESPHome occupato
+  accetta il collegamento e tace).
+- Provato il 2026-12-02 sulla pagina vera con le due telecamere ESPHome dell'utente (esp32_camera_web_server, 8081 foto,
+  8080 diretta): anteprime OK, diretta OK su una; sull'altra la diretta non risponde mai (forse occupata da un altro
+  spettatore). Una pagina di prova con indirizzo finto non può leggerle: Chromium blocca le richieste verso la rete di casa.
+
 ### Accesso remoto (2026-11-28)
 - **Scelta definitiva: Tailscale su Home Assistant** (provato dall'utente dal telefono il 2026-11-28: funziona).
   App Tailscale di HA: `advertise_routes: [192.168.1.0/24]` (prima era vuoto), `userspace_networking: false`,
@@ -432,7 +460,7 @@ HMI e console seriale restano in italiano.
 - `src/rete/storico.*`. Modulo: **microSD SPI a 3,3 V** (quello dell'utente, piedini 3V3 CS MOSI CLK MISO GND) su
   CS 10, MOSI 11, CLK 12, MISO 13, 20 MHz, FAT32. Non l'OpenLog (UART, solo scrittura: non rilegge i file per i
   grafici). Montaggio riprovato ogni 30 s (la scheda si cambia ad acceso); errore di scrittura → smontata, si riprova.
-- Scritture in un task FreeRTOS a parte (core 0, priorità 1) da una coda di 48 puntatori a righe in PSRAM: la SD può
+- Scritture in un task FreeRTOS a parte (core 0, priorità 1) da una coda di 256 puntatori a righe in PSRAM: la SD può
   fermarsi decine di ms e loop() deve continuare a confermare la UART della radio (20 ms × 5 tentativi). Coda piena →
   riga persa (contatore).
 - File (CSV, ";" e virgola decimale per Excel in italiano): `/storico/eventi/AAAA-MM.csv` (data ora;tipo;id;nome;testo),

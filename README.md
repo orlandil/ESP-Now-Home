@@ -129,7 +129,7 @@ data).
   board, history of measurements and events on microSD (charts and CSV), enclosure fan driven by the chip
   temperature, status LED. The page can be installed on a phone as an app.
 - **Cameras** (ESP32-S3-CAM): live view, periodic snapshots on microSD, archive, motion detection by comparing
-  snapshots, bursts.
+  snapshots, bursts. Cameras of other systems (e.g. ESPHome) can be shown on the page too: preview and live view.
 - **HMI**: external component for ESPHome (`hmi/` folder).
 - **Enclosures**, 3D-printable (`case/`, parametric OpenSCAD): main box for ESP rete, radio, fan and 18650 UPS;
   C3 node (USB and battery), motor node, S3 camera.

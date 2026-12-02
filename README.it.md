@@ -123,7 +123,7 @@ Le schermate si rifanno con `python3 tools/screenshot.py . docs/screenshot` (ESP
   le schede, storico di misure ed eventi su microSD (grafici e CSV), ventola della scatola comandata dalla
   temperatura del chip, LED di stato. La pagina si installa sul telefono come app.
 - **Telecamere** (ESP32-S3-CAM): diretta, foto periodiche su microSD, archivio, rilevamento del movimento confrontando
-  le foto, raffiche.
+  le foto, raffiche. La pagina può mostrare anche telecamere di altri sistemi (es. ESPHome): anteprima e diretta.
 - **HMI**: componente esterno per ESPHome (cartella `hmi/`).
 - **Contenitori** stampabili in 3D (`case/`, OpenSCAD parametrico): scatola principale per ESP rete, radio, ventola e
   UPS 18650; nodo C3 (USB e a batteria), nodo motore, telecamera S3.

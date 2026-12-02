@@ -575,6 +575,14 @@ Then it is added like the other devices (chapter 11). On the page: preview, **di
 LED) and **Archivio e impostazioni** (archive and settings: snapshots saved on the microSD, interval, motion
 detection with the area to watch).
 
+**Cameras of other systems** (for example ESPHome cameras already used by Home Assistant): *Settings → Cameras of other
+systems → Add camera*, with name, room, snapshot address and, if there is one, live view address. With ESPHome's
+`esp32_camera_web_server` they are usually `http://<camera IP>:8081/` (snapshot) and `http://<camera IP>:8080/` (stream).
+Nothing changes on the camera. You get the preview and the live view, not the flash, the archive or the motion
+detection. At most 8; they do not count among the devices. The images are read by the browser, only while the page is
+open. If the live view does not start within 10 seconds (often someone else is watching it), the page goes back to
+snapshots. These cameras often have no password: never open their ports on the router.
+
 ## 11. Adding a device
 
 1. On the page press **+** (**Aggiungi dispositivo**, add device): the search stays open for **60 seconds**.
@@ -586,6 +594,10 @@ Devices switched on outside the 60 seconds are ignored (nobody can add themselve
 
 **Removing**: **⋯** on the device → **Rimuovi dispositivo** (remove device; tap twice to confirm).
 A battery node must then be reset by hand (RESET + BOOT 5 s) before it can be paired again.
+
+**How many**: up to **60 devices** in all. Of these, at most **8 WiFi devices** (cameras and HMI panel relays) connected
+together. At most **12 connections** open at once to the ESP rete (pages, phones, panels, cameras). A node with several
+relays or sensors counts as one.
 
 ## 12. The web page and the phone app
 
@@ -781,7 +793,7 @@ The system works only inside the home: there is no cloud and no account, and not
 |---|---|
 | Radio (nodes ⇄ ESP radio) | every message after pairing is encrypted and authenticated with **AES-128-GCM**, with a **key of its own for each node**. A neighbour with an ESP32 can neither read the messages nor send fake commands. A **counter** that is never reused, not even after a power cut, rejects recorded messages sent again (*replay*) |
 | Pairing | a new device is accepted only during the **60 s** after **Aggiungi dispositivo** (add device), and only after you confirm it on the page or the HMI |
-| Web page, app, HMI | access with the **PIN**; the browser then keeps a random token (64 bits from the chip's hardware generator; at most 8 remembered devices). **5 wrong PINs = 1 minute lock-out**, for the page and the OTA alike. Changing the PIN logs out every device that was remembered |
+| Web page, app, HMI | access with the **PIN**; the browser then keeps a random token (64 bits from the chip's hardware generator; at most 16 remembered devices). **5 wrong PINs = 1 minute lock-out**, for the page and the OTA alike. Changing the PIN logs out every device that was remembered |
 | WiFi devices (HMI relay, cameras) | they can send commands only with the PIN or with the key received at pairing; otherwise they can only show up as "found" during the 60 s search |
 | Cameras | photos, live view and archive require the camera's key, set by the ESP rete at pairing |
 | Alexa | off by default; when it is on, it answers only the Echo devices linked during the 5-minute **Collega un Echo** window (the others get an error) |

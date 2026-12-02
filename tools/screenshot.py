@@ -38,6 +38,7 @@ snapshot = dict(evt="snapshot", nodes=nodes,
   casa=dict(label="Bologna", lat=44.494, lon=11.343, timeOk=True, now=NOW, sunrise="07:22", sunset="16:41", auto=True),
   script=dict(attivo=True, salvato=True),
   alexa=dict(on=True, echos=["192.168.1.60"]),
+  extcams=[dict(id=1, name="Telecamera giardino", room="Esterno", foto="http://192.168.1.52:8081/", live="http://192.168.1.52:8080/")],
   fan=dict(temp=48.3, on=False, mode="auto", onC=55, offC=47, pin=21),
   sd=dict(ok=True, tipo="SDHC/SDXC", schedaMb=31914, mb=31880, liberiMb=31402, dal="2026-06-02", dalMese="2026-05", scritte=148230, persi=0,
           copiaScript=dt.datetime.fromtimestamp(NOW - 86400 * 2).strftime("%Y-%m-%d 18:42:05")))
@@ -154,6 +155,13 @@ def ws_handler(ws):
         elif c.get("cmd") == "set":      # relè: applica e rimanda il nodo (per la GIF del README)
             n = next(x for x in nodes if x["id"] == c["id"]); n["on"][c.get("ch", 0)] = bool(c.get("on"))
             ws.send(json.dumps(dict(evt="node", node=n)))
+        elif c.get("cmd") in ("extcam", "extcam_del"):   # telecamere di altri sistemi
+            ext = snapshot["extcams"]
+            if c["cmd"] == "extcam_del": ext[:] = [x for x in ext if x["id"] != c["id"]]
+            else:
+                i = c["id"] or max([x["id"] for x in ext] or [0]) + 1
+                ext[:] = [x for x in ext if x["id"] != i] + [dict(id=i, name=c["name"], room=c["room"], foto=c["foto"], live=c["live"])]
+            ws.send(json.dumps(dict(evt="extcams", extcams=ext)))
         elif c.get("cmd") == "thermo":   # termostato: applica il comando e rimanda il nodo
             n = next(x for x in nodes if x["id"] == c["id"]); t = n["thermo"]
             for k in ("mode", "set", "hyst", "cool", "src", "kind"):
@@ -169,6 +177,8 @@ def new_page(b, scheme, phone):
     p = ctx.new_page()
     p.route(BASE + "/**", static)
     p.route("http://192.168.1.51/**", lambda r: r.fulfill(status=200, content_type="image/jpeg", body=JPG))
+    p.route("http://192.168.1.52:8081/**", lambda r: r.fulfill(status=200, content_type="image/jpeg", body=JPG))
+    p.route("http://192.168.1.52:8080/**", lambda r: r.fulfill(status=200, content_type="image/jpeg", body=JPG))
     p.route("http://192.168.1.51:81/**", lambda r: r.fulfill(status=200, content_type="image/jpeg", body=JPG))
     p.route_web_socket(BASE.replace("http", "ws") + "/ws", ws_handler)
     return p
@@ -191,7 +201,7 @@ with sync_playwright() as pw:
         if scheme == "light":
             p.click("#addBtn"); p.wait_for_selector("#pairDlg[open]"); snap(p, "pc-aggiungi.png")
             p.keyboard.press("Escape")
-            p.click("button.camthumb"); p.wait_for_selector("dialog[open]"); snap(p, "pc-telecamera.png")
+            p.click("button.camthumb[data-id=\"8\"]"); p.wait_for_selector("dialog[open]"); snap(p, "pc-telecamera.png")
             p.keyboard.press("Escape")
         else:
             p.click("#autoBtn"); p.wait_for_selector("#autoDlg[open]"); p.wait_for_timeout(500); snap(p, "pc-automazioni-scuro.png")

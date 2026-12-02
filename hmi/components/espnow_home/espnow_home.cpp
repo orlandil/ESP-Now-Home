@@ -45,7 +45,7 @@ static const uint32_t MDNS_TIMEOUT_MS = 3000;
 static const uint32_t PING_MS = 30000;
 static const uint32_t RX_TIMEOUT_MS = 75000;       // niente dall'ESP rete (neanche il pong): si ricollega
 static const uint32_t HEARTBEAT_MS = 60000;
-static const size_t MAX_MESSAGE = 32768;
+static const size_t MAX_MESSAGE = 65536;  // snapshot con 60 dispositivi
 static const char *const PREFIX = "ESP \xC2\xB7 ";  // "ESP · " davanti ai nomi negli elenchi degli slot
 
 static std::string b64(const uint8_t *in, size_t len) {

@@ -1,6 +1,7 @@
 #include "core.h"
 #include <Preferences.h>
 #include <esp_random.h>
+#include <esp_rom_crc.h>
 #include <stdarg.h>
 #include "espnow_link.h"  // macStr()
 #include "uart_link.h"
@@ -50,7 +51,33 @@ void notify(bool error, const char* fmt, ...) {
 // ============================================================
 // Registro
 // ============================================================
-static void saveNodes() { prefs.putBytes("nodes", nodes, sizeof(nodes)); }
+// In NVS a blocchi di 20 posti: "nodes", "nodes1", "nodes2". Il primo è uguale al registro di quando i posti erano 20
+// (nessuna conversione) e si riscrive solo il blocco cambiato (la NVS è di 20 KB e tiene il vecchio finché scrive il nuovo).
+#define REG_BLOCK 20
+#define REG_BLOCKS (MAX_PEERS / REG_BLOCK)
+static_assert(MAX_PEERS % REG_BLOCK == 0, "MAX_PEERS deve essere un multiplo di REG_BLOCK");
+static uint32_t regCrc[REG_BLOCKS];   // di ciò che è salvato
+
+static const char* regKey(int b) {
+  static char k[8];
+  if (b) snprintf(k, sizeof(k), "nodes%d", b);
+  else strcpy(k, "nodes");
+  return k;
+}
+
+static uint32_t regBlockCrc(int b) {
+  return esp_rom_crc32_le(0, (const uint8_t*)&nodes[b * REG_BLOCK], sizeof(Node) * REG_BLOCK);
+}
+
+static void saveNodes() {
+  const size_t size = sizeof(Node) * REG_BLOCK;
+  for (int b = 0; b < REG_BLOCKS; b++) {
+    uint32_t crc = regBlockCrc(b);
+    if (crc == regCrc[b]) continue;
+    if (prefs.putBytes(regKey(b), &nodes[b * REG_BLOCK], size) == size) regCrc[b] = crc;
+    else notify(true, "Registro non salvato: memoria piena");
+  }
+}
 
 // Registro delle fasi 2-3 (senza caps): si converte al primo avvio
 struct NodeV1 {
@@ -60,13 +87,18 @@ struct NodeV1 {
 
 static void loadNodes() {
   memset(nodes, 0, sizeof(nodes));
+  const size_t size = sizeof(Node) * REG_BLOCK;
+  for (int b = 0; b < REG_BLOCKS; b++) {
+    regCrc[b] = regBlockCrc(b);   // blocco vuoto: non si scrive finché non serve
+    if (prefs.getBytesLength(regKey(b)) != size) continue;
+    prefs.getBytes(regKey(b), &nodes[b * REG_BLOCK], size);
+    regCrc[b] = regBlockCrc(b);
+  }
   size_t len = prefs.getBytesLength("nodes");
-  if (len == sizeof(nodes)) {
-    prefs.getBytes("nodes", nodes, sizeof(nodes));
-  } else if (len == sizeof(NodeV1) * MAX_PEERS) {
-    NodeV1* old = (NodeV1*)calloc(MAX_PEERS, sizeof(NodeV1));
+  if (len == sizeof(NodeV1) * REG_BLOCK) {
+    NodeV1* old = (NodeV1*)calloc(REG_BLOCK, sizeof(NodeV1));
     prefs.getBytes("nodes", old, len);
-    for (int i = 0; i < MAX_PEERS; i++) {
+    for (int i = 0; i < REG_BLOCK; i++) {
       Node& n = nodes[i];
       n.id = old[i].id;
       memcpy(n.mac, old[i].mac, 6);
@@ -636,7 +668,10 @@ static void onResult(const UResult& r) {  // (dichiarata più in alto)
       break;
     case RES_UNKNOWN_ID:
       Serial.printf("[nodo %u %s] la radio non lo conosce: risincronizzo\n", r.id, name);
-      radioSync();
+      {
+        static uint32_t last = 0;   // più comandi rifiutati insieme: una risincronizzazione basta
+        if (!last || millis() - last > 2000) { last = millis(); radioSync(); }
+      }
       break;
   }
 }
@@ -835,7 +870,7 @@ void radioPrintStats() {
 void coreBegin() {
   prefs.begin("rete", false);
   loadNodes();
-  radio.begin(Serial1, RETE_UART_RX_PIN, RETE_UART_TX_PIN, onUart);
+  radio.begin(Serial1, RETE_UART_RX_PIN, RETE_UART_TX_PIN, onUart, 250);  // due radioSync() di 60 nodi (in PSRAM)
   radioSync();  // se la radio è già accesa; altrimenti lo rifà al suo U_READY
   radio.send(U_WHO);  // la radio si presenta (MAC) anche se era già accesa
 }

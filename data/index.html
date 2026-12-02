@@ -337,6 +337,17 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
   <p class="muted" id="camNote"></p>
 </div></dialog>
 
+<!-- Telecamera di un altro sistema (camext.h): aggiungi / modifica -->
+<dialog id="extDlg"><form class="dlg" id="extForm">
+  <h3><span>Telecamera di un altro sistema</span> <button type="button" data-close aria-label="Chiudi">×</button></h3>
+  <label>Nome <input id="extName" maxlength="23" required></label>
+  <label>Stanza <input id="extRoom" maxlength="15" list="roomList" placeholder="es. Sala"></label>
+  <label>Indirizzo della foto <input id="extFoto" maxlength="99" required autocomplete="off" inputmode="url" placeholder="http://192.168.1.50:8081/"></label>
+  <label>Indirizzo della diretta (facoltativo) <input id="extLive" maxlength="99" autocomplete="off" inputmode="url" placeholder="http://192.168.1.50:8080/"></label>
+  <button class="btn primary" type="submit">Salva</button>
+  <button class="btn danger" type="button" id="extDel">Togli telecamera</button>
+</form></dialog>
+
 <!-- Storico delle misure di un dispositivo (file della microSD) -->
 <dialog id="chartDlg"><div class="dlg">
   <h3><span id="chartTitle">Storico</span> <button data-close aria-label="Chiudi">×</button></h3>
@@ -541,6 +552,12 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     </div>
   </section>
   <section class="sect">
+    <h4>Telecamere di altri sistemi</h4>
+    <p class="muted">Anteprima e diretta di telecamere già in rete (per esempio ESPHome con esp32_camera_web_server). Le legge il browser, solo con la pagina aperta.</p>
+    <div class="list" id="extList"></div>
+    <button class="btn" type="button" data-act="extadd">Aggiungi telecamera</button>
+  </section>
+  <section class="sect">
     <h4>MQTT</h4>
     <form id="mqttForm" class="dlg" style="padding:0">
       <label class="check"><input type="checkbox" id="mqttOn"> Usa MQTT (Home Assistant, Node-RED, openHAB…)</label>
@@ -625,6 +642,12 @@ const EN = {
   "Lenta": "Slow", "Media": "Medium", "Normale": "Normal", "Veloce": "Fast", "Massima": "Maximum",
   "Ripristina la taratura di fabbrica": "Restore factory calibration", "Salva": "Save", "Rimuovi dispositivo": "Remove device",
   "Tocca di nuovo per rimuovere (andrà riabbinato)": "Tap again to remove (it will have to be paired again)",
+  "Telecamera di un altro sistema": "Camera of another system", "Telecamere di altri sistemi": "Cameras of other systems",
+  "Indirizzo della foto": "Snapshot address", "Indirizzo della diretta (facoltativo)": "Live view address (optional)",
+  "Togli telecamera": "Remove camera", "Aggiungi telecamera": "Add camera", "Tocca di nuovo per togliere": "Tap again to remove",
+  "Anteprima e diretta di telecamere già in rete (per esempio ESPHome con esp32_camera_web_server). Le legge il browser, solo con la pagina aperta.":
+    "Preview and live view of cameras already on the network (for example ESPHome with esp32_camera_web_server). The browser reads them, only while the page is open.",
+  "Non raggiungibile": "Not reachable", "Altro sistema": "Other system", "Collegamento alla diretta…": "Connecting to the live view…",
   "Telecamera": "Camera", "Diretta": "Live", "Ferma diretta": "Stop live", "Archivio e impostazioni ›": "Archive and settings ›",
   "Diretta non disponibile: forse la sta già guardando qualcun altro": "Live view not available: maybe someone else is already watching",
   "Verifica": "Check", "Salva e attiva": "Save and run", "Annulla modifiche": "Discard changes",
@@ -840,6 +863,7 @@ const SRV = [
   [/^Coda verso la radio piena: comando non inviato$/, "Queue to the radio full: command not sent"],
   [/^Finestra di abbinamento chiusa: riaprila$/, "Pairing window closed: open it again"],
   [/^Dispositivo non valido$/, "Invalid device"],
+  [/^Registro non salvato: memoria piena$/, "Registry not saved: memory full"],
   [/^Registro pieno \(massimo (\d+) dispositivi\)$/, "Registry full (at most $1 devices)"],
   [/^(.*) rimosso\. Per riabbinarlo resetta il sensore: .*/, "$1 removed. To pair it again reset the sensor: press RESET and right after hold BOOT for 5 s"],
   [/^(.*) rimosso, ma non ha risposto: resettalo a mano \(tasto 5 s\)$/, "$1 removed, but it did not answer: reset it by hand (button 5 s)"],
@@ -849,6 +873,11 @@ const SRV = [
   [/^(.*): comando rifiutato \(codice (\d+)\)$/, "$1: command refused (code $2)"],
   [/^(.*): troppi comandi in coda$/, "$1: too many queued commands"],
   [/^(.*) non risponde$/, "$1 does not answer"],
+  // telecamere di altri sistemi (camext.cpp)
+  [/^Telecamera: manca il nome$/, "Camera: the name is missing"], [/^Telecamera salvata$/, "Camera saved"], [/^Telecamera tolta$/, "Camera removed"],
+  [/^Telecamera: indirizzo non valido \((?:es\. )?(.*)\)$/, "Camera: invalid address (e.g. $1)"],
+  [/^Telecamera non trovata$/, "Camera not found"], [/^Telecamere: elenco pieno \(massimo (\d+)\)$/, "Cameras: list full (at most $1)"],
+  [/^Telecamera non salvata: memoria piena$/, "Camera not saved: memory full"],
   // storico (storico.cpp, eventi)
   [/^non risponde$/, "does not answer"],
   [/^Automazioni disattivate: l'ESP rete si è bloccata più volte$/, "Automations disabled: the ESP rete crashed several times"],
@@ -871,7 +900,7 @@ function tr(s) {
   return s;
 }
 // testi fissi dell'HTML: si ricorda l'originale italiano di ogni testo e attributo, così si torna indietro
-const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#banners,#toasts,#pairBody,#casaProv,#charts,#evList,#sdInfo";
+const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#banners,#toasts,#pairBody,#casaProv,#charts,#evList,#sdInfo,#extList";
 function translateStatic() {
   document.documentElement.lang = LANG;
   document.title = T("Casa");
@@ -891,7 +920,7 @@ function translateStatic() {
   });
 }
 
-const S = { nodes: new Map(), pair: {open:false,left:0,found:[]}, wifi: {}, ota: {}, casa: {}, fan: {}, mqtt: {}, script: {}, alexa: {}, sd: {}, defaultPin: false, connected: false, authed: false };
+const S = { nodes: new Map(), pair: {open:false,left:0,found:[]}, wifi: {}, ota: {}, casa: {}, fan: {}, mqtt: {}, ext: [], script: {}, alexa: {}, sd: {}, defaultPin: false, connected: false, authed: false };
 let ws, pairTimer, pairDeadline = 0, editId = 0, acceptN = -1, otaXhr = null;
 const pending = new Map();   // "id/ch" -> timeout
 
@@ -963,7 +992,7 @@ const handlers = {
   snapshot(m) {
     S.nodes.clear();
     m.nodes.forEach(n => { n._t = Date.now(); S.nodes.set(n.id, n); });
-    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.mqtt = m.mqtt || {}; S.sd = m.sd || {};
+    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.mqtt = m.mqtt || {}; S.ext = m.extcams || []; S.sd = m.sd || {};
     pairDeadline = Date.now() + S.pair.left * 1000;
     renderAll();
     // primo avvio senza WiFi: impostazioni subito aperte
@@ -995,6 +1024,7 @@ const handlers = {
   ota(m) { S.ota = m.ota || {}; renderOta(); renderBanners(); },
   casa(m) { S.casa = m.casa || {}; renderCasa(); renderBanners(); },
   fan(m) { S.fan = m.fan || {}; renderFan(); },
+  extcams(m) { S.ext = m.extcams || []; renderRooms(); renderExt(); },
   mqtt(m) { S.mqtt = m.mqtt || {}; renderMqtt(); },
   alexa(m) { S.alexa = m.alexa || {}; alexaDeadline = Date.now() + (S.alexa.link || 0) * 1000; renderAlexa(); },
   script(m) { S.script = m.script || {}; renderBanners(); if ($("#autoDlg").open) autoShowState(); },
@@ -1065,18 +1095,38 @@ function renderRooms() {
     if (!rooms.has(r)) rooms.set(r, []);
     rooms.get(r).push(n);
   }
+  for (const c of S.ext) {   // telecamere di altri sistemi: stesse schede, id negativo
+    const r = c.room || "";
+    if (!rooms.has(r)) rooms.set(r, []);
+    rooms.get(r).push({...c, id: -c.id, ext: true});
+  }
   const names = [...rooms.keys()].sort((a, b) => (a === "") - (b === "") || a.localeCompare(b, "it"));
   $("#roomList").innerHTML = names.filter(Boolean).map(r => `<option value="${esc(r)}">`).join("");
 
-  if (!S.nodes.size) {
+  if (!S.nodes.size && !S.ext.length) {
     $("#rooms").innerHTML = `<div class="empty"><p>${T("Nessun dispositivo.")}</p>
       <button class="btn primary" data-act="add">${T("Aggiungi il primo")}</button></div>`;
     return;
   }
+  // le foto già caricate si riusano: ridisegnare la pagina non deve chiederne di nuove alle telecamere
+  const oldImg = new Map([...document.querySelectorAll("img[data-cam]")].map(i => [i.dataset.cam + " " + i.dataset.u, i]));
   $("#rooms").innerHTML = names.map(r => {
     const list = rooms.get(r).sort((a, b) => a.name.localeCompare(b.name, "it"));
-    return `<h2>${esc(r || T("Senza stanza"))}</h2><div class="grid">${list.map(card).join("")}</div>`;
+    return `<h2>${esc(r || T("Senza stanza"))}</h2><div class="grid">${list.map(n => n.ext ? extCard(n) : card(n)).join("")}</div>`;
   }).join("");
+  document.querySelectorAll("img[data-cam]").forEach(i => {
+    const o = oldImg.get(i.dataset.cam + " " + i.dataset.u);
+    if (o) i.replaceWith(o); else i.src = camUrl(camNode(+i.dataset.cam), "/foto.jpg", Date.now());
+  });
+}
+
+function extCard(n) {
+  const bad = extBad.has(n.id);
+  return `<div class="card">
+    <div class="card-top"><div class="card-name">${esc(n.name)}</div>
+      <button class="more" data-act="extedit" data-id="${n.id}" aria-label="${T("Modifica {0}", esc(n.name))}">⋯</button></div>
+    <div class="status ${bad ? "bad" : ""}" data-extst="${n.id}">${T(bad ? "Non raggiungibile" : "Altro sistema")}</div>
+    <button class="camthumb" data-act="cam" data-id="${n.id}" aria-label="${T("Apri {0}", esc(n.name))}"><img data-cam="${n.id}" data-u="${esc(camUrl(n, "/foto.jpg"))}" alt=""></button></div>`;
 }
 
 function card(n) {
@@ -1148,7 +1198,7 @@ function card(n) {
     }
   } else if (n.typeId === 5) {
     body = n.ip && n.camKey
-      ? `<button class="camthumb" data-act="cam" data-id="${n.id}" aria-label="${T("Apri {0}", esc(n.name))}"><img data-cam="${n.id}" alt="" src="${camUrl(n, "/foto.jpg", camT)}"></button>`
+      ? `<button class="camthumb" data-act="cam" data-id="${n.id}" aria-label="${T("Apri {0}", esc(n.name))}"><img data-cam="${n.id}" data-u="${esc(camUrl(n, "/foto.jpg"))}" alt=""></button>`
       : `<div class="status">${T("In attesa del collegamento")}</div>`;
     if (n.active != null)
       body += `<div class="binary ${n.active ? "on" : ""}" style="margin-top:8px"><span>${T(n.active ? "Movimento" : "Nessun movimento")}</span><small>${since(n.since + (Date.now() - n._t) / 1000)}</small></div>`;
@@ -1382,7 +1432,7 @@ $("#removeBtn").onclick = () => {
 };
 
 // ---------------- Impostazioni ----------------
-function openSettings() { renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillMqtt(); fillOtaDevices(); renderOta(); $("#netList").innerHTML = ""; $("#setDlg").showModal(); }
+function openSettings() { renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillMqtt(); renderExt(); fillOtaDevices(); renderOta(); $("#netList").innerHTML = ""; $("#setDlg").showModal(); }
 function renderWifi() {
   const w = S.wifi;
   if (!w) return;
@@ -1610,40 +1660,63 @@ $("#otaAbort").onclick = () => send({cmd:"ota_abort"});
 
 // ---------------- Telecamere ----------------
 // Foto e diretta arrivano direttamente dalla telecamera; l'ESP rete dà solo indirizzo e chiave (a chi ha il PIN)
-let camT = Date.now(), camId = 0, camLive = false, camFlash = false, camTimer = 0;
+// Telecamere di altri sistemi (S.ext): id negativo, indirizzi completi in foto / live, niente flash né archivio
+const extBad = new Set();   // id (negativi) la cui ultima foto non è arrivata
+const camNode = id => id < 0 ? S.ext.find(c => c.id === -id) : S.nodes.get(id);
+let camWait = 0, camId = 0, camLive = false, camFlash = false, camTimer = 0;
 function camUrl(n, path, t) {
+  if (n.foto) {
+    const u = path === "/stream" ? n.live : n.foto;
+    return t ? u + (u.includes("?") ? "&" : "?") + "t=" + t : u;
+  }
   const port = path === "/stream" ? ":81" : "";
   return `http://${n.ip}${port}${path}?k=${encodeURIComponent(n.camKey)}${t ? "&t=" + t : ""}`;
 }
 function openCam(id) {
-  const n = S.nodes.get(id);
-  if (!n || !n.ip) return;
+  const n = camNode(id);
+  if (!n || !(n.ip || n.foto)) return;
   camId = id; camFlash = false;
+  $("#camFlash").classList.toggle("hidden", !!n.foto);
+  $("#camArch").classList.toggle("hidden", !!n.foto);
+  $("#camLive").classList.toggle("hidden", !!n.foto && !n.live);
   $("#camTitle").textContent = n.name;
-  $("#camArch").href = `http://${n.ip}/?k=${encodeURIComponent(n.camKey)}&lang=${LANG}`;
+  if (!n.foto) $("#camArch").href = `http://${n.ip}/?k=${encodeURIComponent(n.camKey)}&lang=${LANG}`;
   $("#camFlash").classList.remove("on");
   $("#camNote").textContent = "";
   $("#camDlg").showModal();  // prima di setCamLive: camSnap() chiede la foto solo con la finestra aperta
   setCamLive(false);
 }
 function camSnap() {
-  const n = S.nodes.get(camId);
+  const n = camNode(camId);
   if (!n || camLive || !$("#camDlg").open) return;
   const i = $("#camImg");
   i.onload = i.onerror = () => { camTimer = setTimeout(camSnap, 2000); };
   i.src = camUrl(n, "/foto.jpg", Date.now());
 }
 function setCamLive(on) {
-  const n = S.nodes.get(camId);
-  camLive = on; clearTimeout(camTimer);
+  const n = camNode(camId);
+  camLive = on; clearTimeout(camTimer); clearTimeout(camWait);
   $("#camLive").classList.toggle("on", on);
   $("#camLive").textContent = T(on ? "Ferma diretta" : "Diretta");
-  const i = $("#camImg");
+  let i = $("#camImg");
+  i.onload = i.onerror = null;
   if (on && n) {
-    i.onload = null;
-    i.onerror = () => { setCamLive(false); $("#camNote").textContent = T("Diretta non disponibile: forse la sta già guardando qualcun altro"); };
-    i.src = camUrl(n, "/stream");
-  } else { i.src = ""; camSnap(); }
+    const ko = () => { setCamLive(false); $("#camNote").textContent = T("Diretta non disponibile: forse la sta già guardando qualcun altro"); };
+    i.src = "";
+    const j = i.cloneNode();   // immagine nuova: la sua larghezza dice se è arrivato il primo fotogramma
+    j.removeAttribute("src");
+    i.replaceWith(j);
+    j.onerror = ko;
+    j.src = camUrl(n, "/stream");
+    $("#camNote").textContent = T("Collegamento alla diretta…");
+    // una telecamera occupata può accettare il collegamento e non mandare niente: dopo 10 s si torna alle foto
+    let k = 0;
+    const check = () => {
+      if (j.naturalWidth) { $("#camNote").textContent = ""; return; }
+      if (++k >= 20) ko(); else camWait = setTimeout(check, 500);
+    };
+    camWait = setTimeout(check, 500);
+  } else { $("#camNote").textContent = ""; i.src = ""; camSnap(); }
 }
 $("#camLive").onclick = () => setCamLive(!camLive);
 $("#camFlash").onclick = () => {
@@ -1654,7 +1727,8 @@ $("#camFlash").onclick = () => {
   fetch(camUrl(n, "/api/flash") + "&on=" + (camFlash ? 1 : 0)).catch(() => {});
 };
 $("#camDlg").addEventListener("close", () => {
-  clearTimeout(camTimer); camLive = false; $("#camImg").src = "";
+  clearTimeout(camTimer); clearTimeout(camWait); camLive = false;
+  const im = $("#camImg"); im.onload = im.onerror = null; im.src = "";
   const n = S.nodes.get(camId);
   if (camFlash && n) fetch(camUrl(n, "/api/flash") + "&on=0").catch(() => {});
   camFlash = false;
@@ -1662,12 +1736,46 @@ $("#camDlg").addEventListener("close", () => {
 // anteprime nelle schede: una foto nuova ogni 15 s (non con una finestra aperta)
 setInterval(() => {
   if (!S.authed || document.querySelector("dialog[open]") || document.hidden) return;
-  camT = Date.now();
   document.querySelectorAll("img[data-cam]").forEach(img => {
-    const n = S.nodes.get(+img.dataset.cam);
-    if (n && n.ip) img.src = camUrl(n, "/foto.jpg", camT);
+    const n = camNode(+img.dataset.cam);
+    if (n && (n.ip || n.foto) && img.complete) img.src = camUrl(n, "/foto.jpg", Date.now());   // una foto alla volta per telecamera
   });
 }, 15000);
+// telecamere di altri sistemi: raggiungibili o no, dall'ultima anteprima
+for (const ev of ["load", "error"]) document.addEventListener(ev, e => {
+  const id = +(e.target.dataset?.cam || 0);
+  if (id >= 0) return;
+  if (ev === "error") extBad.add(id); else extBad.delete(id);
+  const s = document.querySelector(`[data-extst="${id}"]`);
+  if (s) { s.textContent = T(ev === "error" ? "Non raggiungibile" : "Altro sistema"); s.classList.toggle("bad", ev === "error"); }
+}, true);
+let extId = 0;
+function renderExt() {
+  $("#extList").innerHTML = S.ext.map(c => `<button class="item" type="button" data-act="extedit" data-id="${-c.id}">
+    <span class="grow">${esc(c.name)}<small>${esc(c.room || T("Senza stanza"))}</small></span><span>⋯</span></button>`).join("");
+}
+function openExt(id) {   // 0 = nuova
+  const c = id ? camNode(id) : {};
+  if (!c) return;
+  extId = -id;
+  $("#extName").value = c.name || ""; $("#extRoom").value = c.room || "";
+  $("#extFoto").value = c.foto || ""; $("#extLive").value = c.live || "";
+  const b = $("#extDel");
+  b.classList.toggle("hidden", !id); delete b.dataset.armed; b.textContent = T("Togli telecamera");
+  $("#extDlg").showModal();
+}
+$("#extForm").onsubmit = e => {
+  e.preventDefault();
+  send({cmd: "extcam", id: extId, name: $("#extName").value.trim(), room: $("#extRoom").value.trim(),
+    foto: $("#extFoto").value.trim(), live: $("#extLive").value.trim()});
+  $("#extDlg").close();
+};
+$("#extDel").onclick = () => {
+  const b = $("#extDel");
+  if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = T("Tocca di nuovo per togliere"); return; }
+  send({cmd: "extcam_del", id: extId});
+  $("#extDlg").close();
+};
 
 // ---------------- Automazioni della pagina ----------------
 let autoOrig = "", autoErrLine = 0;
@@ -2131,6 +2239,8 @@ document.addEventListener("click", e => {
     case "calib": send({cmd: "calib", id: editId, what: el.dataset.what}); break;
     case "edit": openEdit(id); break;
     case "cam": openCam(id); break;
+    case "extadd": openExt(0); break;
+    case "extedit": openExt(id); break;
     case "chart": openChart(id); break;
     case "add": openPair(); break;
     case "settings": openSettings(); break;
@@ -2162,7 +2272,7 @@ function applyLang() {
   const p0 = $("#casaProv").options[0]; if (p0) p0.textContent = T("— scegli —");
   renderBanners();
   if (!S.authed) return;
-  renderRooms(); renderPair(); renderWifi(); renderOta(); renderCasa(); renderFan(); renderMqtt(); renderAlexa(); fillOtaDevices();
+  renderRooms(); renderPair(); renderWifi(); renderOta(); renderCasa(); renderFan(); renderMqtt(); renderExt(); renderAlexa(); fillOtaDevices();
   const n = S.nodes.get(editId);
   if (n && $("#editDlg").open) { fillEditInfo(n); if (!$("#removeBtn").dataset.armed) $("#removeBtn").textContent = T("Rimuovi dispositivo"); }
   if ($("#autoDlg").open) autoShowState();

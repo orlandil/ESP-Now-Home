@@ -567,6 +567,14 @@ Poi si aggiunge come gli altri dispositivi (capitolo 11). Sulla pagina: anteprim
 e **Archivio e impostazioni** (foto salvate sulla microSD, intervallo, rilevamento del movimento con la zona da
 controllare).
 
+**Telecamere di altri sistemi** (per esempio telecamere ESPHome già usate da Home Assistant): *Impostazioni → Telecamere
+di altri sistemi → Aggiungi telecamera*, con nome, stanza, indirizzo della foto e, se c'è, della diretta. Con
+`esp32_camera_web_server` di ESPHome di solito sono `http://<IP della telecamera>:8081/` (foto) e
+`http://<IP della telecamera>:8080/` (diretta). Sulla telecamera non cambia niente. Si hanno anteprima e diretta, non il
+flash, l'archivio o il rilevamento del movimento. Al massimo 8; non contano tra i dispositivi. Le immagini le legge il
+browser, solo con la pagina aperta. Se la diretta non parte entro 10 secondi (spesso la sta guardando qualcun altro) si
+torna alle foto. Queste telecamere spesso non hanno password: non aprire mai le loro porte sul router.
+
 ## 11. Aggiungere un dispositivo
 
 1. Sulla pagina premi **+** (*Aggiungi dispositivo*): la ricerca resta aperta **60 secondi**.
@@ -578,6 +586,10 @@ Dispositivi accesi fuori dai 60 secondi vengono ignorati (nessuno può aggiunger
 
 **Rimuovere**: *⋯* sul dispositivo → *Rimuovi dispositivo* (tocca due volte per confermare).
 Un nodo a batteria va poi resettato a mano (RESET + BOOT 5 s) per poterlo riabbinare.
+
+**Quanti**: fino a **60 dispositivi** in tutto. Di questi, al massimo **8 dispositivi WiFi** (telecamere e relè dei pannelli
+HMI) collegati insieme. Al massimo **12 collegamenti** aperti insieme con l'ESP rete (pagine, telefoni, pannelli,
+telecamere). Un nodo con più relè o sensori vale uno.
 
 ## 12. La pagina web e l'app sul telefono
 
@@ -768,7 +780,7 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 |---|---|
 | Radio (nodi ⇄ ESP radio) | dopo l'abbinamento ogni messaggio è cifrato e autenticato con **AES-128-GCM**, con una **chiave diversa per ogni nodo**. Un vicino con un ESP32 non può né leggere i messaggi né mandare comandi falsi. Un **contatore** che non si ripete mai, neanche dopo un blackout, scarta i messaggi registrati e rimandati (*replay*) |
 | Abbinamento | un dispositivo nuovo viene accettato solo nei **60 s** dopo **Aggiungi dispositivo**, e solo dopo la conferma dalla pagina o dall'HMI |
-| Pagina web, app, HMI | accesso con il **PIN**; poi il browser tiene un token casuale (64 bit dal generatore hardware del chip; al massimo 8 dispositivi ricordati). **5 PIN sbagliati = 1 minuto di blocco**, sia per la pagina sia per l'OTA. Cambiare il PIN fa uscire tutti i dispositivi ricordati |
+| Pagina web, app, HMI | accesso con il **PIN**; poi il browser tiene un token casuale (64 bit dal generatore hardware del chip; al massimo 16 dispositivi ricordati). **5 PIN sbagliati = 1 minuto di blocco**, sia per la pagina sia per l'OTA. Cambiare il PIN fa uscire tutti i dispositivi ricordati |
 | Dispositivi WiFi (relè dell'HMI, telecamere) | possono mandare comandi solo con il PIN o con la chiave ricevuta all'abbinamento; altrimenti possono solo farsi trovare durante la ricerca di 60 s |
 | Telecamere | foto, live e archivio richiedono la chiave della telecamera, impostata dall'ESP rete all'abbinamento |
 | Alexa | spenta di default; quando è accesa risponde solo agli Echo collegati durante la finestra **Collega un Echo** di 5 minuti (gli altri ricevono un errore) |

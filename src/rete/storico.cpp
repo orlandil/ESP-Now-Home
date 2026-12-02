@@ -15,7 +15,7 @@
 #define SPAZIO_OGNI_MS  600000     // controllo dello spazio libero
 #define LIBERO_MIN_PCT  10         // sotto: si cancellano i giorni più vecchi (file da 5 minuti)
 #define LIBERO_OK_PCT   12
-#define CODA_LEN        48
+#define CODA_LEN        256   // ogni 5 min fino a 3 righe per 60 dispositivi (puntatori: le righe sono in PSRAM)
 #define MAX_ATTESA      16         // eventi arrivati prima che l'ora sia valida
 #define BIT_BATT        10         // colonna della batteria (dopo le MeasKind 1..9)
 #define N_COL           11
@@ -303,7 +303,7 @@ void storicoEvento(EvTipo tipo, int i, const char* testo) {
 // Misure
 // ============================================================
 struct Acc { float mn, mx, sum; uint16_t n; };
-static struct NodoSt {
+struct NodoSt {
   uint8_t  mac[6];
   bool     usato;
   uint16_t cols;          // colonne dell'ultima intestazione scritta nel file del giorno
@@ -313,7 +313,8 @@ static struct NodoSt {
   Acc      acc[N_COL];    // ora in corso
   bool     nome;          // nome.txt scritto da questo avvio
   char     nomeScritto[NAME_LEN];
-} st[MAX_PEERS];
+};
+static NodoSt* st;        // MAX_PEERS posti, in PSRAM
 
 static void statoNodo(int i) {
   NodoSt& s = st[i];
@@ -448,6 +449,8 @@ void storicoMotivoRiavvio(const char* m) {
 }
 
 void storicoBegin() {
+  st = (NodoSt*)ps_calloc(MAX_PEERS, sizeof(NodoSt));
+  if (!st) st = (NodoSt*)calloc(MAX_PEERS, sizeof(NodoSt));
   coda = xQueueCreate(CODA_LEN, sizeof(Riga*));
   xTaskCreatePinnedToCore(taskScrittura, "storico", 6144, nullptr, 1, nullptr, 0);
   static const char* why[] = {"sconosciuto", "accensione", "pin esterno", "software", "errore (panic)",

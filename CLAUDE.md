@@ -39,7 +39,7 @@ Nodes ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / HMI
   after 50 ms up to 3 times, sequence number against duplicates. Heartbeat every 60 s, offline after 3 missed.
   Battery sensors: send + deep sleep, commands queued. Messages: HELLO, PAIR_OK, CMD, STATE, ACK, HEARTBEAT.
 - **Encryption**: application-level AES-128 (one key per node + anti-replay counter), NOT ESP-NOW's native
-  encryption (limit of 17 encrypted peers). Max 20 registered peers: the radio adds/removes them on the fly.
+  encryption (limit of 17 encrypted peers). Max 20 peers registered in ESP-NOW: the radio adds/removes them on the fly.
 - **UART** (radio ⇄ rete): 921600 baud 8N1. Packet: 0xAA, length, type, payload, CRC16. Every packet acknowledged.
 - **WebSocket** (rete ⇄ browser/HMI): JSON, the same for web and HMI. Full snapshot on connection, then only changes.
   E.g. `{"cmd":"set","id":12,"on":true}` · `{"evt":"state","id":7,"temp":21.4,"hum":48}`. PIN access.
@@ -129,7 +129,7 @@ console stay in Italian.
 - UART radio GPIO17 TX / GPIO16 RX ⇄ ESP rete (S3) GPIO18 RX / GPIO17 TX, common GND (pins in `uart_msgs.h`). The
   printed TX/RX pins (UART0) stay free for uploading and logging.
 - `UartLink` (`lib/protocol/uart_link.*`): payload = session (2 random bytes per boot) | seq | data; ACK type 0,
-  retransmission after 20 ms up to 5 times, one packet in flight, queue of 48.
+  retransmission after 20 ms up to 5 times, one packet in flight, queue of 48 (ESP rete: 250).
 - Messages in `uart_msgs.h`. The radio always forwards HELLO, new STATEs, HEARTBEAT and command results (U_RESULT
   with a tag); the pairing window, offline detection and names are handled by the ESP rete.
 - ESP rete: registry in NVS (namespace "rete": id, MAC, key, type, channels, confirmed, name, room). At start-up and
@@ -150,7 +150,7 @@ console stay in Italian.
   reloaded in the browser.
 - No "default PIN" warning on the page (removed on 2026-11-26 at the user's request). The PIN used by tools/ota.py:
   ENH_PIN variable, otherwise custom_ota_pin if present, otherwise the default.
-- Access: PIN (default 1234, 4-8 digits) → random token saved in the browser (max 8 in NVS); 5 errors = 1 min
+- Access: PIN (default 1234, 4-8 digits) → random token saved in the browser (max 16 in NVS); 5 errors = 1 min
   lock-out. Changing the PIN invalidates every token. The WebSocket protocol is described at the top of
   `src/rete/web.cpp`.
 
@@ -410,6 +410,33 @@ console stay in Italian.
 - Found while testing (pre-existing): removing a WiFi device (HMI relay, camera) needed two presses, because
   wifiDevSendCmd zeroed the id on CMD_UNPAIR and the dev_result was discarded. Now the id is cleared after the result.
 
+### How many devices (2026-12-02, requested by the user: as many as reasonable, so the software is not touched again)
+- **60 devices** (`MAX_PEERS`; was 20), **8 WiFi devices** connected together (`MAX_WIFI_DEVS`; was 4), **12 WebSockets**
+  (`MAX_WS_CLIENTS`; was 8: lwIP allows 16 TCP connections in all), 16 remembered browsers (`MAX_SESSIONS`; was 8).
+  `ESPNOW_PEERS` = 20 stays (ESP-NOW limit: the radio swaps the registered peers).
+- Registry in NVS in blocks of 20 ("nodes", "nodes1", "nodes2"): the first is identical to the old registry (no
+  conversion), only changed blocks are written (CRC).
+- Radio: a common pool of 64 queued messages (max 8 per node) instead of one queue per node (less RAM than before with
+  20 nodes); at most 8 nodes with a command in flight (sleepy nodes and OTA excepted). UART send queue of the ESP rete
+  250 in PSRAM (two full radioSync()), radio 48. History queue 256, per-node state in PSRAM.
+- HMI component: MAX_MESSAGE 64 KB (the snapshot with 60 devices approaches the old 32 KB): needed only beyond ~45
+  devices, compiled by the user from ESPHome. The nodes do not need updating. Radio and ESP rete are updated together.
+- Radio queue tested on the PC. Uploaded on 2026-12-02 (radio, ESP rete, page): the 7 paired devices kept, relay on the C3
+  commanded (27-127 ms), a room change kept across a restart, 8 more WebSockets together with HMIs and camera: none closed, free heap ~123 KB.
+  Not testable: 60 real nodes, the registry blocks after the first; HMI component not yet recompiled.
+
+### Cameras of other systems (2026-12-02, requested by the user: only preview and live view, HA YAML untouched)
+- `src/rete/camext.*`: list (max 8, NVS "camext", JSON) of name, room, snapshot URL, live URL (http:// only, checked).
+  The ESP rete only keeps the list; **the browser** reads the images, only with the page open. Not paired devices: no
+  registry slot, no WiFi slot, no flash, archive, motion, automations, HMI, MQTT.
+- WebSocket `extcam` {id 0 = new, name, room, foto, live}, `extcam_del` {id}, event `extcams` (also in the snapshot).
+- Page: same card and window as our cameras (`S.ext`, negative ids, `camNode()`), Settings → Telecamere di altri sistemi.
+  Redrawing the page reuses the images already loaded (also for our cameras); one preview at a time per camera, every
+  15 s. Live view with no first frame within 10 s → back to snapshots (a busy ESPHome stream accepts and stays silent).
+- Tested on 2026-12-02 on the real page with the user's two ESPHome cameras (esp32_camera_web_server, 8081 snapshot, 8080
+  stream): previews OK, live view OK on one; on the other the stream never answers (probably taken by another viewer).
+  A test page with a fake address cannot read them: Chromium blocks requests towards the home network.
+
 ### Remote access (2026-11-28)
 - **Final choice: Tailscale on Home Assistant** (tested by the user from the phone on 2026-11-28: works). HA's
   Tailscale add-on: `advertise_routes: [192.168.1.0/24]` (previously empty), `userspace_networking: false`,
@@ -439,7 +466,7 @@ console stay in Italian.
 - `src/rete/storico.*`. Module: **3.3 V SPI microSD** (user's module with pins 3V3 CS MOSI CLK MISO GND) on CS 10,
   MOSI 11, CLK 12, MISO 13, 20 MHz, FAT32. Not the OpenLog (UART, write only: it cannot read back the files for the
   charts). Mount retried every 30 s (card can be swapped live); write error → unmounted, retried later.
-- Writes in a separate FreeRTOS task (core 0, priority 1) from a queue of 48 pointers to PSRAM rows: the SD can stall
+- Writes in a separate FreeRTOS task (core 0, priority 1) from a queue of 256 pointers to PSRAM rows: the SD can stall
   for tens of ms and loop() must keep ACKing the radio's UART (20 ms × 5 retries). Full queue → row lost (counter).
 - Files (CSV, ";" and decimal comma for Italian Excel): `/storico/eventi/AAAA-MM.csv` (data ora;tipo;id;nome;testo),
   `/storico/dati/<MAC>/AAAA-MM-GG.csv` (every 5 min aligned to the clock: ora;temp;hum;...;batt, only online nodes
