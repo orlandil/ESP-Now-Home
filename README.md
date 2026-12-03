@@ -14,7 +14,7 @@ Relays, sensors and cameras are controlled from a web page, a touch panel and Al
 accounts, no external servers, and it keeps working without internet.
 
 The project language is Italian: the code comments and the board names stay in Italian. The web page can be shown
-in English (⚙ → Lingua → English); the HMI panel stays in Italian. Two names
+in English (⚙ → Generali → Lingua → English); the HMI panel stays in Italian. Two names
 come up everywhere: **ESP rete** ("network ESP", the board on the home WiFi) and **ESP radio** (the board that only
 speaks ESP-NOW).
 
@@ -161,7 +161,7 @@ pio run -e rete -t otafs       # web page
 files of each board. The `*-factory.bin` files are complete images for the first upload over USB at address 0x0
 (e.g. `esptool.py write_flash 0x0 rete-factory.bin`, or the browser-based
 [ESP Web Flasher by Espressif](https://espressif.github.io/esptool-js/)); the others are for over-the-air updates from
-the page (*Settings → Firmware update*). The user manual is [`docs/manual.md`](docs/manual.md).
+the page (*Settings → System → Firmware update*). The user manual is [`docs/manual.md`](docs/manual.md).
 
 ## License
 

@@ -137,8 +137,24 @@ a.btn{color:var(--text)}
 .row>*{flex:1;min-width:0}
 input,select{width:100%;min-width:0}
 label{min-width:0}
-/* impostazioni: più larghe sul PC, una sezione per riquadro */
-#setDlg{width:min(640px,calc(100vw - 24px))}
+/* impostazioni: 4 gruppi, una sezione per riquadro. Telefono: elenco dei gruppi, poi il gruppo scelto; PC: affiancati */
+#setDlg{width:min(860px,calc(100vw - 24px))}
+#setTitle{flex:1}
+#setBack{padding:0 12px 0 0}
+#setMenu,.setgroup{display:flex;flex-direction:column;gap:10px}
+#setMenu .grow>span{font-weight:600}
+#setMenu small{overflow-wrap:anywhere}
+#setMenu .chev{color:var(--muted);font-size:20px;line-height:1}
+.more-info summary{cursor:pointer;font-size:14px;color:var(--muted)}.more-info dl{margin-top:6px}
+@media (min-width:700px){
+  #setDlg>.dlg{height:min(720px,calc(100vh - 48px))}
+  .setgrid{flex:1;min-height:0;display:grid;grid-template-columns:230px minmax(0,1fr);gap:16px}
+  #setPane{overflow:auto}
+  #setMenu{gap:4px}
+  #setMenu .item{background:none}
+  #setMenu .item.sel{background:var(--bg);box-shadow:inset 3px 0 var(--brand)}
+  #setMenu .chev{display:none}
+}
 .sect{background:var(--bg);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
 .sect h4{margin:0}
 label.check{flex-direction:row;align-items:center;gap:10px;color:var(--text)}
@@ -457,7 +473,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       <tr><td><code>ora()</code> <code>minuto()</code> <code>giorno_settimana()</code> <code>ora_valida()</code></td><td>local hour, minute, weekday (Monday = 1), time valid</td></tr>
       <tr><td><code>alle(h,m)</code> <code>tra(h1,m1,h2,m2)</code></td><td>"at": during that minute / "between" two times (also past midnight)</td></tr>
       <tr><td><code>dopo_alba([min])</code> <code>dopo_tramonto([min])</code></td><td>after sunrise / sunset + min, until midnight: <code>quando(dopo_tramonto(-15))</code></td></tr>
-      <tr><td><code>buio([min])</code> <code>giorno([min])</code> <code>minuti_alba()</code> <code>minuti_tramonto()</code></td><td>dark, daylight, minutes of sunrise / sunset (location in Settings → Home)</td></tr>
+      <tr><td><code>buio([min])</code> <code>giorno([min])</code> <code>minuti_alba()</code> <code>minuti_tramonto()</code></td><td>dark, daylight, minutes of sunrise / sunset (location in Settings → General → Home)</td></tr>
     </table>
     <p><code>quando</code>, <code>ogni</code> and <code>cambiato</code> remember the state of their place in the code: write <code>if (quando(aperto("porta")) &amp;&amp; buio())</code>, not <code>if (buio() &amp;&amp; quando(...))</code>.</p>
   </details>
@@ -479,7 +495,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       <tr><td><code>ora()</code> <code>minuto()</code> <code>giorno_settimana()</code> <code>ora_valida()</code></td><td>ora locale (lunedì = 1)</td></tr>
       <tr><td><code>alle(h,m)</code> <code>tra(h1,m1,h2,m2)</code></td><td>durante quel minuto / tra due orari (anche oltre mezzanotte)</td></tr>
       <tr><td><code>dopo_alba([min])</code> <code>dopo_tramonto([min])</code></td><td>da alba/tramonto + min fino a mezzanotte: <code>quando(dopo_tramonto(-15))</code></td></tr>
-      <tr><td><code>buio([min])</code> <code>giorno([min])</code> <code>minuti_alba()</code> <code>minuti_tramonto()</code></td><td>sole (posizione in Impostazioni → Casa)</td></tr>
+      <tr><td><code>buio([min])</code> <code>giorno([min])</code> <code>minuti_alba()</code> <code>minuti_tramonto()</code></td><td>sole (posizione in Impostazioni → Generali → Casa)</td></tr>
     </table>
     <p><code>quando</code>, <code>ogni</code> e <code>cambiato</code> ricordano lo stato del loro punto nel codice: scrivi <code>if (quando(aperto("porta")) &amp;&amp; buio())</code>, non <code>if (buio() &amp;&amp; quando(...))</code>.</p>
   </details>
@@ -487,25 +503,21 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 
 <!-- Impostazioni -->
 <dialog id="setDlg"><div class="dlg">
-  <h3>Impostazioni <button data-close aria-label="Chiudi">×</button></h3>
+  <h3><button id="setBack" class="hidden" aria-label="Indietro">‹</button><span id="setTitle">Impostazioni</span><button data-close aria-label="Chiudi">×</button></h3>
+  <div class="setgrid">
+  <nav id="setMenu">
+    <button class="item" type="button" data-act="setgo" data-g="gen"><span class="grow"><span>Generali</span><small data-sum="gen"></small></span><span class="chev">›</span></button>
+    <button class="item" type="button" data-act="setgo" data-g="rete"><span class="grow"><span>Rete</span><small data-sum="rete"></small></span><span class="chev">›</span></button>
+    <button class="item" type="button" data-act="setgo" data-g="coll"><span class="grow"><span>Collegamenti</span><small data-sum="coll"></small></span><span class="chev">›</span></button>
+    <button class="item" type="button" data-act="setgo" data-g="sis"><span class="grow"><span>Sistema</span><small data-sum="sis"></small></span><span class="chev">›</span></button>
+  </nav>
+  <div id="setPane">
+  <div class="setgroup hidden" data-group="gen">
   <section class="sect">
     <h4>Lingua</h4>
     <label>Lingua della pagina, su questo dispositivo <select id="langSel">
       <option value="it">Italiano</option><option value="en">English</option>
     </select></label>
-  </section>
-  <section class="sect">
-    <h4>WiFi</h4>
-    <dl class="kv" id="wifiInfo"></dl>
-    <form id="wifiForm" class="dlg" style="padding:0">
-      <div class="row">
-        <button class="btn" type="button" id="scanBtn">Cerca reti</button>
-      </div>
-      <div class="list" id="netList"></div>
-      <label>Rete <input id="wifiSsid" autocomplete="off" required></label>
-      <label>Password <input id="wifiPass" type="password" autocomplete="off"></label>
-      <button class="btn primary" type="submit">Collega</button>
-    </form>
   </section>
   <section class="sect">
     <h4>Casa</h4>
@@ -521,26 +533,35 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     </form>
   </section>
   <section class="sect">
-    <h4>Ventola</h4>
-    <dl class="kv" id="fanInfo"></dl>
-    <form id="fanForm" class="dlg" style="padding:0">
-      <label>Funzionamento <select id="fanMode">
-        <option value="auto">Automatica (secondo la temperatura)</option>
-        <option value="on">Sempre accesa</option>
-        <option value="off">Spenta</option>
-      </select></label>
+    <h4>PIN di accesso</h4>
+    <form id="pinForm" class="dlg" style="padding:0">
       <div class="row">
-        <label>Accendi sopra (°C) <input id="fanOn" type="number" inputmode="decimal" min="33" max="85" step="1"></label>
-        <label>Spegni sotto (°C) <input id="fanOff" type="number" inputmode="decimal" min="30" max="82" step="1"></label>
+        <label>Attuale <input id="pinOld" type="password" inputmode="numeric" maxlength="8" required></label>
+        <label>Nuovo <input id="pinNew" type="password" inputmode="numeric" maxlength="8" minlength="4" pattern="[0-9]{4,8}" required></label>
       </div>
-      <button class="btn" type="submit">Salva</button>
+      <button class="btn" type="submit">Cambia PIN</button>
     </form>
   </section>
+  <button class="btn danger" id="logoutBtn">Esci da questo dispositivo</button>
+  </div>
+  <div class="setgroup hidden" data-group="rete">
   <section class="sect">
-    <h4>Storico (microSD)</h4>
-    <dl class="kv" id="sdInfo"></dl>
-    <p class="muted" id="sdHint"></p>
+    <h4>WiFi</h4>
+    <dl class="kv" id="wifiInfo"></dl>
+    <details class="more-info"><summary>Dettagli</summary><dl class="kv" id="wifiMore"></dl></details>
+    <button class="btn" type="button" id="wifiChange">Cambia rete</button>
+    <form id="wifiForm" class="dlg" style="padding:0">
+      <div class="row">
+        <button class="btn" type="button" id="scanBtn">Cerca reti</button>
+      </div>
+      <div class="list" id="netList"></div>
+      <label>Rete <input id="wifiSsid" autocomplete="off" required></label>
+      <label>Password <input id="wifiPass" type="password" autocomplete="off"></label>
+      <button class="btn primary" type="submit">Collega</button>
+    </form>
   </section>
+  </div>
+  <div class="setgroup hidden" data-group="coll">
   <section class="sect">
     <h4>Alexa</h4>
     <label class="check"><input type="checkbox" id="alexaOn"> Usa Alexa in locale (i relè diventano luci per gli Echo di casa)</label>
@@ -550,12 +571,6 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       <div class="row"><button class="btn" type="button" id="alexaLink">Collega un Echo</button>
         <button class="btn hidden" type="button" id="alexaStop">Basta così</button></div>
     </div>
-  </section>
-  <section class="sect">
-    <h4>Telecamere di altri sistemi</h4>
-    <p class="muted">Anteprima e diretta di telecamere già in rete (per esempio ESPHome con esp32_camera_web_server). Le legge il browser, solo con la pagina aperta.</p>
-    <div class="list" id="extList"></div>
-    <button class="btn" type="button" data-act="extadd">Aggiungi telecamera</button>
   </section>
   <section class="sect">
     <h4>MQTT</h4>
@@ -579,14 +594,33 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     </form>
   </section>
   <section class="sect">
-    <h4>PIN di accesso</h4>
-    <form id="pinForm" class="dlg" style="padding:0">
+    <h4>Telecamere di altri sistemi</h4>
+    <p class="muted">Anteprima e diretta di telecamere già in rete (per esempio ESPHome con esp32_camera_web_server). Le legge il browser, solo con la pagina aperta.</p>
+    <div class="list" id="extList"></div>
+    <button class="btn" type="button" data-act="extadd">Aggiungi telecamera</button>
+  </section>
+  </div>
+  <div class="setgroup hidden" data-group="sis">
+  <section class="sect">
+    <h4>Ventola</h4>
+    <dl class="kv" id="fanInfo"></dl>
+    <form id="fanForm" class="dlg" style="padding:0">
+      <label>Funzionamento <select id="fanMode">
+        <option value="auto">Automatica (secondo la temperatura)</option>
+        <option value="on">Sempre accesa</option>
+        <option value="off">Spenta</option>
+      </select></label>
       <div class="row">
-        <label>Attuale <input id="pinOld" type="password" inputmode="numeric" maxlength="8" required></label>
-        <label>Nuovo <input id="pinNew" type="password" inputmode="numeric" maxlength="8" minlength="4" pattern="[0-9]{4,8}" required></label>
+        <label>Accendi sopra (°C) <input id="fanOn" type="number" inputmode="decimal" min="33" max="85" step="1"></label>
+        <label>Spegni sotto (°C) <input id="fanOff" type="number" inputmode="decimal" min="30" max="82" step="1"></label>
       </div>
-      <button class="btn" type="submit">Cambia PIN</button>
+      <button class="btn" type="submit">Salva</button>
     </form>
+  </section>
+  <section class="sect">
+    <h4>Storico (microSD)</h4>
+    <dl class="kv" id="sdInfo"></dl>
+    <p class="muted" id="sdHint"></p>
   </section>
   <section class="sect">
     <h4>Aggiornamento del firmware</h4>
@@ -604,7 +638,9 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       </div>
     </div>
   </section>
-  <button class="btn danger" id="logoutBtn">Esci da questo dispositivo</button>
+  </div>
+  </div>
+  </div>
 </div></dialog>
 
 <datalist id="roomList"></datalist>
@@ -652,6 +688,10 @@ const EN = {
   "Diretta non disponibile: forse la sta già guardando qualcun altro": "Live view not available: maybe someone else is already watching",
   "Verifica": "Check", "Salva e attiva": "Save and run", "Annulla modifiche": "Discard changes",
   // impostazioni
+  "Generali": "General", "Collegamenti": "Connections", "Sistema": "System", "Cambia rete": "Change network",
+  "posizione non impostata": "location not set", "Alexa attiva": "Alexa on", "Alexa spenta": "Alexa off",
+  "MQTT spento": "MQTT off", "MQTT collegato": "MQTT connected", "MQTT non collegato": "MQTT not connected",
+  "Ventola {0}": "Fan {0}", "microSD pronta": "microSD ready",
   "Lingua": "Language", "Lingua della pagina, su questo dispositivo": "Page language, on this device",
   "Cerca reti": "Scan networks", "Ricerca…": "Searching…", "Rete": "Network", "Collega": "Connect",
   "Provincia (per alba e tramonto)": "Province (for sunrise and sunset)", "Latitudine": "Latitude", "Longitudine": "Longitude",
@@ -900,7 +940,7 @@ function tr(s) {
   return s;
 }
 // testi fissi dell'HTML: si ricorda l'originale italiano di ogni testo e attributo, così si torna indietro
-const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#banners,#toasts,#pairBody,#casaProv,#charts,#evList,#sdInfo,#extList";
+const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#banners,#toasts,#pairBody,#casaProv,#charts,#evList,#sdInfo,#extList,#setTitle,[data-sum]";
 function translateStatic() {
   document.documentElement.lang = LANG;
   document.title = T("Casa");
@@ -945,6 +985,7 @@ function connect() {
     beat();
     let m; try { m = JSON.parse(e.data); } catch { return; }
     (handlers[m.evt] || (()=>{}))(m);
+    if ($("#setDlg").open) renderSum();
   };
 }
 // Telefono: quando l'app torna in primo piano il WebSocket può essere morto senza che il browser lo sappia
@@ -996,7 +1037,7 @@ const handlers = {
     pairDeadline = Date.now() + S.pair.left * 1000;
     renderAll();
     // primo avvio senza WiFi: impostazioni subito aperte
-    if (!S.wifi.configured && !$("#setDlg").open) openSettings();
+    if (!S.wifi.configured && !$("#setDlg").open) openSettings("rete");
   },
   node(m) {
     const n = m.node;
@@ -1062,13 +1103,13 @@ function renderBanners() {
   if (!S.connected) b.push(T("Collegamento con la casa perso, riprovo…"));
   else {
     if (S.wifi.ap && !S.wifi.connected) b.push(S.wifi.configured
-      ? `${T("Non riesco a collegarmi al WiFi “{0}”.", esc(S.wifi.ssid))} <button data-act="settings">${T("Controlla il WiFi")}</button>`
-      : `${T("WiFi di casa non ancora configurato.")} <button data-act="settings">${T("Configura")}</button>`);
+      ? `${T("Non riesco a collegarmi al WiFi “{0}”.", esc(S.wifi.ssid))} <button data-act="settings" data-g="rete">${T("Controlla il WiFi")}</button>`
+      : `${T("WiFi di casa non ancora configurato.")} <button data-act="settings" data-g="rete">${T("Configura")}</button>`);
     if (S.casa.auto === false) b.push(T("Automazioni disattivate: l'ESP rete si è bloccata più volte. Correggi automazioni.cpp e ricarica il firmware."));
-    if (S.casa.timeOk && S.casa.lat == null) b.push(`${T("Posizione della casa non impostata: alba e tramonto non disponibili.")} <button data-act="settings">${T("Imposta")}</button>`);
+    if (S.casa.timeOk && S.casa.lat == null) b.push(`${T("Posizione della casa non impostata: alba e tramonto non disponibili.")} <button data-act="settings" data-g="gen">${T("Imposta")}</button>`);
     if (S.script.salvato && !S.script.attivo && S.script.errore)
       b.push(`${T("Automazioni della pagina ferme{0}: {1}.", S.script.riga ? T(" (riga {0})", S.script.riga) : "", esc(tr(S.script.errore)))} <button data-act="auto">${T("Apri")}</button>`);
-    if (S.ota.active) b.push(`${esc(otaLine(S.ota))} <button data-act="settings">${T("Dettagli")}</button>`);
+    if (S.ota.active) b.push(`${esc(otaLine(S.ota))} <button data-act="settings" data-g="sis">${T("Dettagli")}</button>`);
   }
   $("#banners").innerHTML = b.map(t => `<div class="banner">${t}</div>`).join("");
   $("#connDot").classList.toggle("on", S.connected && S.authed);
@@ -1432,23 +1473,62 @@ $("#removeBtn").onclick = () => {
 };
 
 // ---------------- Impostazioni ----------------
-function openSettings() { renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillMqtt(); renderExt(); fillOtaDevices(); renderOta(); $("#netList").innerHTML = ""; $("#setDlg").showModal(); }
+// Gruppi: gen, rete, coll, sis; "" = elenco dei gruppi (solo sul telefono: sul PC l'elenco è sempre a sinistra)
+const SET_NAMES = {gen: "Generali", rete: "Rete", coll: "Collegamenti", sis: "Sistema"};
+const setWide = matchMedia("(min-width:700px)");
+let setG = "", wifiEdit = false;
+function setGo(g) {
+  setG = g || (setWide.matches ? "gen" : "");
+  const wide = setWide.matches;
+  document.querySelectorAll(".setgroup").forEach(d => d.classList.toggle("hidden", d.dataset.group !== setG));
+  document.querySelectorAll("#setMenu .item").forEach(b => b.classList.toggle("sel", b.dataset.g === setG));
+  $("#setMenu").classList.toggle("hidden", !wide && !!setG);
+  $("#setBack").classList.toggle("hidden", wide || !setG);
+  $("#setTitle").textContent = T(!wide && setG ? SET_NAMES[setG] : "Impostazioni");
+  $("#setPane").scrollTop = $("#setDlg").scrollTop = 0;
+}
+$("#setBack").onclick = () => setGo("");
+setWide.addEventListener("change", () => setGo(setG));
+// telefono: il tasto "indietro" torna all'elenco dei gruppi invece di chiudere
+$("#setDlg").addEventListener("cancel", e => { if (e.target === $("#setDlg") && !setWide.matches && setG) { e.preventDefault(); setGo(""); } });
+// riassunto sotto il nome di ogni gruppo
+function renderSum() {
+  const w = S.wifi, c = S.casa, q = S.mqtt, f = S.fan, put = (g, ...t) => $(`[data-sum=${g}]`).textContent = t.filter(Boolean).join(" · ");
+  put("gen", c.lat != null ? c.label : T("posizione non impostata"), LANG === "en" ? "English" : "Italiano");
+  put("rete", w.configured ? w.ssid : T("non configurata"), w.configured && (w.connected ? signal(w.rssi) : T("non collegato")));
+  put("coll", T(S.alexa.on ? "Alexa attiva" : "Alexa spenta"), T(!q.on ? "MQTT spento" : q.connected ? "MQTT collegato" : "MQTT non collegato"));
+  if (S.ota.active) put("sis", otaLine(S.ota));
+  else put("sis", f.mode && T("Ventola {0}", T(FAN_MODE[f.mode] || f.mode)), T(S.sd.ok ? "microSD pronta" : "microSD non disponibile"));
+}
+function openSettings(g) {
+  wifiEdit = false;
+  renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillMqtt(); renderExt(); fillOtaDevices(); renderOta(); renderSum();
+  $("#netList").innerHTML = "";
+  $("#setDlg").showModal();
+  setGo(g);
+}
 function renderWifi() {
   const w = S.wifi;
   if (!w) return;
   let rows = `<dt>${T("Rete")}</dt><dd>${w.configured ? esc(w.ssid) : T("non configurata")}</dd>
     <dt>${T("Stato")}</dt><dd>${w.connected ? T("collegato ({0})", signal(w.rssi)) : T("non collegato")}</dd>`;
   if (w.connected) rows += `<dt>${T("Indirizzo")}</dt><dd>http://${esc(w.host)} · ${esc(w.ip)}</dd>`;
-  if (w.mac) rows += `<dt>MAC</dt><dd>${esc(w.mac)}</dd>`;
-  if (w.radioMac) rows += `<dt>${T("MAC radio")}</dt><dd>${esc(w.radioMac)}</dd>`;
+  let more = "";
+  if (w.mac) more += `<dt>MAC</dt><dd>${esc(w.mac)}</dd>`;
+  if (w.radioMac) more += `<dt>${T("MAC radio")}</dt><dd>${esc(w.radioMac)}</dd>`;
   if (w.uptime != null) {
     const u = w.uptime, gg = Math.floor(u / 86400), hh = Math.floor(u % 86400 / 3600), mm = Math.floor(u % 3600 / 60);
-    rows += `<dt>${T("Accesa da")}</dt><dd>${gg ? T("{0} g ", gg) : ""}${hh} h ${mm} min · ${T("ultimo riavvio")}: ${esc(tr(w.reset))}</dd>`;
+    more += `<dt>${T("Accesa da")}</dt><dd>${gg ? T("{0} g ", gg) : ""}${hh} h ${mm} min · ${T("ultimo riavvio")}: ${esc(tr(w.reset))}</dd>`;
   }
   if (w.apPass) rows += `<dt>${T("Configurazione")}</dt><dd>${T(w.ap ? "rete “{0}” attiva" : "rete “{0}” (si accende se manca il WiFi)", esc(w.apSsid))}
     · ${T("password")} <code style="white-space:nowrap">${esc(w.apPass)}</code><br><span class="muted" style="font-size:13px">${T("Scrivila su un'etichetta sulla scatola: serve se il WiFi di casa cambia o non risponde.")}</span></dd>`;
   else if (w.ap) rows += `<dt>${T("Configurazione")}</dt><dd>${T("rete “{0}” attiva", esc(w.apSsid))}</dd>`;
   $("#wifiInfo").innerHTML = rows;
+  $("#wifiMore").innerHTML = more;
+  // collegato: il modulo compare solo con "Cambia rete"; una volta aperto resta, anche se intanto il WiFi torna
+  if (!w.connected) wifiEdit = true;
+  $("#wifiForm").classList.toggle("hidden", !wifiEdit);
+  $("#wifiChange").classList.toggle("hidden", wifiEdit);
   if (!$("#wifiSsid").value && w.ssid) $("#wifiSsid").value = w.ssid;
 }
 function renderNets(nets) {
@@ -1460,6 +1540,7 @@ function renderNets(nets) {
     <span class="grow">${esc(n.ssid)}<small>${signal(n.rssi)}${n.lock ? "" : T(" · aperta")}</small></span></button>`).join("")
     : `<p class="muted">${T("Nessuna rete trovata.")}</p>`;
 }
+$("#wifiChange").onclick = () => { wifiEdit = true; renderWifi(); };
 $("#scanBtn").onclick = () => {
   $("#scanBtn").disabled = true;
   $("#scanBtn").innerHTML = `<span class="spinner"></span>&nbsp; ${T("Ricerca…")}`;
@@ -2243,7 +2324,8 @@ document.addEventListener("click", e => {
     case "extedit": openExt(id); break;
     case "chart": openChart(id); break;
     case "add": openPair(); break;
-    case "settings": openSettings(); break;
+    case "settings": openSettings(el.dataset.g); break;
+    case "setgo": setGo(el.dataset.g); break;
     case "auto": openAuto(); break;
     case "alexa-forget": send({cmd:"alexa_forget", ip: el.dataset.ip}); break;
     case "pair-start": send({cmd:"pair"}); break;
@@ -2258,12 +2340,12 @@ document.addEventListener("change", e => {
   if (e.target.classList.contains("mslider")) send({cmd: "move", id: +e.target.dataset.id, pct: +e.target.value});
 });
 $("#addBtn").onclick = openPair;
-$("#setBtn").onclick = openSettings;
+$("#setBtn").onclick = () => openSettings();
 $("#pairDlg").addEventListener("close", () => { clearInterval(pairTimer); acceptN = -1; });
 // chiusura toccando fuori dalla finestra
 document.querySelectorAll("dialog").forEach(d => d.addEventListener("click", e => { if (e.target === d) d.close(); }));
 
-// scelta della lingua (Impostazioni → Lingua): vale per questo browser
+// scelta della lingua (Impostazioni → Generali → Lingua): vale per questo browser
 function applyLang() {
   translateStatic();
   $("#langSel").value = LANG;
@@ -2276,7 +2358,7 @@ function applyLang() {
   const n = S.nodes.get(editId);
   if (n && $("#editDlg").open) { fillEditInfo(n); if (!$("#removeBtn").dataset.armed) $("#removeBtn").textContent = T("Rimuovi dispositivo"); }
   if ($("#autoDlg").open) autoShowState();
-  renderSd();
+  renderSd(); renderSum(); if ($("#setDlg").open) setGo(setG);
   if ($("#chartDlg").open && chart.pts.length) renderCharts();
   if ($("#evDlg").open) loadEvents();
 }

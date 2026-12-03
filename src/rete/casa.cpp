@@ -156,5 +156,5 @@ void casaPrint() {
     Serial.printf("Posizione: %s (%.4f, %.4f); alba %s, tramonto %s\n", label, lat, lon, hhmm(sunrise).c_str(),
                   hhmm(sunset).c_str());
   else
-    Serial.println("Posizione: non impostata (pagina web -> Impostazioni -> Casa)");
+    Serial.println("Posizione: non impostata (pagina web -> Impostazioni -> Generali -> Casa)");
 }

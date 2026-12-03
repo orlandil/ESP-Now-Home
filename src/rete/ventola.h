@@ -8,7 +8,7 @@
 // decide; se il sensore non risponde, in automatico la ventola resta accesa (meglio rumorosa che calda).
 //
 // Modalità (salvate in NVS, namespace "fan"): automatica (accesa sopra "accendi" °C, spenta sotto "spegni" °C,
-// accesa almeno 60 s), sempre accesa, spenta. Pagina: Impostazioni -> Ventola. WebSocket: comando
+// accesa almeno 60 s), sempre accesa, spenta. Pagina: Impostazioni -> Sistema -> Ventola. WebSocket: comando
 // {"cmd":"fan","mode":"auto|on|off","onC":55,"offC":47}, evento {"evt":"fan","fan":{...}} (anche nello snapshot).
 #pragma once
 #include <Arduino.h>

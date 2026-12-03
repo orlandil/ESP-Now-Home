@@ -73,7 +73,7 @@ is updated too.** Folders and files in case/ are English as well (`Main box/main
 stays for: code (src/, lib/, PlatformIO environments), comments, Customizer parameters and values in the .scad files.
 
 **Web pages in two languages** (2026-11-28, requested by the user): the ESP rete page and the camera page can be
-shown in Italian or English (*Settings → Language*, saved in the browser in localStorage "lang"; by default the
+shown in Italian or English (*Settings → General → Language*, saved in the browser in localStorage "lang"; by default the
 browser's language; the ESP rete page passes it to the camera with `&lang=` in the link). The source stays written in
 Italian: an `EN` dictionary (key = exact Italian text, `{0}` = values, `"text|context"` for two translations of the
 same text), fixed texts translated automatically (`translateStatic`), texts from the code through `T()`, long blocks
@@ -145,7 +145,12 @@ console stay in Italian.
   off.
 - Fixed address http://esp-now-home.local (mDNS). Single page `data/index.html` (LittleFS, no external libraries).
 - No confirm()/alert() in the page: the mini-browsers of captive portals block them silently.
-- Page (2026-11-27): settings up to 640 px wide, one section per panel (.sect), side-by-side fields that shrink
+- Settings in 4 groups (2026-12-03, approved by the user): Generali (language, home, PIN, log out), Rete (WiFi),
+  Collegamenti (Alexa, MQTT, other cameras), Sistema (fan, history, firmware). `setGo(g)`, g = gen/rete/coll/sis; from
+  700 px list on the left and group on the right, on the phone list → group → ‹ (the back key too). `renderSum()` writes
+  the summary under each name. Notices open their group (`data-act="settings" data-g="..."`). WiFi form only when not
+  connected or after "Cambia rete". A new section goes inside one of the groups.
+- Page (2026-11-27): settings up to 860 px wide (640 until 2026-12-03), one section per panel (.sect), side-by-side fields that shrink
   (min-width:0), no visible scrollbar (scrollbar-width:none / ::-webkit-scrollbar). After an otafs the page must be
   reloaded in the browser.
 - No "default PIN" warning on the page (removed on 2026-11-26 at the user's request). The PIN used by tools/ota.py:
@@ -258,7 +263,7 @@ console stay in Italian.
 - From PlatformIO (`tools/ota.py`, custom target): `pio run -e <environment> -t ota`, page `pio run -e rete -t otafs`.
   Nodes: chosen automatically if only one fits, otherwise `--upload-port <id or name>` (or `ENH_ID`). Address and PIN
   in `custom_ota_host` / `custom_ota_pin` ([env] of platformio.ini) or `ENH_HOST` / `ENH_PIN`. From the page:
-  Impostazioni → Aggiornamento del firmware (.bin file + device, progress bar).
+  Impostazioni → Sistema → Aggiornamento del firmware (.bin file + device, progress bar).
 - HTTP on the ESP rete: `POST /ota?dev=rete|fs|radio|<id>` (body = .bin, X-Token or X-Pin), `GET /ota/status`,
   `GET /ota/devices`; WebSocket `{"evt":"ota"}` and command `ota_abort`; console `ota [annulla]`.
 - ESP rete and page: written at once with Update (restart after 2 s). Radio and nodes: file in PSRAM (max 2 MB),
@@ -316,7 +321,7 @@ console stay in Italian.
   time becomes valid). Unknown name → warning on the page (once).
 - Protection: `enableLoopWDT()` (5 s) + counter of crash/watchdog restarts in RTC_NOINIT: 3 in a row → automations
   disabled (banner on the page, `casa` in the console) until a new firmware is uploaded; reset after 2 min OK.
-- Home (`src/rete/casa.*`): location in NVS "casa" (label, lat, lon) chosen from the page (Impostazioni → Casa: 107
+- Home (`src/rete/casa.*`): location in NVS "casa" (label, lat, lon) chosen from the page (Impostazioni → Generali → Casa: 107
   Italian provinces with the coordinates of their main town, or precise lat/lon); NTP (pool.ntp.org, time.inrim.it)
   with TZ CET-1CEST,M3.5.0,M10.5.0/3; sunrise/sunset with the Almanac for Computers algorithm (zenith 90.833°),
   verified with a city in northern Italy (25/11: 07:25 / 16:41). WebSocket: command `casa`, event `casa` (also in
@@ -389,7 +394,7 @@ console stay in Italian.
 ### MQTT (2026-12-01, requested by the user to attract users; the user has no broker: tested by Claude)
 - `src/rete/mqtt.*`, only on the ESP rete (nodes, radio, cameras unchanged). **Off by default**: no connection, no
   work. esp-mqtt from the framework (MQTT 3.1.1 over TCP, no TLS); +110 KB of flash (1.53 of 6.55 MB).
-- Settings in NVS "mqtt" (on, host, port, user, pass, prefix "enh", disc); page Impostazioni → MQTT (password never
+- Settings in NVS "mqtt" (on, host, port, user, pass, prefix "enh", disc); page Impostazioni → Collegamenti → MQTT (password never
   sent back: `hasPass`); WebSocket `mqtt` command/event (also in the snapshot); console `mqtt`.
 - Topics: `P/status` (LWT, retained), `P/<id>/state` JSON retained (built in mqtt.cpp, NOT nodeJson: no camKey),
   `P/<id>/avail`, `P/<id>/set/relay<N>|position|cover|mode|setpoint`, `P/bridge/state` every 60 s (chip temp, fan).
@@ -430,7 +435,7 @@ console stay in Italian.
   The ESP rete only keeps the list; **the browser** reads the images, only with the page open. Not paired devices: no
   registry slot, no WiFi slot, no flash, archive, motion, automations, HMI, MQTT.
 - WebSocket `extcam` {id 0 = new, name, room, foto, live}, `extcam_del` {id}, event `extcams` (also in the snapshot).
-- Page: same card and window as our cameras (`S.ext`, negative ids, `camNode()`), Settings → Telecamere di altri sistemi.
+- Page: same card and window as our cameras (`S.ext`, negative ids, `camNode()`), Settings → Connections → Telecamere di altri sistemi.
   Redrawing the page reuses the images already loaded (also for our cameras); one preview at a time per camera, every
   15 s. Live view with no first frame within 10 s → back to snapshots (a busy ESPHome stream accepts and stays silent).
 - Tested on 2026-12-02 on the real page with the user's two ESPHome cameras (esp32_camera_web_server, 8081 snapshot, 8080
@@ -484,7 +489,7 @@ console stay in Italian.
   `/storico/script/automazioni-AAAA-MM-GG_HH-MM-SS.c` (OP_SCRIPT in the SD task, text in PSRAM). Triggered after
   "Salva e attiva" (storicoCopiaScript()), at start-up and whenever the card is (re)mounted, only with the time valid;
   skipped if the CRC32 equals the last copy's (NVS "storico": scriptcrc, scriptfile) and that file is still on the
-  card (a new card gets a copy); failure → retried. JSON `sd.copiaScript` (date of the last copy); page: Settings →
+  card (a new card gets a copy); failure → retried. JSON `sd.copiaScript` (date of the last copy); page: Settings → System →
   Storico shows it with "Scarica" (download through /storico/file, no BOM). Versions are never deleted (a few KB each).
 - Cleanup every 10 min: below 10 % free, the oldest 5-min day files are deleted (all devices) until 12 %; hourly
   averages and events stay.
@@ -494,7 +499,7 @@ console stay in Italian.
   series, no legend; 24 h / 7 d from the day files, 30 d from hourly files with min–max band, year = daily
   aggregates of the hourly files; gaps > 2.5 intervals break the line; minimum axis span per measure; crosshair
   with value and time; at most 4 requests at a time), CSV export generated by the page (Italian: ";" and comma;
-  English: "," and point). ↺ button in the header → events by month, filter, CSV, live updates. Settings → Storico
+  English: "," and point). ↺ button in the header → events by month, filter, CSV, live updates. Settings → System → Storico
   (microSD). Tested with the simulated ESP rete (tools/screenshot.py simulates the SD); real card still to be tested.
 - Enclosure (2026-11-30): the user's SD module 17 × 18 × 1 (socket 2 × 14 on top, on the 17 side) soldered with its male header (2.5) in the back-left corner of the perfboard, socket facing the left wall, sticking out past the perfboard; 14 × 4.5 slot in the left wall with a fingernail notch; the left vents stop before it. sd_* parameters in main_box.scad (socket length and card overhang estimated).
 
@@ -505,7 +510,7 @@ console stay in Italian.
   full screen only with chrome://flags → "Insecure origins treated as secure".
 - **Enclosure fan** (`src/rete/ventola.*`): GPIO21 → HW-517 MOSFET module, small 5 V or 12 V fan, pin high = on
   (`FAN_ACTIVE_HIGH`, verified by the user on 2026-11-30: "Sempre accesa" and automatic 40/37 OK; the HW-517 works with a steady level, PWM only for speed). S3 internal temperature (`temperatureRead()`, moving average every 2 s).
-  Automatic 55/47 °C (on for at least 1 min), always on, off; NVS "fan"; silent sensor → on. Page: Impostazioni →
+  Automatic 55/47 °C (on for at least 1 min), always on, off; NVS "fan"; silent sensor → on. Page: Impostazioni → Sistema →
   Ventola. WebSocket `fan`. Board in open air: ~44 °C. The radio (ESP32) has no reliable sensor.
 - **Status LED** (`src/rete/led.*`, 2026-11-28, the user's choice): RGB GPIO48 at low brightness (24/255). Priority:
   OTA purple fast · configuration network blue slow · radio silent: red breathing (1.5 s, full brightness 24/255) ·
@@ -638,7 +643,7 @@ microSD (2026-11-29).
     MAC (the AP broadcasts its MAC and the code is public: anyone could compute it): `lib/protocol/ap_pass.h`
     creates a random one (12 characters a-z/2-9 without 0/o/1/l/i, `xxxx-xxxx-xxxx`, esp_random() after WiFi.mode)
     the first time, NVS "appass" in "web" / "cam". Printed on the serial monitor at every start; ESP rete: wifi
-    JSON `apSsid`/`apPass` (only to clients with PIN/token), Settings → WiFi with "write it on a label"; camera:
+    JSON `apSsid`/`apPass` (only to clients with PIN/token), Settings → Network → WiFi with "write it on a label"; camera:
     `/api/stato` (with the key), line at the bottom of its settings.
 
 **To do (the user, home network)**

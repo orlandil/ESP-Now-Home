@@ -156,9 +156,9 @@ pio run -e rete -t otafs       # pagina web
 di ogni scheda. I `*-factory.bin` sono immagini complete per il primo caricamento via USB all'indirizzo 0x0 (es.
 `esptool.py write_flash 0x0 rete-factory.bin`, oppure dal browser con l'[ESP Web Flasher di
 Espressif](https://espressif.github.io/esptool-js/)); gli altri servono per gli aggiornamenti senza cavo dalla pagina
-(*Impostazioni → Aggiornamento del firmware*). Il manuale è [`docs/manual.it.md`](docs/manual.it.md).
+(*Impostazioni → Sistema → Aggiornamento del firmware*). Il manuale è [`docs/manual.it.md`](docs/manual.it.md).
 
-Lingua del progetto: italiano. La pagina web si può vedere anche in inglese (⚙ → Lingua).
+Lingua del progetto: italiano. La pagina web si può vedere anche in inglese (⚙ → Generali → Lingua).
 
 ## Licenza
 

@@ -5,7 +5,7 @@
 How to build, wire and use the system. For the technical details (protocols, design choices) see
 [`CLAUDE.md`](../CLAUDE.md).
 
-The web page and the camera page can be switched to English: **⚙ → Lingua → English** (chapter 12). The HMI panel
+The web page and the camera page can be switched to English: **⚙ → Generali → Lingua → English** (chapter 12). The HMI panel
 and the serial console stay in Italian. This manual gives the Italian labels in **bold**, followed by their meaning in
 brackets: with the page in English you will see the text in brackets.
 
@@ -122,7 +122,7 @@ The **TX/RX** pins printed on the boards stay free: they are used for uploading 
 3. Log in with the default PIN **`1234`**, choose your home network, type the password, **Collega** (connect).
 4. The ESP rete restarts on the home WiFi. From then on the page is at **`http://esp-now-home.local`**
    (or at the IP address the router gives it: it is worth **reserving** it in the router so it does not change).
-5. Change the PIN from **Impostazioni → PIN di accesso** (Settings → access PIN).
+5. Change the PIN from **Impostazioni → Generali → PIN di accesso** (Settings → General → access PIN).
 
 If the home WiFi is unavailable for more than 30 s, the `ESP-NOW-Home` network turns on again by itself so you can
 reconfigure it.
@@ -145,7 +145,7 @@ A small fan (5 V or 12 V) driven by the internal temperature of the ESP rete, th
 - **5 V** fan: VIN+ from the board's 5 V.
 - **12 V** fan: a separate 12 V supply, with its **−** joined to the GND of the ESP rete.
 
-It is set from **Impostazioni → Ventola** (Settings → Fan): automatic (by default on above **55 °C**, off below
+It is set from **Impostazioni → Sistema → Ventola** (Settings → System → Fan): automatic (by default on above **55 °C**, off below
 **47 °C**), always on, or off. There you also see the chip temperature: with the box closed, watch how high it goes
 and adjust the thresholds. Try **Sempre accesa** (always on): if the fan stops instead, the module works the other
 way round (change `FAN_ACTIVE_HIGH` in `src/rete/ventola.h`).
@@ -188,8 +188,8 @@ what it receives on its serial line and cannot read the files back.
   the microSD goes in and out through the **slot in the left wall** (with a notch for a fingernail), without opening
   the box.
 - Card formatted **FAT32** (cards up to 32 GB are FAT32 out of the box; larger ones must be reformatted).
-- The card can be removed and put back with the system on: the ESP rete tries again every 30 s. **⚙ → Storico
-  (microSD)** (Settings → History) shows whether it is ready and how much space is left; on the serial console:
+- The card can be removed and put back with the system on: the ESP rete tries again every 30 s. **⚙ → Sistema → Storico
+  (microSD)** (Settings → System → History) shows whether it is ready and how much space is left; on the serial console:
   `storico`.
 - Files (they open on a PC with Excel or LibreOffice: `;` separator, decimal comma):
   `storico/eventi/2026-11.csv` (one per month), `storico/dati/<MAC>/2026-11-29.csv` (every 5 minutes, one per day),
@@ -198,7 +198,7 @@ what it receives on its serial line and cannot read the files back.
 - **Backup of the page automations**: every version saved with **Salva e attiva** is also copied to
   `storico/script/automazioni-2026-11-30_14-15-00.c` (date and time of the save; old versions stay). The automations
   still live in the ESP rete's own memory and run even without the card: the copy is only a backup, made again when
-  the card is put back if the script changed meanwhile. **⚙ → Storico (microSD)** shows the date of the last copy
+  the card is put back if the script changed meanwhile. **⚙ → Sistema → Storico (microSD)** shows the date of the last copy
   with **Scarica** (download). To restore a version, open the file and paste its text into the **</>** editor.
 - With less than 10 % free space the oldest days of 5-minute data are deleted; hourly averages and events stay.
   An 8 GB card holds many years.
@@ -575,7 +575,7 @@ Then it is added like the other devices (chapter 11). On the page: preview, **di
 LED) and **Archivio e impostazioni** (archive and settings: snapshots saved on the microSD, interval, motion
 detection with the area to watch).
 
-**Cameras of other systems** (for example ESPHome cameras already used by Home Assistant): *Settings → Cameras of other
+**Cameras of other systems** (for example ESPHome cameras already used by Home Assistant): *Settings → Connections → Cameras of other
 systems → Add camera*, with name, room, snapshot address and, if there is one, live view address. With ESPHome's
 `esp32_camera_web_server` they are usually `http://<camera IP>:8081/` (snapshot) and `http://<camera IP>:8080/` (stream).
 Nothing changes on the camera. You get the preview and the live view, not the flash, the archive or the motion
@@ -615,8 +615,10 @@ relays or sensors counts as one.
   (chapter 4).
 - **↺** at the top (only with the microSD): the **event history**, month by month, with a filter (warnings, online
   and offline, motion and contacts) and the CSV export. New events appear while the window is open.
-- **</>** at the top: the automations. **⚙**: settings (language, WiFi, home, history, fan, Alexa, PIN, updates).
-- **Language**: *Impostazioni → Lingua* (Settings → Language) → Italiano or English. It applies to the browser where
+- **</>** at the top: the automations. **⚙**: settings, in four groups: **Generali** (General: language, home,
+  PIN, log out), **Rete** (Network: WiFi), **Collegamenti** (Connections: Alexa, MQTT, cameras of other systems),
+  **Sistema** (System: fan, history, firmware update). To change WiFi: *Rete → Cambia rete* (Network → Change network).
+- **Language**: *Impostazioni → Generali → Lingua* (Settings → General → Language) → Italiano or English. It applies to the browser where
   you choose it (each one can have its own); by default it follows the browser's language. The messages from the
   ESP rete are translated too. The camera page, opened from "Archive and settings", takes the same language (and has
   its own choice in *Settings*). The HMI panel and the serial console stay in Italian.
@@ -707,7 +709,7 @@ if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
 | `imposta_soglia(n, gradi)` `soglia(n)` | thermostat: change / read the set point (e.g. 18 °C at night). `accendi`/`spegni` = automatic/off, `acceso` = relay on now |
 | `avviso("text", ...)` | message on the page (like `printf`) |
 | `ora()` `minuto()` `giorno_settimana()` `alle(h, m)` `tra(h1, m1, h2, m2)` | time: hour, minute, weekday, at h:m, between two times |
-| `buio(min)` `giorno(min)` `dopo_alba(min)` `dopo_tramonto(min)` | sun: dark, daylight, after sunrise, after sunset (needs the location in **Impostazioni → Casa**) |
+| `buio(min)` `giorno(min)` `dopo_alba(min)` `dopo_tramonto(min)` | sun: dark, daylight, after sunrise, after sunset (needs the location in **Impostazioni → Generali → Casa**) |
 | `quando(condition)` | true **once**, when the condition becomes true |
 | `ogni(secondi)` `cambiato(valore)` | repeat every N seconds / notice changes |
 
@@ -720,7 +722,7 @@ times in a row, the automations disable themselves (warning on the page) until y
 
 Alexa sees relays, motors and thermostats as **lights** (for a motor, the brightness is the position; a thermostat
 turns on = automatic, off = off), without skills and without the cloud.
-1. **Impostazioni → Alexa**: enable it, then **Collega un Echo** (link an Echo; the window stays open 5 minutes).
+1. **Impostazioni → Collegamenti → Alexa**: enable it, then **Collega un Echo** (link an Echo; the window stays open 5 minutes).
 2. In the Alexa app: *Devices → + → Add Device → Light → Other → Discover devices*.
 3. "Alexa, turn on Living room light". A relay is hidden from Alexa in **Modifica → Visibile su Alexa** (visible on
    Alexa).
@@ -729,7 +731,7 @@ turns on = automatic, off = off), without skills and without the cloud.
 
 Optional and **off by default**: while it is off the ESP rete opens no connection. It needs an MQTT **broker** on the
 home network (in Home Assistant: the *Mosquitto broker* add-on, then the *MQTT* integration).
-1. **Impostazioni → MQTT**: tick **Usa MQTT** (use MQTT), then write the **Broker** address (e.g. the IP of Home
+1. **Impostazioni → Collegamenti → MQTT**: tick **Usa MQTT** (use MQTT), then write the **Broker** address (e.g. the IP of Home
    Assistant), **Porta** (port, usually 1883), **Utente** and **Password** (user and password of the broker; in Home
    Assistant, a user created for this) → **Salva** (save). The **Stato** (status) line says **collegato** (connected),
    or why it is not.
@@ -765,7 +767,7 @@ from outside.
 
 ## 17. Updating the firmware over the air
 
-- **From the page**: **Impostazioni → Aggiornamento del firmware** (firmware update) → choose the device and the
+- **From the page**: **Impostazioni → Sistema → Aggiornamento del firmware** (firmware update) → choose the device and the
   `.bin` file (it is in `.pio/build/<environment>/firmware.bin`) → **Aggiorna** (update).
 - **From PlatformIO**:
   ```
@@ -815,7 +817,7 @@ The system works only inside the home: there is no cloud and no account, and not
   and password (Mosquitto in Home Assistant does it by default).
 
 **What you can do**
-- Change the default PIN (`1234`) at once and use **at least 6 digits** (**Impostazioni → PIN di accesso**).
+- Change the default PIN (`1234`) at once and use **at least 6 digits** (**Impostazioni → Generali → PIN di accesso**).
 - Keep the home WiFi with **WPA2 or WPA3** and a good password; put guests on the router's **guest network**.
 - **Never open ports** on the router towards the ESPs: for access from outside use only the VPN.
 - Reserve the IP of the Echo devices in the router (DHCP reservation), so that no other device takes it.
@@ -859,7 +861,7 @@ The system works only inside the home: there is no cloud and no account, and not
 | The dot next to "Casa" is grey or does not blink | connection to the ESP rete lost: wait a few seconds (it reconnects by itself), then reload |
 | `esp-now-home.local` does not open | use the IP; in Firefox with "DNS over HTTPS" `.local` names do not work |
 | The page does not refresh after an update | reload it (on a phone: close and reopen the app) |
-| No ↺ button and no 📈 on the cards | the microSD is not ready: ⚙ → Storico (microSD) says why (card missing, not FAT32, wiring) |
+| No ↺ button and no 📈 on the cards | the microSD is not ready: ⚙ → Sistema → Storico (microSD) says why (card missing, not FAT32, wiring) |
 | The new device does not appear | search open (60 s)? Is the node already paired? Hold BOOT 5 s and try again |
 | A node is "Non raggiungibile" (unreachable) | power, distance from the radio; on battery check the voltage |
 | The sensors node does not find a sensor | SDA/SCL swapped? 3.3 V power? Press RESET after connecting |

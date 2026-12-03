@@ -117,7 +117,7 @@ I pin stampati **TX/RX** delle schede restano liberi: servono per il caricamento
 3. Entra con il PIN predefinito **`1234`**, scegli la rete di casa, scrivi la password, **Collega**.
 4. L'ESP rete si riavvia sul WiFi di casa. Da lì la pagina è su **`http://esp-now-home.local`**
    (o sull'indirizzo IP che il router le dà: conviene **prenotarlo** nel router, così non cambia).
-5. Cambia il PIN da *Impostazioni → PIN di accesso*.
+5. Cambia il PIN da *Impostazioni → Generali → PIN di accesso*.
 
 Se il WiFi di casa non va per più di 30 s, la rete `ESP-NOW-Home` si riaccende da sola per riconfigurarla.
 
@@ -140,7 +140,7 @@ Una ventolina da 3 cm (5 V o 12 V) comandata dalla temperatura interna dell'ESP 
 - Ventola da **5 V**: VIN+ dal 5 V della scheda.
 - Ventola da **12 V**: alimentatore da 12 V a parte, con il suo **−** unito al GND dell'ESP rete.
 
-Si regola da *Impostazioni → Ventola*: automatica (di serie accesa sopra **55 °C**, spenta sotto **47 °C**),
+Si regola da *Impostazioni → Sistema → Ventola*: automatica (di serie accesa sopra **55 °C**, spenta sotto **47 °C**),
 sempre accesa o spenta. Lì vedi anche la temperatura del chip: a scatola chiusa guarda quanto sale e sistema le soglie.
 Prova "Sempre accesa": se invece la ventola si ferma, il modulo va al contrario (va cambiato `FAN_ACTIVE_HIGH`
 in `src/rete/ventola.h`).
@@ -183,7 +183,7 @@ soltanto quello che riceve sulla seriale e non può rileggere i file.
   come la radio, e la microSD si toglie e si rimette dalla **fessura nel fianco sinistro** (c'è un incavo per
   l'unghia), senza aprire la scatola.
 - Scheda formattata **FAT32** (fino a 32 GB lo sono già; quelle più grandi vanno riformattate).
-- La scheda si può togliere e rimettere a sistema acceso: l'ESP rete riprova ogni 30 s. **⚙ → Storico (microSD)**
+- La scheda si può togliere e rimettere a sistema acceso: l'ESP rete riprova ogni 30 s. **⚙ → Sistema → Storico (microSD)**
   dice se è pronta e quanto spazio resta; dalla console seriale: `storico`.
 - File (si aprono sul PC con Excel o LibreOffice: separatore `;`, virgola decimale):
   `storico/eventi/2026-11.csv` (uno al mese), `storico/dati/<MAC>/2026-11-29.csv` (ogni 5 minuti, uno al giorno),
@@ -193,7 +193,7 @@ soltanto quello che riceve sulla seriale e non può rileggere i file.
 - **Copia di sicurezza delle automazioni della pagina**: ogni versione salvata con **Salva e attiva** viene copiata
   anche in `storico/script/automazioni-2026-11-30_14-15-00.c` (data e ora del salvataggio; le versioni vecchie
   restano). Le automazioni stanno comunque nella memoria dell'ESP rete e girano anche senza scheda: la copia è solo
-  di sicurezza, e si rifà quando la scheda viene rimessa se nel frattempo lo script è cambiato. **⚙ → Storico
+  di sicurezza, e si rifà quando la scheda viene rimessa se nel frattempo lo script è cambiato. **⚙ → Sistema → Storico
   (microSD)** mostra la data dell'ultima copia con **Scarica**. Per recuperare una versione si apre il file e se ne
   incolla il testo nell'editor **</>**.
 - Con meno del 10 % libero si cancellano i giorni più vecchi dei dati da 5 minuti; medie orarie ed eventi restano.
@@ -567,7 +567,7 @@ Poi si aggiunge come gli altri dispositivi (capitolo 11). Sulla pagina: anteprim
 e **Archivio e impostazioni** (foto salvate sulla microSD, intervallo, rilevamento del movimento con la zona da
 controllare).
 
-**Telecamere di altri sistemi** (per esempio telecamere ESPHome già usate da Home Assistant): *Impostazioni → Telecamere
+**Telecamere di altri sistemi** (per esempio telecamere ESPHome già usate da Home Assistant): *Impostazioni → Collegamenti → Telecamere
 di altri sistemi → Aggiungi telecamera*, con nome, stanza, indirizzo della foto e, se c'è, della diretta. Con
 `esp32_camera_web_server` di ESPHome di solito sono `http://<IP della telecamera>:8081/` (foto) e
 `http://<IP della telecamera>:8080/` (diretta). Sulla telecamera non cambia niente. Si hanno anteprima e diretta, non il
@@ -606,8 +606,10 @@ telecamere). Un nodo con più relè o sensori vale uno.
   (capitolo 4).
 - **↺** in alto (solo con la microSD): lo **storico eventi**, mese per mese, con un filtro (avvisi, online e offline,
   movimento e contatti) e l'esportazione CSV. Gli eventi nuovi compaiono con la finestra aperta.
-- **</>** in alto: le automazioni. **⚙** : impostazioni (lingua, WiFi, casa, storico, ventola, Alexa, PIN, aggiornamenti).
-- **Lingua**: *Impostazioni → Lingua* → Italiano o English. Vale per il browser in cui la scegli (ognuno può avere la
+- **</>** in alto: le automazioni. **⚙** : impostazioni, in quattro gruppi: **Generali** (lingua, casa, PIN,
+  esci), **Rete** (WiFi), **Collegamenti** (Alexa, MQTT, telecamere di altri sistemi), **Sistema** (ventola, storico,
+  aggiornamento del firmware). Per cambiare WiFi: *Rete → Cambia rete*.
+- **Lingua**: *Impostazioni → Generali → Lingua* → Italiano o English. Vale per il browser in cui la scegli (ognuno può avere la
   sua); di serie segue la lingua del browser. Anche gli avvisi dell'ESP rete vengono tradotti. La pagina della
   telecamera, aperta da "Archivio e impostazioni", prende la stessa lingua (e ha la sua scelta in *Impostazioni*).
   Il pannello HMI e la console seriale restano in italiano.
@@ -697,7 +699,7 @@ if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
 | `imposta_soglia(n, gradi)` `soglia(n)` | termostato: cambia / legge la soglia (es. 18 °C di notte). `accendi`/`spegni` = automatico/spento, `acceso` = relè acceso adesso |
 | `avviso("testo", ...)` | messaggio sulla pagina (come `printf`) |
 | `ora()` `minuto()` `giorno_settimana()` `alle(h, m)` `tra(h1, m1, h2, m2)` | tempo |
-| `buio(min)` `giorno(min)` `dopo_alba(min)` `dopo_tramonto(min)` | sole (serve la posizione in *Impostazioni → Casa*) |
+| `buio(min)` `giorno(min)` `dopo_alba(min)` `dopo_tramonto(min)` | sole (serve la posizione in *Impostazioni → Generali → Casa*) |
 | `quando(condizione)` | vero **una volta** quando la condizione diventa vera |
 | `ogni(secondi)` `cambiato(valore)` | ripetere / accorgersi dei cambiamenti |
 
@@ -710,7 +712,7 @@ tre volte di fila, le automazioni si disattivano da sole (avviso sulla pagina) f
 
 Alexa vede relè, motori e termostati come **luci** (per un motore la luminosità è la posizione; un termostato acceso =
 automatico, spento = spento), senza skill e senza cloud.
-1. *Impostazioni → Alexa*: attiva, poi **Collega un Echo** (la finestra resta aperta 5 minuti).
+1. *Impostazioni → Collegamenti → Alexa*: attiva, poi **Collega un Echo** (la finestra resta aperta 5 minuti).
 2. Nell'app Alexa: *Dispositivi → + → Aggiungi dispositivo → Luce → Altro → Cerca dispositivi*.
 3. "Alexa, accendi Luce soggiorno". Un relè si nasconde ad Alexa da *Modifica → Visibile su Alexa*.
 
@@ -718,7 +720,7 @@ automatico, spento = spento), senza skill e senza cloud.
 
 Facoltativo e **spento di serie**: finché è spento l'ESP rete non apre nessun collegamento. Serve un **broker** MQTT
 nella rete di casa (in Home Assistant: il componente aggiuntivo *Mosquitto broker*, poi l'integrazione *MQTT*).
-1. *Impostazioni → MQTT*: spunta **Usa MQTT**, poi scrivi l'indirizzo del **Broker** (es. l'IP di Home Assistant),
+1. *Impostazioni → Collegamenti → MQTT*: spunta **Usa MQTT**, poi scrivi l'indirizzo del **Broker** (es. l'IP di Home Assistant),
    la **Porta** (di solito 1883), **Utente** e **Password** del broker (in Home Assistant, un utente creato apposta)
    → **Salva**. La riga **Stato** dice **collegato**, oppure perché non lo è.
 2. Con **Discovery di Home Assistant** spuntato i dispositivi compaiono da soli in Home Assistant (*Impostazioni →
@@ -753,7 +755,7 @@ I nomi `.local` da fuori non funzionano.
 
 ## 17. Aggiornare il firmware senza cavo
 
-- **Dalla pagina**: *Impostazioni → Aggiornamento del firmware* → scegli il dispositivo e il file `.bin`
+- **Dalla pagina**: *Impostazioni → Sistema → Aggiornamento del firmware* → scegli il dispositivo e il file `.bin`
   (si trova in `.pio/build/<ambiente>/firmware.bin`) → **Aggiorna**.
 - **Da PlatformIO**:
   ```
@@ -803,7 +805,7 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
   password (Mosquitto di Home Assistant lo fa di serie).
 
 **Cosa puoi fare tu**
-- Cambia subito il PIN predefinito (`1234`) e usa **almeno 6 cifre** (**Impostazioni → PIN di accesso**).
+- Cambia subito il PIN predefinito (`1234`) e usa **almeno 6 cifre** (**Impostazioni → Generali → PIN di accesso**).
 - Tieni la WiFi di casa con **WPA2 o WPA3** e una buona password; metti gli ospiti sulla **rete ospiti** del router.
 - **Non aprire mai porte** sul router verso gli ESP: per l'accesso da fuori usa solo la VPN.
 - Riserva nel router l'IP degli Echo (prenotazione DHCP), così nessun altro dispositivo lo prende.
@@ -847,7 +849,7 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 | Il pallino accanto a "Casa" è grigio o non lampeggia | collegamento con l'ESP rete perso: aspetta qualche secondo (si ricollega da solo), poi ricarica |
 | `esp-now-home.local` non si apre | usa l'IP; su Firefox con "DNS su HTTPS" i nomi `.local` non vanno |
 | La pagina non si aggiorna dopo un aggiornamento | ricaricala (su telefono: chiudi e riapri l'app) |
-| Manca il pulsante ↺ e le schede non hanno 📈 | la microSD non è pronta: ⚙ → Storico (microSD) dice perché (scheda assente, non FAT32, collegamenti) |
+| Manca il pulsante ↺ e le schede non hanno 📈 | la microSD non è pronta: ⚙ → Sistema → Storico (microSD) dice perché (scheda assente, non FAT32, collegamenti) |
 | Il dispositivo nuovo non compare | ricerca aperta (60 s)? Il nodo è già abbinato? Tieni BOOT 5 s e riprova |
 | Un nodo è "Non raggiungibile" | alimentazione, distanza dalla radio; a batteria guarda la tensione |
 | Il nodo sensori non trova un sensore | fili SDA/SCL invertiti? Alimentazione 3,3 V? Premi RESET dopo aver collegato |

@@ -4,7 +4,7 @@
 // Client: esp-mqtt di Espressif (compreso nel framework), MQTT 3.1.1 su TCP, nel suo task; i comandi ricevuti
 // passano al task di loop() da una coda, come quelli del WebSocket. Le pubblicazioni vanno in una coda e le spedisce
 // un piccolo task (mqttTx): loop() non aspetta mai la rete.
-// Impostazioni in NVS (namespace "mqtt"): on, host, port, user, pass, prefix, disc. Pagina: Impostazioni -> MQTT.
+// Impostazioni in NVS (namespace "mqtt"): on, host, port, user, pass, prefix, disc. Pagina: Impostazioni -> Collegamenti -> MQTT.
 // WebSocket: comando {"cmd":"mqtt","on":true,"host":"..","port":1883,"user":"..","pass":"..","prefix":"enh","disc":true}
 // ("pass" assente = resta quella salvata), evento {"evt":"mqtt","mqtt":{...}} (anche nello snapshot).
 //

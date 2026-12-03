@@ -70,7 +70,7 @@ l'altro.** Anche cartelle e file in case/ sono in inglese (`Main box/main_box.sc
 italiani: codice (src/, lib/, ambienti PlatformIO), commenti, parametri e valori dei Customizer degli .scad.
 
 **Pagine web in due lingue** (2026-11-28, richiesta dell'utente): la pagina dell'ESP rete e quella della telecamera
-si possono vedere in italiano o in inglese (*Impostazioni → Lingua*, salvata nel browser in localStorage "lang"; di
+si possono vedere in italiano o in inglese (*Impostazioni → Generali → Lingua*, salvata nel browser in localStorage "lang"; di
 serie la lingua del browser; la pagina dell'ESP rete la passa alla telecamera con `&lang=` nel link). Il sorgente
 resta scritto in italiano: dizionario `EN` (chiave = testo italiano esatto, `{0}` = valori, `"testo|contesto"` per
 due traduzioni dello stesso testo), testi fissi tradotti da soli (`translateStatic`), testi del codice con `T()`,
@@ -141,7 +141,12 @@ HMI e console seriale restano in italiano.
   ogni 2 min se nessuno è collegato. Dopo il collegamento la rete di configurazione resta 2 min, poi si spegne.
 - Indirizzo fisso http://esp-now-home.local (mDNS). Pagina unica `data/index.html` (LittleFS, niente librerie esterne).
 - Niente confirm()/alert() nella pagina: i mini-browser dei portali captive li bloccano in silenzio.
-- Pagina (2026-11-27): impostazioni larghe fino a 640 px, una sezione per riquadro (.sect), campi affiancati che si
+- Impostazioni in 4 gruppi (2026-12-03, approvato dall'utente): Generali (lingua, casa, PIN, esci), Rete (WiFi),
+  Collegamenti (Alexa, MQTT, altre telecamere), Sistema (ventola, storico, firmware). `setGo(g)`, g = gen/rete/coll/sis;
+  da 700 px elenco a sinistra e gruppo a destra, sul telefono elenco → gruppo → ‹ (anche il tasto indietro).
+  `renderSum()` scrive il riassunto sotto ogni nome. Gli avvisi aprono il loro gruppo (`data-act="settings"
+  data-g="..."`). Modulo del WiFi solo se non collegato o dopo "Cambia rete". Una sezione nuova va in uno dei gruppi.
+- Pagina (2026-11-27): impostazioni larghe fino a 860 px (640 fino al 2026-12-03), una sezione per riquadro (.sect), campi affiancati che si
   restringono (min-width:0), nessuna barra di scorrimento visibile (scrollbar-width:none / ::-webkit-scrollbar).
   Dopo un otafs la pagina va ricaricata nel browser.
 - Niente avviso "PIN predefinito" sulla pagina (tolto il 2026-11-26 su richiesta dell'utente). Il PIN usato da
@@ -253,7 +258,7 @@ HMI e console seriale restano in italiano.
 - Da PlatformIO (`tools/ota.py`, custom target): `pio run -e <ambiente> -t ota`, pagina `pio run -e rete -t otafs`.
   Nodi: scelto da solo se ce n'è uno solo adatto, altrimenti `--upload-port <id o nome>` (o `ENH_ID`).
   Indirizzo e PIN in `custom_ota_host` / `custom_ota_pin` ([env] di platformio.ini) o `ENH_HOST` / `ENH_PIN`.
-  Dalla pagina: Impostazioni → Aggiornamento del firmware (file .bin + dispositivo, barra di avanzamento).
+  Dalla pagina: Impostazioni → Sistema → Aggiornamento del firmware (file .bin + dispositivo, barra di avanzamento).
 - HTTP sull'ESP rete: `POST /ota?dev=rete|fs|radio|<id>` (corpo = .bin, X-Token o X-Pin), `GET /ota/status`,
   `GET /ota/devices`; WebSocket `{"evt":"ota"}` e comando `ota_abort`; console `ota [annulla]`.
 - ESP rete e pagina: scritte subito con Update (riavvio dopo 2 s). Radio e nodi: file in PSRAM (max 2 MB), poi a pezzi
@@ -308,7 +313,7 @@ HMI e console seriale restano in italiano.
   Nome sconosciuto → avviso sulla pagina (una volta).
 - Protezione: `enableLoopWDT()` (5 s) + contatore dei riavvii per crash/watchdog in RTC_NOINIT: 3 di fila → automazioni
   disattivate (banner sulla pagina, `casa` in console) finché non si carica un firmware nuovo; azzerato dopo 2 min OK.
-- Casa (`src/rete/casa.*`): posizione in NVS "casa" (label, lat, lon) scelta dalla pagina (Impostazioni → Casa: 107
+- Casa (`src/rete/casa.*`): posizione in NVS "casa" (label, lat, lon) scelta dalla pagina (Impostazioni → Generali → Casa: 107
   province con le coordinate del capoluogo, o lat/lon precise); NTP (pool.ntp.org, time.inrim.it) con TZ
   CET-1CEST,M3.5.0,M10.5.0/3; alba/tramonto con l'algoritmo dell'Almanac for Computers (zenit 90,833°), verificato con una
   città del nord Italia (25/11: 07:25 / 16:41). WebSocket: comando `casa`, evento `casa` (anche nello snapshot, con `auto`).
@@ -380,7 +385,7 @@ HMI e console seriale restano in italiano.
 ### MQTT (2026-12-01, richiesto dall'utente per attirare utenti; l'utente non ha un broker: provato da Claude)
 - `src/rete/mqtt.*`, solo sull'ESP rete (nodi, radio, telecamere invariati). **Spento di serie**: nessun collegamento,
   nessun lavoro. esp-mqtt del framework (MQTT 3.1.1 su TCP, senza TLS); +110 KB di flash (1,53 su 6,55 MB).
-- Impostazioni in NVS "mqtt" (on, host, port, user, pass, prefix "enh", disc); pagina Impostazioni → MQTT (la
+- Impostazioni in NVS "mqtt" (on, host, port, user, pass, prefix "enh", disc); pagina Impostazioni → Collegamenti → MQTT (la
   password non torna mai alla pagina: `hasPass`); comando/evento WebSocket `mqtt` (anche nello snapshot); console `mqtt`.
 - Argomenti: `P/status` (testamento, conservato), `P/<id>/state` JSON conservato (fatto in mqtt.cpp, NON nodeJson:
   niente camKey), `P/<id>/avail`, `P/<id>/set/relay<N>|position|cover|mode|setpoint`, `P/bridge/state` ogni 60 s
@@ -424,7 +429,7 @@ HMI e console seriale restano in italiano.
   http://, controllati). L'ESP rete tiene solo l'elenco; le immagini le legge **il browser**, solo con la pagina aperta.
   Non sono dispositivi abbinati: nessun posto nel registro né WiFi, niente flash, archivio, movimento, automazioni, HMI, MQTT.
 - WebSocket `extcam` {id 0 = nuova, name, room, foto, live}, `extcam_del` {id}, evento `extcams` (anche nello snapshot).
-- Pagina: stessa scheda e stessa finestra delle nostre (`S.ext`, id negativi, `camNode()`), Impostazioni → Telecamere di
+- Pagina: stessa scheda e stessa finestra delle nostre (`S.ext`, id negativi, `camNode()`), Impostazioni → Collegamenti → Telecamere di
   altri sistemi. Ridisegnare la pagina riusa le immagini già caricate (anche per le nostre); un'anteprima alla volta per
   telecamera, ogni 15 s. Diretta senza il primo fotogramma entro 10 s → si torna alle foto (uno stream ESPHome occupato
   accetta il collegamento e tace).
@@ -481,7 +486,7 @@ HMI e console seriale restano in italiano.
   PSRAM). Parte dopo "Salva e attiva" (storicoCopiaScript()), all'avvio e quando la scheda viene (ri)montata, solo con
   l'ora valida; saltata se il CRC32 è uguale a quello dell'ultima copia (NVS "storico": scriptcrc, scriptfile) e quel
   file è ancora sulla scheda (una scheda nuova riceve la copia); se fallisce → si riprova. JSON `sd.copiaScript` (data
-  dell'ultima copia); pagina: Impostazioni → Storico la mostra con "Scarica" (download da /storico/file, senza BOM).
+  dell'ultima copia); pagina: Impostazioni → Sistema → Storico la mostra con "Scarica" (download da /storico/file, senza BOM).
   Le versioni non si cancellano mai (pochi KB l'una).
 - Pulizia ogni 10 min: sotto il 10 % libero si cancellano i file da 5 min dei giorni più vecchi (tutti i
   dispositivi) fino al 12 %; medie orarie ed eventi restano.
@@ -492,7 +497,7 @@ HMI e console seriale restano in italiano.
   niente legenda; 24 h / 7 g dai file del giorno, 30 g dai file orari con la fascia min–max, anno = aggregati
   giornalieri dei file orari; un buco > 2,5 intervalli interrompe la linea; ampiezza minima dell'asse per misura;
   cursore con valore e ora; al massimo 4 richieste insieme), CSV generato dalla pagina (italiano: ";" e virgola;
-  inglese: "," e punto). Pulsante ↺ in alto → eventi per mese, filtro, CSV, aggiornamento in diretta. Impostazioni →
+  inglese: "," e punto). Pulsante ↺ in alto → eventi per mese, filtro, CSV, aggiornamento in diretta. Impostazioni → Sistema →
   Storico (microSD). Provato con l'ESP rete simulato (tools/screenshot.py simula la SD); scheda vera da provare.
 - Scatola (2026-11-30): modulo SD dell'utente 17 × 18 × 1 (presa 2 × 14 sopra, sul lato da 17) saldato con il pettine maschio (2,5) nell'angolo dietro a sinistra della millefori, presa verso la parete sinistra, sporge oltre la millefori; fessura 14 × 4,5 nel fianco sinistro con incavo per l'unghia; le feritoie di sinistra si fermano prima. Parametri sd_* in main_box.scad (lunghezza della presa e sporgenza della microSD stimate).
 
@@ -504,7 +509,7 @@ HMI e console seriale restano in italiano.
 - **Ventola della scatola** (`src/rete/ventola.*`): GPIO21 → modulo MOSFET HW-517, ventolina 3 cm 5 V o 12 V, pin alto
   = accesa (`FAN_ACTIVE_HIGH`, verificato dall'utente il 2026-11-30: "Sempre accesa" e automatica 40/37 OK; l'HW-517 va bene con un livello fisso, il PWM serve solo per la velocità). Temperatura interna dell'S3 (`temperatureRead()`, media mobile ogni 2 s).
   Automatica 55/47 °C (almeno 1 min accesa), sempre accesa, spenta; NVS "fan"; sensore muto → accesa. Pagina:
-  Impostazioni → Ventola. WebSocket `fan`. A scheda all'aria: ~44 °C. La radio (ESP32) non ha un sensore affidabile.
+  Impostazioni → Sistema → Ventola. WebSocket `fan`. A scheda all'aria: ~44 °C. La radio (ESP32) non ha un sensore affidabile.
 
 - **LED di stato** (`src/rete/led.*`, 2026-11-28, scelta dell'utente): RGB GPIO48 a luminosità bassa (24/255).
   Priorità: OTA viola veloce · rete di configurazione blu lento · radio muta rosso che respira (1,5 s, luminosità piena 24/255) · automazioni disattivate giallo ·
@@ -639,7 +644,7 @@ della telecamera, MQTT con un Home Assistant vero (provato con un broker di prov
     dal MAC (la rete trasmette il suo MAC e il codice è pubblico: chiunque la calcolerebbe): `lib/protocol/ap_pass.h`
     ne crea una casuale (12 caratteri a-z/2-9 senza 0/o/1/l/i, `xxxx-xxxx-xxxx`, esp_random() dopo WiFi.mode) la
     prima volta, NVS "appass" in "web" / "cam". Scritta sul monitor seriale a ogni avvio; ESP rete: JSON wifi
-    `apSsid`/`apPass` (solo ai client con PIN/token), Impostazioni → WiFi con "scrivila su un'etichetta"; telecamera:
+    `apSsid`/`apPass` (solo ai client con PIN/token), Impostazioni → Rete → WiFi con "scrivila su un'etichetta"; telecamera:
     `/api/stato` (con la chiave), riga in fondo alle impostazioni.
 
 **Da fare (l'utente, rete di casa)**
