@@ -618,6 +618,7 @@ relays or sensors counts as one.
 - **</>** at the top: the automations. **⚙**: settings, in four groups: **Generali** (General: language, home,
   PIN, log out), **Rete** (Network: WiFi), **Collegamenti** (Connections: Alexa, MQTT, cameras of other systems),
   **Sistema** (System: fan, history, firmware update). To change WiFi: *Rete → Cambia rete* (Network → Change network).
+  While the settings are open, their data (temperature, fan, signal, time...) is refreshed every 5 seconds.
 - **Language**: *Impostazioni → Generali → Lingua* (Settings → General → Language) → Italiano or English. It applies to the browser where
   you choose it (each one can have its own); by default it follows the browser's language. The messages from the
   ESP rete are translated too. The camera page, opened from "Archive and settings", takes the same language (and has

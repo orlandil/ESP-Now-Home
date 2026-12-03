@@ -30,7 +30,7 @@ nodes = [
        thermo=dict(src=3, kind="temp", srcTemp=21.4, on=True, mode="auto", cool=False, tempOk=True, temp=21.4, set=21.5, hyst=0.5)),
 ]
 for n in nodes: n["mac"] = mac(n["id"])
-snapshot = dict(evt="snapshot", nodes=nodes,
+snapshot = dict(evt="snapshot", nodes=nodes, info=True,
   pair=dict(open=False, left=0, found=[]),
   wifi=dict(configured=True, ssid="CasaMia", connected=True, ip="192.168.1.50", rssi=-48, host="esp-now-home.local", apSsid="ESP-NOW-Home", apPass="k7mp-xq4r-2tzw",
             mac="24:6F:28:00:00:01", radioMac="24:6F:28:00:00:02", ap=False, uptime=273600, reset="accensione", heap=152000),
@@ -150,6 +150,8 @@ def ws_handler(ws):
         c = json.loads(m)
         if c.get("cmd") == "auth":
             ws.send(json.dumps(dict(evt="auth", ok=True, token="demo"))); ws.send(json.dumps(snapshot))
+        elif c.get("cmd") == "info":     # dati delle impostazioni, ogni 5 s con la finestra aperta
+            ws.send(json.dumps(dict(evt="info", mqtt=snapshot.get("mqtt", {}), **{k: snapshot[k] for k in ("wifi", "casa", "fan", "sd")})))
         elif c.get("cmd") == "pair":
             ws.send(json.dumps(pair_open))
         elif c.get("cmd") == "set":      # relè: applica e rimanda il nodo (per la GIF del README)

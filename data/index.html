@@ -1016,6 +1016,9 @@ setInterval(() => {
     connect();
   }
 }, 3000);
+// riscrive solo se è cambiato: con gli aggiornamenti ogni 5 s non si perde il testo selezionato (es. la password)
+const lastHtml = new WeakMap();
+function setHtml(el, h) { if (lastHtml.get(el) !== h) { lastHtml.set(el, h); el.innerHTML = h; } }
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 
 const handlers = {
@@ -1033,7 +1036,7 @@ const handlers = {
   snapshot(m) {
     S.nodes.clear();
     m.nodes.forEach(n => { n._t = Date.now(); S.nodes.set(n.id, n); });
-    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.mqtt = m.mqtt || {}; S.ext = m.extcams || []; S.sd = m.sd || {};
+    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.mqtt = m.mqtt || {}; S.ext = m.extcams || []; S.sd = m.sd || {}; S.info = !!m.info;
     pairDeadline = Date.now() + S.pair.left * 1000;
     renderAll();
     // primo avvio senza WiFi: impostazioni subito aperte
@@ -1070,6 +1073,11 @@ const handlers = {
   alexa(m) { S.alexa = m.alexa || {}; alexaDeadline = Date.now() + (S.alexa.link || 0) * 1000; renderAlexa(); },
   script(m) { S.script = m.script || {}; renderBanners(); if ($("#autoDlg").open) autoShowState(); },
   msg(m) { toast(tr(m.text), m.error); },
+  // risposta a "info": solo le righe informative, i campi dei moduli non si toccano
+  info(m) {
+    S.wifi = m.wifi; S.casa = m.casa; S.fan = m.fan; S.mqtt = m.mqtt; S.sd = m.sd;
+    renderWifi(); renderCasa(); renderFan(); renderMqtt(); renderSd();
+  },
   sd(m) { S.sd = m.sd || {}; renderSd(); renderRooms(); },
   evento(m) {
     const e = m.e;
@@ -1506,7 +1514,11 @@ function openSettings(g) {
   $("#netList").innerHTML = "";
   $("#setDlg").showModal();
   setGo(g);
+  askInfo();
 }
+// con le impostazioni aperte: dati aggiornati ogni 5 s (S.info = il firmware conosce il comando)
+function askInfo() { if (S.info && S.authed && $("#setDlg").open && !document.hidden) send({cmd: "info"}); }
+setInterval(askInfo, 5000);
 function renderWifi() {
   const w = S.wifi;
   if (!w) return;
@@ -1523,13 +1535,13 @@ function renderWifi() {
   if (w.apPass) rows += `<dt>${T("Configurazione")}</dt><dd>${T(w.ap ? "rete “{0}” attiva" : "rete “{0}” (si accende se manca il WiFi)", esc(w.apSsid))}
     · ${T("password")} <code style="white-space:nowrap">${esc(w.apPass)}</code><br><span class="muted" style="font-size:13px">${T("Scrivila su un'etichetta sulla scatola: serve se il WiFi di casa cambia o non risponde.")}</span></dd>`;
   else if (w.ap) rows += `<dt>${T("Configurazione")}</dt><dd>${T("rete “{0}” attiva", esc(w.apSsid))}</dd>`;
-  $("#wifiInfo").innerHTML = rows;
-  $("#wifiMore").innerHTML = more;
+  setHtml($("#wifiInfo"), rows);
+  setHtml($("#wifiMore"), more);
   // collegato: il modulo compare solo con "Cambia rete"; una volta aperto resta, anche se intanto il WiFi torna
   if (!w.connected) wifiEdit = true;
   $("#wifiForm").classList.toggle("hidden", !wifiEdit);
   $("#wifiChange").classList.toggle("hidden", wifiEdit);
-  if (!$("#wifiSsid").value && w.ssid) $("#wifiSsid").value = w.ssid;
+  if (!$("#wifiSsid").value && w.ssid && document.activeElement !== $("#wifiSsid")) $("#wifiSsid").value = w.ssid;
 }
 function renderNets(nets) {
   $("#scanBtn").disabled = false;
@@ -1569,7 +1581,7 @@ function renderCasa() {
   rows += `<dt>${T("Posizione|casa")}</dt><dd>${c.lat != null ? `${esc(c.label)} (${c.lat}, ${c.lon})` : T("non impostata")}</dd>`;
   if (c.sunrise) rows += `<dt>${T("Oggi")}</dt><dd>${T("alba {0} · tramonto {1}", c.sunrise, c.sunset)}</dd>`;
   rows += `<dt>${T("Automazioni")}</dt><dd>${T(c.auto === false ? "disattivate (crash ripetuti)" : "attive")}</dd>`;
-  $("#casaInfo").innerHTML = rows;
+  setHtml($("#casaInfo"), rows);
 }
 function fillCasa() {
   const sel = $("#casaProv");
@@ -2265,14 +2277,14 @@ function renderSd() {
   $("#evBtn").classList.toggle("hidden", !d.ok);
   const gb = mb => fmtNum(mb / 1000, mb < 10000 ? 2 : 1);
   const pct = d.ok && d.mb ? Math.round(Math.max(0, d.mb - d.liberiMb) * 100 / d.mb) : 0;
-  $("#sdInfo").innerHTML = d.ok
+  setHtml($("#sdInfo"), d.ok
     ? `<dt>${T("Stato")}</dt><dd>${T("pronta")} · ${esc(d.tipo || "")} ${T("da {0} GB", gb(d.schedaMb || d.mb))}</dd>
        <dt>${T("Spazio")}</dt><dd>${T("{0} % usato · {1} GB liberi", pct, gb(d.liberiMb))}
          <div class="bar" style="margin-top:6px"><div style="width:${pct}%"></div></div></dd>
        ${d.copiaScript ? `<dt>${T("Automazioni")}</dt><dd>${T("copia del {0}", new Date(d.copiaScript.replace(" ", "T")).toLocaleString(locale(), {dateStyle: "short", timeStyle: "short"}))}
          · <a href="#" id="sdScript">${T("Scarica")}</a></dd>` : ""}
        ${d.persi ? `<dt>${T("Righe perse")}</dt><dd style="color:var(--bad)">${d.persi}</dd>` : ""}`
-    : `<dt>${T("Stato")}</dt><dd>${T("non disponibile")}${d.errore ? ` (${esc(tr(d.errore))})` : ""}</dd>`;
+    : `<dt>${T("Stato")}</dt><dd>${T("non disponibile")}${d.errore ? ` (${esc(tr(d.errore))})` : ""}</dd>`);
   $("#sdHint").textContent = T(d.ok
     ? "Misure ogni 5 minuti e medie orarie di ogni dispositivo, eventi in un file al mese. Con meno del 10 % libero si cancellano i giorni più vecchi (le medie orarie restano). Ogni versione salvata delle automazioni della pagina viene copiata in /storico/script."
     : "Modulo microSD SPI a 3,3 V: CS → GPIO10, MOSI → GPIO11, CLK → GPIO12, MISO → GPIO13, 3V3, GND. Scheda FAT32.");

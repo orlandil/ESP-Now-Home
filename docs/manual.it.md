@@ -609,6 +609,7 @@ telecamere). Un nodo con più relè o sensori vale uno.
 - **</>** in alto: le automazioni. **⚙** : impostazioni, in quattro gruppi: **Generali** (lingua, casa, PIN,
   esci), **Rete** (WiFi), **Collegamenti** (Alexa, MQTT, telecamere di altri sistemi), **Sistema** (ventola, storico,
   aggiornamento del firmware). Per cambiare WiFi: *Rete → Cambia rete*.
+  Con le impostazioni aperte i dati (temperatura, ventola, segnale, ora...) si aggiornano ogni 5 secondi.
 - **Lingua**: *Impostazioni → Generali → Lingua* → Italiano o English. Vale per il browser in cui la scegli (ognuno può avere la
   sua); di serie segue la lingua del browser. Anche gli avvisi dell'ESP rete vengono tradotti. La pagina della
   telecamera, aperta da "Archivio e impostazioni", prende la stessa lingua (e ha la sua scelta in *Impostazioni*).

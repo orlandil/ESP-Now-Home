@@ -13,6 +13,8 @@
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
 // ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}
 // (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Aggiornamenti: {"evt":"ota","ota":{...}} (vedi otaStatusJson()).
+// {"cmd":"info"} -> {"evt":"info","wifi":..,"casa":..,"fan":..,"mqtt":..,"sd":..} solo a chi lo chiede: la pagina lo manda
+// ogni 5 s con le impostazioni aperte ("info":true nello snapshot = comando disponibile).
 // {"cmd":"auth","pin":"...","session":false}: accesso senza creare un token (HMI, che ha il PIN nella sua configurazione).
 //
 // Dispositivi WiFi (CAP_WIFI, es. il relè interno dell'HMI), sullo stesso WebSocket dopo l'accesso:
@@ -324,6 +326,21 @@ static void sendSnapshot(uint32_t client) {
   fanJson(d["fan"].to<JsonObject>());
   mqttJson(d["mqtt"].to<JsonObject>());
   camextJson(d["extcams"].to<JsonArray>());
+  storicoJson(d["sd"].to<JsonObject>());
+  d["info"] = true;
+  sendTo(client, d);
+}
+
+// dati delle impostazioni che cambiano senza un evento (segnale, tempo di accensione, ora, temperatura, contatori)
+static void sendInfo(uint32_t client) {
+  JsonDocument d;
+  d["evt"] = "info";
+  wifiJson(d["wifi"].to<JsonObject>());
+  JsonObject casa = d["casa"].to<JsonObject>();
+  casaJson(casa);
+  casa["auto"] = autoEnabled();
+  fanJson(d["fan"].to<JsonObject>());
+  mqttJson(d["mqtt"].to<JsonObject>());
   storicoJson(d["sd"].to<JsonObject>());
   sendTo(client, d);
 }
@@ -721,7 +738,9 @@ static void handleCmd(uint32_t client, const char* text) {
     return;
   }
 
-  if (!strcmp(cmd, "set")) {
+  if (!strcmp(cmd, "info")) {
+    sendInfo(client);
+  } else if (!strcmp(cmd, "set")) {
     int i = nodeFromJson(client, d);
     if (i >= 0) nodeSet(i, d["ch"] | 0, d["on"] | false);
   } else if (!strcmp(cmd, "toggle")) {

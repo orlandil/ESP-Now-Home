@@ -89,7 +89,8 @@ console stay in Italian.
   `set` and `thermo`), section "Why not ESPHome + Home Assistant?", ready-made firmware, license.
 - Releases with the `.bin` of every board: `<env>.bin` for OTA, `<env>-factory.bin` for the first USB upload at 0x0
   (pioarduino's firmware.factory.bin; for the ESP rete merged with the page's littlefs at 0xc90000), `nodo_esp01s.bin`
-  already full. reed_batt is not included (separate project, very long build).
+  already full. Release builds: `PLATFORMIO_BUILD_FLAGS="-fmacro-prefix-map=$HOME=."`, otherwise the .bin files contain
+  the PC's paths (user name). 2.0 = v2.0.0 (2026-12-03). reed_batt is not included (separate project, very long build).
 - Social preview `logo/social-preview.png` (English, phone with the page): GitHub has no API for it, the user uploads
   it in Settings → Social preview. Drafts of the posts (Reddit, HA forum...) in `progetto_claude/` (not in git).
 
@@ -150,6 +151,8 @@ console stay in Italian.
   700 px list on the left and group on the right, on the phone list → group → ‹ (the back key too). `renderSum()` writes
   the summary under each name. Notices open their group (`data-act="settings" data-g="..."`). WiFi form only when not
   connected or after "Cambia rete". A new section goes inside one of the groups.
+  With the settings open the page sends `{"cmd":"info"}` every 5 s (reply only to that client: wifi, casa, fan, mqtt,
+  sd; only if the snapshot has `info:true`); only the information lines are redrawn (`setHtml`), never the form fields.
 - Page (2026-11-27): settings up to 860 px wide (640 until 2026-12-03), one section per panel (.sect), side-by-side fields that shrink
   (min-width:0), no visible scrollbar (scrollbar-width:none / ::-webkit-scrollbar). After an otafs the page must be
   reloaded in the browser.

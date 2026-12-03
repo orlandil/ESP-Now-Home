@@ -86,7 +86,8 @@ HMI e console seriale restano in italiano.
   `set` e `thermo`), sezione "Perché non ESPHome + Home Assistant?", firmware già pronti, licenza.
 - Release con i `.bin` di ogni scheda: `<ambiente>.bin` per l'OTA, `<ambiente>-factory.bin` per il primo caricamento
   via USB a 0x0 (firmware.factory.bin di pioarduino; per l'ESP rete unito al littlefs della pagina a 0xc90000),
-  `nodo_esp01s.bin` già completo. reed_batt non c'è (progetto a parte, compilazione lunghissima).
+  `nodo_esp01s.bin` già completo. Compilazione per le release: `PLATFORMIO_BUILD_FLAGS="-fmacro-prefix-map=$HOME=."`, altrimenti i .bin
+  contengono i percorsi del PC (nome utente). 2.0 = v2.0.0 (2026-12-03). reed_batt non c'è (progetto a parte, compilazione lunghissima).
 - Anteprima social `logo/social-preview.png` (inglese, telefono con la pagina): GitHub non ha un'API, la carica
   l'utente da Settings → Social preview. Bozze dei post (Reddit, forum di HA...) in `progetto_claude/` (fuori da git).
 
@@ -146,6 +147,8 @@ HMI e console seriale restano in italiano.
   da 700 px elenco a sinistra e gruppo a destra, sul telefono elenco → gruppo → ‹ (anche il tasto indietro).
   `renderSum()` scrive il riassunto sotto ogni nome. Gli avvisi aprono il loro gruppo (`data-act="settings"
   data-g="..."`). Modulo del WiFi solo se non collegato o dopo "Cambia rete". Una sezione nuova va in uno dei gruppi.
+  Con le impostazioni aperte la pagina manda `{"cmd":"info"}` ogni 5 s (risposta solo a quel client: wifi, casa, fan,
+  mqtt, sd; solo se lo snapshot ha `info:true`); si ridisegnano solo le righe informative (`setHtml`), mai i campi.
 - Pagina (2026-11-27): impostazioni larghe fino a 860 px (640 fino al 2026-12-03), una sezione per riquadro (.sect), campi affiancati che si
   restringono (min-width:0), nessuna barra di scorrimento visibile (scrollbar-width:none / ::-webkit-scrollbar).
   Dopo un otafs la pagina va ricaricata nel browser.

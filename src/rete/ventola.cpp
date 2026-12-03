@@ -54,7 +54,10 @@ void fanPoll() {
   float t = temperatureRead();                            // sensore interno dell'ESP32-S3
   if (!isnan(t) && t > -20 && t < 130) temp = isnan(temp) ? t : temp * 0.7f + t * 0.3f;   // media mobile
   decide();
-  if (!isnan(temp) && (isnan(sentTemp) || fabsf(temp - sentTemp) >= 1.0f)) uiFan();     // la pagina vede la temperatura
+  if (!isnan(temp) && (isnan(sentTemp) || fabsf(temp - sentTemp) >= 1.0f)) {     // la pagina vede la temperatura
+    sentTemp = temp;   // solo qui: uno snapshot o un "info" vanno a un client solo
+    uiFan();
+  }
 }
 
 float fanChipTemp() { return temp; }
@@ -81,5 +84,4 @@ void fanJson(JsonObject o) {
   o["onC"] = onC;
   o["offC"] = offC;
   o["pin"] = FAN_PIN;
-  sentTemp = temp;
 }
