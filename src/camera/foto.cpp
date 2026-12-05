@@ -54,6 +54,52 @@ static bool sdBegin() {
   return SD_MMC.begin("/sdcard", true);  // 1 bit (sulla AI-Thinker lascia libero il GPIO4 del flash)
 }
 
+#define SD_RIPROVA_MS  30000     // microSD non pronta: si riprova (anche infilata dopo l'avvio)
+static bool sdOk = false;
+static const char* sdErr = "non ancora controllata";
+static uint8_t sdFallite = 0;            // scritture fallite di fila: a 3 si smonta e si riprova
+
+// Monta la microSD e prova a scriverci e rileggere. Se non riesce, sdErr dice perché (scritto nel log solo
+// quando cambia, così con la scheda assente il log non si riempie).
+static bool sdMonta() {
+  const char* prima = sdErr;
+  logSdCattura(true);
+  bool ok = sdBegin();
+  logSdCattura(false);
+  if (!ok) {
+    const char* t = logSdCatturato();
+    sdErr = strstr(t, "card_init") || strstr(t, "0x107") ? "nessuna scheda (o non risponde)"
+            : strstr(t, "mount")                         ? "non formattata FAT32"
+                                                         : "non montata";
+  } else {
+    static const char PROVA[] = "/.prova_scrittura";
+    uint8_t w[512], r[512];
+    for (int k = 0; k < 512; k++) w[k] = (uint8_t)(k * 7 + millis());
+    File f = SD_MMC.open(PROVA, FILE_WRITE);
+    ok = f && f.write(w, sizeof(w)) == sizeof(w);
+    if (f) f.close();
+    if (ok) {
+      f = SD_MMC.open(PROVA, FILE_READ);
+      ok = f && f.read(r, sizeof(r)) == sizeof(r) && !memcmp(w, r, sizeof(w));
+      if (f) f.close();
+    }
+    SD_MMC.remove(PROVA);
+    if (!ok) {
+      SD_MMC.end();
+      sdErr = "non scrive (rovinata o protetta)";
+    }
+  }
+  if (ok) {
+    sdErr = "";
+    sdFallite = 0;
+    Log.printf("microSD: %llu MB, usati %llu MB, prova di scrittura riuscita\n", SD_MMC.totalBytes() >> 20,
+               SD_MMC.usedBytes() >> 20);
+  } else if (sdErr != prima) {
+    Log.printf("microSD: %s (le foto non vengono salvate; riprovo ogni %d s)\n", sdErr, SD_RIPROVA_MS / 1000);
+  }
+  return ok;
+}
+
 void flashSet(bool on) {
 #ifdef CAM_RGB_PIN
   rgbLedWrite(CAM_RGB_PIN, on ? 255 : 0, on ? 255 : 0, on ? 255 : 0);  // LED RGB bianco al massimo
@@ -65,8 +111,8 @@ void flashSet(bool on) {
 #define SD_MIN_LIBERO  0.10      // sotto il 10% libero si cancellano i giorni più vecchi
 #define PULIZIA_MS     (10UL * 60000)
 
+
 static SemaphoreHandle_t camMutex;
-static bool sdOk = false;
 static std::atomic<uint32_t> salvate{0};
 static char ultima[32] = "";
 
@@ -212,7 +258,7 @@ static void camControlla() {
   // come nella prova camera_test: camera avviata con la microSD chiusa, poi la microSD si riapre
   if (sdOk) SD_MMC.end();
   camInit(fs);
-  if (sdOk) sdOk = sdBegin();
+  if (sdOk) sdOk = sdMonta();
   xSemaphoreGive(camMutex);
 }
 
@@ -237,6 +283,7 @@ void camStatoJson(JsonObject o) {
 // microSD
 // ============================================================
 bool sdPronta() { return sdOk; }
+const char* sdErrore() { return sdOk ? "" : sdErr; }
 uint64_t sdTotale() { return sdOk ? SD_MMC.totalBytes() : 0; }
 uint64_t sdUsata() { return sdOk ? SD_MMC.usedBytes() : 0; }
 uint32_t fotoSalvate() { return salvate; }
@@ -320,8 +367,18 @@ bool scriviFoto(const char* path, camera_fb_t* fb) {
 #ifdef CAM_LED_PIN
   digitalWrite(CAM_LED_PIN, LOW);
 #endif
-  if (n != fb->len) Log.printf("Archivio: scrittura di %s non riuscita\n", path);
-  return n == fb->len;
+  if (n != fb->len) {
+    Log.printf("Archivio: scrittura di %s non riuscita\n", path);
+    if (++sdFallite >= 3) {  // la scheda non scrive più (tolta, rovinata): si smonta e si riprova ogni 30 s
+      SD_MMC.end();
+      sdOk = false;
+      sdErr = "errori di scrittura";
+      Log.println("microSD: 3 scritture fallite di fila, la smonto e riprovo");
+    }
+    return false;
+  }
+  sdFallite = 0;
+  return true;
 }
 
 static void salva(time_t now) {
@@ -342,6 +399,48 @@ static void salva(time_t now) {
   strlcpy(ultima, path, sizeof(ultima));
 }
 
+// Log su microSD: ogni 2 s le righe nuove in fondo a LOG_SD, con l'ora di scrittura davanti a ogni riga
+// (data e ora se note, altrimenti i secondi dall'accensione). Serve anche senza WiFi, quando /api/log non si legge.
+static void logSuSd() {
+  static uint32_t cursore = 0, ultimo = 0;
+  static bool inizioRiga = true;
+  if (millis() - ultimo < 2000) return;
+  ultimo = millis();
+  static char buf[1024];
+  uint32_t persi;
+  size_t n = logNuovo(cursore, buf, sizeof(buf), persi);
+  if (!n && !persi) return;
+  File f = SD_MMC.open(LOG_SD, FILE_APPEND);
+  if (!f) return;
+  char ts[32];
+  if (oraValida()) {
+    time_t now = time(nullptr);
+    struct tm t;
+    localtime_r(&now, &t);
+    strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S ", &t);
+  } else {
+    snprintf(ts, sizeof(ts), "+%lus ", (unsigned long)(millis() / 1000));
+  }
+  if (persi) {
+    f.printf("%s[... %lu byte di log persi]\n", inizioRiga ? ts : "\n", (unsigned long)persi);
+    inizioRiga = true;
+  }
+  while (n) {
+    for (size_t k = 0; k < n; k++) {
+      if (inizioRiga) f.print(ts);
+      f.write((uint8_t)buf[k]);
+      inizioRiga = buf[k] == '\n';
+    }
+    n = logNuovo(cursore, buf, sizeof(buf), persi);
+  }
+  size_t dim = f.size();
+  f.close();
+  if (dim > LOG_SD_MAX) {
+    SD_MMC.remove(LOG_SD_OLD);
+    SD_MMC.rename(LOG_SD, LOG_SD_OLD);
+  }
+}
+
 static void archivioTask(void*) {
   time_t lastSlot = 0;
   uint32_t lastPulizia = 0;
@@ -350,6 +449,12 @@ static void archivioTask(void*) {
     vTaskDelay(pdMS_TO_TICKS(100));
     camControlla();
     movimentoPasso();
+    static uint32_t sdTentativo = 0;
+    if (!sdOk && millis() - sdTentativo > SD_RIPROVA_MS) {
+      sdTentativo = millis();
+      sdOk = sdMonta();
+    }
+    if (sdOk) logSuSd();
     if (!sdOk || !oraValida()) continue;
     time_t now = time(nullptr);
     if (primaPulizia || millis() - lastPulizia > PULIZIA_MS) {
@@ -366,11 +471,7 @@ static void archivioTask(void*) {
 }
 
 void archivioBegin() {
-  sdOk = sdBegin();
-  if (sdOk)
-    Log.printf("microSD: %llu MB, usati %llu MB\n", SD_MMC.totalBytes() >> 20, SD_MMC.usedBytes() >> 20);
-  else
-    Log.println("microSD: non trovata (le foto periodiche non vengono salvate)");
+  sdOk = sdMonta();
   if (FLASH_LED >= 0) pinMode(FLASH_LED, OUTPUT);
   flashSet(false);
   xTaskCreatePinnedToCore(archivioTask, "archivio", 10240, nullptr, 1, nullptr, 1);

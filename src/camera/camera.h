@@ -66,6 +66,12 @@ bool apAttivo();
 void wifiSalva(const char* ssid, const char* pass);  // salva e riavvia
 String wifiSsid();
 String logText();
+size_t logNuovo(uint32_t& cursore, char* out, size_t max, uint32_t& persi);  // per il log su microSD (foto.cpp)
+void logSdCattura(bool on);        // messaggi dei driver della microSD trattenuti (vedi main.cpp)
+const char* logSdCatturato();
+#define LOG_SD      "/log.txt"          // log sulla microSD, con data e ora a ogni riga
+#define LOG_SD_OLD  "/log-vecchio.txt"  // oltre LOG_SD_MAX il file diventa questo (si tengono al massimo 2 file)
+#define LOG_SD_MAX  (1024UL * 1024)
 extern Print& Log;                 // come Serial, ma finisce anche in /api/log                  // ultimi ~4 KB di log (anche dei driver), per /api/log
 
 // ---- foto.cpp ----
@@ -75,6 +81,7 @@ camera_fb_t* camGrab();            // nullptr se non riesce; restituire con camR
 void camRelease(camera_fb_t* fb);
 void camStatoJson(JsonObject o);   // ok, errore d'avvio, foto non riuscite, sensore
 bool sdPronta();
+const char* sdErrore();            // perché la microSD non è pronta ("" se lo è)
 uint64_t sdTotale();
 uint64_t sdUsata();
 void archivioBegin();              // task delle foto periodiche

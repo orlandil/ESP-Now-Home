@@ -99,7 +99,10 @@ const EN={"Telecamera":"Camera","Foto":"Photo","● Movimento":"● Motion","Dir
 "Zona controllata: tocca i riquadri per escluderli o includerli (per esempio una finestra con gli alberi o una tenda).":
 "Watched area: tap the squares to leave them out or put them back (for example a window with trees or a curtain).","Tutta":"All",
 "Diretta non disponibile (forse la sta già guardando qualcun altro)":"Live view not available (maybe someone else is already watching)",
-"ora non ancora sincronizzata":"time not synchronised yet","microSD assente":"no microSD","CAMERA NON AVVIATA · ":"CAMERA NOT STARTED · ",
+"ora non ancora sincronizzata":"time not synchronised yet","microSD assente":"no microSD",
+"nessuna scheda (o non risponde)":"no card (or not answering)","non formattata FAT32":"not formatted as FAT32",
+"non scrive (rovinata o protetta)":"cannot write (damaged or protected)","errori di scrittura":"write errors",
+"non montata":"not mounted","non ancora controllata":"not checked yet","CAMERA NON AVVIATA · ":"CAMERA NOT STARTED · ",
 "PSRAM assente: massimo 640×480 · ":"no PSRAM: 640×480 at most · ","{0} foto salvate dall'avvio":"{0} photos saved since start-up",
 "Chiave mancante o errata: apri la pagina con ?k=<chiave>":"Key missing or wrong: open the page with ?k=<key>",
 "Telecamera non raggiungibile":"Camera unreachable","Rilevamento spento":"Detection off",
@@ -141,7 +144,7 @@ document.addEventListener("visibilitychange",()=>{ if(document.hidden&&live)setL
 function stato(){
   api("/api/stato").then(s=>{
     const ora=s.oraOk?new Date(s.ora*1000).toLocaleString(LANG==="en"?"en-GB":"it-IT"):T("ora non ancora sincronizzata");
-    const sd=s.sd.ok?`microSD ${s.sd.usata} / ${s.sd.totale} MB`:T("microSD assente");
+    const sd=s.sd.ok?`microSD ${s.sd.usata} / ${s.sd.totale} MB`:s.sd.errore?`microSD: ${T(s.sd.errore)}`:T("microSD assente");
     $("#bFlash").style.display=s.flash===false?"none":"";
     const cam=!s.camera.ok?T("CAMERA NON AVVIATA · "):s.camera.psram?"":T("PSRAM assente: massimo 640×480 · ");
     $("#stato").textContent=`${cam}${ora} · ${sd} · ${T("{0} foto salvate dall'avvio",s.salvate)}${s.rssi!=null?` · WiFi ${s.rssi} dBm`:""}`;

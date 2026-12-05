@@ -6,6 +6,8 @@
 #include <DNSServer.h>
 #include <Preferences.h>
 #include <time.h>
+#include <esp_partition.h>
+#include <esp_rom_crc.h>
 #include "protocol.h"
 #include "riavvio.h"
 
@@ -14,6 +16,9 @@ static const char FW_ID[] = ENH_FW_ID("camera", 0, 0);
 #define STA_FALLBACK_MS 30000    // senza WiFi per 30 s -> rete di configurazione
 #define AP_RETRY_MS     120000   // con la rete di configurazione accesa, riprova il WiFi di casa
 #define AP_LINGER_MS    120000   // dopo il collegamento la rete di configurazione resta 2 min
+// Senza WiFi di casa da 15 min e nessuno sulla rete di configurazione: riavvio. Il 2026-12-04 una telecamera è
+// rimasta ore sulla rete di configurazione senza più ricollegarsi, pur con il router acceso.
+#define STA_REBOOT_MS   900000
 
 CamConfig cfg = {60, 0, FRAMESIZE_SVGA, 12, 0};
 
@@ -22,16 +27,29 @@ CamConfig cfg = {60, 0, FRAMESIZE_SVGA, 12, 0};
 static char logBuf[LOG_SIZE];
 static size_t logPos = 0;
 static bool logFull = false;
+static uint32_t logTot = 0;  // byte scritti dall'avvio (per il log su microSD)
 static portMUX_TYPE logMux = portMUX_INITIALIZER_UNLOCKED;
 
 static void logAppend(const char* s, size_t n) {
   portENTER_CRITICAL(&logMux);
   for (size_t k = 0; k < n; k++) {
     logBuf[logPos++] = s[k];
+    logTot++;
     if (logPos == LOG_SIZE) { logPos = 0; logFull = true; }
   }
   portEXIT_CRITICAL(&logMux);
 }
+
+// Durante un tentativo di montare la microSD i messaggi dei suoi driver non vanno nel log (con la scheda assente
+// si ripeterebbero ogni 30 s) ma qui, da cui foto.cpp capisce la causa (scheda assente, non formattata...).
+static volatile bool sdCattura = false;
+static char sdCatturato[384];
+
+void logSdCattura(bool on) {
+  if (on) sdCatturato[0] = 0;
+  sdCattura = on;
+}
+const char* logSdCatturato() { return sdCatturato; }
 
 static int logVprintf(const char* fmt, va_list ap) {
   char tmp[256];
@@ -39,6 +57,10 @@ static int logVprintf(const char* fmt, va_list ap) {
   va_copy(copy, ap);
   int n = vsnprintf(tmp, sizeof(tmp), fmt, copy);
   va_end(copy);
+  if (sdCattura && (strstr(tmp, "sdmmc") || strstr(tmp, "vfs_fat") || strstr(tmp, "diskio"))) {
+    strlcat(sdCatturato, tmp, sizeof(sdCatturato));
+    return n;
+  }
   if (n > 0) logAppend(tmp, n < (int)sizeof(tmp) ? n : sizeof(tmp) - 1);
   return vprintf(fmt, ap);
 }
@@ -62,6 +84,24 @@ String logText() {
   for (size_t k = 0; k < len; k++) out += logBuf[(start + k) % LOG_SIZE];
   return out;
 }
+// Byte del log arrivati dopo `cursore` (al massimo `max`); `persi` = byte già sovrascritti nel buffer
+size_t logNuovo(uint32_t& cursore, char* out, size_t max, uint32_t& persi) {
+  portENTER_CRITICAL(&logMux);
+  persi = 0;
+  if (logTot - cursore > LOG_SIZE) {
+    persi = logTot - cursore - LOG_SIZE;
+    cursore = logTot - LOG_SIZE;
+  }
+  size_t n = logTot - cursore;
+  if (n > max) n = max;
+  size_t start = (logPos + LOG_SIZE - (logTot - cursore) % LOG_SIZE) % LOG_SIZE;
+  if (logTot - cursore == LOG_SIZE) start = logPos;
+  for (size_t k = 0; k < n; k++) out[k] = logBuf[(start + k) % LOG_SIZE];
+  cursore += n;
+  portEXIT_CRITICAL(&logMux);
+  return n;
+}
+
 char camKey[33] = "";
 
 static Preferences prefs;
@@ -75,15 +115,123 @@ bool wifiCollegato() { return staConn; }
 bool apAttivo() { return apOn; }
 String wifiSsid() { return ssid; }
 
+// ============================================================
+// Copia di riserva delle impostazioni
+// ============================================================
+// Il 2026-12-04 una telecamera ha perso tutta la NVS (WiFi, chiave, impostazioni): il core Arduino la cancella da
+// solo se all'avvio la trova rovinata. Copia nella partizione "spiffs" (la telecamera non la usa), non sulla
+// microSD: lì chiunque la sfili leggerebbe la password della WiFi di casa. Due settori a turno, ognuno con
+// contatore e CRC: un calo di tensione mentre se ne scrive uno lascia valido l'altro. Si scrive solo quando
+// qualcosa cambia. All'avvio, se nella NVS manca la rete WiFi e la copia c'è, la NVS viene ricostruita.
+struct Riserva {
+  uint32_t magic;           // RISERVA_MAGIC
+  uint32_t seq;             // la copia valida con il seq più alto è la più recente
+  uint16_t cfgLen, movLen;  // sizeof di CamConfig e MovConfig quando è stata scritta
+  char ssid[33], pass[65], key[33], apPass[24];
+  uint8_t cfg[64], mov[64];
+  uint32_t crc;             // di tutto quello che precede
+};
+#define RISERVA_MAGIC 0x31424E45  // "ENB1"
+#define RISERVA_SETT  4096
+static_assert(sizeof(CamConfig) <= 64 && sizeof(MovConfig) <= 64, "copia di riserva: aumentare cfg/mov");
+
+static const esp_partition_t* riservaPart() {
+  return esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, nullptr);
+}
+
+static uint32_t riservaCrc(const Riserva& r) { return esp_rom_crc32_le(0, (const uint8_t*)&r, offsetof(Riserva, crc)); }
+
+// La copia valida più recente (false se non ce n'è); *slot = settore che la contiene
+static bool riservaLeggi(Riserva& out, int* slot = nullptr) {
+  const esp_partition_t* p = riservaPart();
+  if (!p || p->size < 2 * RISERVA_SETT) return false;
+  bool ok = false;
+  for (int k = 0; k < 2; k++) {
+    Riserva r;
+    if (esp_partition_read(p, k * RISERVA_SETT, &r, sizeof(r)) != ESP_OK) continue;
+    if (r.magic != RISERVA_MAGIC || r.crc != riservaCrc(r)) continue;
+    if (!ok || (int32_t)(r.seq - out.seq) > 0) {
+      out = r;
+      ok = true;
+      if (slot) *slot = k;
+    }
+  }
+  return ok;
+}
+
+static SemaphoreHandle_t riservaMutex;  // configSave() arriva dal server HTTP e dal task del WebSocket
+
+static void riservaScrivi();
+static void riservaSalva() {
+  if (!riservaMutex) return;
+  xSemaphoreTake(riservaMutex, portMAX_DELAY);
+  riservaScrivi();
+  xSemaphoreGive(riservaMutex);
+}
+
+static void riservaScrivi() {
+  const esp_partition_t* p = riservaPart();
+  if (!p || p->size < 2 * RISERVA_SETT) return;
+  Riserva r = {};
+  r.magic = RISERVA_MAGIC;
+  r.cfgLen = sizeof(cfg);
+  r.movLen = sizeof(mcfg);
+  strlcpy(r.ssid, ssid.c_str(), sizeof(r.ssid));
+  strlcpy(r.pass, pass.c_str(), sizeof(r.pass));
+  strlcpy(r.key, camKey, sizeof(r.key));
+  strlcpy(r.apPass, apPassword("cam").c_str(), sizeof(r.apPass));
+  memcpy(r.cfg, &cfg, sizeof(cfg));
+  memcpy(r.mov, &mcfg, sizeof(mcfg));
+  Riserva old;
+  int slot = 1;
+  if (riservaLeggi(old, &slot)) {
+    r.seq = old.seq;
+    r.crc = riservaCrc(r);
+    if (r.crc == old.crc && !memcmp(&r, &old, sizeof(r))) return;  // niente di nuovo
+    r.seq = old.seq + 1;
+  }
+  r.crc = riservaCrc(r);
+  int dest = 1 - slot;  // si scrive sull'altro settore: quello buono resta intatto
+  if (esp_partition_erase_range(p, dest * RISERVA_SETT, RISERVA_SETT) != ESP_OK ||
+      esp_partition_write(p, dest * RISERVA_SETT, &r, sizeof(r)) != ESP_OK) {
+    Log.println("Copia di riserva delle impostazioni: scrittura non riuscita");
+    return;
+  }
+  Log.printf("Copia di riserva delle impostazioni aggiornata (%u)\n", (unsigned)r.seq);
+}
+
+// All'avvio, con la NVS già aperta: se manca la WiFi (NVS cancellata) e c'è la copia, la rimette nella NVS
+static void riservaRipristina() {
+  if (ssid.length()) return;
+  Riserva r;
+  if (!riservaLeggi(r) || !r.ssid[0]) return;
+  ssid = r.ssid;
+  pass = r.pass;
+  strlcpy(camKey, r.key, sizeof(camKey));
+  prefs.putString("ssid", ssid);
+  prefs.putString("pass", pass);
+  prefs.putString("key", camKey);
+  if (r.apPass[0]) prefs.putString("appass", r.apPass);  // stessa password della rete di configurazione (etichetta)
+  if (r.cfgLen == sizeof(cfg)) memcpy(&cfg, r.cfg, sizeof(cfg));
+  if (r.movLen == sizeof(mcfg)) memcpy(&mcfg, r.mov, sizeof(mcfg));
+  prefs.putBytes("cfg", &cfg, sizeof(cfg));
+  prefs.putBytes("mov", &mcfg, sizeof(mcfg));
+  Log.printf("ATTENZIONE: impostazioni perse, ripristinate dalla copia di riserva (WiFi \"%s\")\n", ssid.c_str());
+}
+
 void configSave() {
   prefs.putBytes("cfg", &cfg, sizeof(cfg));
   prefs.putString("key", camKey);
   prefs.putBytes("mov", &mcfg, sizeof(mcfg));
+  riservaSalva();
 }
 
 void wifiSalva(const char* s, const char* p) {
   prefs.putString("ssid", s);
   prefs.putString("pass", p);
+  ssid = s;
+  pass = p;
+  riservaSalva();
   Log.printf("WiFi salvato: \"%s\". Riavvio.\n", s);
   delay(500);
   riavvia();  // vedi riavvio.h
@@ -132,7 +280,16 @@ static void serviceWifi() {
     startAp();
   } else if (!c && apOn && (int32_t)(millis() - apRetryAt) >= 0) {
     apRetryAt = millis() + AP_RETRY_MS;
-    if (WiFi.softAPgetStationNum() == 0) WiFi.begin(ssid.c_str(), pass.c_str());
+    if (WiFi.softAPgetStationNum() == 0) {
+      if (millis() - staLostAt > STA_REBOOT_MS) {
+        Log.printf("WiFi \"%s\" assente da %lu min: riavvio\n", ssid.c_str(), (unsigned long)((millis() - staLostAt) / 60000));
+        delay(200);
+        riavvia();
+      }
+      Log.printf("Riprovo il WiFi \"%s\" (stato %d)\n", ssid.c_str(), (int)WiFi.status());
+      WiFi.disconnect();
+      WiFi.begin(ssid.c_str(), pass.c_str());
+    }
   }
   if (apOn && c && apStopAt && (int32_t)(millis() - apStopAt) >= 0) {
     apStopAt = 0;
@@ -156,6 +313,12 @@ void setup() {
   esp_log_level_set("*", ESP_LOG_WARN);  // errori e avvisi dei driver anche nel log di /api/log
   delay(300);
   Log.printf("\nESP-NOW Home: telecamera\n%s\n", FW_ID);
+  {
+    static const char* const MOTIVI[] = {"sconosciuto", "accensione", "esterno", "software", "crash", "watchdog interrupt",
+                                         "watchdog task", "watchdog", "deep sleep", "calo di tensione", "SDIO"};
+    int m = (int)esp_reset_reason();
+    Log.printf("Motivo dell'avvio: %s (%d)\n", m >= 0 && m <= 10 ? MOTIVI[m] : "altro", m);
+  }
   setenv("TZ", CAM_TZ, 1);
   tzset();
 
@@ -165,6 +328,9 @@ void setup() {
   if (prefs.getBytesLength("mov") == sizeof(mcfg)) prefs.getBytes("mov", &mcfg, sizeof(mcfg));
   ssid = prefs.getString("ssid", "");
   pass = prefs.getString("pass", "");
+  riservaMutex = xSemaphoreCreateMutex();
+  riservaRipristina();
+  riservaSalva();  // la prima volta (o dopo un cambio fatto con un firmware precedente) crea la copia
 
   if (!psramFound()) Log.println("ATTENZIONE: PSRAM non trovata");
   delay(700);  // all'accensione il sensore ha bisogno di un attimo prima di rispondere

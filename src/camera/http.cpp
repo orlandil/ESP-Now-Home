@@ -15,6 +15,7 @@
 //   /api/config?mov=1&sens=6&durata=30&fps=2&zona=<12 cifre esadecimali>   impostazioni del movimento
 //   /api/flash?on=1       flash acceso/spento
 //   /api/log              ultimi messaggi del firmware e dei driver (diagnostica senza cavo)
+//   /api/log?sd=1         log completo sulla microSD (/log.txt, con data e ora); ?sd=vecchio il file precedente
 //   /api/reti             reti WiFi visibili         POST /api/wifi (ssid=...&pass=...)  salva e riavvia
 //   POST /api/ota         nuovo firmware (corpo = firmware.bin della camera)
 // Porta 81:
@@ -163,6 +164,7 @@ static String statoJson() {
   sd["ok"] = sdPronta();
   sd["totale"] = (uint32_t)(sdTotale() >> 20);
   sd["usata"] = (uint32_t)(sdUsata() >> 20);
+  if (!sdPronta()) sd["errore"] = sdErrore();
   d["salvate"] = fotoSalvate();
   d["ultima"] = ultimaFoto();
   d["diretta"] = (bool)streaming;
@@ -304,6 +306,21 @@ static esp_err_t hSd(httpd_req_t* r) {
 
 static esp_err_t hLog(httpd_req_t* r) {
   if (!auth(r)) return ESP_OK;
+  String sd = query(r, "sd");
+  if (sd.length()) {
+    File f = SD_MMC.open(sd == "vecchio" ? LOG_SD_OLD : LOG_SD);
+    if (!f) return sendError(r, "404 Not Found", "log non trovato sulla microSD");
+    common(r);
+    httpd_resp_set_type(r, "text/plain; charset=utf-8");
+    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+    static uint8_t buf[2048];
+    size_t n;
+    esp_err_t e = ESP_OK;
+    while (e == ESP_OK && (n = f.read(buf, sizeof(buf))) > 0) e = httpd_resp_send_chunk(r, (const char*)buf, n);
+    f.close();
+    if (e == ESP_OK) httpd_resp_send_chunk(r, nullptr, 0);
+    return ESP_OK;
+  }
   common(r);
   httpd_resp_set_type(r, "text/plain; charset=utf-8");
   httpd_resp_set_hdr(r, "Cache-Control", "no-store");
