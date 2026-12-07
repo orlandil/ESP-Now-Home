@@ -348,7 +348,9 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
   <div class="row">
     <button class="btn" type="button" id="camLive">Diretta</button>
     <button class="btn" type="button" id="camFlash">Flash</button>
+    <button class="btn hidden" type="button" id="camAudio">Ascolta</button>
   </div>
+  <button class="btn hidden" type="button" id="camTalk">Parla</button>
   <a class="btn" id="camArch" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Archivio e impostazioni ›</a>
   <p class="muted" id="camNote"></p>
 </div></dialog>
@@ -686,6 +688,12 @@ const EN = {
   "Non raggiungibile": "Not reachable", "Altro sistema": "Other system", "Collegamento alla diretta…": "Connecting to the live view…",
   "Telecamera": "Camera", "Diretta": "Live", "Ferma diretta": "Stop live", "Archivio e impostazioni ›": "Archive and settings ›",
   "Diretta non disponibile: forse la sta già guardando qualcun altro": "Live view not available: maybe someone else is already watching",
+  "Suonano al campanello: {0}": "Someone is at the door: {0}", "Suonano": "Doorbell",
+  "Ascolta": "Listen", "In ascolto": "Listening", "Collegamento all'audio…": "Connecting to the audio…",
+  "Il campanello non manda l'audio": "The doorbell is not sending audio",
+  "Parla": "Talk", "Microfono aperto · tocca per chiudere": "Microphone on · tap to close",
+  "Per parlare la pagina va aperta in HTTPS (vedi il manuale, capitolo del campanello)": "To talk, the page must be opened over HTTPS (see the manual, doorbell chapter)",
+  "Microfono non disponibile: permesso negato?": "Microphone not available: permission denied?",
   "Verifica": "Check", "Salva e attiva": "Save and run", "Annulla modifiche": "Discard changes",
   // impostazioni
   "Generali": "General", "Collegamenti": "Connections", "Sistema": "System", "Cambia rete": "Change network",
@@ -820,6 +828,9 @@ const SRV = [
   [/^Ricerca delle reti fallita$/, "Network scan failed"],
   [/^Dispositivo sconosciuto$/, "Unknown device"],
   [/^Troppi dispositivi WiFi collegati$/, "Too many WiFi devices connected"],
+  [/^Campanello non collegato$/, "Doorbell not connected"],
+  [/^Sta già parlando qualcun altro$/, "Someone else is already talking"],
+  [/^Troppe persone in ascolto$/, "Too many people listening"],
   [/^Scegli una rete$/, "Choose a network"],
   [/^Salvato\. Mi riavvio e mi collego a "(.*)": poi apri (\S+)$/, 'Saved. Restarting and connecting to "$1": then open $2'],
   [/^PIN attuale errato$/, "The current PIN is wrong"],
@@ -967,7 +978,8 @@ const pending = new Map();   // "id/ch" -> timeout
 // ---------------- WebSocket ----------------
 function connect() {
   if (ws && ws.readyState <= WebSocket.OPEN) return;  // già in collegamento (timer + ritorno in primo piano)
-  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);   // HTTPS: Tailscale Serve
+  ws.binaryType = "arraybuffer";
   ws.onopen = () => {
     S.connected = true;
     const token = localStorage.getItem("token");
@@ -977,12 +989,14 @@ function connect() {
   };
   ws.onclose = () => {
     S.connected = false; S.authed = false;
+    if (lis || talking) audioStopAll();
     renderBanners();
     setTimeout(connect, 2000);
   };
   ws.onmessage = e => {
     lastMsgAt = Date.now();
     beat();
+    if (typeof e.data !== "string") { audioFrame(e.data); return; }   // audio del campanello
     let m; try { m = JSON.parse(e.data); } catch { return; }
     (handlers[m.evt] || (()=>{}))(m);
     if ($("#setDlg").open) renderSum();
@@ -1073,6 +1087,8 @@ const handlers = {
   alexa(m) { S.alexa = m.alexa || {}; alexaDeadline = Date.now() + (S.alexa.link || 0) * 1000; renderAlexa(); },
   script(m) { S.script = m.script || {}; renderBanners(); if ($("#autoDlg").open) autoShowState(); },
   msg(m) { toast(tr(m.text), m.error); },
+  // campanello: suoneria, vibrazione e finestra della sua telecamera in diretta
+  ring(m) { doorbell(m.id, m.name); },
   // risposta a "info": solo le righe informative, i campi dei moduli non si toccano
   info(m) {
     S.wifi = m.wifi; S.casa = m.casa; S.fan = m.fan; S.mqtt = m.mqtt; S.sd = m.sd;
@@ -1776,9 +1792,192 @@ function openCam(id) {
   if (!n.foto) $("#camArch").href = `http://${n.ip}/?k=${encodeURIComponent(n.camKey)}&lang=${LANG}`;
   $("#camFlash").classList.remove("on");
   $("#camNote").textContent = "";
+  $("#camAudio").classList.toggle("hidden", !camHasAudio.has(id));
+  $("#camTalk").classList.toggle("hidden", !camHasAudio.has(id));
   $("#camDlg").showModal();  // prima di setCamLive: camSnap() chiede la foto solo con la finestra aperta
   setCamLive(false);
+  if (!n.foto && !camHasAudio.has(id))   // campanello? lo dice /api/stato ("audio")
+    fetch(camUrl(n, "/api/stato")).then(r => r.json()).then(j => {
+      if (!j.audio) return;
+      camHasAudio.add(id);
+      if (camId === id && $("#camDlg").open) { $("#camAudio").classList.remove("hidden"); $("#camTalk").classList.remove("hidden"); }
+    }).catch(() => {});
 }
+// ---------------- Audio del campanello ----------------
+// Passa dal WebSocket dell'ESP rete (protocollo in testa a src/rete/web.cpp), così funziona anche con la pagina in
+// HTTPS: frame binari [tipo, id basso, id alto, PCM 16 bit LE mono 16 kHz], 2 = microfono, 1 = voce.
+// Ascolta: il microfono del campanello suona qui con ~0,15 s di riserva. Parla (un tocco apre il microfono, un altro
+// lo chiude): la voce va all'altoparlante del campanello mentre si continua a sentire (bidirezionale). L'eco la
+// togliono il browser (cancellazione d'eco di getUserMedia) e il campanello (AEC di esp-sr).
+const camHasAudio = new Set();
+let lis = null;          // ascolto in corso: {id, hp, g, lim, next, timer}
+let talk = null;         // microfono del telefono: {stream, src, lp, proc, pos, out, n}
+let talking = false, talkBusy = false;
+function setListen(on) {
+  $("#camAudio").classList.toggle("on", on);
+  $("#camAudio").textContent = T(on ? "In ascolto" : "Ascolta");
+  if (lis) {
+    send({cmd:"listen", id: lis.id, on: false});
+    clearTimeout(lis.timer);
+    const l = lis; lis = null;
+    setTimeout(() => { l.hp.disconnect(); l.g.disconnect(); l.lim.disconnect(); }, 800);
+  }
+  const n = camNode(camId);
+  if (!on || !n) return;
+  audioUnlock();
+  if (!actx) return;
+  const hp = actx.createBiquadFilter();   // toglie la continua e il ronzio
+  hp.type = "highpass"; hp.frequency.value = 120;
+  const g = actx.createGain(); g.gain.value = 4;
+  const lim = actx.createDynamicsCompressor();   // limitatore: una voce forte vicino al campanello non distorce
+  lim.threshold.value = -18; lim.knee.value = 6; lim.ratio.value = 8; lim.attack.value = 0.003; lim.release.value = 0.2;
+  hp.connect(g).connect(lim).connect(actx.destination);
+  lis = {id: camId, hp, g, lim, next: 0, last: 0};
+  send({cmd:"listen", id: camId, on: true});
+  $("#camNote").textContent = T("Collegamento all'audio…");
+  const l = lis;
+  const check = () => {   // niente audio per 3 s (e non sto parlando): il campanello non risponde
+    if (lis !== l) return;
+    if (!talking && Date.now() - l.last > 3000) {
+      setListen(false); $("#camNote").textContent = T("Il campanello non manda l'audio"); return;
+    }
+    l.timer = setTimeout(check, 1000);
+  };
+  l.last = Date.now(); l.timer = setTimeout(check, 3000);
+}
+function audioFrame(buf) {   // frame binario dall'ESP rete
+  const b = new Uint8Array(buf);
+  if (b.length < 5 || b[0] !== 2 || !lis || (b[1] | b[2] << 8) !== lis.id) return;
+  if (!lis.last || $("#camNote").textContent === T("Collegamento all'audio…")) $("#camNote").textContent = "";
+  lis.last = Date.now();
+  const k = (b.length - 3) >> 1, dv = new DataView(buf, 3, k * 2);
+  const ab = actx.createBuffer(1, k, 16000), ch = ab.getChannelData(0);
+  for (let i = 0; i < k; i++) ch[i] = dv.getInt16(2 * i, true) / 32768;
+  const now = actx.currentTime;
+  if (lis.next < now || lis.next > now + 0.6) lis.next = now + 0.15;   // in ritardo o troppo avanti: si riparte
+  const s = actx.createBufferSource();
+  s.buffer = ab; s.connect(lis.hp); s.start(lis.next);
+  lis.next += ab.duration;
+}
+// Microfono del telefono: i browser lo danno solo alle pagine in HTTPS (o su localhost)
+async function micOpen() {
+  if (talk) return true;
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    $("#camNote").textContent = T("Per parlare la pagina va aperta in HTTPS (vedi il manuale, capitolo del campanello)");
+    toast(T("Per parlare la pagina va aperta in HTTPS (vedi il manuale, capitolo del campanello)"), true);
+    return false;
+  }
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}});
+  } catch (e) {
+    $("#camNote").textContent = T("Microfono non disponibile: permesso negato?");
+    toast(T("Microfono non disponibile: permesso negato?"), true);
+    return false;
+  }
+  audioUnlock();
+  const src = actx.createMediaStreamSource(stream);
+  const lp = actx.createBiquadFilter();   // sotto gli 8 kHz prima di passare a 16 kHz
+  lp.type = "lowpass"; lp.frequency.value = 7000;
+  const proc = actx.createScriptProcessor(2048, 1, 1);
+  talk = {stream, src, lp, proc, pos: 0, out: new Int16Array(320), n: 0};
+  proc.onaudioprocess = e => {
+    if (!talking || !ws || ws.readyState !== 1) return;
+    const inp = e.inputBuffer.getChannelData(0), step = actx.sampleRate / 16000, t = talk;
+    for (; t.pos < inp.length - 1; t.pos += step) {   // da 44,1/48 kHz a 16 kHz (interpolazione lineare)
+      const i = Math.floor(t.pos), f = t.pos - i;
+      const v = Math.max(-1, Math.min(1, inp[i] * (1 - f) + inp[i + 1] * f));
+      t.out[t.n++] = v * 32767;
+      if (t.n === t.out.length) {   // 20 ms per frame
+        const fr = new Uint8Array(3 + t.n * 2);
+        fr[0] = 1; fr[1] = camId & 255; fr[2] = camId >> 8;
+        fr.set(new Uint8Array(t.out.buffer), 3);
+        ws.send(fr);
+        t.n = 0;
+      }
+    }
+    t.pos -= inp.length;
+  };
+  src.connect(lp).connect(proc);
+  proc.connect(actx.destination);   // senza uscita alcuni browser non lo fanno girare (esce silenzio)
+  return true;
+}
+function micClose() {
+  if (!talk) return;
+  talk.stream.getTracks().forEach(t => t.stop());
+  talk.proc.onaudioprocess = null;
+  talk.src.disconnect(); talk.lp.disconnect(); talk.proc.disconnect();
+  talk = null;
+}
+async function talkStart() {
+  if (talking || talkBusy) return;
+  talkBusy = true;
+  const ok = await micOpen();   // la prima volta il browser chiede il permesso
+  talkBusy = false;
+  if (!ok || !$("#camDlg").open) return;
+  if (!lis) setListen(true);   // si parla e si sente insieme
+  talking = true;
+  send({cmd:"talk", id: camId, on: true});
+  $("#camTalk").classList.add("on");
+  $("#camTalk").textContent = T("Microfono aperto · tocca per chiudere");
+}
+function talkStop() {
+  if (!talking) return;
+  talking = false;
+  send({cmd:"talk", id: camId, on: false});
+  $("#camTalk").classList.remove("on");
+  $("#camTalk").textContent = T("Parla");
+  micClose();   // il telefono non tiene il microfono acceso più del necessario
+}
+$("#camAudio").onclick = () => setListen(!lis);
+$("#camTalk").onclick = () => talking ? talkStop() : talkStart();
+function audioStopAll() {
+  talkStop();
+  setListen(false); micClose();
+}
+// ---------------- Campanello ----------------
+// Suoneria con Web Audio: i browser la lasciano suonare solo dopo un tocco sulla pagina, quindi il contesto audio
+// si crea/riattiva a ogni tocco (con il PIN appena scritto basta quello; con l'accesso automatico serve un tocco).
+let actx = null, ringTitleTimer = 0;
+function audioUnlock() {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === "suspended") actx.resume();
+  } catch (e) {}
+}
+document.addEventListener("pointerdown", audioUnlock, {passive: true});
+document.addEventListener("keydown", audioUnlock);
+function chime() {
+  if (!actx) return;
+  if (actx.state === "suspended") actx.resume();
+  const t0 = actx.currentTime + 0.05;
+  // "din-don" come quello del campanello: mi e do con due armoniche, che si spengono
+  [[659.3, 0, 1.0], [523.3, 0.45, 1.8]].forEach(([f, d, len]) => [[1, 0.25], [2, 0.08], [3, 0.04]].forEach(([h, a]) => {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = f * h;
+    g.gain.setValueAtTime(0.0001, t0 + d);
+    g.gain.exponentialRampToValueAtTime(a, t0 + d + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + len);
+    o.connect(g).connect(actx.destination);
+    o.start(t0 + d); o.stop(t0 + d + len + 0.05);
+  }));
+}
+function doorbell(id, name) {
+  chime();
+  if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+  toast(T("Suonano al campanello: {0}", name));
+  // titolo della scheda del browser per 30 s, se la pagina è dietro ad altre
+  clearTimeout(ringTitleTimer);
+  document.title = "🔔 " + T("Suonano") + " · " + name;
+  ringTitleTimer = setTimeout(() => { document.title = T("Casa"); }, 30000);
+  const n = camNode(id);
+  if (!n || !n.ip) return;
+  if ($("#camDlg").open) $("#camDlg").close();
+  openCam(id);
+  $("#camTitle").textContent = "🔔 " + n.name;
+  setCamLive(true);  // se la diretta è occupata (un solo spettatore) dopo 10 s torna alle foto
+}
+
 function camSnap() {
   const n = camNode(camId);
   if (!n || camLive || !$("#camDlg").open) return;
@@ -1821,6 +2020,7 @@ $("#camFlash").onclick = () => {
 };
 $("#camDlg").addEventListener("close", () => {
   clearTimeout(camTimer); clearTimeout(camWait); camLive = false;
+  audioStopAll();
   const im = $("#camImg"); im.onload = im.onerror = null; im.src = "";
   const n = S.nodes.get(camId);
   if (camFlash && n) fetch(camUrl(n, "/api/flash") + "&on=0").catch(() => {});
@@ -2363,6 +2563,8 @@ function applyLang() {
   $("#langSel").value = LANG;
   if (!$("#scanBtn").disabled) $("#scanBtn").textContent = T("Cerca reti");
   $("#camLive").textContent = T(camLive ? "Ferma diretta" : "Diretta");
+  $("#camAudio").textContent = T(lis ? "In ascolto" : "Ascolta");
+  $("#camTalk").textContent = T(talking ? "Microfono aperto · tocca per chiudere" : "Parla");
   const p0 = $("#casaProv").options[0]; if (p0) p0.textContent = T("— scegli —");
   renderBanners();
   if (!S.authed) return;

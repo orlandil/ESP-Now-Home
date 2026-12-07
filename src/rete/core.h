@@ -130,6 +130,7 @@ int  nodeByMac(const uint8_t mac[6]);
 void wifiDevSetIp(int i, uint32_t ip);
 void wifiDevState(int i, const RelayState& s);
 void wifiDevMotion(int i, int motion);  // telecamera: 1 movimento, 0 fermo, -1 rilevamento spento
+bool wifiDevRing(int i);                // campanello (telecamera con pulsante): false se ignorato (troppo vicino al precedente)
 void wifiDevAlive(int i, int8_t rssi);
 void wifiDevResult(int i, uint16_t tag, uint8_t ackResult);
 void wifiDevGone(int i);
@@ -139,6 +140,7 @@ void wifiDevPaired(const uint8_t mac[6], uint16_t id);
 
 // ---------------- Notifiche verso l'interfaccia (implementate in web.cpp) ----------------
 void uiNodeChanged(int i);
+void uiRing(int i);                      // hanno suonato al campanello i: {"evt":"ring"} a pagina e HMI
 void uiNodeRemoved(uint16_t id);
 void uiPairChanged();
 void uiMessage(bool error, const char* text);

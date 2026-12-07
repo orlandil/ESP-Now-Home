@@ -20,6 +20,7 @@ static void cmdHelp() {
       "  stato <id>                    chiede lo stato al nodo\n"
       "  blackout <id> off|on|ultimo   stato dei rele' dopo un blackout\n"
       "  rimuovi <id>                  disabbina il nodo e lo cancella\n"
+      "  campanello <id>               prova: come se suonassero al campanello (telecamera)\n"
       "  stress <id> <n>               n toggle consecutivi con statistiche\n"
       "  stop                          interrompe la prova\n"
       "  stat                          contatori di errore (ESP rete e radio)\n"
@@ -107,6 +108,10 @@ static void handleLine(char* line) {
                      : !strcmp(a2, "ultimo") ? POWER_ON_LAST : -1;
     if (v < 0) Serial.println("uso: blackout <id> off|on|ultimo");
     else nodePowerOn(i, v);
+  }
+  else if (!strcmp(cmd, "campanello")) {
+    int i = nodeArg(a1);
+    if (i >= 0 && !wifiDevRing(i)) Serial.println("non e' una telecamera (o ha appena suonato)");
   }
   else if (!strcmp(cmd, "rimuovi")) {
     int i = nodeArg(a1);

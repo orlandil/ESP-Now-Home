@@ -20,6 +20,11 @@
 //   POST /api/ota         nuovo firmware (corpo = firmware.bin della camera)
 // Porta 81:
 //   /stream               diretta MJPEG (un solo spettatore alla volta, al massimo 10 minuti per collegamento)
+// Porta 82 (solo campanello):
+//   /audio                microfono: PCM 16 bit little endian, mono, 16 kHz, senza intestazione (un solo ascoltatore,
+//                         al massimo 10 minuti; solo per prove: la pagina ascolta passando dall'ESP rete)
+// Porta 80, solo campanello: /api/eco  misura il ritardo dell'eco (un soffio di 32 ms dall'altoparlante);
+//                            /api/eco?aec=0|1  spegne/riaccende la cancellazione d'eco (prove, fino al riavvio)
 // Con una chiave impostata (camKey) serve ?k=<chiave> o l'intestazione X-Key.
 #include "ap_pass.h"
 #include "camera.h"
@@ -35,6 +40,10 @@
 
 static httpd_handle_t web = nullptr, streamSrv = nullptr;
 static volatile bool streaming = false;
+#ifdef CAMPANELLO
+static httpd_handle_t audioSrv = nullptr;
+static volatile bool ascolto = false;
+#endif
 
 // ============================================================
 // Utilità
@@ -146,6 +155,35 @@ static esp_err_t hStream(httpd_req_t* r) {
   return ESP_OK;  // collegamento chiuso dallo spettatore o tempo scaduto
 }
 
+#ifdef CAMPANELLO
+static esp_err_t hAudio(httpd_req_t* r) {
+  if (!auth(r)) return ESP_OK;
+  if (!campanelloAudio()) return sendError(r, "503 Service Unavailable", "audio non disponibile");
+  if (ascolto) return sendError(r, "503 Service Unavailable", "audio gia' in ascolto");
+  ascolto = true;
+  common(r);
+  httpd_resp_set_type(r, "application/octet-stream");
+  httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+  static int16_t buf[256];
+  uint32_t t0 = millis();
+  Log.println("Audio: qualcuno ascolta");
+  while (millis() - t0 < STREAM_MAX_MS) {
+    size_t n = campanelloMic(buf, 256);
+    if (n && httpd_resp_send_chunk(r, (const char*)buf, n * 2) != ESP_OK) break;
+  }
+  httpd_resp_send_chunk(r, nullptr, 0);
+  Log.println("Audio: ascolto finito");
+  ascolto = false;
+  return ESP_OK;
+}
+
+static esp_err_t hEco(httpd_req_t* r) {
+  if (!auth(r)) return ESP_OK;
+  String a = query(r, "aec");
+  return sendJson(r, campanelloEco(a.length() ? a.toInt() : -1));
+}
+#endif
+
 // ============================================================
 // API
 // ============================================================
@@ -169,6 +207,10 @@ static String statoJson() {
   d["ultima"] = ultimaFoto();
   d["diretta"] = (bool)streaming;
   d["chiave"] = camKey[0] != 0;
+#ifdef CAMPANELLO
+  d["audio"] = campanelloAudio();   // la pagina dell'ESP rete mostra "Ascolta"
+  d["ascolto"] = (bool)ascolto;
+#endif
   d["espRete"] = enhCollegata();
   if (enhIdNodo()) d["id"] = enhIdNodo();
 #ifdef CAM_RGB_PIN
@@ -183,6 +225,8 @@ static String statoJson() {
   c["risoluzione"] = cfg.risoluzione;
   c["qualita"] = cfg.qualita;
   c["capovolta"] = cfg.capovolta;
+  c["specchiata"] = cfg.specchiata;
+  camRegJson(d["reg"].to<JsonObject>());
   JsonObject m = d["mov"].to<JsonObject>();
   m["attivo"] = mcfg.attivo;
   m["sens"] = mcfg.sensibilita;
@@ -213,6 +257,22 @@ static esp_err_t hConfig(httpd_req_t* r) {
     if ((v = param(q, "risoluzione")).length()) { cfg.risoluzione = constrain(v.toInt(), FRAMESIZE_QVGA, FRAMESIZE_UXGA); cam = true; }
     if ((v = param(q, "qualita")).length()) { cfg.qualita = constrain(v.toInt(), 4, 63); cam = true; }
     if ((v = param(q, "capovolta")).length()) { cfg.capovolta = v.toInt() ? 1 : 0; cam = true; }
+    if ((v = param(q, "specchiata")).length()) { cfg.specchiata = v.toInt() ? 1 : 0; cam = true; }
+    // regolazioni: reg=<nome>&v=<valore> (vedi REG_NOMI in foto.cpp), reg=predefinite = tutte come le lascia il driver
+    bool riavvia = false;
+    if ((v = param(q, "reg")).length()) {
+      int i, lo, hi;
+      if (v == "predefinite") {
+        cfg.regMask = 0;
+        riavvia = cam = true;
+      } else if (camRegNome(v.c_str(), i) && camRegLimiti(i, lo, hi) && param(q, "v").length()) {
+        cfg.reg[i] = constrain(param(q, "v").toInt(), lo, hi);
+        cfg.regMask |= 1UL << i;
+        cam = true;
+      } else {
+        return sendError(r, "400 Bad Request", "regolazione sconosciuta");
+      }
+    }
     bool mov = false;
     if ((v = param(q, "mov")).length()) { mcfg.attivo = v.toInt() ? 1 : 0; mov = true; }
     if ((v = param(q, "sens")).length()) { mcfg.sensibilita = constrain(v.toInt(), 1, 10); mov = true; }
@@ -223,7 +283,7 @@ static esp_err_t hConfig(httpd_req_t* r) {
       mcfg.zona = z ? z : MOV_ZONA_TUTTA;
       mov = true;
     }
-    if (cam) camApplyConfig();
+    if (cam) camApplyConfig(riavvia);
     if (cam || mov) movReset();
     if (mov) enhMovimento(movInCorso());  // anche acceso/spento: l'ESP rete aggiorna la scheda
     configSave();
@@ -397,7 +457,7 @@ static esp_err_t hOta(httpd_req_t* r) {
   size_t total = r->content_len;
   if (!total) return sendError(r, "411 Length Required", "manca il file");
   static char buf[2048];
-  static const char PAT[] = "ENHFW1|camera|";
+  static const char PAT[] = "ENHFW1|" CAM_RUOLO "|";  // telecamera e campanello non si scambiano il firmware
   std::string window;
   bool marker = false, first = true;
   size_t got = 0;
@@ -420,7 +480,7 @@ static esp_err_t hOta(httpd_req_t* r) {
     if (Update.write((uint8_t*)buf, n) != (size_t)n) { Update.abort(); return sendError(r, "500 Internal Server Error", Update.errorString()); }
     got += n;
   }
-  if (!marker) { Update.abort(); return sendError(r, "400 Bad Request", "non e' il firmware della telecamera ESP-NOW Home"); }
+  if (!marker) { Update.abort(); return sendError(r, "400 Bad Request", "non e' il firmware \"" CAM_RUOLO "\" di ESP-NOW Home"); }
   if (!Update.end(true)) return sendError(r, "500 Internal Server Error", Update.errorString());
   sendJson(r, "{\"ok\":true,\"msg\":\"Telecamera aggiornata: riavvio\"}");
   Log.println("Firmware aggiornato: riavvio");
@@ -462,6 +522,9 @@ void httpBegin() {
     reg(web, "/api/log", HTTP_GET, hLog);
     reg(web, "/api/pin", HTTP_GET, hPin);
     reg(web, "/api/reti", HTTP_GET, hReti);
+#ifdef CAMPANELLO
+    reg(web, "/api/eco", HTTP_GET, hEco);
+#endif
     reg(web, "/api/wifi", HTTP_POST, hWifiSave);
     reg(web, "/api/ota", HTTP_POST, hOta);
     reg(web, "/sd/*", HTTP_GET, hSd);
@@ -473,4 +536,12 @@ void httpBegin() {
   s.stack_size = 4096;
   s.lru_purge_enable = true;
   if (httpd_start(&streamSrv, &s) == ESP_OK) reg(streamSrv, "/stream", HTTP_GET, hStream);
+#ifdef CAMPANELLO
+  httpd_config_t a = HTTPD_DEFAULT_CONFIG();
+  a.server_port = 82;
+  a.ctrl_port = 32770;
+  a.stack_size = 4096;
+  a.lru_purge_enable = true;
+  if (httpd_start(&audioSrv, &a) == ESP_OK) reg(audioSrv, "/audio", HTTP_GET, hAudio);
+#endif
 }

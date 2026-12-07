@@ -310,6 +310,72 @@ console stay in Italian.
 - PIN in HA's `secrets.yaml`: `espnow_home_pin` (in quotes). The ESP rete is looked up as `esp-now-home.local` with
   asynchronous mDNS at every reconnection (follows IP changes); an IP written in enh_host works too.
 - Local compile test: ESPHome 2026.11.1 in a temporary venv, fake secrets. The user compiles from HA.
+  Since 2026-12-05 there is an ESPHome 2026.11.2 venv in `~/.local/share/esphome-venv`: copy of `riferimenti/` + the
+  `hmi/` files + the package included in hmi-sala.yaml, compiled in the temporary folder.
+
+### Doorbell (2026-12-05, requested by the user; first part: HMI)
+- The video doorbell of `../Campanello_Smart_13_ESPHome` (S3-CAM N16R8 on the ES8388 audio expansion, working with
+  ESPHome + HA's VoIP Stack) is to be brought into this project with C++ firmware. The user's decisions: the phone's
+  microphone will go through **Tailscale Serve** (valid HTTPS, required by the browser); alerts on the **open
+  page/app and the HMI panels**; ntfy (notifications with the app closed) and a native app set aside (iPhone: no
+  background without APNs).
+- For now the doorbell is a **camera** (NODE_CAMERA) that also sends `{"cmd":"dev_state","ring":1}`. ESP rete:
+  `wifiDevRing()` (presses within 5 s count as one), event `{"evt":"ring","id","name"}` to page and HMI; test without
+  hardware with the WebSocket command `{"cmd":"ring","id"}` (PIN needed) or `campanello <id>` from the console.
+- HMI: the component's `on_ring(url, name)` trigger; the package (scripts `enh_ring`, `enh_wake`) wakes the screen
+  with the brightness of the time of day and opens `camera_page` with `cam_open` (idx 99 → main page on closing;
+  without IP/key: the page with "Telecamera del campanello non raggiungibile"). Var `enh_ring` (default true).
+  Needs telecamere.yaml and backlight_time.yaml (already in both panels). No chime: the Guition has no speaker.
+  **Tested by the user on 2026-12-05 on both panels** (recompiled from HA, test with `{"cmd":"ring","id":5}`): works.
+- **`campanello` firmware** (2026-12-07, the user's choice: inside esp-now-home; the ESPHome project stays
+  suspended, untouched): environment `campanello` = `src/camera/` + `src/campanello/campanello.cpp`, -DCAMPANELLO.
+  Role "campanello" (identity card and OTA check: camera and doorbell do not swap firmware), mDNS
+  esp-now-home-campanello, configuration network "ESP-NOW-Home-Campanello"; tools/ota.py treats it like the camera
+  (with several paired cameras: --upload-port <name>). No IO2 LED (GPIO2 = amplifier, low already in
+  campanelloPreinit(), before anything else). ES8388 codec over **software I2C** on 14/47 (the camera driver uses the
+  old I2C driver, Wire the new one: together they can stop the start-up), Campanello_Test_Kit's sequence with ADC
+  +24 dB and input 2 (0x0A = 0x50); I2S with ESP_I2S 16 kHz 16-bit stereo, MCLK 1 BCLK 3 LRCK 42 DOUT 46 DIN 41.
+  K2 (GPIO21, 30 ms debounce) → enhSuonato() (dev_state ring, sent within 30 s if disconnected) + "ding-dong" (E-C
+  with harmonics, amplifier on only while it plays). Builds; **not uploaded yet** (the S3-CAM still runs ESPHome:
+  first upload from the COM socket with BOOT+RST).
+- Uploaded to the S3-CAM on 2026-12-07 (USB the first time, then OTA; paired as "Campanello_Smart", id 8): K2 reaches
+  the HMIs (tested by the user). Codec: with the bit-bang at 5 µs the read-back failed (the line rises only through the
+  pull-ups), at 10 µs it works. ESP rete page (2026-12-07): `ring` event → `doorbell()`: ding-dong with Web Audio (the
+  context is unlocked at every tap: with the automatic login and no tap the browser does not play it), vibration,
+  notice, browser tab title for 30 s, camera window in live view with "🔔". Tested with the simulated ESP rete
+  (Playwright: no errors, 6 oscillators, live view open); uploaded with otafs.
+- **Audio** (2026-12-07): **listening** (user: quality very good, normal delay; ADC +24 dB, page gain 4 + limiter,
+  120 Hz high-pass) and **two-way talking** ("Parla" = a tap opens the phone microphone, another closes it; listening
+  continues meanwhile). Everything goes **through the ESP rete's WebSocket**, so a page on HTTPS needs only the ESP
+  rete's address: binary frames [type, id low, id high, PCM 16-bit LE mono 16 kHz], 2 = microphone (doorbell →
+  listeners, 32 ms), 1 = voice (talker → doorbell, 20 ms); JSON `listen`/`talk` {id, on} from the page, `dev_audio`
+  {listen, talk} to the doorbell. ESP rete: `audioRelay()` in the AsyncTCP task (no queue; a slow client loses frames,
+  max 4 listeners, one talker: "Sta già parlando qualcun altro"), counters in `info` → `audio` (arrivati, inoltrati,
+  persi, scartati). Fixed while testing: after a restart without closing the connection (OTA) the ESP rete kept two
+  WiFi slots with the same id and the audio went to the stale one: at dev_hello the old slot with the same MAC is
+  closed and freed.
+- **Doorbell audio engine** (`campanello.cpp`): one task writes the speaker and reads the microphone in blocks, in
+  lockstep (chime precomputed in PSRAM, voice from a 0.5 s stream buffer with 0.1 s reserve, max 0.3 s, gain 2;
+  amplifier on while something plays + 150 ms). **Echo cancellation = esp-sr AEC** (already linked in the Arduino
+  libs): `aec_create_from_config` with **caps = MALLOC_CAP_SPIRAM**, AEC_MODE_FD_LOW_COST, filter 4, NLP aggressive,
+  block 512 samples (32 ms). With `aec_create(…VOIP_HIGH_PERF)` the internal RAM ran out: WiFi stuck on "Mi collego"
+  and the microSD failed with "allocate_dma_buf: not enough mem" (recovered over USB; auto-reset of the CH343 worked
+  this time). Now 14 KB internal, ~199 KB left free, aec_process ~10-13 ms per 32 ms block. The reference is the block
+  played `ECO_RITARDO_MS` = 91 ms earlier (measured with `/api/eco`: 32 ms of noise, cross-correlation; clarity
+  60-90), the rest is covered by the filter. Protection: 2 crashes in a row within 60 s of a start with the AEC →
+  started without AEC (half duplex: microphone muted while the speaker plays), RTC_NOINIT counter. `/api/eco?aec=0|1`
+  switches it for tests; `/api/eco` also returns aecUs/aecUsMax/giroUsMax/micPersi. enh.cpp drains the microphone
+  buffer each round (taking one block per round it fell behind while voice was arriving).
+  **Measured** (PC → ESP rete → doorbell, 440/1000 Hz tones at 5000 × gain 2 while listening): echo without AEC
+  1000 Hz 715, 440 Hz 113 (RMS ~630 over a background of 50); with AEC 0-2 (≈ −35 dB, RMS equal to the background), 4 s
+  of microphone out of 4. Page tested with Chromium's fake microphone. **To be tested by the user**: a real
+  conversation (voices together, NLP during double talk) from the PC with the Chrome flag; from the phone HTTPS is
+  needed (Tailscale Serve: the HA add-on accepts only `127.0.0.1` targets for its `services`, so a forwarder inside HA
+  would be needed; set aside by the user on 2026-12-07).
+- To do: HTTPS with Tailscale Serve (cameras' photos and live view also come over http: blocked on an HTTPS page),
+  history/automations/MQTT, manual chapter.
+- Note (2026-12-07): one link failed with "bad_cast.o (.debug_frame) is too large" with the swap almost full; run
+  again, it built. A transient memory error, not the code.
 
 ### Automations and home (phase 6, first part)
 - The user's choice: automations **written in C++** (free calculations, e.g. the difference between two sensors), not
@@ -353,6 +419,40 @@ console stay in Italian.
 - Access key camKey (empty = open): set by the ESP rete at pairing (step 2).
 - OTA: `pio run -e camera -t ota` → POST /api/ota (checks the ESP32 chip and the "camera" identity card); host in
   custom_cam_host / ENH_CAM_HOST.
+- Log on the microSD (2026-12-05, proposed by the user after the "Telecamera Sala" stayed for hours on the
+  configuration network): every 2 s the new log lines go to `/log.txt` with date and time (or "+Ns" without the time);
+  over 1 MB → `/log-vecchio.txt`. Read with `/api/log?sd=1` (`?sd=vecchio`). At start-up "Motivo dell'avvio" (reset
+  reason). WiFi: retry every 2 min with disconnect() before begin(); no home WiFi for 15 min and nobody on the
+  configuration network → restart.
+- **Backup copy of the settings** (2026-12-05, requested by the user after the lost NVS): WiFi, key, cfg, mov and the
+  configuration network password in the `spiffs` partition (unused by the camera), two 4 KB sectors in turn with
+  seq + CRC32, written only when something changes (configSave, wifiSalva, start-up). At start-up, if the WiFi is
+  missing from the NVS, the NVS is rebuilt from the copy ("ATTENZIONE: impostazioni perse, ripristinate...").
+  Not on the microSD: whoever pulls it out would read the WiFi password. cfg/mov restored only if their size has not
+  changed. Copy created on the Telecamera Sala; the real restore (NVS erased with esptool) not yet tested (the user
+  trusts it).
+- **Image adjustments** (2026-12-07, requested by the user: mirroring besides flipping, then "every possible
+  adjustment"): Regolazioni section on the camera page, with a preview next to it (every 3 s, only while visible).
+  `capovolta` now = vflip only, new `specchiata` = hmirror (before, capovolta = vflip + hmirror, 180°). CamConfig from
+  8 to 60 bytes: `cfgCarica()` also reads the old format (CAMCFG_V1, specchiata = capovolta), from NVS and from the
+  backup copy. 22 adjustments (enum Reg: brightness, contrast, saturation, sharpness, noise, effect, AWB, AWB gain, WB
+  mode, AEC, AEC2/DSP, AE level, manual exposure, AGC, manual gain, gain ceiling, BPC, WPC, gamma, lens, DCW, test
+  bars); `regMask` = chosen by the user, the others stay at the driver's values (on the OV3660 the default sharpness
+  and gain ceiling are not 0). Per-sensor limits in `camRegLimiti()` (from the esp32-camera drivers: OV3660/OV5640
+  brightness/contrast ±3, saturation ±4, AE level ±5, gain 0-64, sharpness and noise yes, gain ceiling no; OV2640 ±2,
+  gain 0-30, gain ceiling 2×-128×). Manual exposure/gain applied only with the automatic mode off. API
+  `/api/config?reg=<name>&v=<value>`, `reg=predefinite` (regMask = 0 + camera restarted), `specchiata=`;
+  `/api/stato` → `reg` {name: [current value from s->status, min, max, chosen]}. Built (camera, camera_s3, campanello)
+  and page tested with a simulated camera; to be tested on the real camera.
+  Uploaded to the Telecamera Sala on 2026-12-07 (old settings converted: OK). Then (same day, requested by the user)
+  settings in a window as on the ESP rete: ⚙ button → Generali / Regolazioni / Movimento (from 700 px list on the left,
+  on the phone list → group → ‹, the back key too), summary under each name (renderSum); the page keeps the live view
+  and the archive. Zone photo and adjustments preview only while visible.
+- **microSD checked** (2026-12-05): sdMonta() = mount + a 512-byte write and read-back test; if it is not ready it
+  is retried every 30 s (inserted after start-up). Cause in `/api/stato` sd.errore and on the page: "nessuna scheda
+  (o non risponde)" (card_init/0x107), "non formattata FAT32" (mount), "non scrive (rovinata o protetta)", "errori di
+  scrittura" (3 failed photos in a row → unmounted). The drivers' messages during the attempt do not go to the log
+  (logSdCattura in main.cpp) but are used to tell the cause; one log line only when the cause changes.
 - **2026-11-27: final camera = ESP32-S3-CAM N16R8** (16 MB flash, 8 MB PSRAM AP_3v3, OV3660, CH343 on the COM
   socket, auto-reset does not work: BOOT+RST for the first upload). Environment `camera_s3` (-DCAM_BOARD_S3, qio_opi,
   default_16MB, after_reset watchdog). Pins (Freenove ESP32-S3 WROOM CAM layout, confirmed by the user's pinout):
@@ -666,3 +766,6 @@ microSD (2026-11-29).
 - Hardware tried: ESP32-CAM AI-Thinker with faulty PSRAM (discarded); second ESP32-CAM OK (OV3660, 4 MB PSRAM) but
   weak WiFi; final camera ESP32-S3-CAM N16R8.
 - Firefox with DNS over HTTPS does not resolve .local names: use the IP.
+- 2026-12-04 ~22:10: the AI-Thinker "Telecamera Sala" lost the whole NVS (WiFi, key,
+  settings) and its microSD does not mount (perhaps just not formatted: inserted on 4/12 without checking); same firmware that worked at 21:41. Suspected brownouts while writing
+  (offline/online at 22:01-22:02): the user adds a capacitor on the 5 V. To redo: WiFi from its portal, pairing again.

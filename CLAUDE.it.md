@@ -303,6 +303,72 @@ HMI e console seriale restano in italiano.
 - PIN in `secrets.yaml` di HA: `espnow_home_pin` (tra virgolette). ESP rete cercata come `esp-now-home.local` con mDNS asincrono
   a ogni ricollegamento (segue i cambi di IP); un IP scritto in enh_host funziona lo stesso.
 - Prova di compilazione locale: ESPHome 2026.11.1 in un venv temporaneo, secrets finti. L'utente compila da HA.
+  Dal 2026-12-05 c'è il venv di ESPHome 2026.11.2 in `~/.local/share/esphome-venv`: copia di `riferimenti/` + file di
+  `hmi/` + pacchetto incluso in hmi-sala.yaml, compilata nella cartella temporanea.
+
+### Campanello (2026-12-05, richiesto dall'utente; prima parte: HMI)
+- Il videocitofono di `../Campanello_Smart_13_ESPHome` (S3-CAM N16R8 sull'espansione audio ES8388, funziona con
+  ESPHome + VoIP Stack di HA) va portato in questo progetto con firmware in C++. Decisioni dell'utente: il microfono
+  del telefono passerà da **Tailscale Serve** (HTTPS valido, il browser lo richiede); avvisi su **pagina/app aperta e
+  pannelli HMI**; ntfy (notifiche ad app chiusa) e app nativa messi da parte (iPhone: niente background senza APNs).
+- Per ora il campanello è una **telecamera** (NODE_CAMERA) che manda anche `{"cmd":"dev_state","ring":1}`. ESP rete:
+  `wifiDevRing()` (più pressioni entro 5 s = una), evento `{"evt":"ring","id","name"}` a pagina e HMI; prova senza
+  hardware con il comando WebSocket `{"cmd":"ring","id"}` (serve il PIN) o `campanello <id>` dalla console.
+- HMI: trigger `on_ring(url, name)` del componente; il pacchetto (script `enh_ring`, `enh_wake`) riaccende lo schermo
+  con la luminosità della fascia oraria e apre `camera_page` con `cam_open` (idx 99 → alla chiusura pagina principale;
+  senza IP/chiave: pagina con "Telecamera del campanello non raggiungibile"). Var `enh_ring` (default true).
+  Richiede telecamere.yaml e backlight_time.yaml (già in entrambi i pannelli). Niente suoneria: il Guition non ha
+  altoparlante. **Provato dall'utente il 2026-12-05 su entrambi i pannelli** (ricompilati da HA, prova con
+  `{"cmd":"ring","id":5}`): funziona.
+- **Firmware `campanello`** (2026-12-07, scelta dell'utente: dentro esp-now-home; il progetto ESPHome resta
+  sospeso, non toccato): ambiente `campanello` = `src/camera/` + `src/campanello/campanello.cpp`, -DCAMPANELLO.
+  Ruolo "campanello" (carta d'identità e controllo dell'OTA: telecamera e campanello non si scambiano il firmware),
+  mDNS esp-now-home-campanello, rete di configurazione "ESP-NOW-Home-Campanello"; tools/ota.py lo tratta come la
+  telecamera (con più telecamere abbinate: --upload-port <nome>). Niente LED IO2 (GPIO2 = amplificatore, basso già in
+  campanelloPreinit(), prima di tutto). Codec ES8388 con **I2C software** su 14/47 (il driver della camera usa il
+  vecchio driver I2C, Wire quello nuovo: insieme possono fermare l'avvio), sequenza di Campanello_Test_Kit con ADC
+  +24 dB e ingresso 2 (0x0A = 0x50); I2S con ESP_I2S 16 kHz 16 bit stereo, MCLK 1 BCLK 3 LRCK 42 DOUT 46 DIN 41.
+  K2 (GPIO21, antirimbalzo 30 ms) → enhSuonato() (dev_state ring, se scollegata inviato entro 30 s) + "din-don"
+  (mi-do con armoniche, amplificatore acceso solo mentre suona). Compila; **non ancora caricato** (la S3-CAM ha ancora
+  ESPHome: primo caricamento dalla presa COM con BOOT+RST).
+- Caricato sulla S3-CAM il 2026-12-07 (USB la prima volta, poi OTA; abbinato come "Campanello_Smart", id 8): K2 arriva
+  agli HMI (provato dall'utente). Codec: con il bit-bang a 5 µs la rilettura non tornava (linea che risale solo con i
+  pull-up), a 10 µs sì. Pagina della ESP rete (2026-12-07): evento `ring` → `doorbell()`: din-don con Web Audio (il
+  contesto si sblocca a ogni tocco: con l'accesso automatico senza un tocco il browser non suona), vibrazione, avviso,
+  titolo della scheda per 30 s, finestra della telecamera in diretta con "🔔". Provato con la ESP rete simulata
+  (Playwright: niente errori, 6 oscillatori, diretta aperta); caricato con otafs.
+- **Audio** (2026-12-07): **ascolto** (utente: qualità molto buona, ritardo nella norma; ADC +24 dB, guadagno della
+  pagina 4 + limitatore, passa-alto 120 Hz) e **conversazione bidirezionale** ("Parla" = un tocco apre il microfono del
+  telefono, un altro lo chiude; intanto si continua a sentire). Tutto passa **dal WebSocket dell'ESP rete**, così a una
+  pagina in HTTPS basta l'indirizzo dell'ESP rete: frame binari [tipo, id basso, id alto, PCM 16 bit LE mono 16 kHz],
+  2 = microfono (campanello → chi ascolta, 32 ms), 1 = voce (chi parla → campanello, 20 ms); JSON `listen`/`talk` {id,
+  on} dalla pagina, `dev_audio` {listen, talk} al campanello. ESP rete: `audioRelay()` nel task di AsyncTCP (niente
+  coda; un client lento perde pezzi, max 4 in ascolto, uno solo parla: "Sta già parlando qualcun altro"), contatori in
+  `info` → `audio` (arrivati, inoltrati, persi, scartati). Corretto durante le prove: dopo un riavvio senza chiudere il
+  collegamento (OTA) l'ESP rete teneva due posti WiFi con lo stesso id e l'audio andava in quello vecchio: al
+  dev_hello il posto vecchio con lo stesso MAC si chiude e si libera.
+- **Motore audio del campanello** (`campanello.cpp`): un solo task scrive l'altoparlante e legge il microfono a
+  blocchi, in passo (din-don già calcolato in PSRAM, voce da uno stream buffer da 0,5 s con 0,1 s di riserva, max
+  0,3 s, guadagno 2; amplificatore acceso mentre suona qualcosa + 150 ms). **Cancellazione d'eco = AEC di esp-sr** (già
+  collegata nelle librerie di Arduino): `aec_create_from_config` con **caps = MALLOC_CAP_SPIRAM**, AEC_MODE_FD_LOW_COST,
+  filtro 4, NLP aggressivo, blocco 512 campioni (32 ms). Con `aec_create(…VOIP_HIGH_PERF)` finiva la RAM interna: WiFi
+  fermo su "Mi collego" e microSD con "allocate_dma_buf: not enough mem" (recuperato via USB; il reset automatico del
+  CH343 stavolta ha funzionato). Ora 14 KB interni, ~199 KB liberi, aec_process ~10-13 ms per blocco da 32 ms. Il
+  riferimento è il blocco suonato `ECO_RITARDO_MS` = 91 ms prima (misurato con `/api/eco`: 32 ms di rumore,
+  correlazione; chiarezza 60-90), il resto lo copre il filtro. Protezione: 2 crash di fila entro 60 s da un avvio con
+  l'AEC → si parte senza AEC (mezzo duplex: microfono muto mentre suona l'altoparlante), contatore RTC_NOINIT.
+  `/api/eco?aec=0|1` lo spegne/accende per le prove; `/api/eco` dà anche aecUs/aecUsMax/giroUsMax/micPersi. enh.cpp
+  svuota il buffer del microfono a ogni giro (con un blocco per giro restava indietro mentre arrivava la voce).
+  **Misurato** (PC → ESP rete → campanello, toni 440/1000 Hz a 5000 × guadagno 2 durante l'ascolto): eco senza AEC
+  1000 Hz 715, 440 Hz 113 (RMS ~630 su un fondo di 50); con l'AEC 0-2 (≈ −35 dB, RMS uguale al fondo), 4 s di
+  microfono su 4. Pagina provata con il microfono finto di Chromium. **Da provare dall'utente**: una conversazione vera
+  (voci insieme, NLP quando parlano tutti e due) dal PC con il flag di Chrome; dal telefono serve l'HTTPS (Tailscale
+  Serve: l'add-on di HA accetta per le sue `services` solo destinazioni `127.0.0.1`, servirebbe un inoltro dentro HA;
+  messo da parte dall'utente il 2026-12-07).
+- Da fare: HTTPS con Tailscale Serve (anche foto e diretta delle telecamere arrivano in http: bloccate da una pagina
+  in HTTPS), storico/automazioni/MQTT, capitolo del manuale.
+- Nota (2026-12-07): un link fallito con "bad_cast.o (.debug_frame) is too large" con lo swap quasi pieno; rilanciato
+  ha compilato. Errore transitorio di memoria, non del codice.
 
 ### Automazioni e casa (fase 6, prima parte)
 - Scelta dell'utente: automazioni **scritte in C++** (calcoli liberi, es. differenza tra due sensori), non regole a menu.
@@ -344,6 +410,38 @@ HMI e console seriale restano in italiano.
 - Chiave d'accesso camKey (vuota = libera): la imposterà l'ESP rete all'abbinamento (passo 2).
 - OTA: `pio run -e camera -t ota` → POST /api/ota (controlla chip ESP32 e carta d'identità "camera"); host in
   custom_cam_host / ENH_CAM_HOST.
+- Log su microSD (2026-12-05, proposto dall'utente dopo che la Telecamera Sala è rimasta ore sulla rete di
+  configurazione): ogni 2 s le righe nuove del log in `/log.txt` con data e ora (o "+Ns" senza ora); oltre 1 MB →
+  `/log-vecchio.txt`. Lettura: `/api/log?sd=1` (`?sd=vecchio`). All'avvio "Motivo dell'avvio". WiFi: tentativo ogni
+  2 min con disconnect() prima di begin(); senza WiFi di casa da 15 min e nessuno sulla rete di configurazione → riavvio.
+- **Copia di riserva delle impostazioni** (2026-12-05, chiesta dall'utente dopo la NVS persa): WiFi, chiave, cfg, mov e
+  password della rete di configurazione nella partizione `spiffs` (non usata dalla telecamera), due settori da 4 KB a
+  turno con seq + CRC32, scritta solo se cambia (configSave, wifiSalva, avvio). All'avvio, se nella NVS manca la WiFi,
+  la NVS viene ricostruita dalla copia ("ATTENZIONE: impostazioni perse, ripristinate..."). Non sulla microSD: chi la
+  sfila leggerebbe la password WiFi. cfg/mov ripristinati solo se la loro dimensione non è cambiata. Copia creata sulla
+  Telecamera Sala; il ripristino vero (NVS cancellata con esptool) non è ancora stato provato (l'utente si fida).
+- **Regolazioni dell'immagine** (2026-12-07, chieste dall'utente: lo specchio oltre al ribaltamento, poi "tutte le
+  regolazioni possibili"): sezione Regolazioni sulla pagina della telecamera, con anteprima accanto (ogni 3 s, solo se
+  visibile). `capovolta` ora = solo vflip, nuovo `specchiata` = hmirror (prima capovolta = vflip + hmirror, 180°).
+  CamConfig da 8 a 60 byte: `cfgCarica()` legge anche il formato vecchio (CAMCFG_V1, specchiata = capovolta), da NVS e
+  copia di riserva. 22 regolazioni (enum Reg: luminosità, contrasto, saturazione, nitidezza, rumore, effetto, AWB,
+  guadagno AWB, modo WB, AEC, AEC2/DSP, livello AE, esposizione a mano, AGC, guadagno a mano, guadagno massimo, BPC,
+  WPC, gamma, lente, DCW, barre di prova); `regMask` = scelte dall'utente, le altre restano ai valori del driver (sulla
+  OV3660 nitidezza e guadagno massimo predefiniti non sono 0). Limiti per sensore in `camRegLimiti()` (dai driver
+  esp32-camera: OV3660/OV5640 luminosità/contrasto ±3, saturazione ±4, livello AE ±5, guadagno 0-64, nitidezza e rumore
+  sì, guadagno massimo no; OV2640 ±2, guadagno 0-30, guadagno massimo 2×-128×). Esposizione/guadagno a mano applicati
+  solo con l'automatico spento. API `/api/config?reg=<nome>&v=<valore>`, `reg=predefinite` (regMask = 0 + camera
+  riavviata), `specchiata=`; `/api/stato` → `reg` {nome: [valore attuale da s->status, min, max, scelta]}. Compilato
+  (camera, camera_s3, campanello) e pagina provata con una telecamera simulata; da provare sulla telecamera vera.
+  Caricato sulla Telecamera Sala il 2026-12-07 (impostazioni vecchie convertite: OK). Poi (stesso giorno, chiesto
+  dall'utente) impostazioni in una finestra come sull'ESP rete: tasto ⚙ → Generali / Regolazioni / Movimento (dai 700 px
+  elenco a sinistra, sul telefono elenco → gruppo → ‹, anche il tasto indietro), riassunto sotto ogni nome
+  (renderSum); sulla pagina restano diretta e archivio. Foto della zona e anteprima delle regolazioni solo quando si vedono.
+- **microSD controllata** (2026-12-05): sdMonta() = montaggio + prova di scrittura e rilettura di 512 byte; se non è
+  pronta si riprova ogni 30 s (infilata dopo l'avvio). Causa in `/api/stato` sd.errore e sulla pagina: "nessuna
+  scheda (o non risponde)" (card_init/0x107), "non formattata FAT32" (mount), "non scrive (rovinata o protetta)",
+  "errori di scrittura" (3 foto fallite di fila → smontata). I messaggi dei driver durante il tentativo non vanno
+  nel log (logSdCattura in main.cpp) ma servono a capire la causa; nel log una riga solo quando la causa cambia.
 - **2026-11-27: telecamera definitiva = ESP32-S3-CAM N16R8** (16 MB flash, 8 MB PSRAM AP_3v3, OV3660, CH343 sulla
   presa COM, auto-reset non funziona: BOOT+RST per il primo caricamento). Ambiente `camera_s3` (-DCAM_BOARD_S3,
   qio_opi, default_16MB, after_reset watchdog). Pin (schema Freenove ESP32-S3 WROOM CAM, confermato dal pinout
@@ -667,3 +765,7 @@ della telecamera, MQTT con un Home Assistant vero (provato con un broker di prov
 - Hardware provato: ESP32-CAM AI-Thinker con PSRAM difettosa (scartata); seconda ESP32-CAM OK (OV3660, 4 MB PSRAM) ma
   WiFi scarso; telecamera definitiva ESP32-S3-CAM N16R8.
 - Firefox con DNS su HTTPS non risolve i nomi .local: usare l'IP.
+- 2026-12-04 ~22:10: la AI-Thinker "Telecamera Sala" ha perso tutta la NVS (WiFi, chiave,
+  impostazioni) e la sua microSD non si monta (forse solo non formattata: inserita il 4/12 senza controllarla); stesso firmware che alle 21:41 funzionava. Sospetti cali di tensione
+  durante le scritture (offline/online 22:01-22:02): l'utente aggiunge un condensatore sui 5 V. Da rifare: WiFi dal
+  suo portale, nuovo abbinamento.

@@ -573,7 +573,14 @@ label). Once it is connected, the password is also at the bottom of the camera's
 
 Then it is added like the other devices (chapter 11). On the page: preview, **diretta** (live view), flash (white
 LED) and **Archivio e impostazioni** (archive and settings: snapshots saved on the microSD, interval, motion
-detection with the area to watch).
+detection with the area to watch, image **Adjustments**). The camera page keeps the live view and the archive; the ⚙
+button opens the settings split into **General**, **Adjustments** and **Motion**, as on the ESP rete page. In Adjustments: flipped and mirrored (mounted upside down:
+both), brightness, contrast, colours, sharpness, effects, white balance, exposure and gain (automatic or manual) and a
+few advanced corrections, with a preview next to them. Which ones are there depends on the sensor (OV3660, OV2640...).
+They apply at once and survive a restart; **Default values** goes back to the sensor's own.
+
+**In Home Assistant**: see [The camera in Home Assistant](home-assistant-camera.md) (MJPEG IP Camera
+integration and, with MQTT, the motion sensor).
 
 **Cameras of other systems** (for example ESPHome cameras already used by Home Assistant): *Settings → Connections → Cameras of other
 systems → Add camera*, with name, room, snapshot address and, if there is one, live view address. With ESPHome's
@@ -582,6 +589,12 @@ Nothing changes on the camera. You get the preview and the live view, not the fl
 detection. At most 8; they do not count among the devices. The images are read by the browser, only while the page is
 open. If the live view does not start within 10 seconds (often someone else is watching it), the page goes back to
 snapshots. These cameras often have no password: never open their ports on the router.
+
+**Diagnostics**: with the microSD the camera keeps a log of its messages (`/log.txt` on the card, with date and time,
+2 MB at most), useful if it has stopped answering: `http://<camera IP>/api/log?sd=1&k=<key>` or by reading the card
+on the PC. If it loses the home WiFi for more than 15 minutes it restarts by itself. The settings (WiFi, pairing,
+resolution, motion) have a backup copy in the internal memory: if they get corrupted, the camera restores them by
+itself at start-up.
 
 ## 11. Adding a device
 
@@ -666,6 +679,9 @@ The package is designed for panels built with *esphome-modular-lvgl-buttons* (it
 - **Thermostat**: switch slot (on = automatic, off = off) with the temperature under the icon ("scalda 20.4°" while
   heating, otherwise temperature > set point); a "temperatura" sensor slot shows its sensor's temperature.
 - **Cameras**: tap = image.
+- **Doorbell**: when someone rings, the panel wakes up and shows the doorbell's camera full screen ("Suonano · name");
+  it closes with a tap on the image or *Chiudi*, by itself after 5 minutes. The panel has no speaker: no chime. For a
+  panel that should not open it: `enh_ring: "false"` among the variables.
 - **Config → Aggiungi** (add): search for and pair a new device from the panel.
 - Optional: `enh_relay` exposes the panel's own relay as an ESP-NOW Home device.
 

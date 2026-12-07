@@ -11,7 +11,7 @@
 #include "protocol.h"
 #include "riavvio.h"
 
-static const char FW_ID[] = ENH_FW_ID("camera", 0, 0);
+static const char FW_ID[] = ENH_FW_ID(CAM_RUOLO, 0, 0);
 
 #define STA_FALLBACK_MS 30000    // senza WiFi per 30 s -> rete di configurazione
 #define AP_RETRY_MS     120000   // con la rete di configurazione accesa, riprova il WiFi di casa
@@ -212,11 +212,28 @@ static void riservaRipristina() {
   prefs.putString("pass", pass);
   prefs.putString("key", camKey);
   if (r.apPass[0]) prefs.putString("appass", r.apPass);  // stessa password della rete di configurazione (etichetta)
-  if (r.cfgLen == sizeof(cfg)) memcpy(&cfg, r.cfg, sizeof(cfg));
+  cfgCarica(r.cfg, r.cfgLen);
   if (r.movLen == sizeof(mcfg)) memcpy(&mcfg, r.mov, sizeof(mcfg));
   prefs.putBytes("cfg", &cfg, sizeof(cfg));
   prefs.putBytes("mov", &mcfg, sizeof(mcfg));
   Log.printf("ATTENZIONE: impostazioni perse, ripristinate dalla copia di riserva (WiFi \"%s\")\n", ssid.c_str());
+}
+
+// Impostazioni salvate: quelle di adesso o quelle di prima del 2026-12-07 (più corte: niente specchio né regolazioni;
+// "capovolta" voleva dire ruotata di 180°, cioè ribaltata e specchiata). Di un'altra lunghezza: ignorate.
+void cfgCarica(const uint8_t* p, size_t len) {
+  if (len == sizeof(cfg)) {
+    memcpy(&cfg, p, sizeof(cfg));
+  } else if (len == CAMCFG_V1) {
+    memcpy(&cfg, p, CAMCFG_V1);
+    cfg.specchiata = cfg.capovolta;
+    cfg.regMask = 0;
+  } else {
+    return;
+  }
+  cfg.capovolta = cfg.capovolta ? 1 : 0;
+  cfg.specchiata = cfg.specchiata ? 1 : 0;
+  cfg.regMask &= (1UL << R_NUM) - 1;
 }
 
 void configSave() {
@@ -303,8 +320,13 @@ void setup() {
     pinMode(FLASH_LED, OUTPUT);
     digitalWrite(FLASH_LED, LOW);
   }
+#ifdef CAMPANELLO
+  campanelloPreinit();
+#endif
 #ifdef CAM_RGB_PIN
   rgbLedWrite(CAM_RGB_PIN, 0, 0, 0);  // spenti: dopo un OTA potrebbero essere rimasti accesi
+#endif
+#ifdef CAM_LED_PIN
   pinMode(CAM_LED_PIN, OUTPUT);
   digitalWrite(CAM_LED_PIN, LOW);
 #endif
@@ -312,7 +334,7 @@ void setup() {
   esp_log_set_vprintf(logVprintf);
   esp_log_level_set("*", ESP_LOG_WARN);  // errori e avvisi dei driver anche nel log di /api/log
   delay(300);
-  Log.printf("\nESP-NOW Home: telecamera\n%s\n", FW_ID);
+  Log.printf("\nESP-NOW Home: %s\n%s\n", CAM_RUOLO, FW_ID);
   {
     static const char* const MOTIVI[] = {"sconosciuto", "accensione", "esterno", "software", "crash", "watchdog interrupt",
                                          "watchdog task", "watchdog", "deep sleep", "calo di tensione", "SDIO"};
@@ -323,7 +345,11 @@ void setup() {
   tzset();
 
   prefs.begin("cam", false);
-  if (prefs.getBytesLength("cfg") == sizeof(cfg)) prefs.getBytes("cfg", &cfg, sizeof(cfg));
+  {
+    uint8_t b[sizeof(cfg)];
+    size_t n = prefs.getBytesLength("cfg");
+    if (n <= sizeof(b) && prefs.getBytes("cfg", b, n) == n) cfgCarica(b, n);
+  }
   prefs.getString("key", camKey, sizeof(camKey));
   if (prefs.getBytesLength("mov") == sizeof(mcfg)) prefs.getBytes("mov", &mcfg, sizeof(mcfg));
   ssid = prefs.getString("ssid", "");
@@ -336,6 +362,9 @@ void setup() {
   delay(700);  // all'accensione il sensore ha bisogno di un attimo prima di rispondere
   if (!camBegin()) Log.println("La camera non e' partita: riprovo ogni 10 s");
   archivioBegin();
+#ifdef CAMPANELLO
+  campanelloBegin();
+#endif
 
   WiFi.persistent(false);
   WiFi.setHostname(CAM_HOSTNAME);

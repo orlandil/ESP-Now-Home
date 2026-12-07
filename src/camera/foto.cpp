@@ -128,6 +128,140 @@ static uint32_t ultimoTentativo = 0;
 // ============================================================
 // Camera
 // ============================================================
+// Regolazioni dell'immagine
+// ============================================================
+// Nomi usati da /api/config?reg=<nome>&v=<valore> e da /api/stato (nell'ordine di Reg in camera.h).
+static const char* const REG_NOMI[R_NUM] = {
+  "lum", "contr", "sat", "nitid", "rumore", "effetto",
+  "awb", "awbGain", "wbModo",
+  "aec", "aec2", "aeLiv", "aecVal",
+  "agc", "agcGain", "gainMax",
+  "bpc", "wpc", "gamma", "lente", "dcw", "barre"};
+
+bool camRegNome(const char* nome, int& i) {
+  for (i = 0; i < R_NUM; i++)
+    if (!strcmp(nome, REG_NOMI[i])) return true;
+  return false;
+}
+
+// Limiti presi dai driver di esp32-camera (sensors/ov2640.c, ov3660.c, ov5640.c): fuori dai limiti il driver rifiuta.
+// OV3660 e OV5640 hanno nitidezza e riduzione del rumore; il loro "tetto del guadagno" è un registro grezzo (non
+// proposto). Sensori diversi: i limiti dell'OV2640, i più stretti.
+bool camRegLimiti(int i, int& lo, int& hi) {
+  sensor_t* s = camOk ? esp_camera_sensor_get() : nullptr;
+  bool ov3 = s && (s->id.PID == OV3660_PID || s->id.PID == OV5640_PID);
+  lo = 0;
+  hi = 1;
+  switch (i) {
+    case R_LUM: case R_CONTR: lo = ov3 ? -3 : -2; hi = -lo; return true;
+    case R_SAT: lo = ov3 ? -4 : -2; hi = -lo; return true;
+    case R_NITID: lo = -3; hi = 3; return ov3;
+    case R_RUMORE: hi = 8; return ov3;
+    case R_EFFETTO: hi = 6; return true;  // nessuno, negativo, bianco e nero, rossastro, verdastro, bluastro, seppia
+    case R_WB_MODO: hi = 4; return true;  // automatico, sole, nuvoloso, ufficio, casa
+    case R_AE_LIV: lo = ov3 ? -5 : -2; hi = -lo; return true;
+    case R_AEC_VAL: hi = 1200; return true;
+    case R_AGC_GAIN: hi = ov3 ? 64 : 30; return true;
+    case R_GAIN_MAX: hi = 6; return !ov3;  // 2x, 4x, 8x, 16x, 32x, 64x, 128x
+    default: return i >= 0 && i < R_NUM;  // interruttori 0/1
+  }
+}
+
+// Valore attuale letto dal driver (s->status): anche quelle mai toccate dall'utente si vedono giuste sulla pagina
+static int regAttuale(sensor_t* s, int i) {
+  const camera_status_t& t = s->status;
+  switch (i) {
+    case R_LUM: return t.brightness;
+    case R_CONTR: return t.contrast;
+    case R_SAT: return t.saturation;
+    case R_NITID: return t.sharpness;
+    case R_RUMORE: return t.denoise;
+    case R_EFFETTO: return t.special_effect;
+    case R_AWB: return t.awb;
+    case R_AWB_GAIN: return t.awb_gain;
+    case R_WB_MODO: return t.wb_mode;
+    case R_AEC: return t.aec;
+    case R_AEC2: return t.aec2;
+    case R_AE_LIV: return t.ae_level;
+    case R_AEC_VAL: return t.aec_value;
+    case R_AGC: return t.agc;
+    case R_AGC_GAIN: return t.agc_gain;
+    case R_GAIN_MAX: return t.gainceiling;
+    case R_BPC: return t.bpc;
+    case R_WPC: return t.wpc;
+    case R_GAMMA: return t.raw_gma;
+    case R_LENTE: return t.lenc;
+    case R_DCW: return t.dcw;
+    case R_BARRE: return t.colorbar;
+  }
+  return 0;
+}
+
+static int regImposta(sensor_t* s, int i, int v) {
+  int (*f)(sensor_t*, int) = nullptr;
+  switch (i) {
+    case R_LUM: f = s->set_brightness; break;
+    case R_CONTR: f = s->set_contrast; break;
+    case R_SAT: f = s->set_saturation; break;
+    case R_NITID: f = s->set_sharpness; break;
+    case R_RUMORE: f = s->set_denoise; break;
+    case R_EFFETTO: f = s->set_special_effect; break;
+    case R_AWB: f = s->set_whitebal; break;
+    case R_AWB_GAIN: f = s->set_awb_gain; break;
+    case R_WB_MODO: f = s->set_wb_mode; break;
+    case R_AEC: f = s->set_exposure_ctrl; break;
+    case R_AEC2: f = s->set_aec2; break;
+    case R_AE_LIV: f = s->set_ae_level; break;
+    case R_AEC_VAL: f = s->set_aec_value; break;
+    case R_AGC: f = s->set_gain_ctrl; break;
+    case R_AGC_GAIN: f = s->set_agc_gain; break;
+    case R_GAIN_MAX:
+      return s->set_gainceiling ? s->set_gainceiling(s, (gainceiling_t)v) : -1;
+    case R_BPC: f = s->set_bpc; break;
+    case R_WPC: f = s->set_wpc; break;
+    case R_GAMMA: f = s->set_raw_gma; break;
+    case R_LENTE: f = s->set_lenc; break;
+    case R_DCW: f = s->set_dcw; break;
+    case R_BARRE: f = s->set_colorbar; break;
+  }
+  return f ? f(s, v) : -1;
+}
+
+// Orientamento + le regolazioni scelte dall'utente (le altre restano come le ha lasciate il driver).
+// Con il mutex della camera preso.
+static void applicaRegolazioni() {
+  sensor_t* s = esp_camera_sensor_get();
+  if (!s) return;
+  s->set_vflip(s, cfg.capovolta ? 1 : 0);
+  s->set_hmirror(s, cfg.specchiata ? 1 : 0);
+  for (int i = 0; i < R_NUM; i++) {
+    if (!(cfg.regMask & (1UL << i))) continue;
+    int lo, hi;
+    if (!camRegLimiti(i, lo, hi)) continue;  // un sensore diverso da quello di quando è stata scelta
+    // il valore a mano dell'esposizione e del guadagno conta solo con l'automatico spento
+    if (i == R_AEC_VAL && s->status.aec) continue;
+    if (i == R_AGC_GAIN && s->status.agc) continue;
+    if (regImposta(s, i, constrain(cfg.reg[i], lo, hi)) != 0) Log.printf("Regolazione %s non accettata dal sensore\n", REG_NOMI[i]);
+  }
+}
+
+void camRegJson(JsonObject o) {
+  o["ribaltata"] = cfg.capovolta;
+  o["specchiata"] = cfg.specchiata;
+  sensor_t* s = camOk ? esp_camera_sensor_get() : nullptr;
+  if (!s) return;
+  for (int i = 0; i < R_NUM; i++) {
+    int lo, hi;
+    if (!camRegLimiti(i, lo, hi)) continue;
+    JsonArray a = o[REG_NOMI[i]].to<JsonArray>();  // [valore, minimo, massimo, scelta dall'utente]
+    a.add(regAttuale(s, i));
+    a.add(lo);
+    a.add(hi);
+    a.add((cfg.regMask >> i) & 1);
+  }
+}
+
+// ============================================================
 // Inizializza alla risoluzione scelta (come il firmware di prova camera_test). Chiamata con il mutex preso.
 static bool camInit(framesize_t fs) {
   // spegne e riaccende il sensore: all'accensione da spenta a volte non risponde al primo colpo
@@ -160,11 +294,7 @@ static bool camInit(framesize_t fs) {
     Log.printf("ERRORE: camera non avviata (0x%x)\n", err);
     return false;
   }
-  sensor_t* s = esp_camera_sensor_get();
-  if (s) {
-    s->set_vflip(s, cfg.capovolta ? 1 : 0);
-    s->set_hmirror(s, cfg.capovolta ? 1 : 0);
-  }
+  applicaRegolazioni();
   // le prime foto dopo l'avvio sono spesso troppo scure o verdi: si buttano
   for (int k = 0; k < 3; k++) {
     camera_fb_t* fb = esp_camera_fb_get();
@@ -205,23 +335,19 @@ bool camBegin() {
   return ok;
 }
 
-void camApplyConfig() {
+void camApplyConfig(bool riavvia) {
   xSemaphoreTake(camMutex, portMAX_DELAY);
   framesize_t fs = (framesize_t)cfg.risoluzione;
   if (fs < FRAMESIZE_QVGA || fs > FRAMESIZE_UXGA) fs = FRAMESIZE_SVGA;
   if (!psramFound() && fs > FRAMESIZE_VGA) fs = FRAMESIZE_VGA;
-  if (!camOk || fs != camCfg.frame_size || (int)cfg.qualita != camCfg.jpeg_quality) {
+  if (riavvia || !camOk || fs != camCfg.frame_size || (int)cfg.qualita != camCfg.jpeg_quality) {
     // risoluzione o qualità diverse: i buffer vanno rifatti, si riavvia la camera, ma solo quando nessuna foto è
     // in uso (con il mutex preso non se ne prendono di nuove; la diretta restituisce la sua entro un attimo)
     for (int k = 0; k < 200 && inUso > 0; k++) vTaskDelay(pdMS_TO_TICKS(10));
     if (camOk) esp_camera_deinit();
     camInit(fs);
   } else {
-    sensor_t* s = esp_camera_sensor_get();
-    if (s) {
-      s->set_vflip(s, cfg.capovolta ? 1 : 0);
-      s->set_hmirror(s, cfg.capovolta ? 1 : 0);
-    }
+    applicaRegolazioni();
   }
   xSemaphoreGive(camMutex);
 }

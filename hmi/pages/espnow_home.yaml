@@ -9,11 +9,17 @@
 #                 (es. switch_internal_relay_1). Non metterlo se il relè ha già un altro compito (caldaia).
 #    enh_room:    (opz.) stanza dei dispositivi aggiunti da questo pannello (es. Sala)
 #    enh_btn_row, enh_btn_col: (opz.) posizione del pulsante "Aggiungi" nella pagina Config (default 0, 1)
+#    enh_ring:    (opz.) false = quando suonano al campanello questo pannello non apre la camera (default true)
+#
+# Campanello: quando suonano, il pannello si riaccende e mostra la telecamera del campanello a tutto schermo
+# (pagina camera_page di telecamere.yaml, si chiude toccando l'immagine o con "Chiudi", da sola dopo 5 min).
+# Il pannello non ha altoparlante: niente suoneria.
 #
 # Temperatura/umidità "Est" della schermata di blocco da un sensore ESP-NOW Home: pages/espnow_home_esterno.yaml.
 # Nel font mdi_icons_80 serve il glifo $mdi_plus (icona del pulsante "Aggiungi").
 #
-# Richiede hmi_slots.h (slot dispositivi) e la pagina main_config_page (pulsante "Aggiungi").
+# Richiede hmi_slots.h (slot dispositivi), la pagina main_config_page (pulsante "Aggiungi"), telecamere.yaml
+# (camera_page, script cam_open) e backlight_time.yaml (luminosità per giorno/sera/notte).
 external_components:
   - source:
       type: local
@@ -28,6 +34,11 @@ espnow_home:
   on_change:
     - lambda: 'hmi_slots::enh_sync(id(enh));'
     - script.execute: enh_pair_refresh
+  on_ring:
+    - script.execute:
+        id: enh_ring
+        url: !lambda 'return url;'
+        name: !lambda 'return name;'
 
 globals:
   - id: enh_pair_sel
@@ -35,6 +46,56 @@ globals:
     initial_value: '-1'
 
 script:
+  # Suonano al campanello: schermo acceso e telecamera del campanello a tutto schermo
+  - id: enh_ring
+    mode: restart
+    parameters:
+      url: string
+      name: string
+    then:
+      - if:
+          condition:
+            lambda: "return ${enh_ring | default('true')};"
+          then:
+            - script.execute: enh_wake
+            - if:
+                condition:
+                  lambda: 'return !url.empty();'
+                then:
+                  - script.execute:
+                      id: cam_open
+                      idx: 99   # >= 12: alla chiusura torna alla pagina principale
+                      url: !lambda 'return url;'
+                      title: !lambda 'return "Suonano \u00B7 " + name;'
+                else:
+                  # telecamera non collegata all'ESP rete: almeno l'avviso
+                  - globals.set:
+                      id: cam_from_idx
+                      value: '99'
+                  - lvgl.label.update:
+                      id: cam_title
+                      text: !lambda 'return "Suonano \u00B7 " + name;'
+                  - lvgl.label.update:
+                      id: cam_status
+                      text: "Telecamera del campanello non raggiungibile"
+                  - lvgl.widget.show: cam_status
+                  - lvgl.page.show: camera_page
+                  - script.execute: cam_timeout
+
+  # Riaccende lo schermo come un tocco (luminosità della fascia oraria) e riavvia il conto alla rovescia
+  - id: enh_wake
+    then:
+      - lvgl.resume:
+      - lvgl.widget.redraw:
+      - lambda: 'lv_display_trigger_activity(nullptr);'
+      - light.turn_on:
+          id: display_backlight
+          brightness: !lambda |-
+            if (id(brightness_mode).current_option() == "Day") return id(touchscreen_daytime_brightness) / 100.0f;
+            if (id(brightness_mode).current_option() == "Evening") return id(touchscreen_evening_brightness) / 100.0f;
+            return id(touchscreen_nighttime_brightness) / 100.0f;
+      - script.execute: backlight_timeout_off
+
   # "Aggiungi" nella pagina del nome
   - id: enh_name_save
     then:

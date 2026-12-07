@@ -5,6 +5,7 @@
 #   pio run -e radio -t ota                 firmware della radio (passa dall'ESP rete via UART)
 #   pio run -e nodo_contatto -t ota         firmware di un nodo (passa dall'ESP rete e dalla radio via ESP-NOW)
 #   pio run -e camera -t ota                firmware della telecamera (direttamente, via WiFi: custom_cam_host)
+#   pio run -e campanello -t ota            firmware del campanello (come la telecamera)
 #
 # Nodi: se c'è un solo nodo registrato di quel tipo (e con la stessa alimentazione) si sceglie da solo;
 # altrimenti si indica l'id o il nome:   pio run -e nodo_contatto -t ota --upload-port 5
@@ -202,7 +203,7 @@ def ota_firmware(target, source, env):
     path = env.subst(os.path.join("$BUILD_DIR", "${PROGNAME}.bin"))
     d = defines()
     try:
-        if name in ("camera", "camera_s3"):
+        if name in ("camera", "camera_s3", "campanello"):
             ota_camera(path)
         elif name == "rete":
             upload(path, "rete", "ESP rete", host, pin)

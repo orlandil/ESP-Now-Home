@@ -522,6 +522,14 @@ void EspNowHome::on_message_(const std::string &text) {
     ESP_LOGI(TAG, "Rele' del pannello: %s", this->dev_id_ ? "abbinato" : "non abbinato");
     this->dev_state_();
     this->last_hb_ = millis();
+  } else if (!strcmp(evt, "ring")) {
+    uint16_t id = d["id"] | 0;
+    const EnhNode *n = this->node(id);
+    std::string name = n != nullptr ? n->name : std::string(d["name"] | "");
+    std::string url = this->camera_url("enh:" + std::to_string(id) + "/c");
+    ESP_LOGI(TAG, "Suonano al campanello \"%s\"", name.c_str());
+    this->ring_cb_.call(url, name);
+    return;
   } else if (!strcmp(evt, "dev_cmd")) {
     this->dev_command_(d["tag"] | 0, d["code"] | 0, d["ch"] | 0, d["val"] | 0);
     return;

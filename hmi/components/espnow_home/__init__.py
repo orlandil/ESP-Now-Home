@@ -8,6 +8,8 @@
 #                                    #  ("" = nessuno: per esempio se il relè comanda la caldaia)
 #   on_change:                  # stato, elenco dispositivi o abbinamento cambiati (al massimo una volta per loop)
 #     - lambda: 'hmi_slots::enh_sync(id(enh));'
+#   on_ring:                    # suonano al campanello: url = foto della telecamera ("" se non raggiungibile),
+#     - logger.log: ...         #  name = nome del dispositivo
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome import automation
@@ -21,10 +23,14 @@ CONF_HOST = "host"
 CONF_PIN = "pin"
 CONF_RELAY = "relay"
 CONF_ON_CHANGE = "on_change"
+CONF_ON_RING = "on_ring"
 
 espnow_home_ns = cg.esphome_ns.namespace("espnow_home")
 EspNowHome = espnow_home_ns.class_("EspNowHome", cg.Component)
 ChangeTrigger = espnow_home_ns.class_("ChangeTrigger", automation.Trigger.template())
+RingTrigger = espnow_home_ns.class_(
+    "RingTrigger", automation.Trigger.template(cg.std_string, cg.std_string)
+)
 
 def relay_or_none(value):
     """Id di uno switch, oppure "" / none = nessun relè esposto."""
@@ -43,6 +49,9 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_ON_CHANGE): automation.validate_automation(
             {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(ChangeTrigger)}
         ),
+        cv.Optional(CONF_ON_RING): automation.validate_automation(
+            {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(RingTrigger)}
+        ),
     }
 ).extend(cv.COMPONENT_SCHEMA)
 
@@ -60,3 +69,8 @@ async def to_code(config):
     for conf in config.get(CONF_ON_CHANGE, []):
         trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
         await automation.build_automation(trigger, [], conf)
+    for conf in config.get(CONF_ON_RING, []):
+        trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
+        await automation.build_automation(
+            trigger, [(cg.std_string, "url"), (cg.std_string, "name")], conf
+        )

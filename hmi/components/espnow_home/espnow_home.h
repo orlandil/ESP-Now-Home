@@ -11,6 +11,7 @@
 //   - state_of(id): "on" / "off" / "unavailable" per i relè, testo pronto ("21.4 °C", "Aperto") per i sensori
 //   - toggle(id)
 // Abbinamento dal display: pair_start(), pair_options(), pair_accept().
+// Campanello: on_ring(url, name) quando suonano (evento "ring" dell'ESP rete).
 // Relè del pannello (opzionale): dispositivo WiFi di ESP-NOW Home (comandi "dev_*" del WebSocket).
 #pragma once
 
@@ -103,6 +104,8 @@ class EspNowHome : public Component {
   uint16_t relay_id() const { return this->dev_id_; }
 
   void add_on_change_callback(std::function<void()> &&cb) { this->change_cb_.add(std::move(cb)); }
+  // campanello: (indirizzo della foto, "" se la telecamera non è raggiungibile; nome del dispositivo)
+  void add_on_ring_callback(std::function<void(std::string, std::string)> &&cb) { this->ring_cb_.add(std::move(cb)); }
 
  protected:
   enum WsState : uint8_t { WS_IDLE, WS_RESOLVING, WS_CONNECTING, WS_HANDSHAKE, WS_OPEN };
@@ -149,6 +152,7 @@ class EspNowHome : public Component {
   uint32_t msg_count_ = 0;
   bool dirty_ = false;
   CallbackManager<void()> change_cb_;
+  CallbackManager<void(std::string, std::string)> ring_cb_;
 
   char mac_[18] = {0};
   uint16_t dev_id_ = 0;          // id del relè del pannello nel registro (0 = non abbinato)
@@ -161,6 +165,13 @@ class ChangeTrigger : public Trigger<> {
  public:
   explicit ChangeTrigger(EspNowHome *parent) {
     parent->add_on_change_callback([this]() { this->trigger(); });
+  }
+};
+
+class RingTrigger : public Trigger<std::string, std::string> {
+ public:
+  explicit RingTrigger(EspNowHome *parent) {
+    parent->add_on_ring_callback([this](std::string url, std::string name) { this->trigger(url, name); });
   }
 };
 

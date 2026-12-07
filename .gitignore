@@ -33,3 +33,7 @@ case/**/*.3mf
 case/*.xlsx
 case/**/*.stl
 case/ESP32-Cam tripod/
+
+# istruzioni personali (solo sul PC)
+docs/home-assistant-camera.md
+docs/home-assistant-camera.it.md

@@ -10,6 +10,8 @@
 //   -> {"evt":"auth","ok":true,"token":"..."} e subito {"evt":"snapshot",...}
 // Poi solo variazioni: {"evt":"node",...}, {"evt":"removed","id":7}, {"evt":"pair",...},
 // {"evt":"wifi",...}, {"evt":"msg","error":true,"text":"..."}, {"evt":"hb","up":s} ogni 5 s (battito).
+// {"evt":"ring","id":7,"name":"Porta"}: hanno suonato al campanello 7 (telecamera con pulsante; HMI: apre la camera).
+// {"cmd":"ring","id":7}: prova, come se avessero premuto il pulsante del campanello 7.
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
 // ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}
 // (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Aggiornamenti: {"evt":"ota","ota":{...}} (vedi otaStatusJson()).
@@ -26,7 +28,15 @@
 //   -> {"cmd":"dev_result","tag":12,"result":0}                     esito (AckResult)
 //   -> {"cmd":"dev_state","mask":1,"channels":1,"powerOn":2}        stato dei relè (dopo ogni cambio)
 //   -> {"cmd":"dev_state","motion":1}                               telecamera: 1 movimento, 0 fermo, -1 rilevamento spento
+//   -> {"cmd":"dev_state","ring":1}                                 campanello: hanno premuto il pulsante
 //   -> {"cmd":"dev_hb","rssi":-60}                                  ogni 60 s (offline dopo 3 mancati)
+//   <- {"evt":"dev_audio","listen":true,"talk":false}               campanello: qualcuno ascolta / parla
+//
+// Audio del campanello (passa da qui: una pagina in HTTPS non può collegarsi a http://campanello). Frame binari
+// [tipo, id basso, id alto, PCM 16 bit LE mono 16 kHz]: tipo 2 = microfono (campanello -> chi ascolta), tipo 1 =
+// voce (chi parla -> campanello). La pagina chiede {"cmd":"listen","id":8,"on":true} e {"cmd":"talk","id":8,"on":true}
+// (uno solo parla; tutte e due le direzioni insieme: l'eco la toglie il campanello con l'AEC). L'inoltro nel task di
+// AsyncTCP (audioRelay), senza passare dalla coda dei messaggi; un client lento perde pezzi, non rallenta gli altri.
 //
 // Aggiornamento del firmware (ota.h), anche da PlatformIO (tools/ota.py):
 //   POST /ota?dev=rete|fs|radio|<id del nodo>   corpo = file .bin, intestazione X-Token o X-Pin
@@ -110,6 +120,11 @@ static QueueHandle_t wsQueue;
 
 // Dispositivi WiFi collegati: client WebSocket -> nodo del registro
 static struct { uint32_t client; uint8_t mac[6]; uint16_t id; } wdev[MAX_WIFI_DEVS];
+// audio del campanello, per posto di wdev: chi ascolta e chi parla (id dei client WebSocket)
+#define AUDIO_ASC_MAX 4
+#define AUDIO_VOCE    1
+#define AUDIO_MIC     2
+static struct { uint32_t asc[AUDIO_ASC_MAX]; uint32_t parla; } wau[MAX_WIFI_DEVS];
 
 static bool passed(uint32_t t) { return (int32_t)(millis() - t) >= 0; }
 
@@ -332,8 +347,15 @@ static void sendSnapshot(uint32_t client) {
 }
 
 // dati delle impostazioni che cambiano senza un evento (segnale, tempo di accensione, ora, temperatura, contatori)
+static volatile uint32_t audioIn = 0, audioOut = 0, audioPersi = 0, audioScarti = 0;   // diagnostica (info)
+
 static void sendInfo(uint32_t client) {
   JsonDocument d;
+  JsonObject au = d["audio"].to<JsonObject>();
+  au["arrivati"] = audioIn;
+  au["inoltrati"] = audioOut;
+  au["persi"] = audioPersi;
+  au["scartati"] = audioScarti;
   d["evt"] = "info";
   wifiJson(d["wifi"].to<JsonObject>());
   JsonObject casa = d["casa"].to<JsonObject>();
@@ -431,6 +453,15 @@ void uiNodeChanged(int i) {
   JsonDocument d;
   d["evt"] = "node";
   nodeJson(d["node"].to<JsonObject>(), i);
+  broadcast(d);
+}
+
+void uiRing(int i) {
+  if (!anyAuthed() || i < 0 || !nodes[i].id) return;
+  JsonDocument d;
+  d["evt"] = "ring";
+  d["id"] = nodes[i].id;
+  d["name"] = nodes[i].name;
   broadcast(d);
 }
 
@@ -650,6 +681,16 @@ static void handleDevCmd(uint32_t client, const char* cmd, JsonDocument& d) {
     if (!parseMac(d["mac"] | "", mac)) return;
     if (k < 0) for (int m = 0; m < MAX_WIFI_DEVS; m++) if (!wdev[m].client) { k = m; break; }
     if (k < 0) { msgTo(client, true, "Troppi dispositivi WiFi collegati"); return; }
+    // Lo stesso dispositivo con un collegamento vecchio (riavviato senza chiuderlo, es. dopo un OTA): il posto vecchio
+    // si libera subito, altrimenti due posti con lo stesso id (l'audio del campanello finiva in quello sbagliato)
+    for (int m = 0; m < MAX_WIFI_DEVS; m++) {
+      if (m == k || !wdev[m].client || memcmp(wdev[m].mac, mac, 6)) continue;
+      AsyncWebSocketClient* vecchio = ws.client(wdev[m].client);
+      if (vecchio) vecchio->close();
+      memset(&wdev[m], 0, sizeof(wdev[m]));
+      memset(&wau[m], 0, sizeof(wau[m]));
+    }
+    if (wdev[k].client != client) memset(&wau[k], 0, sizeof(wau[k]));
     wdev[k].client = client;
     memcpy(wdev[k].mac, mac, 6);
     wdev[k].id = 0;
@@ -675,7 +716,9 @@ static void handleDevCmd(uint32_t client, const char* cmd, JsonDocument& d) {
   if (k < 0 || !wdev[k].id) return;
   int i = findById(wdev[k].id);
   if (i < 0) { wdev[k].id = 0; sendDevStatus(client, 0); return; }  // rimosso nel frattempo
-  if (!strcmp(cmd, "dev_state") && d["motion"].is<int>()) {
+  if (!strcmp(cmd, "dev_state") && d["ring"].is<int>()) {
+    if (d["ring"].as<int>()) wifiDevRing(i);
+  } else if (!strcmp(cmd, "dev_state") && d["motion"].is<int>()) {
     wifiDevMotion(i, d["motion"].as<int>());
   } else if (!strcmp(cmd, "dev_state")) {
     RelayState s = {(uint8_t)(d["channels"] | 1), (uint8_t)(d["mask"] | 0), (uint8_t)(d["powerOn"] | POWER_ON_LAST)};
@@ -715,9 +758,81 @@ void wifiDevPaired(const uint8_t mac[6], uint16_t id) {
   }
 }
 
+// ---------------- Audio del campanello ----------------
+static void audioAvvisa(int k) {
+  JsonDocument d;
+  d["evt"] = "dev_audio";
+  bool asc = false;
+  for (uint32_t a : wau[k].asc) asc |= a != 0;
+  d["listen"] = asc;
+  d["talk"] = wau[k].parla != 0;
+  sendTo(wdev[k].client, d);
+}
+
+// Task di AsyncTCP: inoltra un frame binario (vedi in testa)
+static void audioRelay(uint32_t from, const uint8_t* d, size_t len) {
+  audioIn++;
+  if (len < 3 || len > 2048) { audioScarti++; return; }
+  uint16_t id = d[1] | d[2] << 8;
+  for (int k = 0; k < MAX_WIFI_DEVS; k++) {
+    if (!wdev[k].client || wdev[k].id != id) continue;
+    if (d[0] == AUDIO_MIC && from == wdev[k].client) {
+      for (uint32_t a : wau[k].asc) {
+        AsyncWebSocketClient* c = a ? ws.client(a) : nullptr;
+        if (!a) continue;
+        if (c && !c->queueIsFull() && c->binary(d, len)) audioOut++;
+        else audioPersi++;
+      }
+    } else if (d[0] == AUDIO_VOCE && from && from == wau[k].parla) {
+      AsyncWebSocketClient* c = ws.client(wdev[k].client);
+      if (c && !c->queueIsFull() && c->binary(d, len)) audioOut++;
+      else audioPersi++;
+    } else audioScarti++;
+    return;
+  }
+  audioScarti++;
+}
+
+// {"cmd":"listen"|"talk","id","on"} dalla pagina
+static void audioCmd(uint32_t client, JsonDocument& d, bool talk) {
+  int i = nodeFromJson(client, d);
+  if (i < 0) return;
+  int k = -1;
+  for (int m = 0; m < MAX_WIFI_DEVS; m++) if (wdev[m].client && wdev[m].id == nodes[i].id) k = m;
+  bool on = d["on"] | false;
+  if (k < 0) { if (on) msgTo(client, true, "Campanello non collegato"); return; }
+  if (talk) {
+    if (on && wau[k].parla && wau[k].parla != client) { msgTo(client, true, "Sta già parlando qualcun altro"); return; }
+    if (on) wau[k].parla = client;
+    else if (wau[k].parla == client) wau[k].parla = 0;
+  } else {
+    int libero = -1, gia = -1;
+    for (int a = 0; a < AUDIO_ASC_MAX; a++) {
+      if (wau[k].asc[a] == client) gia = a;
+      else if (!wau[k].asc[a] && libero < 0) libero = a;
+    }
+    if (on && gia < 0) {
+      if (libero < 0) { msgTo(client, true, "Troppe persone in ascolto"); return; }
+      wau[k].asc[libero] = client;
+    } else if (!on && gia >= 0) wau[k].asc[gia] = 0;
+  }
+  audioAvvisa(k);
+}
+
+// client scollegato: non ascolta e non parla più
+static void audioScollegato(uint32_t client) {
+  for (int k = 0; k < MAX_WIFI_DEVS; k++) {
+    bool cambiato = false;
+    for (uint32_t& a : wau[k].asc) if (a == client) { a = 0; cambiato = true; }
+    if (wau[k].parla == client) { wau[k].parla = 0; cambiato = true; }
+    if (cambiato && wdev[k].client) audioAvvisa(k);
+  }
+}
+
 static void wdevDisconnected(uint32_t client) {
   int k = wdevByClient(client);
   if (k < 0) return;
+  memset(&wau[k], 0, sizeof(wau[k]));
   int i = findById(wdev[k].id);
   if (i >= 0 && nodeOnWifi(i)) wifiDevGone(i);
   memset(&wdev[k], 0, sizeof(wdev[k]));
@@ -841,6 +956,11 @@ static void handleCmd(uint32_t client, const char* text) {
     const char* err = "";
     if (camextSet(d["id"] | 0, d["name"] | "", d["room"] | "", d["foto"] | "", d["live"] | "", &err)) msgTo(client, false, "Telecamera salvata");
     else msgTo(client, true, err);
+  } else if (!strcmp(cmd, "listen") || !strcmp(cmd, "talk")) {   // audio del campanello {"id","on"}
+    audioCmd(client, d, cmd[0] == 't');
+  } else if (!strcmp(cmd, "ring")) {          // prova del campanello {"id"}
+    int i = nodeFromJson(client, d);
+    if (i >= 0) wifiDevRing(i);
   } else if (!strcmp(cmd, "extcam_del")) {
     if (camextDel(d["id"] | 0)) msgTo(client, false, "Telecamera tolta");
     else msgTo(client, true, "Telecamera non trovata");
@@ -860,7 +980,9 @@ static void onWsEvent(AsyncWebSocket*, AsyncWebSocketClient* c, AwsEventType typ
     xQueueSend(wsQueue, &m, 0);
   } else if (type == WS_EVT_DATA) {
     AwsFrameInfo* info = (AwsFrameInfo*)arg;
-    if (!info->final || info->index != 0 || info->len != len || info->opcode != WS_TEXT) return;
+    if (!info->final || info->index != 0 || info->len != len) { if (info->opcode == WS_BINARY || info->message_opcode == WS_BINARY) audioScarti++; return; }
+    if (info->opcode == WS_BINARY) { audioRelay(c->id(), data, len); return; }   // audio del campanello
+    if (info->opcode != WS_TEXT) return;
     if (len >= WS_MSG_MAX) return;
     WsMsg m;
     m.client = c->id();
@@ -1233,7 +1355,7 @@ void webBegin() {
 void webPoll() {
   WsMsg m;
   while (xQueueReceive(wsQueue, &m, 0) == pdTRUE) {
-    if (m.len == WS_DISCONNECT) { removeAuthed(m.client); wdevDisconnected(m.client); }
+    if (m.len == WS_DISCONNECT) { removeAuthed(m.client); audioScollegato(m.client); wdevDisconnected(m.client); }
     else handleCmd(m.client, m.text);
   }
   serviceWifi();

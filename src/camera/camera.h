@@ -18,14 +18,25 @@
 #include <ArduinoJson.h>
 #include "esp_camera.h"
 
+#ifdef CAMPANELLO
+// Campanello (src/campanello/): stessa telecamera + pulsante, codec ES8388 e altoparlante. Nome, rete di
+// configurazione e ruolo del firmware propri: un OTA non confonde telecamera e campanello.
+#define CAM_RUOLO    "campanello"
+#define CAM_HOSTNAME "esp-now-home-campanello"  // http://esp-now-home-campanello.local
+#define CAM_AP_SSID  "ESP-NOW-Home-Campanello"
+#else
+#define CAM_RUOLO    "camera"
 #define CAM_HOSTNAME "esp-now-home-cam"     // http://esp-now-home-cam.local
 #define CAM_AP_SSID  "ESP-NOW-Home-Cam"
+#endif
 #define CAM_TZ       "CET-1CEST,M3.5.0,M10.5.0/3"
 // Scheda: AI-Thinker ESP32-CAM (predefinita) oppure ESP32-S3-CAM N16R8 (-DCAM_BOARD_S3, schema Freenove / S3-EYE)
 #ifndef CAM_FLASH_PIN
 #ifdef CAM_BOARD_S3
 #define CAM_FLASH_PIN -1    // la S3-CAM non ha un LED flash: fa da flash il LED RGB (CAM_RGB_PIN) in bianco
+#ifndef CAMPANELLO          // nel campanello GPIO2 comanda l'amplificatore (src/campanello/campanello.h)
 #define CAM_LED_PIN    2    // LED "IO2": spento all'avvio, acceso solo mentre salva una foto sulla microSD
+#endif
 #define CAM_RGB_PIN    48   // LED RGB (WS2812/SK6812): dopo un riavvio via software può restare acceso
 #else
 #define CAM_FLASH_PIN 4
@@ -39,8 +50,26 @@ struct CamConfig {
   uint16_t giorni;       // giorni da tenere sulla microSD (0 = finché c'è spazio)
   uint8_t  risoluzione;  // framesize_t (FRAMESIZE_SVGA, ...)
   uint8_t  qualita;      // JPEG 4-63 (più basso = migliore e più pesante)
-  uint8_t  capovolta;    // 1 = immagine ruotata di 180°
+  uint8_t  capovolta;    // 1 = ribaltata sottosopra (vflip). Fino al 2026-12 era "ruotata di 180°" (con lo specchio)
+  // ---- dal 2026-12-07 (prima la struttura era lunga CAMCFG_V1: si carica lo stesso, vedi cfgCarica) ----
+  uint8_t  specchiata;   // 1 = specchiata destra ↔ sinistra (hmirror)
+  uint8_t  spare[2];
+  uint32_t regMask;      // bit i = regolazione i scelta dall'utente; le altre restano come le lascia il driver
+  int16_t  reg[22];      // valori delle regolazioni (indici Reg qui sotto)
 };
+#define CAMCFG_V1 8      // sizeof(CamConfig) fino al 2026-12-06
+// Regolazioni dell'immagine (pagina della telecamera → Regolazioni). Nell'ordine in cui si applicano: l'automatico
+// prima del valore a mano. Quali esistono e i loro limiti dipendono dal sensore (camRegLimiti in foto.cpp).
+enum Reg : uint8_t {
+  R_LUM, R_CONTR, R_SAT, R_NITID, R_RUMORE, R_EFFETTO,  // immagine
+  R_AWB, R_AWB_GAIN, R_WB_MODO,                          // bilanciamento del bianco
+  R_AEC, R_AEC2, R_AE_LIV, R_AEC_VAL,                    // esposizione
+  R_AGC, R_AGC_GAIN, R_GAIN_MAX,                         // guadagno
+  R_BPC, R_WPC, R_GAMMA, R_LENTE, R_DCW, R_BARRE,        // avanzate
+  R_NUM
+};
+static_assert(R_NUM == sizeof(((CamConfig*)0)->reg) / sizeof(int16_t), "CamConfig.reg: aggiornare la dimensione");
+void cfgCarica(const uint8_t* p, size_t len);  // da NVS o copia di riserva, anche nel formato vecchio (main.cpp)
 extern CamConfig cfg;
 
 // Rilevamento del movimento (salvato a parte in NVS "mov"). Zona: griglia MOV_ZC x MOV_ZR, bit riga*MOV_ZC+colonna
@@ -76,7 +105,11 @@ extern Print& Log;                 // come Serial, ma finisce anche in /api/log 
 
 // ---- foto.cpp ----
 bool camBegin();
-void camApplyConfig();             // risoluzione, qualità, orientamento
+void camApplyConfig(bool riavvia = false);  // risoluzione, qualità, orientamento, regolazioni (riavvia: torna ai
+                                            // valori del driver per le regolazioni non scelte)
+bool camRegNome(const char* nome, int& i);  // "lum" → R_LUM
+bool camRegLimiti(int i, int& lo, int& hi); // false = il sensore non ce l'ha
+void camRegJson(JsonObject o);              // per /api/stato: valori attuali e limiti di ogni regolazione
 camera_fb_t* camGrab();            // nullptr se non riesce; restituire con camRelease()
 void camRelease(camera_fb_t* fb);
 void camStatoJson(JsonObject o);   // ok, errore d'avvio, foto non riuscite, sensore
@@ -109,3 +142,19 @@ void enhBegin();
 bool enhCollegata();
 uint16_t enhIdNodo();              // id nel registro di ESP-NOW Home (0 = non abbinata)
 void enhMovimento(bool on);        // inviato all'ESP rete appena possibile
+void enhSuonato();                 // campanello: {"cmd":"dev_state","ring":1} all'ESP rete appena possibile
+
+#ifdef CAMPANELLO
+// ---- src/campanello/ ----
+void campanelloPreinit();          // primissima cosa all'avvio: amplificatore spento
+void campanelloBegin();            // codec, pulsante (dopo la camera)
+bool campanelloAudio();            // codec e I2S pronti
+// Microfono già senza eco: fino a n campioni mono a 16 kHz (16 bit), aspettando al massimo attesaMs se non c'è niente.
+// Un solo lettore alla volta.
+size_t campanelloMic(int16_t* mono, size_t n, uint32_t attesaMs = 100);
+String campanelloEco(int usa);     // misura del ritardo dell'eco (JSON), per /api/eco; usa 0/1 = AEC spento/acceso
+// Risposta dal telefono (arriva dall'ESP rete, enh.cpp): on = qualcuno parla (altoparlante acceso); la voce è PCM
+// 16 bit LE mono 16 kHz, suonata con ~0,1 s di riserva; il microfono intanto continua (eco tolta dall'AEC)
+void campanelloParla(bool on);
+void campanelloVoce(const uint8_t* pcm, size_t bytes);
+#endif

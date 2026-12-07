@@ -565,7 +565,14 @@ un'etichetta). Quando è collegata, la password è anche in fondo alle impostazi
 
 Poi si aggiunge come gli altri dispositivi (capitolo 11). Sulla pagina: anteprima, **diretta**, flash (LED bianco)
 e **Archivio e impostazioni** (foto salvate sulla microSD, intervallo, rilevamento del movimento con la zona da
-controllare).
+controllare, **Regolazioni** dell'immagine). Sulla pagina della telecamera restano diretta e archivio; il tasto ⚙ apre
+le impostazioni divise in **Generali**, **Regolazioni** e **Movimento**, come sulla pagina dell'ESP rete. Nelle Regolazioni: ribaltata e specchiata (montata a testa in giù: tutte e
+due), luminosità, contrasto, colori, nitidezza, effetti, bilanciamento del bianco, esposizione e guadagno (automatici o a
+mano) e alcune correzioni avanzate; con un'anteprima accanto. Quali ci sono dipende dal sensore (OV3660, OV2640...).
+Valgono subito e restano dopo un riavvio; **Valori predefiniti** torna a quelli del sensore.
+
+**In Home Assistant**: vedi [La telecamera in Home Assistant](home-assistant-camera.it.md) (integrazione MJPEG
+IP Camera e, con MQTT, il sensore di movimento).
 
 **Telecamere di altri sistemi** (per esempio telecamere ESPHome già usate da Home Assistant): *Impostazioni → Collegamenti → Telecamere
 di altri sistemi → Aggiungi telecamera*, con nome, stanza, indirizzo della foto e, se c'è, della diretta. Con
@@ -574,6 +581,12 @@ di altri sistemi → Aggiungi telecamera*, con nome, stanza, indirizzo della fot
 flash, l'archivio o il rilevamento del movimento. Al massimo 8; non contano tra i dispositivi. Le immagini le legge il
 browser, solo con la pagina aperta. Se la diretta non parte entro 10 secondi (spesso la sta guardando qualcun altro) si
 torna alle foto. Queste telecamere spesso non hanno password: non aprire mai le loro porte sul router.
+
+**Diagnostica**: con la microSD la telecamera tiene un registro dei suoi messaggi (`/log.txt` sulla scheda, con data e
+ora, al massimo 2 MB), utile se ha smesso di rispondere: `http://<IP della telecamera>/api/log?sd=1&k=<chiave>`
+oppure leggendo la scheda dal PC. Se perde la WiFi di casa per più di 15 minuti si riavvia da sola. Le impostazioni
+(WiFi, abbinamento, risoluzione, movimento) hanno una copia di riserva nella memoria interna: se si rovinano, la
+telecamera le ripristina da sola all'avvio.
 
 ## 11. Aggiungere un dispositivo
 
@@ -657,6 +670,9 @@ pagina `main_config_page`); per altri progetti ESPHome il componente `espnow_hom
 - **Termostato**: slot interruttore (acceso = automatico, spento = spento) con la temperatura sotto l'icona ("scalda
   20.4°" mentre scalda, altrimenti temperatura > soglia); lo slot sensore "temperatura" mostra quella del suo sensore.
 - **Telecamere**: tocco = immagine.
+- **Campanello**: quando suonano, il pannello si riaccende e mostra la sua telecamera a tutto schermo ("Suonano ·
+  nome"); si chiude toccando l'immagine o con *Chiudi*, da solo dopo 5 minuti. Il pannello non ha altoparlante: niente
+  suoneria. Per un pannello che non deve aprirsi: `enh_ring: "false"` tra le variabili.
 - *Config → Aggiungi*: cerca e abbina un dispositivo nuovo dal pannello.
 - Facoltativo: `enh_relay` espone il relè del pannello come dispositivo di ESP-NOW Home.
 
