@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include <ArduinoJson.h>
 #include "protocol.h"   // tipi dei dispositivi (NODE_RELAY...)
 
 struct Misura { std::string chiave; float v; };  // "temp", "hum", "press", "lux", "co2", "sound", "gas", "temp2"
@@ -30,7 +31,21 @@ struct Nodo {
   bool haBin = false, attivo = false;  // PIR, contatto, movimento della telecamera
   uint16_t batt = 0;               // mV
   std::string ip, camKey;          // dispositivi WiFi / telecamere
+  // per la scheda di dettaglio
+  std::string mac, powerOn, sensori;  // powerOn: "ultimo" "off" "on"; sensori: "AHT20, BMP280"
+  int rssi = 0;                    // dBm, 0 = non noto
+  bool haAlexa = false, alexa = true, mqtt = true, esp8266 = false;   // alexa/mqtt: visibile su quell'integrazione
+  uint16_t termoSrc = 0;           // termostato: nodo del sensore (0 = nessuno)
+  std::string termoKind;           // "temp" o "temp2"
+  float termoIst = NAN;            // isteresi in °C
+  bool termoOk = false;            // il termostato riceve la temperatura
+  bool calibrato = false, incerto = false, autocal = false, invertito = false, aChiuso = false, aAperto = false;
+  int finecorsa = 0, passi = 0, corsa = 0, velocita = 0;   // motore: ends, steps, travel, speed
 };
+
+// ricerca dei dispositivi nuovi ("Aggiungi dispositivo"): evento "pair" dell'ESP rete
+struct Trovato { int n; std::string mac, tipo, gia; int canali, rssi; };   // tipo: "rele", "sensori"...; gia = nome se già abbinato
+struct Ricerca { bool aperta = false; uint32_t fine = 0; std::vector<Trovato> trovati; };   // fine = millis() di chiusura
 
 struct GiornoMeteo { std::string data, cond; float min, max; int pioggia; };
 struct Meteo { bool ok = false; float temp = NAN; std::string cond; std::vector<GiornoMeteo> giorni; };
@@ -59,17 +74,29 @@ void retePoll();
 enum StatoRete : uint8_t { R_NO_WIFI, R_WIFI, R_CERCO, R_PIN_ERRATO, R_COLLEGATO };
 StatoRete reteStato();
 const char* reteStatoTesto();
+extern bool alexaAttiva, mqttAttivo;  // integrazioni accese sull'ESP rete
 extern uint32_t verNodi, verMeteo, verCal, verStato, verMsg, verSuono;
 const std::vector<Nodo>& nodi();
 const Nodo* nodo(uint16_t id);
 const Meteo& meteo();
 const Calendari& calendari();
+const Ricerca& ricercaNodi();
+extern uint32_t verRicerca;
 extern std::string ultimoMsg;        // dall'ESP rete ("PIN errato", "Luce: non risponde"...)
 extern bool ultimoMsgErrore;
 extern uint16_t suonatoId;           // campanello che ha suonato (verSuono cresce)
 extern std::string suonatoNome;
 
 // comandi
+bool reteInvia(JsonDocument& d);     // comando qualsiasi del WebSocket (protocollo in testa a src/rete/web.cpp)
+// dati di sistema dell'ESP rete come li manda (snapshot, risposta a "info", eventi): "wifi", "casa", "fan", "mqtt",
+// "sd", "alexa" (oggetti di wifiJson, casaJson, fanJson, mqttJson, storicoJson, alexaStatusJson in src/rete)
+JsonObjectConst sistema(const char* chiave);
+extern uint32_t verSistema;
+extern uint32_t alexaLinkFine;       // millis() di chiusura di "Collega un Echo" (0 = chiuso)
+void reteInfo();                     // {"cmd":"info"}: risponde solo a questo pannello (impostazioni aperte)
+// cambia il PIN dell'ESP rete (vale per tutti); se riesce il pannello salva il nuovo e si ricollega
+bool reteCambiaPin(const std::string& nuovo);
 bool reteSet(uint16_t id, uint8_t ch, bool on);
 void reteChiamata(uint16_t id);    // risponde al campanello id (ascolta + parla se c'è il microfono); 0 = riaggancia
 uint16_t reteChiamataId();

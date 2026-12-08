@@ -726,12 +726,28 @@ seconds: it is normal.
 **First start**: the WiFi screen opens (choose the network, password with the keyboard), then the settings ask for
 the **page PIN**; the ESP rete is found by itself (`esp-now-home.local`, or type its IP).
 
-**Screens**:
-- **Home**: clock, weather, today's and tomorrow's events (tap = the month), then the devices by room. Tap = on/off;
-  long press on a thermostat or a curtain = detail (set point, position). A camera: tap = its image.
-- **Rest**: after the chosen time without touches: big clock, home and outdoor temperature, weather, next events.
-- **Settings** (cog): brightness and rest brightness, rest delay, which temperatures the rest screen shows, WiFi,
-  ESP rete (address and PIN), information (firmware, memory, the panel's sensor).
+**Screens**: the panel does almost everything the web page does; only writing automations and configuring the
+integrations (MQTT broker, calendars, cameras of other systems) stay on the page.
+- **Home**: clock, weather, today's and tomorrow's events (tap = the month), then the devices by room. **Tap** = the
+  command (relay on/off, thermostat auto/off, curtain to the other end); the new state shows at once. A camera: tap =
+  its live view (several photos per second; if someone else is already watching it, photos one after another).
+  Sensors, contacts and PIRs do nothing on a tap.
+- **Long press** on any device = its **detail page**: commands (relay channels, thermostat set point and mode, curtain
+  slider and ▼ ■ ▲), measurements, name and room, "after a power cut", visible on Alexa / MQTT (only when that
+  integration is on), thermostat sensor, heating/cooling and hysteresis, curtain calibration (with the PIN),
+  information (type, signal, battery, MAC) and **Rimuovi** (with the PIN, then a second tap to confirm).
+- **+** at the top (next to the cog) = **Aggiungi dispositivo**: with the PIN the ESP rete listens for 60 s, the
+  devices found appear with type and signal; tap one, give it a name and a room.
+- **Rest**: after the chosen time without touches: big clock, home and outdoor temperature, weather and, bottom left,
+  the events of today not yet ended (or of tomorrow). The touch stays active: one touch anywhere wakes it, and that
+  touch presses nothing on the home.
+- **Settings** (cog), in groups like the page, each with a summary under its name:
+  **Schermo** (brightness, rest brightness and delay, temperatures of the rest screen) ·
+  **Generali** (home position read-only; **change the ESP rete PIN**: current PIN, new PIN twice: it changes for the page
+  and every panel) · **Rete** (the panel's WiFi; address of the ESP rete and the PIN the panel uses to enter: here the
+  panel *learns* the PIN, it does not change it) · **Collegamenti** (Alexa and MQTT on/off with the PIN, "Collega un
+  Echo", authorised Echos with "Dimentica"; MQTT must first be configured on the page) · **Sistema** (enclosure fan
+  mode and thresholds, ESP rete state, microSD, this panel).
 
 **The panel's temperature sensor** (AHT10 on GPIO43/44, as in the Home Assistant panels): read every 30 s, −2 °C of
 correction (the panel warms it). It is the home temperature of the rest screen. To have it on the web page, in the
@@ -739,10 +755,10 @@ history and in the automations, pair the panel like any device: **Aggiungi dispo
 "Sensori" (WiFi), confirm with name and room. Note: GPIO43/44 are also the serial port: when the sensor answers the
 serial stops after the start-up messages (`-DSENSORE_PANNELLO=0` to keep it while testing).
 
-**Doorbell**: when someone rings the panel wakes up with the doorbell's photo and an **Ascolta** (listen) button,
-then **Riaggancia** (hang up). The panel without relays has the NS4168 amplifier ("Speak" connector, 4-8 ohm
+**Doorbell**: when someone rings the panel wakes up with the doorbell's photo and a **Rispondi** (answer) button,
+then **Riaggancia** (hang up); without a microphone you only listen. The panel without relays has the NS4168 amplifier ("Speak" connector, 4-8 ohm
 speaker). With an INMP441 microphone (SCK/WS on the amplifier's BCLK/LRCLK, SD on GPIO41, L/R to GND; build with
-`-DAUDIO_PIN_MIC=41`) the button becomes **Rispondi** (answer) and you listen and talk at the same time: the panel
+`-DAUDIO_PIN_MIC=41`) you listen and talk at the same time: the panel
 removes the echo of its own speaker. A call lasts 3 minutes at most. On the panel **with relays** pins 1, 2, 40 drive
 the relays: do not use the audio there.
 
@@ -818,6 +834,8 @@ home network (in Home Assistant: the *Mosquitto broker* add-on, then the *MQTT* 
    0-100 %), thermostat = climate (off / heating or cooling, set point), sensors, motion and door sensors, battery
    voltage and low battery, signal strength (disabled by default). Renaming or removing a device on the page updates
    Home Assistant too.
+   A device can be left out of MQTT with **Modifica → Visibile su MQTT** (visible on MQTT; also from the panel's
+   detail page): its entities and retained topics are removed and MQTT commands for it are ignored.
 3. Other programs (Node-RED, openHAB, ioBroker…) use the topics directly. Prefix `enh` (can be changed); `<id>` = the
    device number shown in **Modifica** (edit):
 

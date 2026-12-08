@@ -132,8 +132,9 @@ data).
 - **Cameras** (ESP32-S3-CAM): live view, periodic snapshots on microSD, archive, motion detection by comparing
   snapshots, bursts. Cameras of other systems (e.g. ESPHome) can be shown on the page too: preview and live view.
 - **HMI**: touch panel Guition ESP32-S3-4848S040 with its own firmware (`src/hmi/`, LVGL, no Home Assistant needed):
-  rooms and devices, weather, calendar, rest screen, the panel's temperature sensor as a device, doorbell with
-  audio. Or an external component for ESPHome panels (`hmi/` folder).
+  rooms and devices, a detail page for every device (rename, settings, calibration, remove), adding devices, settings
+  like the page (Alexa and MQTT on/off, fan, PIN), camera live view, weather, calendar, rest screen, the panel's
+  temperature sensor as a device, doorbell with audio. Or an external component for ESPHome panels (`hmi/` folder).
 - **Enclosures**, 3D-printable (`case/`, parametric OpenSCAD): main box for ESP rete, radio, fan and 18650 UPS;
   C3 node (USB and battery), motor node, S3 camera.
 

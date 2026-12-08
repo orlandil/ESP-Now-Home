@@ -31,6 +31,7 @@ struct Node {
 
 enum NodeOpts : uint8_t {
   OPT_NO_ALEXA = 0x01,   // relè nascosto ad Alexa
+  OPT_NO_MQTT  = 0x02,   // dispositivo non pubblicato su MQTT (sparisce anche dalla discovery di Home Assistant)
 };
 
 // ---------------- Stato in RAM ----------------
@@ -100,6 +101,7 @@ float thermoSourceTemp(int i);                 // temperatura del sensore scelto
 bool nodeRemove(int i);
 void nodeEdit(int i, const char* name, const char* room);
 void nodeSetAlexa(int i, bool visible);
+void nodeSetMqtt(int i, bool visible);
 
 // Abbinamento
 void pairOpen();

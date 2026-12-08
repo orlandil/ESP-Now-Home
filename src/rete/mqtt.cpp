@@ -368,9 +368,19 @@ static void publishBridgeState() {
 }
 
 // ---------------- Un dispositivo: discovery, stato, disponibilità ----------------
+static bool hidden(int i) { return nodes[i].opts & OPT_NO_MQTT; }   // escluso dalla pagina ("Visibile su MQTT")
+
 static void serviceSlot(int i) {
   Pub& p = pubs[i];
-  if (!nodes[i].id) { memset(&p, 0, sizeof(p)); return; }
+  if (!nodes[i].id || hidden(i)) {
+    if (p.id && nodes[i].id) {   // appena escluso: via la discovery e i messaggi conservati
+      clearConfigs(p.mac, p.objs);
+      pub((base(p.id) + "/state").c_str(), "", true);
+      pub((base(p.id) + "/avail").c_str(), "", true);
+    }
+    memset(&p, 0, sizeof(p));
+    return;
+  }
   if (p.id != nodes[i].id || memcmp(p.mac, nodes[i].mac, 6)) {   // posto occupato da un altro dispositivo
     memset(&p, 0, sizeof(p));
     p.id = nodes[i].id;
@@ -423,7 +433,7 @@ static void handleRx(MqMsg& m) {
   if (end == p || strncmp(end, "/set/", 5)) return;
   const char* what = end + 5;
   int i = findById(id);
-  if (i < 0) return;
+  if (i < 0 || hidden(i)) return;
   recvCmds++;
   const char* v = m.data;
   Serial.printf("[mqtt] %s <- %s\n", m.topic, v);
@@ -591,7 +601,7 @@ void mqttPoll() {
     int i = nextSlot;
     nextSlot = (nextSlot + 1) % MAX_PEERS;
     Pub& p = pubs[i];
-    bool dirty = nodes[i].id ? (p.id != nodes[i].id || p.check || !p.discSig || !p.stateHash || p.avail < 0 ||
+    bool dirty = nodes[i].id && !hidden(i) ? (p.id != nodes[i].id || p.check || !p.discSig || !p.stateHash || p.avail < 0 ||
                                 p.avail != (rt[i].online ? 1 : 0) || (cfg.disc && p.discSig != discSigOf(i)))
                              : p.id != 0;
     if (dirty) { serviceSlot(i); return; }

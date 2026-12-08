@@ -718,12 +718,29 @@ per qualche secondo: è normale.
 **Primo avvio**: si apre la schermata del WiFi (scegli la rete, password con la tastiera), poi le impostazioni
 chiedono il **PIN della pagina**; l'ESP rete la trova da solo (`esp-now-home.local`, oppure scrivi il suo IP).
 
-**Schermate**:
-- **Home**: ora, meteo, eventi di oggi e domani (tocco = il mese), poi i dispositivi per stanza. Tocco = acceso/spento;
-  tocco lungo su un termostato o una tenda = dettaglio (soglia, posizione). Una telecamera: tocco = la sua immagine.
-- **Riposo**: dopo il tempo scelto senza tocchi: ora grande, temperatura di casa ed esterna, meteo, prossimi eventi.
-- **Impostazioni** (ingranaggio): luminosità e luminosità a riposo, dopo quanto va a riposo, quali temperature mostra
-  il riposo, WiFi, ESP rete (indirizzo e PIN), informazioni (firmware, memoria, sensore del pannello).
+**Schermate**: il pannello fa quasi tutto quello che fa la pagina web; restano solo sulla pagina la scrittura delle
+automazioni e la configurazione delle integrazioni (broker MQTT, calendari, telecamere di altri sistemi).
+- **Home**: ora, meteo, eventi di oggi e domani (tocco = il mese), poi i dispositivi per stanza. **Tocco** = il comando
+  (relè acceso/spento, termostato automatico/spento, tenda all'altro capo); il nuovo stato si vede subito. Una
+  telecamera: tocco = la diretta (più foto al secondo; se qualcun altro la sta già guardando, foto una dopo l'altra).
+  Sensori, contatti e PIR al tocco non fanno nulla.
+- **Tocco lungo** su qualsiasi dispositivo = la sua **pagina di dettaglio**: comandi (canali del relè, soglia e modo del
+  termostato, cursore e ▼ ■ ▲ della tenda), misure, nome e stanza, "dopo un'interruzione di corrente", visibile su
+  Alexa / MQTT (solo se quell'integrazione è accesa), sensore, riscaldamento/raffrescamento e isteresi del termostato,
+  taratura della tenda (col PIN), informazioni (tipo, segnale, batteria, MAC) e **Rimuovi** (col PIN, poi un secondo
+  tocco per confermare).
+- **+** in alto (accanto all'ingranaggio) = **Aggiungi dispositivo**: col PIN l'ESP rete ascolta per 60 s, i dispositivi
+  trovati compaiono con tipo e segnale; se ne tocca uno, si dà nome e stanza.
+- **Riposo**: dopo il tempo scelto senza tocchi: ora grande, temperatura di casa ed esterna, meteo e, in basso a
+  sinistra, gli eventi di oggi non ancora finiti (o di domani). Il tocco resta attivo: un tocco in qualsiasi punto lo
+  sveglia, e quel tocco non preme niente nella home.
+- **Impostazioni** (ingranaggio), a gruppi come la pagina, ognuno con un riassunto sotto il nome:
+  **Schermo** (luminosità, luminosità e tempo del riposo, temperature del riposo) ·
+  **Generali** (posizione della casa in sola lettura; **cambio del PIN dell'ESP rete**: PIN attuale, nuovo due volte:
+  cambia per la pagina e per tutti i pannelli) · **Rete** (WiFi del pannello; indirizzo dell'ESP rete e PIN con cui il
+  pannello entra: qui il pannello *impara* il PIN, non lo cambia) · **Collegamenti** (Alexa e MQTT accesi/spenti col
+  PIN, "Collega un Echo", Echo autorizzati con "Dimentica"; MQTT va prima configurato dalla pagina) · **Sistema**
+  (ventola della scatola: modo e soglie, stato dell'ESP rete, microSD, questo pannello).
 
 **Il sensore di temperatura del pannello** (AHT10 su GPIO43/44, come negli HMI di Home Assistant): letto ogni 30 s,
 −2 °C di correzione (il pannello lo scalda). È la temperatura di casa del riposo. Per averlo sulla pagina web, nello
@@ -731,10 +748,10 @@ storico e nelle automazioni abbina il pannello come un dispositivo qualsiasi: **
 compare come "Sensori" (WiFi), conferma con nome e stanza. Nota: GPIO43/44 sono anche la seriale: se il sensore
 risponde la seriale si ferma dopo i messaggi di avvio (`-DSENSORE_PANNELLO=0` per tenerla durante le prove).
 
-**Campanello**: quando suonano il pannello si accende con la foto del campanello e il pulsante **Ascolta**, poi
-**Riaggancia**. Il pannello senza relè ha l'amplificatore NS4168 (connettore "Speak", altoparlante da 4-8 ohm). Con un
+**Campanello**: quando suonano il pannello si accende con la foto del campanello e il pulsante **Rispondi**, poi
+**Riaggancia** (senza microfono si ascolta soltanto). Il pannello senza relè ha l'amplificatore NS4168 (connettore "Speak", altoparlante da 4-8 ohm). Con un
 microfono INMP441 (SCK/WS su BCLK/LRCLK dell'amplificatore, SD su GPIO41, L/R a GND; si compila con
-`-DAUDIO_PIN_MIC=41`) il pulsante diventa **Rispondi** e si ascolta e si parla insieme: il pannello toglie l'eco del
+`-DAUDIO_PIN_MIC=41`) si ascolta e si parla insieme: il pannello toglie l'eco del
 suo altoparlante. Una chiamata dura al massimo 3 minuti. Sul pannello **con i relè** i piedini 1, 2, 40 comandano i
 relè: lì l'audio non va usato.
 
@@ -807,6 +824,8 @@ nella rete di casa (in Home Assistant: il componente aggiuntivo *Mosquitto broke
    (posizione 0-100 %), termostato = clima (spento / riscalda o raffresca, soglia), sensori, movimento e contatti,
    tensione e batteria scarica, segnale (disattivato di serie). Rinominando o togliendo un dispositivo dalla pagina
    si aggiorna anche Home Assistant.
+   Un dispositivo si lascia fuori da MQTT con **Modifica → Visibile su MQTT** (anche dalla pagina di dettaglio del
+   pannello): le sue entità e i suoi argomenti conservati vengono tolti e i comandi MQTT per lui sono ignorati.
 3. Gli altri programmi (Node-RED, openHAB, ioBroker…) usano direttamente gli argomenti. Prefisso `enh` (si può
    cambiare); `<id>` = il numero del dispositivo che si vede in **Modifica**:
 

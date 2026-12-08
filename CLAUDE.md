@@ -456,11 +456,43 @@ console stay in Italian.
   NODE_SENSORS (paired from the page's Aggiungi, recognised by MAC, access with the PIN), `dev_state {"meas":[{k,c,v}]}`
   → `wifiDevSensors()` (same path as the ESP-NOW STATE: page, history, automations, MQTT), every 0.3 °C / 2 % / 5 min,
   dev_hb 60 s. Rest screen: logo-scuro bottom right (tools/hmi_logo.py → logo_data.h, 200 px ARGB8888).
-  **Doorbell audio** (`audio.*`, 2026-12-08): "Ascolta"/"Rispondi" → "Riaggancia" on the photo opened by the ring,
+  **Doorbell audio** (`audio.*`, 2026-12-08): "Rispondi" (also without a microphone: listening only; the user's choice) → "Riaggancia" on the photo opened by the ring,
   listen + talk together (no walkie-talkie: esp-sr AEC like the doorbell, block from aec_get_chunksize, ECO_RITARDO_MS
   91 to be measured on the panel). I2S 32-bit stereo 16 kHz, NS4168 BCLK 1 / LRCLK 2 / DOUT 40 (forum pins, to be
   confirmed), INMP441 with `-DAUDIO_PIN_MIC=41` (not fitted: listening only); engine task on core 0 only during a
   call; WebSocket binary frames like the page; call max 3 min. Built with and without microphone; not yet heard.
+  **The panel replaces the page** (2026-12-08, the user's request; only writing automations and configuring the
+  integrations stay on the page). Phase 1 (`dettaglio.cpp`, `abbina.cpp`, `finestre.cpp`, helpers in `ui_int.h`):
+  tap = command as before; **long press = full-page detail** for every device (sensors, contacts, PIRs: tap does
+  nothing): commands, measurements, name/room (keyboard window with the rooms as proposals and accented letters),
+  power-on state, Alexa/MQTT switches (only when that integration is on), thermostat sensor/mode/hysteresis, motor
+  calibration screen (PIN), info, Rimuovi (PIN + second tap within 6 s). The screen is rebuilt only when its
+  "signature" changes, otherwise values are updated. "+" in the header next to the cog = Aggiungi dispositivo (PIN,
+  `pair` 60 s, list of found devices, name, room, `accept`). PIN asked only for big changes (checked against the
+  saved PIN; 5 errors close the window). Phase 2 (charts and events from the microSD) still to do.
+  **Relay tap** (2026-12-08, the user saw an on/off flicker on the C++ panel; the ESPHome panels never had it):
+  `Attesa` in ui_int.h, the new state shows at once and is held for 1.5 s whatever arrives, then the real state as
+  soon as it matches (at most 4 s); a second tap within 0.4 s = touch bounce, ignored; pressed tiles are darkened
+  (`premuto()`, colour filter) instead of turning grey (fixed: tested by the user on 2026-12-08). **Camera live** (2026-12-08, asked 3-5 photos/s): foto.cpp
+  follows the camera's MJPEG `:81/stream` (chunked, parsed by hand); if busy (one viewer) photos one after another
+  every 250 ms, stream retried every 15 s. The doorbell sends ~8 photos/s; to be checked on the panel.
+  **Rest screen** (2026-12-08, the user's requests): touch always active, wakes at the first contact (PRESSED) anywhere
+  (weather days not clickable, rebuilt only when the weather changes) and `lv_indev_wait_release()` so the same finger
+  presses nothing on the home (it had switched a relay). Agenda bottom left beside the logo: today's events not yet
+  ended (or tomorrow's), calendar colour bar, max 4 rows.
+  **Settings on the panel** (`sistema.cpp`, 2026-12-08, phase 3 of "the HMI replaces the page"): Casa read-only, Collegamenti
+  (Alexa and MQTT on/off with the PIN, "Collega un Echo" with the countdown / "Basta così", authorised Echos with
+  "Dimentica"; MQTT keeps host/port/user/prefix and never sends the password), Ventola (mode + thresholds), "Cambia il
+  PIN dell'ESP rete" (current PIN, new twice; on the `auth` "PIN cambiato" the panel saves it and reconnects), ESP rete
+  state and microSD. Data from `sistema()` (rete.cpp keeps wifi/casa/fan/mqtt/sd/alexa of snapshot, `info` and events),
+  `info` every 5 s with the settings open. Configuring brokers, calendars and other cameras stays on the page.
+  Groups like the page (user's request): list with a summary under each name → group → "<": Schermo (brightness, rest
+  screen), Generali (Casa, PIN), Rete (panel WiFi, connection to the ESP rete), Collegamenti (Alexa, MQTT), Sistema (fan,
+  ESP rete, microSD, this panel). No PIN → opens on Rete; back from the WiFi screen → Rete. The "→" glyph is not in the
+  Nunito subset (it showed as a box): use MDI_ARROW_RIGHT_THIN.
+- Page on a PC (2026-12-08, requested by the user: cards squeezed, a lot of space before the calendar column): from
+  1180 px `.grid` = auto-fill minmax(220px), from 1600 px minmax(240px) and main up to 1840 px (rules placed after the
+  base .grid rule, otherwise it wins).
 - Page theme (2026-12-08, requested by the user): Settings → General → Tema = Automatico/Chiaro/Scuro, localStorage
   "tema", `data-tema` on <html> set by a script in <head> (no flash of the wrong theme), theme-color metas follow.
 - **Calendars** (`src/rete/calendario.*`, 2026-12-08; the user's choices: the iCloud calendars "Condiviso" and
@@ -483,6 +515,15 @@ console stay in Italian.
   simulated ESP rete. **Uploaded to the ESP rete on 2026-12-08** with the user's 3 calendars (links in NVS, never in
 the repository): December 10 events, same dates and times as recurring_ical_events (Python); on the PC the same for
 every month of 2026-2027 of the 3 files.
+- **ESPAsyncWebServer pitfall** (found on 2026-12-08): a `text/plain` body whose first `=` comes before any `{`, `[`
+  or `&` is parsed as a form and never reaches the body handler (POST /auto answered "accesso non valido o script troppo
+  lungo" for a script with `int x = 0;` before `void automazioni() {`). The page now sends the script as
+  `application/octet-stream`; with curl use that type too.
+- **ESP-01S relay test** (2026-12-08): TEST_RELÈ_01-S stopped answering and had to be paired again (suspected: relay
+  switching → brownout → 3 quick restarts → pairing erased by the quick-boot reset). The user gave it its own power
+  supply; a **temporary page automation** switches it on and off every hour and logs "Prova 01-S n.N acceso/spento:
+  OK|FALLITO" as avviso events in the SD history (the original script was only the examples). To be checked on
+  2026-12-09/10, then the script restored. Proposed if it fails again: after a quick restart the relay starts off.
 - **ArduinoJson 7.4 pitfall** (found on 2026-12-08): `j["x"] = s.field` with `field` a `char[N]` reached through a
   `const` reference is taken as a literal: only the pointer is kept (and length N−1). With local data or data shared
   between tasks → garbage in the JSON (the weather's 3 days made the snapshot invalid UTF-8). Use
@@ -629,6 +670,10 @@ every month of 2026-2027 of the 3 files.
   engine of Home Assistant 2026.11.3: 31/31 OK, no key dropped. Not yet tried with a real Home Assistant.
 - Found while testing (pre-existing): removing a WiFi device (HMI relay, camera) needed two presses, because
   wifiDevSendCmd zeroed the id on CMD_UNPAIR and the dev_result was discarded. Now the id is cleared after the result.
+- **Per device** (2026-12-08, requested by the user: every configured integration switchable per device):
+  OPT_NO_MQTT = 0x02 in Node.opts (nodeSetMqtt, WebSocket `mqtt_dev {id, visible}`, JSON `mqtt`): a hidden device has
+  its configs and retained state/avail cleared, MQTT commands for it are ignored. Page: "Visibile su MQTT" in
+  Modifica (only with MQTT on); HMI: switch in the detail page.
 
 ### How many devices (2026-12-02, requested by the user: as many as reasonable, so the software is not touched again)
 - **60 devices** (`MAX_PEERS`; was 20), **8 WiFi devices** connected together (`MAX_WIFI_DEVS`; was 4), **12 WebSockets**

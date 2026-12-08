@@ -13,7 +13,7 @@
 // {"evt":"ring","id":7,"name":"Porta"}: hanno suonato al campanello 7 (telecamera con pulsante; HMI: apre la camera).
 // {"cmd":"ring","id":7}: prova, come se avessero premuto il pulsante del campanello 7.
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
-// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}
+// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}, mqtt_dev {"id","visible"}
 // (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Previsioni del tempo: {"evt":"meteo","meteo":{...}}
 // (anche nella fotografia iniziale, vedi meteoJson() in meteo.h). Calendari: {"evt":"calendario","calendario":{...}} (anche
 // nella fotografia iniziale, vedi calJson() in calendario.h); comandi {"cmd":"calendario","id","nome","colore","url"}
@@ -281,6 +281,7 @@ static void nodeJson(JsonObject o, int i) {
   if (nodeOnBattery(i)) o["battery"] = true;
   if (nodes[i].caps & CAP_ESP8266) o["esp8266"] = true;
   if (n.type == NODE_RELAY || n.type == NODE_MOTOR || n.type == NODE_THERMO) o["alexa"] = !(n.opts & OPT_NO_ALEXA);
+  o["mqtt"] = !(n.opts & OPT_NO_MQTT);
   if (nodeOnWifi(i)) {
     o["wifi"] = true;
     if (rt[i].ip) o["ip"] = IPAddress(rt[i].ip).toString();
@@ -975,6 +976,9 @@ static void handleCmd(uint32_t client, const char* text) {
   } else if (!strcmp(cmd, "alexa_dev")) {
     int i = nodeFromJson(client, d);
     if (i >= 0) nodeSetAlexa(i, d["visible"] | true);
+  } else if (!strcmp(cmd, "mqtt_dev")) {      // {"id", "visible"}: dispositivo pubblicato o no su MQTT
+    int i = nodeFromJson(client, d);
+    if (i >= 0) nodeSetMqtt(i, d["visible"] | true);
   } else if (!strcmp(cmd, "casa")) {
     float la = d["lat"] | NAN, lo = d["lon"] | NAN;
     if (casaSetPosizione(d["label"] | "", la, lo)) msgTo(client, false, "Posizione salvata");

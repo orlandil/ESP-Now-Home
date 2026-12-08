@@ -24,6 +24,38 @@ static const size_t MAX_MESSAGE = 65536;           // fotografia con 60 disposit
 
 Impostazioni imp;
 uint32_t verNodi, verMeteo, verCal, verStato, verMsg, verSuono;
+uint32_t verSistema = 0, alexaLinkFine = 0;
+static JsonDocument sis;             // ultimi dati di sistema dell'ESP rete (vedi sistema())
+static std::string pinNuovo;         // PIN appena chiesto all'ESP rete, in attesa della sua risposta
+static const char* const SISTEMA[] = {"wifi", "casa", "fan", "mqtt", "sd", "alexa"};
+
+static void prendiSistema(JsonDocument& d) {
+  bool cambiato = false;
+  for (const char* k : SISTEMA)
+    if (d[k].is<JsonObject>()) {
+      sis[k] = d[k];
+      cambiato = true;
+      if (!strcmp(k, "alexa")) {
+        int s = d[k]["link"] | 0;
+        alexaLinkFine = s > 0 ? millis() + s * 1000UL : 0;
+      }
+    }
+  if (cambiato) verSistema++;
+}
+JsonObjectConst sistema(const char* chiave) { return sis[chiave].as<JsonObjectConst>(); }
+bool alexaAttiva = false, mqttAttivo = false;
+static Ricerca ric;
+uint32_t verRicerca = 0;
+const Ricerca& ricercaNodi() { return ric; }
+
+static void leggiRicerca(JsonObjectConst p) {
+  ric.aperta = p["open"] | false;
+  ric.fine = millis() + (uint32_t)(p["left"] | 0) * 1000;
+  ric.trovati.clear();
+  for (JsonObjectConst f : p["found"].as<JsonArrayConst>())
+    ric.trovati.push_back({f["n"] | -1, f["mac"] | "", f["type"] | "", f["known"] | "", f["channels"] | 1, f["rssi"] | 0});
+  verRicerca++;
+}
 std::string ultimoMsg;
 bool ultimoMsgErrore;
 uint16_t suonatoId;
@@ -217,6 +249,34 @@ static void leggiNodo(JsonObjectConst o, Nodo& n) {
   n.batt = o["batt"] | 0;
   n.ip = o["ip"] | "";
   n.camKey = o["camKey"] | "";
+  n.mac = o["mac"] | "";
+  n.powerOn = o["powerOn"] | "";
+  n.rssi = o["rssi"] | 0;
+  n.haAlexa = o["alexa"].is<bool>();
+  n.alexa = o["alexa"] | true;
+  n.mqtt = o["mqtt"] | true;
+  n.esp8266 = o["esp8266"] | false;
+  n.sensori.clear();
+  for (JsonVariantConst v : o["sensors"].as<JsonArrayConst>()) {
+    if (!n.sensori.empty()) n.sensori += ", ";
+    n.sensori += v.as<const char*>();
+  }
+  if (n.haTermo) {
+    n.termoSrc = t["src"] | 0;
+    n.termoKind = t["kind"] | "temp";
+    n.termoIst = t["hyst"] | NAN;
+    n.termoOk = t["tempOk"] | false;
+  }
+  n.calibrato = o["calibrated"] | false;
+  n.incerto = o["uncertain"] | false;
+  n.autocal = o["autocal"] | false;
+  n.invertito = o["reversed"] | false;
+  n.aChiuso = o["atClosed"] | false;
+  n.aAperto = o["atOpen"] | false;
+  n.finecorsa = o["ends"] | 0;
+  n.passi = o["steps"] | 0;
+  n.corsa = o["travel"] | 0;
+  n.velocita = o["speed"] | 0;
 }
 
 static uint32_t coloreHex(const char* s) { return s[0] == '#' ? strtoul(s + 1, nullptr, 16) : 0x44739e; }
@@ -330,6 +390,15 @@ static void messaggio(const std::string& testo) {
       pinErrato = false;
       Serial.printf("ESP rete: collegato (%s)\n", imp.host.c_str());
       audioComandi(true);  // chiamata in corso: si riprende
+    } else if (pinNuovo.size() && strstr(d["err"] | "", "PIN cambiato")) {
+      // il cambio chiesto da qui è riuscito: l'ESP rete ha chiuso tutti gli accessi, si rientra col nuovo
+      imp.pin = pinNuovo.c_str();
+      pinNuovo.clear();
+      impSalva();
+      ultimoMsg = "PIN cambiato";
+      ultimoMsgErrore = false;
+      verMsg++;
+      chiudi("PIN cambiato", 300);
     } else {
       pinErrato = true;
       ultimoMsg = d["err"] | "PIN errato";
@@ -341,13 +410,18 @@ static void messaggio(const std::string& testo) {
     return;
   }
   if (!strcmp(evt, "snapshot")) {
+    prendiSistema(d);
     lista.clear();
     for (JsonObjectConst o : d["nodes"].as<JsonArrayConst>()) { Nodo n; leggiNodo(o, n); lista.push_back(n); }
     verNodi++;
     if (d["meteo"].is<JsonObjectConst>()) leggiMeteo(d["meteo"]);
     if (d["calendario"].is<JsonObjectConst>()) leggiCalendario(d["calendario"]);
+    alexaAttiva = d["alexa"]["on"] | false;
+    mqttAttivo = d["mqtt"]["on"] | false;
+    leggiRicerca(d["pair"]);
     devHello();  // abbinato: risponde dev_status; altrimenti compare tra i trovati se l'abbinamento è aperto
   } else if (!strcmp(evt, "pair")) {
+    leggiRicerca(d["pair"]);
     if ((d["pair"]["open"] | false) && !devId) devHello();
   } else if (!strcmp(evt, "dev_status")) {
     devId = (d["paired"] | false) ? (uint16_t)(d["id"] | 0) : 0;
@@ -367,11 +441,22 @@ static void messaggio(const std::string& testo) {
     uint16_t id = d["id"] | 0;
     lista.erase(std::remove_if(lista.begin(), lista.end(), [id](const Nodo& x) { return x.id == id; }), lista.end());
     verNodi++;
+  } else if (!strcmp(evt, "mqtt")) {
+    prendiSistema(d);
+    bool on = d["mqtt"]["on"] | false;
+    if (on != mqttAttivo) { mqttAttivo = on; verNodi++; }
+  } else if (!strcmp(evt, "alexa")) {
+    prendiSistema(d);
+    alexaAttiva = d["alexa"]["on"] | false;
+    verNodi++;
   } else if (!strcmp(evt, "meteo")) {
     leggiMeteo(d["meteo"]);
   } else if (!strcmp(evt, "calendario")) {
     leggiCalendario(d["calendario"]);
+  } else if (!strcmp(evt, "info") || !strcmp(evt, "wifi") || !strcmp(evt, "casa") || !strcmp(evt, "fan") || !strcmp(evt, "sd")) {
+    prendiSistema(d);
   } else if (!strcmp(evt, "msg")) {
+    if (d["error"] | false) pinNuovo.clear();   // "PIN attuale errato", "Il nuovo PIN deve avere..."
     ultimoMsg = d["text"] | "";
     ultimoMsgErrore = d["error"] | false;
     verMsg++;
@@ -603,6 +688,24 @@ const Nodo* nodo(uint16_t id) {
 }
 const Meteo& meteo() { return met; }
 const Calendari& calendari() { return cals; }
+
+bool reteInvia(JsonDocument& d) { return inviaJson(d); }
+
+void reteInfo() {
+  JsonDocument d;
+  d["cmd"] = "info";
+  inviaJson(d);
+}
+
+bool reteCambiaPin(const std::string& nuovo) {
+  JsonDocument d;
+  d["cmd"] = "pin";
+  d["old"] = imp.pin;
+  d["new"] = nuovo;
+  if (!inviaJson(d)) return false;
+  pinNuovo = nuovo;
+  return true;
+}
 
 bool reteSet(uint16_t id, uint8_t ch, bool on) {
   JsonDocument d;

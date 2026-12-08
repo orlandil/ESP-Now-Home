@@ -335,6 +335,13 @@ void nodeSetAlexa(int i, bool visible) {
   uiNodeChanged(i);
 }
 
+void nodeSetMqtt(int i, bool visible) {
+  if (visible) nodes[i].opts &= ~OPT_NO_MQTT;
+  else nodes[i].opts |= OPT_NO_MQTT;
+  saveNodes();
+  uiNodeChanged(i);
+}
+
 void nodeEdit(int i, const char* name, const char* room) {
   if (name && *name) copyText(nodes[i].name, NAME_LEN, name);
   if (room) copyText(nodes[i].room, ROOM_LEN, room);

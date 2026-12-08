@@ -1,0 +1,74 @@
+// HMI — parti dell'interfaccia condivise fra ui.cpp (home, riposo, calendario, foto, impostazioni) e le schermate
+// negli altri file (dettaglio.cpp: scheda a tutta pagina di un dispositivo). Tutto gira nel task di loop().
+#pragma once
+#include <Arduino.h>
+#include <lvgl.h>
+#include <functional>
+#include <string>
+#include <vector>
+
+// ---- colori (come la pagina web: blu petrolio, arancione = acceso) ----
+#define C_SFONDO   0x0F1A1C
+#define C_SCHEDA   0x1C2B2E
+#define C_SCHEDA2  0x26393D
+#define C_TESTO    0xE8F0F0
+#define C_TENUE    0x8FA5A8
+#define C_BLU      0x3FB8C1
+#define C_PETROLIO 0x0E7C86
+#define C_ACCESO   0xF28C28
+#define C_ERRORE   0xE5534B
+
+extern lv_obj_t* scrHome;
+
+lv_obj_t* etichetta(lv_obj_t* p, const char* t, int px, uint32_t col = C_TESTO);
+lv_obj_t* icona(lv_obj_t* p, const char* ic, int px, uint32_t col = C_TESTO);
+lv_obj_t* contenitore(lv_obj_t* p);                       // trasparente, senza bordi né scorrimento
+lv_obj_t* scheda(lv_obj_t* p, uint32_t col = C_SCHEDA);   // riquadro arrotondato
+lv_obj_t* schermata();
+lv_obj_t* bottone(lv_obj_t* p, const char* t, lv_event_cb_t cb, void* ud = nullptr, int px = 20);
+lv_obj_t* intestazione(lv_obj_t* s, const char* titolo, lv_event_cb_t indietro);  // "<" e titolo; ritorna il titolo
+String gradi(float v, int dec = 1);                       // "21.4°" o "--"
+float tempDi(uint16_t id);                                // temperatura di un nodo (0xFFFF = sensore del pannello)
+float umidDi(uint16_t id);
+void mostraAvviso(const char* t, bool errore);
+void apriFoto(const std::string& url, const std::string& titolo, uint32_t durataMs, uint16_t campanello = 0);
+void premuto(lv_obj_t* o);                                // si scurisce mentre lo si preme (senza cambiare colore)
+
+// Relè appena toccato: il nuovo stato si vede subito e resta fermo per 1,5 s qualunque cosa arrivi; poi si mostra
+// lo stato vero appena coincide, al più tardi dopo 4 s. Un secondo tocco entro 0,4 s è un rimbalzo del touch.
+struct Attesa { int8_t v = -1; uint32_t da = 0, tocco = 0; };
+bool attesaTocco(Attesa& a);                              // false = rimbalzo: il tocco si ignora
+void attesaVia(Attesa& a, bool on);                       // comando mandato: on si mostra subito
+bool attesaStato(Attesa& a, bool reale);                  // stato da mostrare
+bool attesaRivedi(const Attesa& a);                       // passato il tempo fermo: va ridisegnato
+
+// ---- finestre sopra lo schermo (dettaglio.cpp) ----
+// testo con la tastiera: fatto() riceve il testo confermato; proposte = scelte rapide (es. le stanze esistenti)
+void chiediTesto(const char* titolo, const std::string& valore, int maxLen, std::function<void(const std::string&)> fatto,
+                 const std::vector<std::string>& proposte = {});
+// PIN dell'ESP rete prima delle modifiche importanti (rimuovere, abbinare, taratura...): ok() solo se giusto
+void chiediPin(const char* perche, std::function<void()> ok);
+// solo cifre, nascoste (nuovo PIN): fatto() riceve quello che è stato scritto
+void chiediNumero(const char* titolo, std::function<void(const std::string&)> fatto);
+
+// ---- impostazioni dell'ESP rete sul pannello (sistema.cpp), dentro la schermata Impostazioni di ui.cpp ----
+lv_obj_t* sezione(lv_obj_t* p, const char* titolo);      // riquadro con titolo (ui.cpp)
+void sistemaCasa(lv_obj_t* c);          // Casa (sola lettura)
+void sistemaPin(lv_obj_t* c);           // "Cambia il PIN" dell'ESP rete
+void sistemaCollegamenti(lv_obj_t* c);  // Alexa, MQTT
+void sistemaVentola(lv_obj_t* c);       // ventola dell'ESP rete
+void sistemaStato(lv_obj_t* c);         // stato dell'ESP rete e della microSD
+void sistemaApri();                     // all'apertura delle impostazioni
+void sistemaPoll(bool aperte);          // ogni giro di loop()
+
+// ---- scheda di dettaglio di un dispositivo (dettaglio.cpp) ----
+void dettaglioApri(uint16_t id);
+void dettaglioChiudi();      // torna alla home se era aperta
+bool dettaglioAttivo();      // è la schermata visibile
+void dettaglioAggiorna();    // i dispositivi sono cambiati
+void dettaglioPoll();        // ogni giro di loop()
+
+// ---- "Aggiungi dispositivo" (abbina.cpp) ----
+void abbinaApri();           // chiede il PIN, apre la ricerca dell'ESP rete
+bool abbinaAttivo();
+void abbinaPoll();

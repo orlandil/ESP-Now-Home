@@ -89,6 +89,7 @@ main{padding:0 16px 32px;max-width:960px;margin:0 auto}
   .meteo .days{flex-basis:100%;justify-content:space-between}
   .ag-mese{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
 }
+@media (min-width:1600px){main{max-width:1840px}}
 .agenda h5{margin:6px 0 1px;font-size:13px;font-weight:600;color:var(--muted)}.agenda h5:first-child{margin-top:0}
 .ev-r{display:flex;align-items:baseline;gap:8px;font-size:15px;min-width:0}.ev-r .bar{width:4px;height:14px;border-radius:2px;flex:none;align-self:center}
 .ev-r .t{color:var(--muted);flex:none;font-variant-numeric:tabular-nums}.ev-r .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -104,6 +105,9 @@ main{padding:0 16px 32px;max-width:960px;margin:0 auto}
 /* ---- stanze e dispositivi ---- */
 h2{font-size:15px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:20px 4px 8px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+/* schede più larghe quando c'è spazio (con 160 px restavano strette e lasciavano un vuoto prima della colonna) */
+@media (min-width:1180px){.grid{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}}
+@media (min-width:1600px){.grid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}}
 .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px;display:flex;flex-direction:column;gap:8px;min-height:116px}
 .card.unavailable{opacity:.6}
 .card-top{display:flex;align-items:flex-start;gap:6px}
@@ -326,6 +330,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     </select>
   </label>
   <label class="check" id="editAlexaWrap"><input type="checkbox" id="editAlexa"> Visibile su Alexa</label>
+  <label class="check" id="editMqttWrap"><input type="checkbox" id="editMqtt"> Visibile su MQTT</label>
   <section class="sect hidden" id="editMotor">
     <h4>Taratura</h4>
     <p class="muted" data-l="it">1. Porta il motore dove deve stare <b>chiuso</b> e premi "Qui è chiuso".<br>
@@ -748,7 +753,7 @@ const EN = {
   "Scrivila su un'etichetta sulla scatola: serve se il WiFi di casa cambia o non risponde.": "Write it on a label on the box: you need it if the home WiFi changes or stops answering.", "Entra": "Log in", "Collegamento": "Connection", "Aggiungi dispositivo": "Add device",
   "Automazioni": "Automations", "Impostazioni": "Settings", "Chiudi": "Close", "Dispositivo": "Device",
   "Nome": "Name", "Stanza": "Room", "es. Sala": "e.g. Living room", "Dopo un blackout": "After a power cut",
-  "Torna com'era": "Back as it was", "Spento": "Off", "Acceso": "On", "Visibile su Alexa": "Visible on Alexa",
+  "Torna com'era": "Back as it was", "Spento": "Off", "Acceso": "On", "Visibile su Alexa": "Visible on Alexa", "Visibile su MQTT": "Visible on MQTT",
   "Taratura": "Calibration", "Indietro di un giro": "Back one turn", "Indietro di un quarto di giro": "Back a quarter turn",
   "Indietro di poco": "Back a little", "Avanti di poco": "Forward a little", "Avanti di un quarto di giro": "Forward a quarter turn",
   "Avanti di un giro": "Forward one turn", "−1 giro": "−1 turn", "+1 giro": "+1 turn",
@@ -1651,6 +1656,7 @@ function openEdit(id) {
   $("#editRoom").value = n.room;
   $("#editPowerWrap").classList.toggle("hidden", n.typeId !== 1);
   $("#editAlexaWrap").classList.toggle("hidden", ![1, 7, 8].includes(n.typeId) || !S.alexa.on);
+  $("#editMqttWrap").classList.toggle("hidden", !S.mqtt?.on);
   $("#editMotor").classList.toggle("hidden", n.typeId !== 7);
   $("#editThermo").classList.toggle("hidden", n.typeId !== 8);
   if (n.typeId === 8) {
@@ -1667,6 +1673,8 @@ function openEdit(id) {
   if (n.typeId === 7) $("#editSpeed").value = String([20, 40, 60, 80, 100].reduce((a, b) => Math.abs(b * 10 - (n.speed || 600)) < Math.abs(a * 10 - (n.speed || 600)) ? b : a));
   $("#editAlexa").checked = n.alexa !== false;
   $("#editAlexa").dataset.orig = n.alexa !== false ? "1" : "0";
+  $("#editMqtt").checked = n.mqtt !== false;
+  $("#editMqtt").dataset.orig = n.mqtt !== false ? "1" : "0";
   $("#editPower").value = n.powerOn || "ultimo";
   $("#editPower").dataset.orig = n.powerOn || "";
   fillEditInfo(n);
@@ -1699,6 +1707,8 @@ $("#editForm").onsubmit = e => {
   if (S.nodes.get(editId)?.typeId === 1 && pw !== $("#editPower").dataset.orig) send({cmd:"blackout", id: editId, mode: pw});
   const ax = $("#editAlexa").checked ? "1" : "0";
   if ([1, 7, 8].includes(S.nodes.get(editId)?.typeId) && ax !== $("#editAlexa").dataset.orig) send({cmd:"alexa_dev", id: editId, visible: ax === "1"});
+  const mq = $("#editMqtt").checked ? "1" : "0";
+  if (S.mqtt?.on && mq !== $("#editMqtt").dataset.orig) send({cmd:"mqtt_dev", id: editId, visible: mq === "1"});
   $("#editDlg").close();
 };
 // conferma con un secondo tocco (niente confirm(), vedi sopra)
@@ -2401,7 +2411,8 @@ async function autoSend(salva) {
   b1.disabled = b2.disabled = true;
   autoMsg(T(salva ? "Salvataggio…" : "Verifica…"));
   try {
-    const r = await fetch(`/auto?azione=${salva ? "salva" : "verifica"}`, {method: "POST", headers: {...authHdr(), "Content-Type": "text/plain"}, body: $("#autoSrc").value});
+    // non text/plain: ESPAsyncWebServer prende per un modulo (e perde) un testo con "=" prima della prima "{" o "["
+    const r = await fetch(`/auto?azione=${salva ? "salva" : "verifica"}`, {method: "POST", headers: {...authHdr(), "Content-Type": "application/octet-stream"}, body: $("#autoSrc").value});
     const d = await r.json();
     if (d.stato) S.script = d.stato;
     if (d.ok) {

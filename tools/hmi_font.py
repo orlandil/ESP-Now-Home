@@ -19,7 +19,8 @@ alert-circle gauge weather-sunny weather-night weather-partly-cloudy weather-nig
 weather-fog weather-rainy weather-pouring weather-snowy-rainy weather-snowy weather-lightning-rainy
 weather-cloudy-alert umbrella help-circle refresh stop arrow-up arrow-down molecule-co2 brightness-6
 air-filter volume-high server-network backspace-outline keyboard-return eye eye-off account-voice
-phone-hangup microphone image-off arrow-right-thin""".split()
+phone-hangup microphone image-off arrow-right-thin dots-horizontal pencil delete chart-line battery
+information-outline chevron-double-left chevron-double-right flash play thermometer-probe tune""".split()
 
 # testo: ASCII, Latin-1 (à è é ì ò ù ° ...) e qualche segno tipografico
 TESTO = list(range(0x20, 0x7F)) + list(range(0xA0, 0x100)) + [0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D,

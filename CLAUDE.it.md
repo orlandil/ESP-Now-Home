@@ -450,12 +450,47 @@ HMI e console seriale restano in italiano.
   tipo NODE_SENSORS (si abbina da Aggiungi della pagina, riconosciuto dal MAC, accesso col PIN), `dev_state
   {"meas":[{k,c,v}]}` → `wifiDevSensors()` (stessa strada dello STATE ESP-NOW: pagina, storico, automazioni, MQTT),
   a 0,3 °C / 2 % / 5 min, dev_hb 60 s. Riposo: logo-scuro in basso a destra (tools/hmi_logo.py → logo_data.h, 200 px).
-  **Audio del campanello** (`audio.*`, 2026-12-08): "Ascolta"/"Rispondi" → "Riaggancia" sulla foto aperta dal
+  **Audio del campanello** (`audio.*`, 2026-12-08): "Rispondi" (anche senza microfono: solo ascolto; scelta dell'utente) → "Riaggancia" sulla foto aperta dal
   campanello, ascolto + voce insieme (niente walkie-talkie: AEC di esp-sr come il campanello, ECO_RITARDO_MS 91 da
   misurare sul pannello). I2S 32 bit stereo 16 kHz, NS4168 BCLK 1 / LRCLK 2 / DOUT 40 (piedini del forum, da
   confermare), INMP441 con `-DAUDIO_PIN_MIC=41` (non montato: solo ascolto); task del motore sul core 0 solo durante
   la chiamata; frame binari del WebSocket come la pagina; chiamata max 3 min. Compila con e senza microfono; non
   ancora ascoltato.
+  **Il pannello sostituisce la pagina** (2026-12-08, richiesta dell'utente; restano sulla pagina solo la scrittura delle
+  automazioni e la configurazione delle integrazioni). Fase 1 (`dettaglio.cpp`, `abbina.cpp`, `finestre.cpp`, aiuti
+  in `ui_int.h`): tocco = comando come prima; **tocco lungo = dettaglio a tutta pagina** per ogni dispositivo
+  (sensori, contatti, PIR: il tocco non fa nulla): comandi, misure, nome/stanza (finestra con tastiera, stanze come
+  proposte e lettere accentate), stato dopo un'interruzione di corrente, interruttori Alexa/MQTT (solo con
+  l'integrazione accesa), sensore/modo/isteresi del termostato, taratura del motore (PIN), informazioni, Rimuovi (PIN
+  + secondo tocco entro 6 s). La schermata si rifà solo quando cambia la sua "firma", altrimenti si aggiornano i
+  valori. "+" nell'intestazione accanto all'ingranaggio = Aggiungi dispositivo (PIN, `pair` 60 s, elenco dei trovati,
+  nome, stanza, `accept`). PIN chiesto solo per i cambiamenti grossi (confrontato col PIN salvato; 5 errori chiudono la
+  finestra). Fase 2 (grafici ed eventi dalla microSD) ancora da fare.
+  **Tocco sui relè** (2026-12-08, l'utente ha visto uno sfarfallio acceso/spento sul pannello C++; sui pannelli
+  ESPHome non c'è mai stato): `Attesa` in ui_int.h, il nuovo stato si vede subito e resta fermo 1,5 s qualunque cosa
+  arrivi, poi lo stato vero appena coincide (al più 4 s); un secondo tocco entro 0,4 s = rimbalzo del touch, ignorato;
+  le schede premute si scuriscono (`premuto()`, filtro colore) invece di diventare grigie (risolto: provato dall'utente il 2026-12-08). **Diretta delle
+  telecamere** (2026-12-08, chieste 3-5 foto/s): foto.cpp segue la diretta MJPEG `:81/stream` della telecamera
+  (chunked, letta a mano); se è occupata (uno spettatore solo) foto una dopo l'altra ogni 250 ms, diretta riprovata
+  ogni 15 s. Il campanello manda ~8 foto/s; da verificare sul pannello.
+  **Schermata di riposo** (2026-12-08, richieste dell'utente): tocco sempre attivo, si sveglia al primo contatto (PRESSED)
+  in qualsiasi punto (giorni del meteo non cliccabili, rifatti solo quando cambia il meteo) e `lv_indev_wait_release()`
+  perché lo stesso dito non prema niente nella home (aveva comandato un relè). Agenda in basso a sinistra accanto al
+  logo: eventi di oggi non ancora finiti (o di domani), barretta col colore del calendario, max 4 righe.
+  **Impostazioni sul pannello** (`sistema.cpp`, 2026-12-08, fase 3 di "l'HMI sostituisce la pagina"): Casa in sola
+  lettura, Collegamenti (Alexa e MQTT accesi/spenti col PIN, "Collega un Echo" col conto alla rovescia / "Basta così",
+  Echo autorizzati con "Dimentica"; MQTT rimanda host/porta/utente/prefisso e mai la password), Ventola (modo + soglie),
+  "Cambia il PIN dell'ESP rete" (PIN attuale, nuovo due volte; all'`auth` "PIN cambiato" il pannello lo salva e si
+  ricollega), stato dell'ESP rete e della microSD. Dati da `sistema()` (rete.cpp tiene wifi/casa/fan/mqtt/sd/alexa di
+  snapshot, `info` ed eventi), `info` ogni 5 s con le impostazioni aperte. Broker, calendari e altre telecamere si
+  configurano solo dalla pagina.
+  Gruppi come la pagina (richiesta dell'utente): elenco con un riassunto sotto ogni nome → gruppo → "<": Schermo
+  (luminosità, riposo), Generali (Casa, PIN), Rete (WiFi del pannello, collegamento all'ESP rete), Collegamenti (Alexa,
+  MQTT), Sistema (ventola, ESP rete, microSD, questo pannello). Senza PIN si apre su Rete; dal WiFi si torna a Rete. Il
+  carattere "→" non c'è nel Nunito ridotto (usciva un rettangolo): usare MDI_ARROW_RIGHT_THIN.
+- Pagina sul PC (2026-12-08, chiesto dall'utente: schede schiacciate, molto spazio prima della colonna del calendario):
+  da 1180 px `.grid` = auto-fill minmax(220px), da 1600 px minmax(240px) e main fino a 1840 px (regole dopo quella
+  base di .grid, altrimenti vince quella).
 - Tema della pagina (2026-12-08, chiesto dall'utente): Impostazioni → Generali → Tema = Automatico/Chiaro/Scuro,
   localStorage "tema", `data-tema` su <html> messo da uno script nell'<head> (niente lampo del tema sbagliato), i meta
   theme-color seguono.
@@ -479,6 +514,16 @@ HMI e console seriale restano in italiano.
   provata con l'ESP rete simulato. **Caricato sull'ESP rete il 2026-12-08** con i 3 calendari dell'utente (link in NVS,
 mai nel repository): dicembre 10 eventi, uguali a recurring_ical_events (Python) per date e ore; sul PC uguali per
 tutti i mesi 2026-2027 dei 3 file.
+- **Trappola di ESPAsyncWebServer** (trovata il 2026-12-08): un corpo `text/plain` il cui primo `=` viene prima di
+  ogni `{`, `[` o `&` è letto come un modulo e non arriva mai al gestore del corpo (POST /auto rispondeva "accesso non
+  valido o script troppo lungo" a uno script con `int x = 0;` prima di `void automazioni() {`). La pagina ora manda lo
+  script come `application/octet-stream`; con curl usare lo stesso tipo.
+- **Prova del relè ESP-01S** (2026-12-08): TEST_RELÈ_01-S ha smesso di rispondere e si è dovuto riabbinare (sospetto:
+  scatto del relè → calo di tensione → 3 riavvii rapidi → abbinamento cancellato dal reset delle accensioni rapide).
+  L'utente gli ha dato un alimentatore suo; un'**automazione temporanea della pagina** lo accende e spegne ogni ora e
+  scrive "Prova 01-S n.N acceso/spento: OK|FALLITO" come avviso nello storico della microSD (lo script di prima
+  conteneva solo gli esempi). Da controllare il 2026-12-09/10, poi rimettere lo script. Proposta se fallisce ancora:
+  dopo un riavvio rapido il relè parte spento.
 - **Trappola di ArduinoJson 7.4** (trovata il 2026-12-08): `j["x"] = s.campo` con `campo` un `char[N]` raggiunto da un
   riferimento `const` viene preso come letterale: si tiene solo il puntatore (e lunghezza N−1). Con dati locali o
   condivisi tra task → spazzatura nel JSON (i 3 giorni del meteo rendevano la fotografia UTF-8 non valida). Usare
@@ -626,6 +671,10 @@ tutti i mesi 2026-2027 dei 3 file.
   dopo la risposta.
 
 ### Quanti dispositivi (2026-12-02, richiesto dall'utente: il più possibile, per non toccare più il software)
+- **Per dispositivo** (2026-12-08, chiesto dall'utente: ogni integrazione configurata attivabile per dispositivo):
+  OPT_NO_MQTT = 0x02 in Node.opts (nodeSetMqtt, WebSocket `mqtt_dev {id, visible}`, JSON `mqtt`): un dispositivo
+  nascosto ha configurazioni e stato/avail conservati cancellati, i comandi MQTT per lui sono ignorati. Pagina:
+  "Visibile su MQTT" in Modifica (solo con MQTT acceso); HMI: interruttore nella pagina di dettaglio.
 - **60 dispositivi** (`MAX_PEERS`; erano 20), **8 dispositivi WiFi** collegati insieme (`MAX_WIFI_DEVS`; erano 4), **12
   WebSocket** (`MAX_WS_CLIENTS`; erano 8: lwIP regge 16 collegamenti TCP in tutto), 16 browser ricordati (`MAX_SESSIONS`;
   erano 8). `ESPNOW_PEERS` = 20 resta (limite di ESP-NOW: la radio scambia le schede registrate).

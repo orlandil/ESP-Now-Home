@@ -126,8 +126,10 @@ Le schermate si rifanno con `python3 tools/screenshot.py . docs/screenshot` (ESP
 - **Telecamere** (ESP32-S3-CAM): diretta, foto periodiche su microSD, archivio, rilevamento del movimento confrontando
   le foto, raffiche. La pagina può mostrare anche telecamere di altri sistemi (es. ESPHome): anteprima e diretta.
 - **HMI**: pannello touch Guition ESP32-S3-4848S040 con il suo firmware (`src/hmi/`, LVGL, senza Home Assistant):
-  stanze e dispositivi, meteo, calendario, schermata di riposo, il sensore di temperatura del pannello come
-  dispositivo, campanello con l'audio. Oppure componente esterno per pannelli ESPHome (cartella `hmi/`).
+  stanze e dispositivi, pagina di dettaglio per ogni dispositivo (nome, impostazioni, taratura, rimozione), aggiunta
+  dei dispositivi, impostazioni come la pagina (Alexa e MQTT accesi/spenti, ventola, PIN), diretta delle telecamere,
+  meteo, calendario, schermata di riposo, il sensore di temperatura del pannello come dispositivo, campanello con
+  l'audio. Oppure componente esterno per pannelli ESPHome (cartella `hmi/`).
 - **Contenitori** stampabili in 3D (`case/`, OpenSCAD parametrico): scatola principale per ESP rete, radio, ventola e
   UPS 18650; nodo C3 (USB e a batteria), nodo motore, telecamera S3.
 

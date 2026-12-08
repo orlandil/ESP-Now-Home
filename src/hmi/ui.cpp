@@ -1,5 +1,6 @@
 #include <esp_app_desc.h>
 #include "ui.h"
+#include "ui_int.h"
 #include "sensore.h"
 #include "audio.h"
 #include "logo_data.h"
@@ -13,19 +14,8 @@
 #include <map>
 #include <algorithm>
 
-// ---- colori (come la pagina web: blu petrolio, arancione = acceso) ----
-#define C_SFONDO   0x0F1A1C
-#define C_SCHEDA   0x1C2B2E
-#define C_SCHEDA2  0x26393D
-#define C_TESTO    0xE8F0F0
-#define C_TENUE    0x8FA5A8
-#define C_BLU      0x3FB8C1
-#define C_PETROLIO 0x0E7C86
-#define C_ACCESO   0xF28C28
-#define C_ERRORE   0xE5534B
-
 #define TESSERA_L  148
-#define TESSERA_A  104
+#define TESSERA_A  124
 
 static const char* const GIORNI[] = {"Domenica", "Luned\xC3\xAC", "Marted\xC3\xAC", "Mercoled\xC3\xAC", "Gioved\xC3\xAC",
                                      "Venerd\xC3\xAC", "Sabato"};
@@ -33,12 +23,13 @@ static const char* const GG[] = {"Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"
 static const char* const MESI[] = {"gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
                                    "agosto", "settembre", "ottobre", "novembre", "dicembre"};
 
-static lv_obj_t *scrHome, *scrRiposo, *scrCal, *scrImp, *scrWifi, *scrFoto;
+lv_obj_t* scrHome;
+static lv_obj_t *scrRiposo, *scrCal, *scrImp, *scrWifi, *scrFoto;
 
 // ============================================================
 // Utilità
 // ============================================================
-static lv_obj_t* etichetta(lv_obj_t* p, const char* t, int px, uint32_t col = C_TESTO) {
+lv_obj_t* etichetta(lv_obj_t* p, const char* t, int px, uint32_t col) {
   lv_obj_t* l = lv_label_create(p);
   lv_label_set_text(l, t);
   lv_obj_set_style_text_font(l, testo(px), 0);
@@ -46,7 +37,7 @@ static lv_obj_t* etichetta(lv_obj_t* p, const char* t, int px, uint32_t col = C_
   return l;
 }
 
-static lv_obj_t* icona(lv_obj_t* p, const char* ic, int px, uint32_t col = C_TESTO) {
+lv_obj_t* icona(lv_obj_t* p, const char* ic, int px, uint32_t col) {
   lv_obj_t* l = lv_label_create(p);
   lv_label_set_text(l, ic);
   lv_obj_set_style_text_font(l, icone(px), 0);
@@ -54,7 +45,7 @@ static lv_obj_t* icona(lv_obj_t* p, const char* ic, int px, uint32_t col = C_TES
   return l;
 }
 
-static lv_obj_t* contenitore(lv_obj_t* p) {
+lv_obj_t* contenitore(lv_obj_t* p) {
   lv_obj_t* o = lv_obj_create(p);
   lv_obj_set_style_bg_opa(o, LV_OPA_TRANSP, 0);
   lv_obj_set_style_border_width(o, 0, 0);
@@ -64,7 +55,7 @@ static lv_obj_t* contenitore(lv_obj_t* p) {
   return o;
 }
 
-static lv_obj_t* scheda(lv_obj_t* p, uint32_t col = C_SCHEDA) {
+lv_obj_t* scheda(lv_obj_t* p, uint32_t col) {
   lv_obj_t* o = contenitore(p);
   lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
   lv_obj_set_style_bg_color(o, lv_color_hex(col), 0);
@@ -73,14 +64,37 @@ static lv_obj_t* scheda(lv_obj_t* p, uint32_t col = C_SCHEDA) {
   return o;
 }
 
-static lv_obj_t* schermata() {
+void premuto(lv_obj_t* o) {
+  lv_obj_set_style_color_filter_dsc(o, &lv_color_filter_shade, LV_STATE_PRESSED);
+  lv_obj_set_style_color_filter_opa(o, LV_OPA_30, LV_STATE_PRESSED);
+}
+
+#define ATT_FERMO    1500
+#define ATT_MAX      4000
+#define ATT_RIMBALZO 400
+bool attesaTocco(Attesa& a) {
+  if (a.tocco && millis() - a.tocco < ATT_RIMBALZO) return false;
+  a.tocco = millis();
+  return true;
+}
+void attesaVia(Attesa& a, bool on) { a.v = on; a.da = millis(); }
+bool attesaStato(Attesa& a, bool reale) {
+  if (a.v < 0) return reale;
+  uint32_t t = millis() - a.da;
+  if (t < ATT_FERMO) return a.v;
+  if (reale == (bool)a.v || t >= ATT_MAX) { a.v = -1; return reale; }
+  return a.v;
+}
+bool attesaRivedi(const Attesa& a) { return a.v >= 0 && millis() - a.da >= ATT_FERMO; }
+
+lv_obj_t* schermata() {
   lv_obj_t* s = lv_obj_create(nullptr);
   lv_obj_set_style_bg_color(s, lv_color_hex(C_SFONDO), 0);
   lv_obj_remove_flag(s, LV_OBJ_FLAG_SCROLLABLE);
   return s;
 }
 
-static lv_obj_t* bottone(lv_obj_t* p, const char* t, lv_event_cb_t cb, void* ud = nullptr, int px = 20) {
+lv_obj_t* bottone(lv_obj_t* p, const char* t, lv_event_cb_t cb, void* ud, int px) {
   lv_obj_t* b = lv_button_create(p);
   lv_obj_set_style_radius(b, 12, 0);
   lv_obj_set_style_bg_color(b, lv_color_hex(C_PETROLIO), 0);
@@ -92,7 +106,7 @@ static lv_obj_t* bottone(lv_obj_t* p, const char* t, lv_event_cb_t cb, void* ud 
 }
 
 // intestazione con "indietro" e titolo; torna = schermata da caricare
-static lv_obj_t* intestazione(lv_obj_t* s, const char* titolo, lv_event_cb_t indietro) {
+lv_obj_t* intestazione(lv_obj_t* s, const char* titolo, lv_event_cb_t indietro) {
   lv_obj_t* b = bottone(s, MDI_CHEVRON_LEFT, indietro, nullptr, 34);
   lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
   lv_obj_set_size(b, 60, 56);
@@ -108,7 +122,7 @@ static bool oraValida(struct tm& t) {
   return t.tm_year > 120;
 }
 
-static String gradi(float v, int dec = 1) {
+String gradi(float v, int dec) {
   if (isnan(v)) return "--";
   char b[16];
   snprintf(b, sizeof(b), "%.*f\xC2\xB0", dec, v);
@@ -147,7 +161,7 @@ static String nomeGiorno(const std::string& data) {
   return GG[t.tm_wday];
 }
 
-static float tempDi(uint16_t id) {
+float tempDi(uint16_t id) {
   if (id == ID_PANNELLO) return sensoreTemp();
   const Nodo* n = nodo(id);
   if (!n || !n->online) return NAN;
@@ -155,7 +169,7 @@ static float tempDi(uint16_t id) {
   for (auto& m : n->misure) if (m.chiave == "temp") return m.v;
   return NAN;
 }
-static float umidDi(uint16_t id) {
+float umidDi(uint16_t id) {
   if (id == ID_PANNELLO) return sensoreUmid();
   const Nodo* n = nodo(id);
   if (!n || !n->online) return NAN;
@@ -168,6 +182,8 @@ static float umidDi(uint16_t id) {
 static std::vector<const Evento*> eventiDel(int d) {
   std::vector<const Evento*> v;
   for (auto& e : calendari().eventi) if (e.g0 <= d && e.g1 >= d) v.push_back(&e);
+  // prima quelli di tutto il giorno, poi per ora
+  std::stable_sort(v.begin(), v.end(), [](const Evento* a, const Evento* b) { return a->ora < b->ora; });
   return v;
 }
 static uint32_t coloreCal(int i) {
@@ -186,7 +202,7 @@ static int oggiNelMese() {  // giorno di oggi se i calendari sono del mese corre
 // ============================================================
 static lv_obj_t* avviso;
 static uint32_t avvisoFino = 0;
-static void mostraAvviso(const char* t, bool errore) {
+void mostraAvviso(const char* t, bool errore) {
   if (!avviso) {
     avviso = scheda(lv_layer_top(), C_SCHEDA2);
     lv_obj_set_width(avviso, 440);
@@ -207,14 +223,15 @@ static void mostraAvviso(const char* t, bool errore) {
 // Home: barra, eventi, dispositivi
 // ============================================================
 static lv_obj_t *lblOra, *lblData, *icMeteo, *lblMeteo, *icStato, *banner, *lblBanner, *lista, *agenda;
-struct Tessera { uint16_t id; int8_t ch; lv_obj_t *box, *ic, *nome, *stato; };
+// att: stato mostrato subito al tocco di un relè (vedi Attesa in ui_int.h)
+struct Tessera { uint16_t id; int8_t ch; lv_obj_t *box, *ic, *nome, *stato; Attesa att; };
 static std::vector<Tessera> tessere;
 static std::string firma;
 
 static void apriImp(lv_event_t*);
 static void apriCal(lv_event_t*);
-static void apriDettaglio(uint16_t id);
-static void apriFoto(const std::string& url, const std::string& titolo, uint32_t durataMs, uint16_t campanello = 0);
+
+static void aggiornaTessera(Tessera& t);
 
 static void tesseraClic(lv_event_t* e) {
   Tessera* t = (Tessera*)lv_event_get_user_data(e);
@@ -222,12 +239,19 @@ static void tesseraClic(lv_event_t* e) {
   if (!n || !n->online) return;
   if (n->tipo == NODE_CAMERA) { apriFoto(fotoUrl(*n), n->nome, 120000); return; }
   if (n->tipo == NODE_MOTOR || n->haTermo) { reteToggle(n->id); return; }
-  if (n->haRele && t->ch >= 0) reteSet(n->id, t->ch, !((n->mask >> t->ch) & 1));
+  // sensori, contatti, PIR: il tocco breve non fa nulla (il dettaglio si apre con la pressione lunga)
+  if (n->haRele && t->ch >= 0) {
+    if (!attesaTocco(t->att)) return;
+    bool ora = attesaStato(t->att, (n->mask >> t->ch) & 1);
+    if (!reteSet(n->id, t->ch, !ora)) return;
+    attesaVia(t->att, !ora);   // si vede subito, senza aspettare la risposta del relè (niente sfarfallio)
+    aggiornaTessera(*t);
+  }
 }
 static void tesseraLungo(lv_event_t* e) {
   Tessera* t = (Tessera*)lv_event_get_user_data(e);
   const Nodo* n = nodo(t->id);
-  if (n && (n->tipo == NODE_MOTOR || n->haTermo)) apriDettaglio(n->id);
+  if (n) dettaglioApri(n->id);
 }
 
 static void aggiornaTessera(Tessera& t) {
@@ -239,7 +263,7 @@ static void aggiornaTessera(Tessera& t) {
   char b[48];
   switch (n->tipo) {
     case NODE_RELAY:
-      acceso = (n->mask >> std::max<int>(0, t.ch)) & 1;
+      acceso = attesaStato(t.att, (n->mask >> std::max<int>(0, t.ch)) & 1);
       ic = acceso ? MDI_LIGHTBULB_ON : MDI_LIGHTBULB_OUTLINE;
       st = acceso ? "Acceso" : "Spento";
       break;
@@ -338,15 +362,16 @@ static void costruisciLista() {
       t.box = scheda(griglia);
       lv_obj_set_size(t.box, TESSERA_L, TESSERA_A);
       lv_obj_add_flag(t.box, LV_OBJ_FLAG_CLICKABLE);
-      lv_obj_set_style_bg_color(t.box, lv_color_hex(C_SCHEDA2), LV_STATE_PRESSED);
+      premuto(t.box);
       t.ic = icona(t.box, "", 34);
       lv_obj_align(t.ic, LV_ALIGN_TOP_LEFT, 0, 0);
       String nome = n->nome.c_str();
       if (canali > 1) nome += " " + String(c + 1);
-      t.nome = etichetta(t.box, nome.c_str(), 18);
-      lv_obj_set_width(t.nome, TESSERA_L - 20);
+      // nome sotto l'icona, al massimo 2 righe (i nomi lunghi finiscono con "...")
+      t.nome = etichetta(t.box, nome.c_str(), 16);
+      lv_obj_set_size(t.nome, TESSERA_L - 20, 2 * lv_font_get_line_height(testo(16)));
       lv_label_set_long_mode(t.nome, LV_LABEL_LONG_DOT);
-      lv_obj_align(t.nome, LV_ALIGN_BOTTOM_LEFT, 0, -20);
+      lv_obj_align(t.nome, LV_ALIGN_TOP_LEFT, 0, 38);
       t.stato = etichetta(t.box, "", 16, C_TENUE);
       lv_obj_set_width(t.stato, TESSERA_L - 20);
       lv_label_set_long_mode(t.stato, LV_LABEL_LONG_DOT);
@@ -357,11 +382,11 @@ static void costruisciLista() {
     }
   }
   if (v.empty()) {
-    lv_obj_t* l = etichetta(lista, reteStato() == R_COLLEGATO ? "Nessun dispositivo: aggiungili dalla pagina web dell'ESP rete."
-                                                              : "In attesa dell'ESP rete...", 20, C_TENUE);
+    lv_obj_t* l = etichetta(lista, reteStato() == R_COLLEGATO ? "Nessun dispositivo." : "In attesa dell'ESP rete...", 20, C_TENUE);
     lv_obj_set_width(l, 440);
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
   }
+
   lv_obj_update_layout(lista);
   lv_obj_scroll_to_y(lista, sy, LV_ANIM_OFF);
 }
@@ -438,15 +463,20 @@ static void creaHome() {
   lblData = etichetta(scrHome, "", 16, C_TENUE);
   lv_obj_set_pos(lblData, 16, 50);
   icMeteo = icona(scrHome, "", 36, C_BLU);
-  lv_obj_align(icMeteo, LV_ALIGN_TOP_RIGHT, -150, 12);
+  lv_obj_align(icMeteo, LV_ALIGN_TOP_RIGHT, -204, 12);
   lblMeteo = etichetta(scrHome, "", 26);
-  lv_obj_align(lblMeteo, LV_ALIGN_TOP_RIGHT, -76, 16);
+  lv_obj_align(lblMeteo, LV_ALIGN_TOP_RIGHT, -130, 16);
   icStato = icona(scrHome, "", 26, C_ERRORE);
-  lv_obj_align(icStato, LV_ALIGN_TOP_RIGHT, -190, 18);
+  lv_obj_align(icStato, LV_ALIGN_TOP_RIGHT, -244, 18);
   lv_obj_t* b = bottone(scrHome, MDI_COG, apriImp, nullptr, 30);
   lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
   lv_obj_set_size(b, 60, 60);
   lv_obj_align(b, LV_ALIGN_TOP_RIGHT, -4, 4);
+  // "Aggiungi dispositivo" (chiede il PIN), accanto alle impostazioni come nella pagina web
+  b = bottone(scrHome, MDI_PLUS, [](lv_event_t*) { abbinaApri(); }, nullptr, 32);
+  lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
+  lv_obj_set_size(b, 60, 60);
+  lv_obj_align(b, LV_ALIGN_TOP_RIGHT, -64, 4);
   // tocco sull'ora o sulla data: calendario
   lv_obj_add_flag(lblOra, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(lblOra, apriCal, LV_EVENT_CLICKED, nullptr);
@@ -479,120 +509,16 @@ static void creaHome() {
 }
 
 // ============================================================
-// Dettaglio di termostato e motore (finestra sopra la home)
-// ============================================================
-static lv_obj_t* dlg;
-static uint16_t dlgId;
-static lv_obj_t *dlgVal, *dlgSet, *dlgSlider;
-static lv_obj_t* dlgModi[3];
-static float sogliaVoluta = NAN;
-static uint32_t sogliaQuando = 0;
-static const char* const MODI[] = {"off", "auto", "on"};
-
-static void chiudiDettaglio(lv_event_t* = nullptr) {
-  if (dlg) lv_obj_delete(dlg);
-  dlg = nullptr;
-  dlgId = 0;
-}
-
-static void aggiornaDettaglio() {
-  const Nodo* n = nodo(dlgId);
-  if (!dlg) return;
-  if (!n) { chiudiDettaglio(); return; }
-  char b[40];
-  if (n->haTermo) {
-    lv_label_set_text(dlgVal, (gradi(n->termoTemp) + (n->termoAcceso ? (n->termoRaffresca ? "  raffresca" : "  scalda") : "")).c_str());
-    if (isnan(sogliaVoluta)) lv_label_set_text(dlgSet, gradi(n->termoSoglia).c_str());
-    for (int i = 0; i < 3; i++)
-      lv_obj_set_style_bg_color(dlgModi[i], lv_color_hex(n->termoModo == MODI[i] ? C_ACCESO : C_SCHEDA2), 0);
-  } else {
-    if (n->muove) snprintf(b, sizeof(b), "%s", n->muove == 1 ? "Apre..." : "Chiude...");
-    else if (n->pos < 0) snprintf(b, sizeof(b), "Posizione ignota");
-    else snprintf(b, sizeof(b), "%d %%", n->pos);
-    lv_label_set_text(dlgVal, b);
-    if (!lv_obj_has_state(dlgSlider, LV_STATE_PRESSED) && n->pos >= 0) lv_slider_set_value(dlgSlider, n->pos, LV_ANIM_OFF);
-  }
-}
-
-static void sogliaPiuMeno(lv_event_t* e) {
-  const Nodo* n = nodo(dlgId);
-  if (!n) return;
-  float base = isnan(sogliaVoluta) ? n->termoSoglia : sogliaVoluta;
-  if (isnan(base)) base = 20;
-  sogliaVoluta = constrain(base + (lv_event_get_user_data(e) ? 0.5f : -0.5f), -20.0f, 90.0f);
-  sogliaQuando = millis();
-  lv_label_set_text(dlgSet, gradi(sogliaVoluta).c_str());
-}
-static void modoClic(lv_event_t* e) { reteTermoModo(dlgId, MODI[(int)(intptr_t)lv_event_get_user_data(e)]); }
-static void sliderRilascio(lv_event_t*) { reteMuovi(dlgId, lv_slider_get_value(dlgSlider)); }
-static void motoreTasto(lv_event_t* e) {
-  int k = (int)(intptr_t)lv_event_get_user_data(e);
-  if (k == 1) reteFerma(dlgId);
-  else reteMuovi(dlgId, k == 0 ? 0 : 100);
-}
-
-static void apriDettaglio(uint16_t id) {
-  const Nodo* n = nodo(id);
-  if (!n) return;
-  chiudiDettaglio();
-  dlgId = id;
-  sogliaVoluta = NAN;
-  dlg = contenitore(lv_layer_top());
-  lv_obj_set_size(dlg, SCHERMO_L, SCHERMO_A);
-  lv_obj_set_style_bg_opa(dlg, LV_OPA_70, 0);
-  lv_obj_set_style_bg_color(dlg, lv_color_hex(0), 0);
-  lv_obj_add_flag(dlg, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_add_event_cb(dlg, chiudiDettaglio, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* c = scheda(dlg);
-  lv_obj_set_size(c, 420, 300);
-  lv_obj_center(c);
-  lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);  // il tocco dentro non chiude
-  lv_obj_t* t = etichetta(c, n->nome.c_str(), 24);
-  lv_obj_align(t, LV_ALIGN_TOP_LEFT, 4, 0);
-  lv_obj_t* x = bottone(c, MDI_CLOSE, chiudiDettaglio, nullptr, 26);
-  lv_obj_set_style_bg_opa(x, LV_OPA_TRANSP, 0);
-  lv_obj_set_size(x, 48, 44);
-  lv_obj_align(x, LV_ALIGN_TOP_RIGHT, 6, -8);
-  dlgVal = etichetta(c, "", 30, C_BLU);
-  lv_obj_align(dlgVal, LV_ALIGN_TOP_LEFT, 4, 44);
-  if (n->haTermo) {
-    lv_obj_t* m = bottone(c, MDI_MINUS, sogliaPiuMeno, (void*)0, 32);
-    lv_obj_set_size(m, 80, 64);
-    lv_obj_align(m, LV_ALIGN_LEFT_MID, 10, 16);
-    dlgSet = etichetta(c, "", 44);
-    lv_obj_align(dlgSet, LV_ALIGN_CENTER, 0, 16);
-    lv_obj_t* p = bottone(c, MDI_PLUS, sogliaPiuMeno, (void*)1, 32);
-    lv_obj_set_size(p, 80, 64);
-    lv_obj_align(p, LV_ALIGN_RIGHT_MID, -10, 16);
-    static const char* const NOMI[] = {"Spento", "Auto", "Acceso"};
-    for (int i = 0; i < 3; i++) {
-      dlgModi[i] = bottone(c, NOMI[i], modoClic, (void*)(intptr_t)i, 20);
-      lv_obj_set_size(dlgModi[i], 120, 50);
-      lv_obj_align(dlgModi[i], LV_ALIGN_BOTTOM_LEFT, 4 + i * 132, 0);
-    }
-  } else {
-    dlgSlider = lv_slider_create(c);
-    lv_obj_set_size(dlgSlider, 360, 24);
-    lv_obj_align(dlgSlider, LV_ALIGN_CENTER, 0, 10);
-    lv_slider_set_range(dlgSlider, 0, 100);
-    lv_obj_add_event_cb(dlgSlider, sliderRilascio, LV_EVENT_RELEASED, nullptr);
-    static const char* IC[] = {MDI_ARROW_DOWN, MDI_STOP, MDI_ARROW_UP};
-    for (int i = 0; i < 3; i++) {
-      lv_obj_t* b = bottone(c, IC[i], motoreTasto, (void*)(intptr_t)i, 32);
-      lv_obj_set_size(b, 120, 60);
-      lv_obj_align(b, LV_ALIGN_BOTTOM_LEFT, 4 + i * 132, 0);
-    }
-  }
-  aggiornaDettaglio();
-}
-
-// ============================================================
 // Riposo
 // ============================================================
 static lv_obj_t *rOra, *rData, *rTemp, *rMeteo, *rEventi;
 
 static void svegliaDaRiposo(lv_event_t*) {
+  if (lv_screen_active() != scrRiposo) return;
   lv_screen_load(scrHome);
+  // lo stesso dito non deve premere niente nella home: LVGL ignora tutto finché non si alza
+  lv_indev_t* i = lv_indev_active();
+  if (i) lv_indev_wait_release(i);
   schermoLuce(imp.luce);
 }
 
@@ -613,37 +539,78 @@ static void aggiornaRiposo() {
   }
   if (imp.esterno) s += String(s.length() ? "      " : "") + MDI_THERMOMETER " " + gradi(tempDi(imp.esterno));
   lv_label_set_text(rTemp, s.c_str());
-  // meteo: 3 giorni
-  lv_obj_clean(rMeteo);
-  for (auto& g : meteo().giorni) {
-    lv_obj_t* c = contenitore(rMeteo);
-    lv_obj_set_size(c, 130, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(c, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    etichetta(c, nomeGiorno(g.data).c_str(), 20, C_TENUE);
-    icona(c, iconaMeteo(g.cond), 48, C_BLU);
-    etichetta(c, (gradi(g.min, 0) + " / " + gradi(g.max, 0)).c_str(), 22);
-    if (g.pioggia >= 30) etichetta(c, (String(MDI_UMBRELLA " ") + g.pioggia + " %").c_str(), 18, C_TENUE);
-  }
-  // prossimi eventi di oggi
-  String ev;
-  int oggi = oggiNelMese();
-  if (oggi) {
-    int k = 0;
-    for (auto e : eventiDel(oggi)) {
-      if (k++ == 3) break;
-      if (ev.length()) ev += "\n";
-      ev += (e->ora.empty() ? String("") : String(e->ora.substr(0, 5).c_str()) + "  ") + e->titolo.c_str();
+  // meteo: 3 giorni, rifatti solo quando cambiano (rifarli ogni secondo faceva perdere i tocchi che li colpivano)
+  static uint32_t vMeteoRip = 0xFFFFFFFF;
+  if (vMeteoRip != verMeteo) {
+    vMeteoRip = verMeteo;
+    lv_obj_clean(rMeteo);
+    for (auto& g : meteo().giorni) {
+      lv_obj_t* c = contenitore(rMeteo);
+      lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE);   // il tocco arriva a scrRiposo, che sveglia
+      lv_obj_set_size(c, 130, LV_SIZE_CONTENT);
+      lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
+      lv_obj_set_flex_align(c, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+      etichetta(c, nomeGiorno(g.data).c_str(), 20, C_TENUE);
+      icona(c, iconaMeteo(g.cond), 40, C_BLU);
+      etichetta(c, (gradi(g.min, 0) + " / " + gradi(g.max, 0)).c_str(), 22);
+      if (g.pioggia >= 30) etichetta(c, (String(MDI_UMBRELLA " ") + g.pioggia + " %").c_str(), 18, C_TENUE);
     }
   }
-  lv_label_set_text(rEventi, ev.c_str());
+  // prossimi eventi di oggi
+  // agenda in basso a sinistra, accanto al logo: eventi di oggi (o di domani se oggi non c'è niente), max 4 righe
+  int oggi = oggiNelMese();
+  std::vector<const Evento*> ev;
+  bool domani = false;
+  if (oggi) {
+    // di oggi solo quelli non ancora finiti ("18:00-18:30" finito alle 18:30; senza fine vale l'inizio)
+    struct tm t;
+    char adesso[6] = "00:00";
+    if (oraValida(t)) strftime(adesso, sizeof(adesso), "%H:%M", &t);
+    for (auto e : eventiDel(oggi)) {
+      std::string fine = e->ora.size() >= 11 ? e->ora.substr(6, 5) : e->ora.substr(0, 5);
+      if (e->ora.empty() || e->g1 > oggi || fine > adesso) ev.push_back(e);
+    }
+    if (ev.empty()) { ev = eventiDel(oggi + 1); domani = !ev.empty(); }
+  }
+  std::string f = domani ? "D" : "";
+  for (auto e : ev) f += std::to_string(e->cal) + e->ora + e->titolo + "\n";
+  static std::string firmaEv = "-";
+  if (f == firmaEv) return;   // rifatta solo quando cambia (vedi il meteo sopra)
+  firmaEv = f;
+  lv_obj_clean(rEventi);
+  int righe = 0;
+  if (domani) { etichetta(rEventi, "Domani", 18, C_TENUE); righe++; }
+  for (auto e : ev) {
+    if (righe++ == 4) break;
+    lv_obj_t* r = contenitore(rEventi);
+    lv_obj_remove_flag(r, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(r, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(r, 8, 0);
+    lv_obj_t* b = contenitore(r);   // colore del calendario
+    lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(b, 4, 22);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(b, 2, 0);
+    const auto& cal = calendari().cal;
+    lv_obj_set_style_bg_color(b, lv_color_hex(e->cal >= 0 && e->cal < (int)cal.size() ? cal[e->cal].colore : C_BLU), 0);
+    String t = e->ora.empty() ? String("") : String(e->ora.substr(0, 5).c_str()) + "  ";
+    t += e->titolo.c_str();
+    lv_obj_t* l = etichetta(r, t.c_str(), 20, C_TESTO);
+    lv_obj_set_flex_grow(l, 1);
+    lv_obj_set_height(l, lv_font_get_line_height(testo(20)));   // una riga sola, i titoli lunghi finiscono con "..."
+    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+  }
 }
 
 static void creaRiposo() {
   scrRiposo = schermata();
   lv_obj_set_style_bg_color(scrRiposo, lv_color_hex(0), 0);
   lv_obj_add_flag(scrRiposo, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_add_event_cb(scrRiposo, svegliaDaRiposo, LV_EVENT_CLICKED, nullptr);
+  // si sveglia appena il dito tocca (non al rilascio: un tocco breve o che scivola andava perso);
+  // svegliaDaRiposo fa ignorare a LVGL quel tocco fino al rilascio, così non preme niente nella home
+  lv_obj_add_event_cb(scrRiposo, svegliaDaRiposo, LV_EVENT_PRESSED, nullptr);
   rOra = etichetta(scrRiposo, "--:--", 110, 0xDEB887);
   lv_obj_align(rOra, LV_ALIGN_TOP_MID, 0, 8);
   rData = etichetta(scrRiposo, "", 24, C_TENUE);
@@ -651,15 +618,19 @@ static void creaRiposo() {
   rTemp = etichetta(scrRiposo, "", 30, 0xDEB887);
   lv_obj_align(rTemp, LV_ALIGN_TOP_MID, 0, 182);
   rMeteo = contenitore(scrRiposo);
+  lv_obj_remove_flag(rMeteo, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_set_size(rMeteo, 420, LV_SIZE_CONTENT);
-  lv_obj_align(rMeteo, LV_ALIGN_TOP_MID, 0, 232);
+  lv_obj_align(rMeteo, LV_ALIGN_TOP_MID, 0, 222);
   lv_obj_set_flex_flow(rMeteo, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(rMeteo, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-  rEventi = etichetta(scrRiposo, "", 20, C_TENUE);
-  lv_obj_set_width(rEventi, 440);
-  lv_label_set_long_mode(rEventi, LV_LABEL_LONG_DOT);
-  lv_obj_set_style_text_align(rEventi, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(rEventi, LV_ALIGN_BOTTOM_MID, 0, -58);   // sopra il logo
+  // agenda sotto il meteo, a sinistra del logo (chiesto dall'utente: più spazio per i dettagli)
+  rEventi = contenitore(scrRiposo);
+  lv_obj_remove_flag(rEventi, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_size(rEventi, 252, 116);
+  lv_obj_align(rEventi, LV_ALIGN_BOTTOM_LEFT, 16, -4);
+  lv_obj_set_flex_flow(rEventi, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(rEventi, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+  lv_obj_set_style_pad_row(rEventi, 2, 0);
   // logo ESP-NOW Home (versione per sfondi scuri, tools/hmi_logo.py) in basso a destra, un po' attenuato
   lv_obj_t* logo = lv_image_create(scrRiposo);
   lv_image_set_src(logo, &LOGO_SCURO);
@@ -714,7 +685,7 @@ static void disegnaCalendario() {
   auto& c = calendari();
   lv_obj_clean(cGriglia);
   lv_obj_clean(cEventi);
-  if (!c.anno) { lv_label_set_text(cTitolo, "Calendario"); etichetta(cEventi, "Nessun calendario: aggiungili dalla pagina web dell'ESP rete (Impostazioni \xE2\x86\x92 Collegamenti).", 18, C_TENUE); return; }
+  if (!c.anno) { lv_label_set_text(cTitolo, "Calendario"); etichetta(cEventi, "Nessun calendario: aggiungili dalla pagina web dell'ESP rete (Impostazioni " MDI_ARROW_RIGHT_THIN " Collegamenti).", 18, C_TENUE); return; }
   char b[40];
   snprintf(b, sizeof(b), "%s %d", MESI[c.mese - 1], c.anno);
   b[0] = toupper(b[0]);
@@ -796,7 +767,7 @@ static void aggiornaRisposta() {
   lv_obj_remove_flag(fRisp, LV_OBJ_FLAG_HIDDEN);
   lv_obj_set_style_bg_color(fRisp, lv_color_hex(in ? C_ERRORE : 0x2F9E5B), 0);
   lv_label_set_text(fRispTesto, in ? MDI_PHONE_HANGUP "  Riaggancia"
-                                   : audioHaMic() ? MDI_ACCOUNT_VOICE "  Rispondi" : MDI_VOLUME_HIGH "  Ascolta");
+                                   : MDI_ACCOUNT_VOICE "  Rispondi");
 }
 
 static void chiudiFoto(lv_event_t* = nullptr);
@@ -819,8 +790,8 @@ static void chiudiFoto(lv_event_t*) {
   lv_screen_load(scrHome);
 }
 
-static void apriFoto(const std::string& url, const std::string& titolo, uint32_t durataMs, uint16_t campanello) {
-  chiudiDettaglio();
+void apriFoto(const std::string& url, const std::string& titolo, uint32_t durataMs, uint16_t campanello) {
+  dettaglioChiudi();
   fotoCampanello = campanello;
   aggiornaRisposta();
   lv_image_set_src(fImg, nullptr);
@@ -962,17 +933,79 @@ static void aggiornaInfo() {
   lv_label_set_text(iInfo, b);
 }
 
+// ---- gruppi delle impostazioni, come la pagina web: elenco con un riassunto sotto ogni nome -> gruppo -> "<" ----
+enum { G_SCHERMO, G_GENERALI, G_RETE, G_COLLEGAMENTI, G_SISTEMA, N_GRUPPI };
+static const char* const GRUPPI[N_GRUPPI] = {"Schermo", "Generali", "Rete", "Collegamenti", "Sistema"};
+static const char* const ICONE_GR[N_GRUPPI] = {MDI_BRIGHTNESS_6, MDI_HOME, MDI_WIFI, MDI_ACCOUNT_VOICE, MDI_SERVER_NETWORK};
+static lv_obj_t *iLista, *iGr[N_GRUPPI], *iSom[N_GRUPPI], *iTit;
+static int iAperto = -1;     // gruppo aperto (-1 = elenco)
+static int iRiapri = -1;     // gruppo da riaprire al ritorno (dal WiFi: Rete)
+
+static void aggiornaSommari() {
+  char b[120];
+  static const char* RIP[] = {"mai", "15 s", "30 s", "1 min", "2 min", "5 min"};
+  static const int RIPS[] = {0, 15, 30, 60, 120, 300};
+  const char* rip = "30 s";
+  for (int i = 0; i < 6; i++) if (RIPS[i] == imp.riposoS) rip = RIP[i];
+  snprintf(b, sizeof(b), "Luminosit\xC3\xA0 %d %% \xC2\xB7 riposo dopo %s", imp.luce, rip);
+  lv_label_set_text(iSom[G_SCHERMO], b);
+  const char* casa = sistema("casa")["label"] | "";
+  lv_label_set_text(iSom[G_GENERALI], *casa ? (String("Casa: ") + casa + " \xC2\xB7 PIN").c_str() : "Casa \xC2\xB7 PIN");
+  snprintf(b, sizeof(b), "%s \xC2\xB7 %s", WiFi.status() == WL_CONNECTED ? WiFi.SSID().c_str() : "WiFi non collegata", reteStatoTesto());
+  lv_label_set_text(iSom[G_RETE], b);
+  JsonObjectConst m = sistema("mqtt");
+  snprintf(b, sizeof(b), "Alexa %s \xC2\xB7 MQTT %s", (sistema("alexa")["on"] | false) ? "accesa" : "spenta",
+           !(m["host"] | "")[0] ? "non configurato" : (m["on"] | false) ? ((m["connected"] | false) ? "collegato" : "non collegato") : "spento");
+  lv_label_set_text(iSom[G_COLLEGAMENTI], b);
+  JsonObjectConst f = sistema("fan"), sd = sistema("sd");
+  String t = f["temp"].is<float>() ? String("Scheda a ") + String((int)lroundf(f["temp"].as<float>())) + " \xC2\xB0" "C" : String("ESP rete");
+  if (sd["ok"] | false) {
+    uint32_t mb = sd["mb"] | 0, lib = sd["liberiMb"] | 0;
+    t += String(" \xC2\xB7 microSD usata ") + (mb ? (unsigned)((mb - std::min(mb, lib)) * 100 / mb) : 0) + " %";
+  } else t += " \xC2\xB7 senza microSD";
+  lv_label_set_text(iSom[G_SISTEMA], t.c_str());
+}
+
+static void impGruppo(int g) {
+  iAperto = g;
+  lv_obj_add_flag(iLista, LV_OBJ_FLAG_HIDDEN);
+  for (int i = 0; i < N_GRUPPI; i++) {
+    if (i == g) lv_obj_remove_flag(iGr[i], LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(iGr[i], LV_OBJ_FLAG_HIDDEN);
+  }
+  lv_obj_scroll_to_y(iGr[g], 0, LV_ANIM_OFF);
+  lv_label_set_text(iTit, GRUPPI[g]);
+}
+static void impElenco() {
+  iAperto = -1;
+  for (int i = 0; i < N_GRUPPI; i++) lv_obj_add_flag(iGr[i], LV_OBJ_FLAG_HIDDEN);
+  lv_obj_remove_flag(iLista, LV_OBJ_FLAG_HIDDEN);
+  lv_label_set_text(iTit, "Impostazioni");
+  aggiornaSommari();
+}
+static void impGruppoClic(lv_event_t* e) { impGruppo((int)(intptr_t)lv_event_get_user_data(e)); }
+static void impIndietro(lv_event_t*) {
+  tastieraFine(nullptr);
+  if (iAperto >= 0) impElenco();
+  else lv_screen_load(scrHome);
+}
+
 static void apriImp(lv_event_t*) {
   riempiImp();
   aggiornaInfo();
+  sistemaApri();
   lv_screen_load(scrImp);
-  // senza PIN (primo avvio, dopo il WiFi) si apre già sulla sezione ESP rete, in fondo; altrimenti dall'inizio
-  lv_obj_t* c = lv_obj_get_parent(lv_obj_get_parent(iPin));
-  if (!imp.pin.length()) { lv_obj_update_layout(c); lv_obj_scroll_to_view_recursive(iHost, LV_ANIM_OFF); }
-  else lv_obj_scroll_to_y(c, 0, LV_ANIM_OFF);
+  // senza PIN (primo avvio, dopo il WiFi) si apre già sul gruppo Rete, al collegamento all'ESP rete
+  if (!imp.pin.length()) {
+    impGruppo(G_RETE);
+    lv_obj_update_layout(iGr[G_RETE]);
+    lv_obj_scroll_to_view_recursive(iHost, LV_ANIM_OFF);
+  } else if (iRiapri >= 0) impGruppo(iRiapri);
+  else impElenco();
+  iRiapri = -1;
 }
 
-static lv_obj_t* sezione(lv_obj_t* p, const char* titolo) {
+lv_obj_t* sezione(lv_obj_t* p, const char* titolo) {
   lv_obj_t* s = scheda(p);
   lv_obj_set_size(s, lv_pct(100), LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(s, LV_FLEX_FLOW_COLUMN);
@@ -1013,37 +1046,76 @@ static lv_obj_t* menu(lv_obj_t* p, const char* nome, const char* opz) {
   return d;
 }
 
-static void creaImp() {
-  scrImp = schermata();
-  intestazione(scrImp, "Impostazioni", tornaHome);
-  lv_obj_t* c = contenitore(scrImp);
+static lv_obj_t* pagina(lv_obj_t* scr) {   // contenuto che scorre sotto l'intestazione
+  lv_obj_t* c = contenitore(scr);
   lv_obj_set_pos(c, 0, 60);
   lv_obj_set_size(c, SCHERMO_L, SCHERMO_A - 60);
   lv_obj_add_flag(c, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_hor(c, 10, 0);
   lv_obj_set_style_pad_row(c, 10, 0);
-  lv_obj_set_style_pad_bottom(c, 220, 0);  // spazio per la tastiera
+  lv_obj_set_style_pad_bottom(c, 16, 0);
+  return c;
+}
 
-  lv_obj_t* s = sezione(c, "Schermo");
+static void creaImp() {
+  scrImp = schermata();
+  iTit = intestazione(scrImp, "Impostazioni", impIndietro);
+
+  // elenco dei gruppi
+  iLista = pagina(scrImp);
+  for (int g = 0; g < N_GRUPPI; g++) {
+    lv_obj_t* r = scheda(iLista);
+    lv_obj_set_size(r, lv_pct(100), 76);
+    lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
+    premuto(r);
+    lv_obj_add_event_cb(r, impGruppoClic, LV_EVENT_CLICKED, (void*)(intptr_t)g);
+    lv_obj_t* ic = icona(r, ICONE_GR[g], 32, C_BLU);
+    lv_obj_align(ic, LV_ALIGN_LEFT_MID, 2, 0);
+    lv_obj_t* n = etichetta(r, GRUPPI[g], 22);
+    lv_obj_align(n, LV_ALIGN_TOP_LEFT, 52, 2);
+    iSom[g] = etichetta(r, "", 16, C_TENUE);
+    lv_obj_set_width(iSom[g], SCHERMO_L - 140);
+    lv_label_set_long_mode(iSom[g], LV_LABEL_LONG_DOT);
+    lv_obj_align(iSom[g], LV_ALIGN_BOTTOM_LEFT, 52, -2);
+    lv_obj_t* fr = icona(r, MDI_CHEVRON_RIGHT, 28, C_TENUE);
+    lv_obj_align(fr, LV_ALIGN_RIGHT_MID, 0, 0);
+  }
+  for (int g = 0; g < N_GRUPPI; g++) { iGr[g] = pagina(scrImp); lv_obj_add_flag(iGr[g], LV_OBJ_FLAG_HIDDEN); }
+
+  // Schermo
+  lv_obj_t* s = sezione(iGr[G_SCHERMO], "Schermo");
   iLuce = cursore(s, "Luminosit\xC3\xA0", 10);
   iLuceRip = cursore(s, "Luminosit\xC3\xA0 a riposo (0 = spento)", 0);
   iRiposo = menu(s, "Schermata di riposo dopo", "Mai\n15 secondi\n30 secondi\n1 minuto\n2 minuti\n5 minuti");
-
-  s = sezione(c, "Schermata di riposo");
+  s = sezione(iGr[G_SCHERMO], "Schermata di riposo");
   iInt = menu(s, "Temperatura di casa", "Nessuno");
   iEst = menu(s, "Temperatura esterna", "Nessuno");
 
-  s = sezione(c, "WiFi");
+  // Generali
+  sistemaCasa(iGr[G_GENERALI]);
+  sistemaPin(iGr[G_GENERALI]);
+
+  // Rete
+  s = sezione(iGr[G_RETE], "WiFi del pannello");
   iWifi = etichetta(s, "", 18);
   bottone(s, "Cambia rete", apriWifi);
-
-  s = sezione(c, "ESP rete");
+  s = sezione(iGr[G_RETE], "Collegamento all'ESP rete");
   iHost = campo(s, "Indirizzo (nome .local o IP)", false);
-  iPin = campo(s, "PIN della pagina web", true);
+  iPin = campo(s, "PIN con cui il pannello entra", true);
   bottone(s, "Salva e collega", salvaRete);
+  lv_obj_t* nota = etichetta(s, "Qui il pannello impara il PIN, non lo cambia. Il PIN dell'ESP rete si cambia in Generali.", 16, C_TENUE);
+  lv_obj_set_width(nota, lv_pct(100));
+  lv_label_set_long_mode(nota, LV_LABEL_LONG_WRAP);
+  lv_obj_set_style_pad_bottom(iGr[G_RETE], 220, 0);  // spazio per la tastiera
 
-  s = sezione(c, "Informazioni");
+  // Collegamenti
+  sistemaCollegamenti(iGr[G_COLLEGAMENTI]);
+
+  // Sistema
+  sistemaVentola(iGr[G_SISTEMA]);
+  sistemaStato(iGr[G_SISTEMA]);   // ESP rete e microSD
+  s = sezione(iGr[G_SISTEMA], "Questo pannello");
   iInfo = etichetta(s, "", 16, C_TENUE);
 
   iTastiera = lv_keyboard_create(scrImp);
@@ -1090,6 +1162,7 @@ static void wifiRicerca() {
 }
 
 static void apriWifi(lv_event_t*) {
+  iRiapri = G_RETE;   // tornando indietro si riapre il gruppo Rete delle impostazioni
   lv_label_set_text(wTitolo, "Rete WiFi");
   lv_obj_remove_flag(wLista, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_flag(wPass, LV_OBJ_FLAG_HIDDEN);
@@ -1200,13 +1273,16 @@ static bool pollOta() {
   if (p < 0) return false;
   if (!scrOta) creaOta();
   if (lv_screen_active() != scrOta) {
-    chiudiDettaglio();
+    dettaglioChiudi();
     lv_screen_load(scrOta);
     schermoSveglia();
     schermoLuce(imp.luce);
   }
   if (p == OTA_INSTALLO) {  // ricevuto tutto: si scrive la flash con lo schermo spento
-    if (mostrato != p) { mostrato = p; lv_label_set_text(oPct, "Installo..."); lv_bar_set_value(oBarra, 100, LV_ANIM_OFF); }
+    if (mostrato != p) { mostrato = p;
+      lv_obj_set_style_text_font(oPct, testo(26), 0);  // il 48 dei numeri è troppo grande per la scritta
+      lv_label_set_text(oPct, "Installo...");
+      lv_bar_set_value(oBarra, 100, LV_ANIM_OFF); }
   } else if (p / 5 != mostrato / 5 || mostrato < 0) {
     mostrato = p;
     char b[8];
@@ -1223,7 +1299,7 @@ void uiPoll() {
   if (verNodi != vN) {
     vN = verNodi;
     costruisciLista();
-    aggiornaDettaglio();
+    dettaglioAggiorna();
     if (lv_screen_active() == scrRiposo) aggiornaRiposo();
   }
   if (verMeteo != vM) { vM = verMeteo; aggiornaMeteoBarra(); if (lv_screen_active() == scrRiposo) aggiornaRiposo(); }
@@ -1241,6 +1317,11 @@ void uiPoll() {
     const Nodo* n = nodo(suonatoId);
     if (!reteChiamataId()) apriFoto(n ? fotoUrl(*n) : "", std::string(MDI_DOORBELL_VIDEO " ") + suonatoNome, 60000, suonatoId);
   }
+  static uint32_t ultimoAtt = 0;
+  if (millis() - ultimoAtt >= 200) {
+    ultimoAtt = millis();
+    for (auto& t : tessere) if (attesaRivedi(t.att)) aggiornaTessera(t);
+  }
   if (millis() - ultimoSec >= 1000) {
     ultimoSec = millis();
     aggiornaBarra();
@@ -1248,20 +1329,18 @@ void uiPoll() {
     struct tm t;
     if (oraValida(t) && t.tm_mday != giornoPrima) { giornoPrima = t.tm_mday; aggiornaAgenda(); }
     if (lv_screen_active() == scrRiposo) aggiornaRiposo();
-    if (lv_screen_active() == scrImp) aggiornaInfo();
+    if (lv_screen_active() == scrImp) { aggiornaInfo(); if (iAperto < 0) aggiornaSommari(); }
   }
-  // soglia del termostato: si manda 0,8 s dopo l'ultimo tocco su - / +
-  if (!isnan(sogliaVoluta) && millis() - sogliaQuando > 800) {
-    if (dlgId) reteSoglia(dlgId, sogliaVoluta);
-    sogliaVoluta = NAN;
-  }
+  dettaglioPoll();
+  abbinaPoll();
+  sistemaPoll(lv_screen_active() == scrImp);
   if (avviso && avvisoFino && (int32_t)(millis() - avvisoFino) > 0) { lv_obj_add_flag(avviso, LV_OBJ_FLAG_HIDDEN); avvisoFino = 0; }
   pollFoto();
   pollWifi();
   // riposo dopo imp.riposoS secondi senza tocchi (non durante foto, impostazioni e WiFi)
   lv_obj_t* a = lv_screen_active();
-  if (imp.riposoS && (a == scrHome || a == scrCal) && schermoInattivo() > (uint32_t)imp.riposoS * 1000) {
-    chiudiDettaglio();
+  if (imp.riposoS && (a == scrHome || a == scrCal || dettaglioAttivo()) && schermoInattivo() > (uint32_t)imp.riposoS * 1000) {
+    dettaglioChiudi();
     aggiornaRiposo();
     lv_screen_load(scrRiposo);
     schermoLuce(imp.luceRiposo);
