@@ -1,0 +1,274 @@
+---
+# ESP-NOW Home sullo Xiaozhi Ball V2 (ESPHome, assistente vocale di Home Assistant): rispondere al campanello.
+#
+# La pallina ha già microfono e altoparlante (codec ES8311) e lo schermo rotondo 240x240 con il touch.
+# Questo pacchetto la collega all'ESP rete (come i pannelli HMI) senza togliere nulla all'assistente vocale.
+#
+# Quando suonano: schermo acceso, din-don, foto del campanello (una ogni 10 s) con "Suonano · nome".
+#   tocco                 risponde (si sente chi è alla porta); un altro tocco chiude
+#   dito tenuto (≥ 0,4 s) parla (se non aveva ancora risposto, risponde e parla); si lascia = smette
+#   nessuna risposta      dopo enh_ring_timeout secondi (60) torna come prima
+#   chiamata in corso     si chiude da sola dopo enh_call_timeout secondi (180) senza parlare
+# Si parla a turno: microfono e altoparlante sono vicinissimi e ESPHome non cancella l'eco, quindi mentre si
+# tiene il dito l'altoparlante della pallina tace. Il campanello invece cancella l'eco.
+# Durante la chiamata la parola di attivazione è in pausa; il tasto in alto non cambia (assistente).
+#
+# Nel file della pallina:
+#   packages:
+#     espnow_home: !include
+#       file: esphome-modular-lvgl-buttons/pages/espnow_home_ball.yaml
+#       vars:
+#         enh_host: esp-now-home.local       # ESP rete (nome .local o IP)
+#         enh_pin: !secret espnow_home_pin   # PIN della pagina di ESP-NOW Home
+#         enh_ring_timeout: 60               # (opz.) secondi
+#         enh_call_timeout: 180              # (opz.) secondi
+# e questi agganci nel file della pallina (nella copia d'esempio sono segnati con "ESP-NOW Home"):
+#   1. media_player: announcement_pipeline: speaker: enh_media_spk   (l'altoparlante passa dal mixer)
+#   2. speaker.is_playing: i2s_audio_speaker   (con tre altoparlanti l'id va scritto)
+#   3. gli script draw_display, start_wake_word e tap_action si rinominano con "_assistente" in fondo e al loro
+#      posto si mette uno "smistatore": con una chiamata in corso (id(enh_call) != 0) mostra enh_ring_page /
+#      non avvia la parola di attivazione / esegue enh_tap; altrimenti chiama l'originale
+#   4. tocco lungo (≥ 1 s, batteria): solo se id(enh_call) == 0 (durante la chiamata il dito tenuto è "parla")
+#   5. screen_wake: nel wait_until, "if (id(enh_call) != 0) return false;" (schermo acceso durante la chiamata)
+#   6. tra le pagine del display la pagina enh_ring_page (in fondo a questo file: le pagine non si uniscono)
+#
+# Richiede: id i2s_mics (microfono), i2s_audio_speaker (altoparlante), external_media_player, s3_box_lcd,
+# touch_input, scripts screen_wake / draw_display / start_wake_word / stop_wake_word / set_idle_or_mute_phase,
+# switch mute: sono quelli del firmware Xiaozhi Ball per ESPHome (RealDeco/xiaozhi-esphome).
+# File: components/espnow_home/ e sounds/dindon.wav in esphome-modular-lvgl-buttons/.
+
+external_components:
+  - source:
+      type: local
+      path: esphome-modular-lvgl-buttons/components
+    components: [espnow_home]
+
+espnow_home:
+  id: enh
+  host: "${enh_host}"
+  pin: "${enh_pin}"
+  speaker: enh_call_spk
+  microphone:
+    microphone: i2s_mics
+    gain_factor: 2
+  on_ring:
+    - script.execute:
+        id: enh_ring
+        url: !lambda 'return url;'
+        name: !lambda 'return name;'
+
+# L'altoparlante è uno solo: il mixer lo divide tra l'assistente (enh_media_spk) e il campanello (enh_call_spk)
+speaker:
+  - platform: mixer
+    id: enh_mixer
+    output_speaker: i2s_audio_speaker
+    num_channels: 1
+    source_speakers:
+      - id: enh_media_spk
+      - id: enh_call_spk
+
+media_player:
+  - id: !extend external_media_player
+    files:
+      - id: enh_dindon_sound
+        file: esphome-modular-lvgl-buttons/sounds/dindon.wav
+
+http_request:
+  timeout: 4s
+
+image:
+  - platform: online_image
+    id: enh_ring_img
+    url: http://0.0.0.0/foto.jpg   # cambiato quando suonano
+    format: JPEG
+    type: RGB565
+    resize: 240x180
+    update_interval: never
+    on_download_finished:
+      - lambda: 'id(enh_img_ok) = true;'
+      - if:
+          condition:
+            lambda: 'return id(enh_call) != 0;'
+          then:
+            - component.update: s3_box_lcd
+    on_error:
+      - lambda: 'id(enh_img_ok) = false;'
+
+font:
+  - file:
+      type: gfonts
+      family: Figtree
+      weight: 500
+    id: enh_font
+    size: 18
+    glyphsets:
+      - GF_Latin_Core
+
+globals:
+  - id: enh_call            # 0 nessuna chiamata, 1 suonano (senza risposta), 2 risposto
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: enh_call_since      # millis() dell'ultimo evento (suono, risposta, parlato)
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: enh_ring_name
+    type: std::string
+    restore_value: no
+  - id: enh_img_ok
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: enh_was_muted       # microfono muto prima di parlare: si rimette muto dopo
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: enh_touch_since     # inizio del tocco in corso (0 = nessun tocco)
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+script:
+  # Suonano al campanello
+  - id: enh_ring
+    mode: restart
+    parameters:
+      url: string
+      name: string
+    then:
+      - lambda: |-
+          bool nuova = id(enh_call) == 0;
+          id(enh_ring_name) = name;
+          id(enh_call_since) = millis();
+          if (nuova) {
+            id(enh_call) = 1;
+            id(enh_img_ok) = false;
+          }
+          if (!url.empty()) id(enh_ring_img).set_url(url);
+      - script.execute: stop_wake_word
+      - if:
+          condition:
+            voice_assistant.is_running:
+          then:
+            - voice_assistant.stop:
+      - script.execute: screen_wake
+      - script.execute:
+          id: play_sound
+          priority: true
+          sound_file: !lambda 'return const_cast<audio::AudioFile *>(id(enh_dindon_sound));'
+      - light.turn_on:
+          id: led
+          brightness: 100%
+          red: 100%
+          green: 55%
+          blue: 0%
+          effect: Fast Pulse
+      - script.execute: draw_display
+      - script.execute: enh_photo
+
+  # Foto del campanello: subito e poi ogni 10 s finché la chiamata è aperta
+  - id: enh_photo
+    mode: restart
+    then:
+      - while:
+          condition:
+            lambda: 'return id(enh_call) != 0;'
+          then:
+            - component.update: enh_ring_img
+            - delay: 10s
+
+  # Tocco durante una chiamata: risponde, oppure chiude
+  - id: enh_tap
+    then:
+      - if:
+          condition:
+            lambda: 'return id(enh_call) == 1;'
+          then:
+            - script.execute: enh_answer
+          else:
+            - script.execute: enh_hangup
+
+  - id: enh_answer
+    then:
+      - lambda: |-
+          id(enh_call) = 2;
+          id(enh_call_since) = millis();
+          id(enh)->audio_listen(true);
+      - light.turn_on:
+          id: led
+          brightness: 100%
+          red: 0%
+          green: 100%
+          blue: 0%
+          effect: None
+      - script.execute: draw_display
+
+  - id: enh_hangup
+    then:
+      - lambda: |-
+          id(enh)->audio_stop();
+          id(enh_call) = 0;
+          if (id(enh_was_muted)) {
+            id(enh_was_muted) = false;
+            id(i2s_mics).set_mute_state(true);
+          }
+      - light.turn_off: led
+      - script.execute: start_wake_word
+      - script.execute: set_idle_or_mute_phase
+      - script.execute: draw_display
+      - script.execute: screen_wake   # da qui riparte il conto alla rovescia dello schermo
+
+interval:
+  # Dito tenuto = parla; chiamata senza risposta o ferma da troppo = chiude
+  - interval: 50ms
+    then:
+      - lambda: |-
+          auto *c = id(enh);
+          uint32_t now = millis();
+          bool down = id(touch_input).state;
+          if (down && id(enh_touch_since) == 0) id(enh_touch_since) = now;
+          if (!down) id(enh_touch_since) = 0;
+          if (id(enh_call) == 0) return;
+          bool hold = down && now - id(enh_touch_since) >= 400;
+          if (hold && !c->audio_talking()) {
+            if (id(enh_call) == 1) {
+              id(enh_call) = 2;
+              c->audio_listen(true);
+            }
+            if (id(mute).state) {   // l'utente aveva spento il microfono: acceso solo mentre parla
+              id(enh_was_muted) = true;
+              id(i2s_mics).set_mute_state(false);
+            }
+            c->audio_talk(true);
+            id(draw_display).execute();
+          } else if (!hold && c->audio_talking()) {
+            c->audio_talk(false);
+            if (id(enh_was_muted)) {
+              id(enh_was_muted) = false;
+              id(i2s_mics).set_mute_state(true);
+            }
+            id(draw_display).execute();
+          }
+          if (c->audio_talking()) id(enh_call_since) = now;
+          uint32_t limit = id(enh_call) == 1 ? ${enh_ring_timeout | default(60)} : ${enh_call_timeout | default(180)};
+          if (now - id(enh_call_since) >= limit * 1000UL || !c->is_connected())
+            id(enh_hangup).execute();
+
+# ---------------------------------------------------------------------------------------------------------
+# Da copiare tra le "pages:" del display s3_box_lcd nel file della pallina (le pagine non si uniscono):
+#
+#      - id: enh_ring_page
+#        lambda: |-
+#          it.fill(Color::BLACK);
+#          auto *c = id(enh);
+#          if (id(enh_img_ok)) it.image(120, 100, id(enh_ring_img), ImageAlign::CENTER);
+#          else it.printf(120, 90, id(enh_font), Color(0x9E, 0x9E, 0x9E), TextAlign::CENTER, "foto in arrivo...");
+#          std::string riga = id(enh_call) == 1 ? "Suonano \u00B7 " + id(enh_ring_name)
+#                             : c->audio_talking() ? "Parla..." : "In ascolto";
+#          Color col = c->audio_talking() ? Color(0xF2, 0x8C, 0x28) : Color::WHITE;
+#          it.filled_rectangle(0, 182, 240, 58, Color(0x10, 0x10, 0x10));
+#          it.printf(120, 186, id(enh_font), col, TextAlign::TOP_CENTER, "%s", riga.c_str());
+#          it.printf(120, 208, id(enh_font), Color(0x9E, 0x9E, 0x9E), TextAlign::TOP_CENTER, "%s",
+#                    id(enh_call) == 1 ? "tocca per rispondere" : "tieni per parlare");
+# ---------------------------------------------------------------------------------------------------------

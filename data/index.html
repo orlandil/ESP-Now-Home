@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f4f7f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0d1719" media="(prefers-color-scheme: dark)">
+<script>/* tema scelto, prima di disegnare la pagina (niente lampo del tema sbagliato) */
+function applicaTema(t) { const r = document.documentElement; if (t === "chiaro" || t === "scuro") r.dataset.tema = t; else delete r.dataset.tema;
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m, i) => { m.media = t === "chiaro" || t === "scuro" ? "" : (i ? "(prefers-color-scheme: dark)" : "(prefers-color-scheme: light)");
+    m.content = t === "chiaro" ? "#f4f7f7" : t === "scuro" ? "#0d1719" : (i ? "#0d1719" : "#f4f7f7"); }); }
+applicaTema(localStorage.getItem("tema"));</script>
 <title>Casa</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
@@ -23,13 +28,21 @@
   --accent:#f28c28;--accent-text:#14272a;--ok:#2f9e5b;--bad:#d14343;--warn-bg:#fff4dc;--warn-text:#7a5200;
   --off:#d6dfe0;--radius:14px;--shadow:0 1px 2px rgba(0,0,0,.06),0 2px 8px rgba(0,0,0,.04);
 }
-@media (prefers-color-scheme:dark){:root{
+/* tema: automatico come il dispositivo, oppure scelto in Impostazioni → Generali (data-tema su <html>) */
+@media (prefers-color-scheme:dark){:root:not([data-tema=chiaro]){
   color-scheme:dark;
   --brand:#3fb8c1;--brand-text:#0d1719;
   --bg:#0d1719;--card:#152326;--text:#e4eeef;--muted:#93a7aa;--line:#24373a;
   --accent:#f5a04a;--accent-text:#14272a;--ok:#4cc17d;--bad:#f06a6a;--warn-bg:#3a2e12;--warn-text:#f5d08a;
   --off:#2e4245;--shadow:none;
 }}
+:root[data-tema=scuro]{
+  color-scheme:dark;
+  --brand:#3fb8c1;--brand-text:#0d1719;
+  --bg:#0d1719;--card:#152326;--text:#e4eeef;--muted:#93a7aa;--line:#24373a;
+  --accent:#f5a04a;--accent-text:#14272a;--ok:#4cc17d;--bad:#f06a6a;--warn-bg:#3a2e12;--warn-text:#f5d08a;
+  --off:#2e4245;--shadow:none;
+}
 *{box-sizing:border-box;scrollbar-width:none}
 /* niente barre di scorrimento: si scorre lo stesso (rotellina, dito, tastiera) */
 *::-webkit-scrollbar{display:none}
@@ -58,6 +71,33 @@ header h1{font-size:22px;margin:0;flex:1;display:flex;align-items:center;gap:8px
 .icon-btn svg{width:22px;height:22px}
 
 main{padding:0 16px 32px;max-width:960px;margin:0 auto}
+.meteo{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:10px 14px;margin:0 0 12px;display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap}
+.meteo .now{display:flex;align-items:center;gap:8px;font-size:28px;font-weight:600}.meteo .now small{display:block;font-size:13px;font-weight:400;color:var(--muted)}
+.meteo .ic{font-size:32px;line-height:1}.meteo .days{display:flex;gap:4px;flex:1;justify-content:flex-end;min-width:0}
+.meteo .day{display:flex;flex-direction:column;align-items:center;min-width:62px;font-size:13px;color:var(--muted)}
+.meteo .day .ic{font-size:22px;margin:2px 0}.meteo .day b{color:var(--text);font-weight:600}
+.agenda{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:10px 14px;margin:0 0 12px}
+#agLista{cursor:pointer;display:flex;flex-direction:column;gap:3px;min-width:0}.ag-mese{display:none}
+.ag-mese h5{display:flex;justify-content:space-between;align-items:baseline}.ag-mese h5 a{font-weight:500;color:var(--accent);cursor:pointer}
+.mese.mini{gap:3px}.mese.mini .gs{font-size:11px}.mese.mini button{min-height:34px;padding:4px 0 2px;font-size:13px;gap:2px}.mese.mini .pal{height:5px}.mese.mini .pal i{width:5px;height:5px}
+@media (min-width:860px){#agLista{cursor:default}.ag-mese{display:block}}
+@media (min-width:860px) and (max-width:1179px){.agenda{display:grid;grid-template-columns:1fr 300px;gap:24px}}
+/* da 1180 px: meteo e calendario in una colonna a destra, le stanze a sinistra */
+@media (min-width:1180px){
+  main{max-width:1440px;display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-areas:"b b" "r l";column-gap:24px;align-items:start}
+  #banners{grid-area:b}#rooms{grid-area:r;min-width:0}#lato{grid-area:l}
+  .meteo .days{flex-basis:100%;justify-content:space-between}
+  .ag-mese{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+}
+.agenda h5{margin:6px 0 1px;font-size:13px;font-weight:600;color:var(--muted)}.agenda h5:first-child{margin-top:0}
+.ev-r{display:flex;align-items:baseline;gap:8px;font-size:15px;min-width:0}.ev-r .bar{width:4px;height:14px;border-radius:2px;flex:none;align-self:center}
+.ev-r .t{color:var(--muted);flex:none;font-variant-numeric:tabular-nums}.ev-r .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mese{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.mese .gs{font-size:12px;color:var(--muted)}
+.mese button{border:0;border-radius:8px;background:var(--bg);color:var(--text);font:inherit;padding:6px 0 4px;min-height:44px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px}
+.mese button.oggi{background:var(--accent);color:#fff}.mese button.sel{outline:2px solid var(--on)}
+.mese .pal{display:flex;gap:2px;height:6px}.mese .pal i{width:6px;height:6px;border-radius:50%}
+.cal-leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--muted)}.cal-leg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}
 .banner{border-radius:var(--radius);padding:10px 14px;margin:0 0 12px;background:var(--warn-bg);color:var(--warn-text);font-size:15px}
 .banner button{border:0;background:none;text-decoration:underline;padding:0;cursor:pointer;color:inherit;font-weight:600}
 
@@ -71,7 +111,7 @@ h2{font-size:15px;font-weight:600;color:var(--muted);text-transform:uppercase;le
 .more{border:0;background:none;cursor:pointer;padding:2px 4px;margin:-2px -4px 0 0;color:var(--muted);font-size:20px;line-height:1}
 .more svg{display:block;margin-top:2px}
 .status{font-size:13px;color:var(--muted)}
-.status.bad{color:var(--bad)}
+.status.bad,.item small.bad{color:var(--bad)}
 .switch{margin-top:auto;border:0;cursor:pointer;width:100%;border-radius:10px;padding:10px 12px;
   display:flex;align-items:center;justify-content:space-between;background:var(--off);font-weight:600;transition:background .15s}
 .switch.on{background:var(--accent);color:var(--accent-text)}
@@ -261,6 +301,8 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
   </header>
   <main>
     <div id="banners"></div>
+    <aside id="lato"><div id="meteo" class="meteo hidden"></div>
+    <div id="agenda" class="agenda hidden"><div id="agLista" data-act="calmese"></div><div class="ag-mese"><h5><span id="agTit"></span><a id="agOggi" class="hidden"></a></h5><div class="mese mini" id="agGriglia"></div><div class="cal-leg" id="agLeg" style="margin-top:8px;font-size:12px"></div></div></div></aside>
     <div id="rooms"></div>
   </main>
 </div>
@@ -365,6 +407,32 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
   <button class="btn primary" type="submit">Salva</button>
   <button class="btn danger" type="button" id="extDel">Togli telecamera</button>
 </form></dialog>
+
+<!-- Calendario per gli HMI (calendario.h): aggiungi / modifica -->
+<dialog id="calDlg"><form class="dlg" id="calForm">
+  <h3><span>Calendario</span> <button type="button" data-close aria-label="Chiudi">×</button></h3>
+  <div class="row">
+    <label>Nome <input id="calNome" maxlength="23" required></label>
+    <label style="flex:0 0 auto">Colore <input id="calColore" type="color" value="#44739e" style="width:56px;height:38px;padding:2px"></label>
+  </div>
+  <label>Da dove <select id="calTipo">
+    <option value="url">Link iCal (https:// o webcal://)</option>
+    <option value="file">File .ics caricato</option>
+  </select></label>
+  <label id="calUrlL">Link <input id="calUrl" maxlength="255" autocomplete="off" inputmode="url" placeholder="webcal://p00-caldav.icloud.com/published/2/…"></label>
+  <label id="calFileL">File <input id="calFile" type="file" accept=".ics,text/calendar"></label>
+  <p class="muted" id="calNota"></p>
+  <button class="btn primary" type="submit">Salva</button>
+  <button class="btn danger" type="button" id="calDel">Togli calendario</button>
+</form></dialog>
+
+<!-- Calendario del mese (calendario.h): pallini per i calendari, eventi del giorno scelto -->
+<dialog id="meseDlg"><div class="dlg">
+  <h3><span id="meseTitolo">Calendario</span> <button data-close aria-label="Chiudi">×</button></h3>
+  <div class="mese" id="meseGriglia"></div>
+  <div class="cal-leg" id="meseLeg"></div>
+  <div id="meseEventi" style="display:flex;flex-direction:column;gap:6px"></div>
+</div></dialog>
 
 <!-- Storico delle misure di un dispositivo (file della microSD) -->
 <dialog id="chartDlg"><div class="dlg">
@@ -522,6 +590,12 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     </select></label>
   </section>
   <section class="sect">
+    <h4>Tema</h4>
+    <label>Colori della pagina, su questo dispositivo <select id="temaSel">
+      <option value="">Automatico (come il dispositivo)</option><option value="chiaro">Chiaro</option><option value="scuro">Scuro</option>
+    </select></label>
+  </section>
+  <section class="sect">
     <h4>Casa</h4>
     <dl class="kv" id="casaInfo"></dl>
     <form id="casaForm" class="dlg" style="padding:0">
@@ -600,6 +674,13 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     <p class="muted">Anteprima e diretta di telecamere già in rete (per esempio ESPHome con esp32_camera_web_server). Le legge il browser, solo con la pagina aperta.</p>
     <div class="list" id="extList"></div>
     <button class="btn" type="button" data-act="extadd">Aggiungi telecamera</button>
+  </section>
+  <section class="sect">
+    <h4>Calendari</h4>
+    <p class="muted">Gli eventi del mese per la pagina Calendario dei pannelli HMI: un link iCal (per esempio il calendario pubblico di iCloud o l'indirizzo segreto di Google Calendar) o un file .ics caricato qui. L'ESP rete li rilegge ogni 15 minuti.</p>
+    <div class="list" id="calList"></div>
+    <div class="row"><button class="btn" type="button" data-act="caladd">Aggiungi calendario</button>
+      <button class="btn" type="button" data-act="calnow">Aggiorna adesso</button></div>
   </section>
   </div>
   <div class="setgroup hidden" data-group="sis">
@@ -680,6 +761,16 @@ const EN = {
   "Lenta": "Slow", "Media": "Medium", "Normale": "Normal", "Veloce": "Fast", "Massima": "Maximum",
   "Ripristina la taratura di fabbrica": "Restore factory calibration", "Salva": "Save", "Rimuovi dispositivo": "Remove device",
   "Tocca di nuovo per rimuovere (andrà riabbinato)": "Tap again to remove (it will have to be paired again)",
+  "Niente in programma": "Nothing planned", "Nessun evento": "No events", "Tutto il giorno": "All day",
+  "Calendari": "Calendars", "Calendario": "Calendar", "Aggiungi calendario": "Add calendar", "Aggiorna adesso": "Refresh now",
+  "Gli eventi del mese per la pagina Calendario dei pannelli HMI: un link iCal (per esempio il calendario pubblico di iCloud o l'indirizzo segreto di Google Calendar) o un file .ics caricato qui. L'ESP rete li rilegge ogni 15 minuti.":
+    "The month's events for the Calendar page of the HMI panels: an iCal link (for example an iCloud public calendar or Google Calendar's secret address) or an .ics file uploaded here. The ESP rete reads them again every 15 minutes.",
+  "Colore": "Colour", "Da dove": "Source", "Link iCal (https:// o webcal://)": "iCal link (https:// or webcal://)", "File .ics caricato": "Uploaded .ics file",
+  "Link": "Link", "Togli calendario": "Remove calendar", "file .ics non caricato": ".ics file not uploaded", "non ancora letto": "not read yet",
+  "1 evento questo mese": "1 event this month", "{0} eventi questo mese": "{0} events this month", "letto alle {0}": "read at {0}",
+  "link": "link", "file": "file", "1 calendario": "1 calendar", "{0} calendari": "{0} calendars", "Rileggo i calendari": "Reading the calendars again",
+  "Scegli il file .ics": "Choose the .ics file", "File troppo grande (al massimo 256 KB)": "File too large (256 KB at most)",
+  "File del calendario caricato": "Calendar file uploaded", "Caricamento non riuscito": "Upload failed",
   "Telecamera di un altro sistema": "Camera of another system", "Telecamere di altri sistemi": "Cameras of other systems",
   "Indirizzo della foto": "Snapshot address", "Indirizzo della diretta (facoltativo)": "Live view address (optional)",
   "Togli telecamera": "Remove camera", "Aggiungi telecamera": "Add camera", "Tocca di nuovo per togliere": "Tap again to remove",
@@ -701,6 +792,8 @@ const EN = {
   "MQTT spento": "MQTT off", "MQTT collegato": "MQTT connected", "MQTT non collegato": "MQTT not connected",
   "Ventola {0}": "Fan {0}", "microSD pronta": "microSD ready",
   "Lingua": "Language", "Lingua della pagina, su questo dispositivo": "Page language, on this device",
+  "Tema": "Theme", "Colori della pagina, su questo dispositivo": "Page colours, on this device", "Automatico (come il dispositivo)": "Automatic (like the device)",
+  "Chiaro": "Light", "Scuro": "Dark", "Tema chiaro": "Light theme", "Tema scuro": "Dark theme",
   "Cerca reti": "Scan networks", "Ricerca…": "Searching…", "Rete": "Network", "Collega": "Connect",
   "Provincia (per alba e tramonto)": "Province (for sunrise and sunset)", "Latitudine": "Latitude", "Longitudine": "Longitude",
   "Nome del luogo": "Place name", "es. Casa": "e.g. Home", "Salva posizione": "Save location", "— scegli —": "— choose —",
@@ -770,7 +863,10 @@ const EN = {
   "rete “{0}” attiva": "network “{0}” on", " · aperta": " · open", "Nessuna rete trovata.": "No networks found.",
   "Collegamento con la casa perso: ricarica la pagina": "Connection to the house lost: reload the page",
   "Invio… poi collegati al WiFi di casa e apri http://{0}": "Sending… then connect to the home WiFi and open http://{0}",
-  "Ora": "Time", "Posizione|casa": "Location", "Collegamento|ventola": "Wired to", "non ancora sincronizzata": "not synchronised yet", "non impostata": "not set", "Oggi": "Today",
+  "Ora": "Time", "Posizione|casa": "Location", "Collegamento|ventola": "Wired to", "non ancora sincronizzata": "not synchronised yet", "non impostata": "not set", "Oggi": "Today", "Domani": "Tomorrow", "Sereno": "Clear", "Poco nuvoloso": "Partly cloudy", "Nuvoloso": "Cloudy",
+  "Nebbia": "Fog", "Pioggia": "Rain", "Pioggia forte": "Heavy rain", "Pioggia e neve": "Sleet", "Neve": "Snow",
+  "Temporale": "Thunderstorm", "Tempo insolito": "Unusual weather", "Previsioni di Open-Meteo": "Forecast by Open-Meteo",
+  "aggiornate alle {0}": "updated at {0}", "pioggia {0}%": "rain {0}%",
   "alba {0} · tramonto {1}": "sunrise {0} · sunset {1}", "disattivate (crash ripetuti)": "disabled (repeated crashes)", "attive": "on",
   "Scegli una provincia o scrivi latitudine e longitudine": "Choose a province or type latitude and longitude",
   "automatica": "automatic", "sempre accesa": "always on", "spenta": "off", "accesa": "on", "non disponibile": "not available",
@@ -825,6 +921,29 @@ function T(s, ...a) {
 }
 // Messaggi dell'ESP rete (web.cpp, core.cpp, ota.cpp, auto_*.cpp, alexa.cpp, platform_enh.c)
 const SRV = [
+  [/^Calendario salvato$/, "Calendar saved"],
+  [/^Calendario tolto$/, "Calendar removed"],
+  [/^Comando troppo lungo$/, "Command too long"],
+  [/^Al massimo (\d+) calendari$/, "$1 calendars at most"],
+  [/^Manca il nome del calendario$/, "The calendar name is missing"],
+  [/^Il nome non può contenere \| o ;$/, "The name cannot contain | or ;"],
+  [/^Colore non valido$/, "Invalid colour"],
+  [/^Il link deve iniziare con https:\/\/ o webcal:\/\/$/, "The link must start with https:// or webcal://"],
+  [/^Link troppo lungo$/, "Link too long"],
+  [/^Calendario sconosciuto.*$/, "Unknown calendar"],
+  [/^Il file non è un calendario \.ics$/, "The file is not an .ics calendar"],
+  [/^Scrittura del file non riuscita$/, "Writing the file failed"],
+  [/^File troppo grande \(al massimo 256 KB\)$/, "File too large (256 KB at most)"],
+  [/^file \.ics non caricato$/, ".ics file not uploaded"],
+  [/^non raggiungibile \((.*)\)$/, "unreachable ($1)"],
+  [/^il server ha risposto (\d+)$/, "the server answered $1"],
+  [/^troppi eventi questo mese: alcuni mancano$/, "too many events this month: some are missing"],
+  [/^Open-Meteo non raggiungibile \((.*)\)$/, "Open-Meteo unreachable ($1)"],
+  [/^Open-Meteo ha risposto (\d+)$/, "Open-Meteo answered $1"],
+  [/^risposta troppo lunga$/, "response too long"],
+  [/^risposta non leggibile$/, "unreadable response"],
+  [/^dati mancanti nella risposta$/, "data missing in the response"],
+  [/^memoria esaurita$/, "out of memory"],
   [/^Ricerca delle reti fallita$/, "Network scan failed"],
   [/^Dispositivo sconosciuto$/, "Unknown device"],
   [/^Troppi dispositivi WiFi collegati$/, "Too many WiFi devices connected"],
@@ -951,7 +1070,7 @@ function tr(s) {
   return s;
 }
 // testi fissi dell'HTML: si ricorda l'originale italiano di ogni testo e attributo, così si torna indietro
-const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#banners,#toasts,#pairBody,#casaProv,#charts,#evList,#sdInfo,#extList,#setTitle,[data-sum]";
+const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#banners,#meteo,#agenda,#meseGriglia,#meseEventi,#meseLeg,#toasts,#pairBody,#casaProv,#charts,#evList,#sdInfo,#extList,#calList,#setTitle,[data-sum]";
 function translateStatic() {
   document.documentElement.lang = LANG;
   document.title = T("Casa");
@@ -971,7 +1090,7 @@ function translateStatic() {
   });
 }
 
-const S = { nodes: new Map(), pair: {open:false,left:0,found:[]}, wifi: {}, ota: {}, casa: {}, fan: {}, mqtt: {}, ext: [], script: {}, alexa: {}, sd: {}, defaultPin: false, connected: false, authed: false };
+const S = { nodes: new Map(), pair: {open:false,left:0,found:[]}, wifi: {}, ota: {}, casa: {}, meteo: {}, fan: {}, mqtt: {}, ext: [], cal: {}, script: {}, alexa: {}, sd: {}, defaultPin: false, connected: false, authed: false };
 let ws, pairTimer, pairDeadline = 0, editId = 0, acceptN = -1, otaXhr = null;
 const pending = new Map();   // "id/ch" -> timeout
 
@@ -1050,7 +1169,7 @@ const handlers = {
   snapshot(m) {
     S.nodes.clear();
     m.nodes.forEach(n => { n._t = Date.now(); S.nodes.set(n.id, n); });
-    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.mqtt = m.mqtt || {}; S.ext = m.extcams || []; S.sd = m.sd || {}; S.info = !!m.info;
+    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.meteo = m.meteo || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.mqtt = m.mqtt || {}; S.ext = m.extcams || []; S.cal = m.calendario || {}; S.sd = m.sd || {}; S.info = !!m.info;
     pairDeadline = Date.now() + S.pair.left * 1000;
     renderAll();
     // primo avvio senza WiFi: impostazioni subito aperte
@@ -1081,8 +1200,10 @@ const handlers = {
   wifi_scan(m) { renderNets(m.nets); },
   ota(m) { S.ota = m.ota || {}; renderOta(); renderBanners(); },
   casa(m) { S.casa = m.casa || {}; renderCasa(); renderBanners(); },
+  meteo(m) { S.meteo = m.meteo || {}; renderMeteo(); },
   fan(m) { S.fan = m.fan || {}; renderFan(); },
   extcams(m) { S.ext = m.extcams || []; renderRooms(); renderExt(); },
+  calendario(m) { S.cal = m.calendario || {}; renderCal(); renderSum(); calInvia(); renderAgenda(); if ($("#meseDlg").open) renderMese(); },
   mqtt(m) { S.mqtt = m.mqtt || {}; renderMqtt(); },
   alexa(m) { S.alexa = m.alexa || {}; alexaDeadline = Date.now() + (S.alexa.link || 0) * 1000; renderAlexa(); },
   script(m) { S.script = m.script || {}; renderBanners(); if ($("#autoDlg").open) autoShowState(); },
@@ -1120,7 +1241,104 @@ $("#loginForm").onsubmit = e => {
 };
 
 // ---------------- Disegno ----------------
-function renderAll() { renderBanners(); renderRooms(); renderPair(); renderWifi(); renderOta(); renderCasa(); renderSd(); }
+function renderAll() { renderBanners(); renderMeteo(); renderAgenda(); renderRooms(); renderPair(); renderWifi(); renderOta(); renderCasa(); renderSd(); }
+
+// ---------------- Meteo (Open-Meteo, scaricato dall'ESP rete) ----------------
+// condizioni con i nomi di Home Assistant (meteo.cpp)
+const METEO = {sunny: ["☀️", "Sereno"], "clear-night": ["🌙", "Sereno"], partlycloudy: ["⛅", "Poco nuvoloso"],
+  cloudy: ["☁️", "Nuvoloso"], fog: ["🌫️", "Nebbia"], rainy: ["🌧️", "Pioggia"], pouring: ["🌧️", "Pioggia forte"],
+  "snowy-rainy": ["🌨️", "Pioggia e neve"], snowy: ["❄️", "Neve"], "lightning-rainy": ["⛈️", "Temporale"],
+  exceptional: ["⚠️", "Tempo insolito"]};
+function renderMeteo() {
+  const m = S.meteo, el = $("#meteo");
+  el.classList.toggle("hidden", !m || !m.ok);
+  if (!m || !m.ok) return;
+  const ic = c => (METEO[c] || METEO.exceptional)[0], txt = c => T((METEO[c] || METEO.exceptional)[1]);
+  const t = v => `${Math.round(v)}°`, a = m.attuale;
+  const giorno = (g, i) => i === 0 ? T("Oggi") : i === 1 ? T("Domani")
+    : (w => w.charAt(0).toUpperCase() + w.slice(1))(new Date(g.data + "T12:00").toLocaleDateString(locale(), {weekday: "short"}));
+  const agg = new Date(m.ora * 1000).toLocaleTimeString(locale(), {hour: "2-digit", minute: "2-digit"});
+  el.title = `${T("Previsioni di Open-Meteo")} · ${T("aggiornate alle {0}", agg)}${m.errore ? " · " + tr(m.errore) : ""}`;
+  el.innerHTML = `<div class="now"><span class="ic">${ic(a.cond)}</span><span>${a.temp.toFixed(1)}°<small>${esc(txt(a.cond))}</small></span></div>
+    <div class="days">${m.giorni.map((g, i) => `<div class="day" title="${esc(txt(g.cond))}${g.pioggia != null ? ` · ${T("pioggia {0}%", g.pioggia)}` : ""}">
+      <span>${esc(giorno(g, i))}</span><span class="ic">${ic(g.cond)}</span><span><b>${t(g.max)}</b> ${t(g.min)}</span>
+      ${g.pioggia >= 30 ? `<span>💧${g.pioggia}%</span>` : ""}</div>`).join("")}</div>`;
+}
+
+// ---------------- Calendari (calendario.cpp: solo il mese corrente, righe "cal|g0|g1|ora|titolo|luogo") ----------------
+function calDati() {
+  const c = S.cal || {}, [anno, mese] = (c.mese || "").split("-").map(Number);
+  const cal = (c.calendari || "").split("|").filter(Boolean).map(x => { const [nome, colore] = x.split(";"); return {nome, colore: colore || "#3FB8C1"}; });
+  const ev = (c.eventi || "").split("\n").filter(Boolean).map(r => { const p = r.split("|");
+    return {cal: +p[0], g0: +p[1], g1: +p[2], ora: p[3] || "", titolo: p[4] || "", luogo: p[5] || ""}; });
+  return {anno, mese, cal, ev};
+}
+const evDel = (d, g) => d.ev.filter(e => e.g0 <= g && e.g1 >= g);
+function evRiga(d, e, lungo) {
+  const col = (d.cal[e.cal] || {}).colore || "#3FB8C1";
+  const ora = e.ora ? (lungo ? e.ora : e.ora.slice(0, 5)) : (lungo ? T("Tutto il giorno") : "");
+  return `<div class="ev-r" title="${esc((d.cal[e.cal] || {}).nome || "")}"><span class="bar" style="background:${esc(col)}"></span>${ora ? `<span class="t">${esc(ora)}</span>` : ""}<span class="n">${esc(e.titolo)}${lungo && e.luogo ? ` · ${esc(e.luogo)}` : ""}</span></div>`;
+}
+// griglia del mese: un pulsante per giorno con un punto per evento (col colore del calendario, max 4)
+function meseHtml(d, oggi, sel) {
+  const primo = (new Date(d.anno, d.mese - 1, 1).getDay() + 6) % 7, ultimo = new Date(d.anno, d.mese, 0).getDate();
+  const gs = [...Array(7)].map((_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(locale(), {weekday: "short"}));
+  let h = gs.map(g => `<span class="gs">${esc(g)}</span>`).join("") + "<span></span>".repeat(primo);
+  for (let g = 1; g <= ultimo; g++) {
+    const ev = evDel(d, g).slice(0, 4);
+    h += `<button type="button" data-g="${g}" class="${g === oggi ? "oggi" : ""} ${g === sel ? "sel" : ""}">${g}<span class="pal">${ev.map(e => `<i style="background:${esc((d.cal[e.cal] || {}).colore || "#3FB8C1")}"></i>`).join("")}</span></button>`;
+  }
+  return h;
+}
+const meseNome = d => (t => t.charAt(0).toUpperCase() + t.slice(1))(new Date(d.anno, d.mese - 1, 1).toLocaleDateString(locale(), {month: "long", year: "numeric"}));
+const giornoNome = (d, g) => (t => t.charAt(0).toUpperCase() + t.slice(1))(new Date(d.anno, d.mese - 1, g).toLocaleDateString(locale(), {weekday: "long", day: "numeric", month: "long"}));
+// in home: oggi e i prossimi giorni con eventi (fino a 6 righe, solo nel mese che l'ESP rete ha letto);
+// da 860 px accanto c'è il mese, e un giorno scelto lì mostra i suoi eventi nella lista (agSel)
+let agSel = 0;
+function renderAgenda() {
+  const el = $("#agenda"), d = calDati(), now = new Date();
+  const oggi = d.anno === now.getFullYear() && d.mese === now.getMonth() + 1 ? now.getDate() : 0;
+  el.classList.toggle("hidden", !oggi || !d.cal.length);
+  if (!oggi || !d.cal.length) return;
+  const ultimo = new Date(d.anno, d.mese, 0).getDate();
+  if (agSel > ultimo || agSel === oggi) agSel = 0;
+  let h = "", righe = 0;
+  if (agSel) {
+    const ev = evDel(d, agSel);
+    h = `<h5>📅 ${esc(giornoNome(d, agSel))}</h5>` + (ev.length ? ev.map(e => evRiga(d, e, true)).join("")
+      : `<div class="ev-r"><span class="n" style="color:var(--muted)">${T("Nessun evento")}</span></div>`);
+  } else for (let g = oggi; g <= Math.min(ultimo, oggi + 6) && righe < 6; g++) {
+    const ev = evDel(d, g);
+    if (g > oggi && !ev.length) continue;
+    const nome = g === oggi ? T("Oggi") : g === oggi + 1 ? T("Domani")
+      : (w => w.charAt(0).toUpperCase() + w.slice(1))(new Date(d.anno, d.mese - 1, g).toLocaleDateString(locale(), {weekday: "long", day: "numeric"}));
+    h += `<h5>${g === oggi ? "📅 " : ""}${esc(nome)}</h5>`;
+    if (!ev.length) h += `<div class="ev-r"><span class="n" style="color:var(--muted)">${T("Niente in programma")}</span></div>`;
+    for (const e of ev) { if (righe++ >= 6) break; h += evRiga(d, e, false); }
+  }
+  $("#agLista").innerHTML = h;
+  $("#agTit").textContent = meseNome(d);
+  $("#agOggi").textContent = T("Oggi");
+  $("#agOggi").classList.toggle("hidden", !agSel);
+  $("#agGriglia").innerHTML = meseHtml(d, oggi, agSel || oggi);
+  $("#agLeg").innerHTML = d.cal.map(c => `<span><i style="background:${esc(c.colore)}"></i>${esc(c.nome)}</span>`).join("");
+}
+$("#agGriglia").addEventListener("click", e => { const b = e.target.closest("button[data-g]"); if (b) { agSel = +b.dataset.g === agSel ? 0 : +b.dataset.g; renderAgenda(); } });
+$("#agOggi").addEventListener("click", () => { agSel = 0; renderAgenda(); });
+let meseSel = 0;
+function renderMese() {
+  const d = calDati(), now = new Date();
+  if (!d.anno) return;
+  const oggi = d.anno === now.getFullYear() && d.mese === now.getMonth() + 1 ? now.getDate() : 0;
+  if (!meseSel) meseSel = oggi || 1;
+  $("#meseTitolo").textContent = meseNome(d);
+  $("#meseGriglia").innerHTML = meseHtml(d, oggi, meseSel);
+  $("#meseLeg").innerHTML = d.cal.map(c => `<span><i style="background:${esc(c.colore)}"></i>${esc(c.nome)}</span>`).join("");
+  const ev = evDel(d, meseSel);
+  $("#meseEventi").innerHTML = `<h5 style="margin:4px 0 0">${esc(new Date(d.anno, d.mese - 1, meseSel).toLocaleDateString(locale(), {weekday: "long", day: "numeric", month: "long"}))}</h5>` +
+    (ev.length ? ev.map(e => evRiga(d, e, true)).join("") : `<div class="ev-r"><span class="n" style="color:var(--muted)">${T("Nessun evento")}</span></div>`);
+}
+$("#meseGriglia").addEventListener("click", e => { const b = e.target.closest("button[data-g]"); if (b) { meseSel = +b.dataset.g; renderMese(); } });
 
 function renderBanners() {
   const b = [];
@@ -1518,15 +1736,17 @@ $("#setDlg").addEventListener("cancel", e => { if (e.target === $("#setDlg") && 
 // riassunto sotto il nome di ogni gruppo
 function renderSum() {
   const w = S.wifi, c = S.casa, q = S.mqtt, f = S.fan, put = (g, ...t) => $(`[data-sum=${g}]`).textContent = t.filter(Boolean).join(" · ");
-  put("gen", c.lat != null ? c.label : T("posizione non impostata"), LANG === "en" ? "English" : "Italiano");
+  put("gen", c.lat != null ? c.label : T("posizione non impostata"), LANG === "en" ? "English" : "Italiano", (t => t && T(t === "scuro" ? "Tema scuro" : "Tema chiaro"))(localStorage.getItem("tema")));
   put("rete", w.configured ? w.ssid : T("non configurata"), w.configured && (w.connected ? signal(w.rssi) : T("non collegato")));
-  put("coll", T(S.alexa.on ? "Alexa attiva" : "Alexa spenta"), T(!q.on ? "MQTT spento" : q.connected ? "MQTT collegato" : "MQTT non collegato"));
+  const nc = (S.cal.fonti || []).length;
+  put("coll", T(S.alexa.on ? "Alexa attiva" : "Alexa spenta"), T(!q.on ? "MQTT spento" : q.connected ? "MQTT collegato" : "MQTT non collegato"),
+    nc && T(nc === 1 ? "1 calendario" : "{0} calendari", nc));
   if (S.ota.active) put("sis", otaLine(S.ota));
   else put("sis", f.mode && T("Ventola {0}", T(FAN_MODE[f.mode] || f.mode)), T(S.sd.ok ? "microSD pronta" : "microSD non disponibile"));
 }
 function openSettings(g) {
   wifiEdit = false;
-  renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillMqtt(); renderExt(); fillOtaDevices(); renderOta(); renderSum();
+  renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillMqtt(); renderExt(); renderCal(); fillOtaDevices(); renderOta(); renderSum();
   $("#netList").innerHTML = "";
   $("#setDlg").showModal();
   setGo(g);
@@ -2070,6 +2290,70 @@ $("#extDel").onclick = () => {
   $("#extDlg").close();
 };
 
+// ---------------- Calendari per gli HMI (calendario.cpp) ----------------
+let calId = 0, calCarica = null;   // calCarica: file .ics da mandare appena il calendario salvato ha il suo id
+const calFonti = () => S.cal.fonti || [];
+function calStato(f) {
+  if (!f.url && !f.file) return T("file .ics non caricato");
+  if (f.ora == null) return T("non ancora letto");
+  const ora = new Date(f.ora * 1000).toLocaleTimeString(locale(), {hour: "2-digit", minute: "2-digit"});
+  if (!f.ok) return `${tr(f.errore || "")} · ${ora}`;
+  return [T(f.n === 1 ? "1 evento questo mese" : "{0} eventi questo mese", f.n), f.errore && tr(f.errore), T("letto alle {0}", ora)].filter(Boolean).join(" · ");
+}
+function renderCal() {
+  if (!$("#calList")) return;
+  $("#calList").innerHTML = calFonti().map(f => `<button class="item" type="button" data-act="caledit" data-id="${f.id}">
+    <span style="width:12px;height:12px;border-radius:50%;flex:none;background:${esc(f.colore)}"></span>
+    <span class="grow">${esc(f.nome)}<small class="${f.errore && !f.ok || (!f.url && !f.file) ? "bad" : ""}">${T(f.url ? "link" : "file")} · ${esc(calStato(f))}</small></span><span>⋯</span></button>`).join("");
+}
+function calTipo() {
+  const url = $("#calTipo").value === "url";
+  $("#calUrlL").classList.toggle("hidden", !url); $("#calFileL").classList.toggle("hidden", url);
+  $("#calUrl").required = url;
+}
+$("#calTipo").onchange = calTipo;
+function openCal(id) {   // 0 = nuovo
+  const f = calFonti().find(x => x.id === id) || {};
+  calId = id;
+  $("#calNome").value = f.nome || ""; $("#calColore").value = f.colore || "#44739e";
+  $("#calTipo").value = id && !f.url ? "file" : "url"; $("#calUrl").value = f.url || ""; $("#calFile").value = "";
+  $("#calNota").textContent = id ? calStato(f) : "";
+  calTipo();
+  const b = $("#calDel");
+  b.classList.toggle("hidden", !id); delete b.dataset.armed; b.textContent = T("Togli calendario");
+  $("#calDlg").showModal();
+}
+$("#calForm").onsubmit = e => {
+  e.preventDefault();
+  const file = $("#calTipo").value === "file", nome = $("#calNome").value.trim();
+  const f = {id: calId, nome, colore: $("#calColore").value, url: file ? "" : $("#calUrl").value.trim()};
+  const vecchia = calFonti().find(x => x.id === calId);
+  if (file && !$("#calFile").files[0] && !(vecchia && !vecchia.url && vecchia.file)) { toast(T("Scegli il file .ics"), true); return; }
+  if ($("#calFile").files[0] && $("#calFile").files[0].size > 256 * 1024) { toast(T("File troppo grande (al massimo 256 KB)"), true); return; }
+  if (file && $("#calFile").files[0]) calCarica = {id: calId, nome, file: $("#calFile").files[0]};
+  send({cmd: "calendario", ...f});   // uno per volta: i comandi hanno al massimo 400 byte
+  $("#calDlg").close();
+};
+// dopo il salvataggio: il file va al calendario con quel nome (il firmware dà l'id ai calendari nuovi)
+async function calInvia() {
+  if (!calCarica) return;
+  const c = calCarica, f = calFonti().find(x => c.id ? x.id === c.id : x.nome === c.nome && !x.url);
+  if (!f) return;
+  calCarica = null;
+  try {
+    const r = await fetch(`/calendario/file?id=${f.id}`, {method: "POST", headers: {...authHdr(), "Content-Type": "text/calendar"}, body: c.file});
+    const j = await r.json().catch(() => ({}));
+    if (j.ok) toast(T("File del calendario caricato"));
+    else toast(tr(j.errore || T("Caricamento non riuscito")), true);
+  } catch (e) { toast(T("Caricamento non riuscito"), true); }
+}
+$("#calDel").onclick = () => {
+  const b = $("#calDel");
+  if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = T("Tocca di nuovo per togliere"); return; }
+  send({cmd: "calendario_del", id: calId});
+  $("#calDlg").close();
+};
+
 // ---------------- Automazioni della pagina ----------------
 let autoOrig = "", autoErrLine = 0;
 const authHdr = () => ({"X-Token": localStorage.getItem("token") || ""});
@@ -2534,6 +2818,10 @@ document.addEventListener("click", e => {
     case "cam": openCam(id); break;
     case "extadd": openExt(0); break;
     case "extedit": openExt(id); break;
+    case "caladd": openCal(0); break;
+    case "calmese": if (matchMedia("(min-width:860px)").matches) break; meseSel = 0; renderMese(); $("#meseDlg").showModal(); break;
+    case "caledit": openCal(id); break;
+    case "calnow": send({cmd: "calendario_aggiorna"}); toast(T("Rileggo i calendari")); break;
     case "chart": openChart(id); break;
     case "add": openPair(); break;
     case "settings": openSettings(el.dataset.g); break;
@@ -2561,6 +2849,7 @@ document.querySelectorAll("dialog").forEach(d => d.addEventListener("click", e =
 function applyLang() {
   translateStatic();
   $("#langSel").value = LANG;
+  $("#temaSel").value = localStorage.getItem("tema") || "";
   if (!$("#scanBtn").disabled) $("#scanBtn").textContent = T("Cerca reti");
   $("#camLive").textContent = T(camLive ? "Ferma diretta" : "Diretta");
   $("#camAudio").textContent = T(lis ? "In ascolto" : "Ascolta");
@@ -2568,7 +2857,7 @@ function applyLang() {
   const p0 = $("#casaProv").options[0]; if (p0) p0.textContent = T("— scegli —");
   renderBanners();
   if (!S.authed) return;
-  renderRooms(); renderPair(); renderWifi(); renderOta(); renderCasa(); renderFan(); renderMqtt(); renderExt(); renderAlexa(); fillOtaDevices();
+  renderRooms(); renderPair(); renderWifi(); renderOta(); renderCasa(); renderFan(); renderMqtt(); renderExt(); renderCal(); renderAlexa(); fillOtaDevices();
   const n = S.nodes.get(editId);
   if (n && $("#editDlg").open) { fillEditInfo(n); if (!$("#removeBtn").dataset.armed) $("#removeBtn").textContent = T("Rimuovi dispositivo"); }
   if ($("#autoDlg").open) autoShowState();
@@ -2576,6 +2865,7 @@ function applyLang() {
   if ($("#chartDlg").open && chart.pts.length) renderCharts();
   if ($("#evDlg").open) loadEvents();
 }
+$("#temaSel").onchange = () => { const t = $("#temaSel").value; if (t) localStorage.setItem("tema", t); else localStorage.removeItem("tema"); applicaTema(t); renderSum(); };
 $("#langSel").onchange = () => { LANG = $("#langSel").value; localStorage.setItem("lang", LANG); applyLang(); };
 applyLang();
 connect();

@@ -10,10 +10,13 @@
 #    enh_room:    (opz.) stanza dei dispositivi aggiunti da questo pannello (es. Sala)
 #    enh_btn_row, enh_btn_col: (opz.) posizione del pulsante "Aggiungi" nella pagina Config (default 0, 1)
 #    enh_ring:    (opz.) false = quando suonano al campanello questo pannello non apre la camera (default true)
+#    enh_ring_timeout: (opz.) secondi dopo i quali la diretta aperta dal campanello si chiude da sola (default 60)
+#    enh_cam_timeout:  (opz.) lo stesso per una telecamera aperta a mano dagli slot (default 120)
 #
 # Campanello: quando suonano, il pannello si riaccende e mostra la telecamera del campanello a tutto schermo
-# (pagina camera_page di telecamere.yaml, si chiude toccando l'immagine o con "Chiudi", da sola dopo 5 min).
-# Il pannello non ha altoparlante: niente suoneria.
+# (pagina camera_page di telecamere.yaml, si chiude toccando l'immagine o con "Chiudi", da sola dopo
+# enh_ring_timeout secondi; mentre si ascolta o si parla il conto riparte da capo).
+# Di serie il pannello non ha altoparlante né microfono: per rispondere vedi pages/espnow_home_audio.yaml.
 #
 # Temperatura/umidità "Est" della schermata di blocco da un sensore ESP-NOW Home: pages/espnow_home_esterno.yaml.
 # Nel font mdi_icons_80 serve il glifo $mdi_plus (icona del pulsante "Aggiungi").
@@ -130,6 +133,22 @@ script:
 
 # Conto alla rovescia dell'abbinamento, solo con la pagina aperta
 interval:
+  # Diretta della telecamera aperta da troppo tempo: si chiude (cam_timeout di telecamere.yaml resta come
+  # limite massimo). Mentre si ascolta o si parla col campanello il conto riparte.
+  - interval: 1s
+    then:
+      - lambda: |-
+          static uint32_t since = 0;
+          if (lv_scr_act() != id(camera_page)->obj || id(enh)->audio_active()) {
+            since = 0;
+            return;
+          }
+          if (since == 0) since = millis();
+          uint32_t limit = (id(cam_from_idx) == 99 ? ${enh_ring_timeout | default(60)} : ${enh_cam_timeout | default(120)}) * 1000UL;
+          if (millis() - since >= limit) {
+            since = 0;
+            id(cam_close).execute();
+          }
   - interval: 1s
     then:
       - if:

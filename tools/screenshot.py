@@ -36,6 +36,13 @@ snapshot = dict(evt="snapshot", nodes=nodes, info=True,
             mac="24:6F:28:00:00:01", radioMac="24:6F:28:00:00:02", ap=False, uptime=273600, reset="accensione", heap=152000),
   defaultPin=False, ota=dict(active=False),
   casa=dict(label="Bologna", lat=44.494, lon=11.343, timeOk=True, now=NOW, sunrise="07:22", sunset="16:41", auto=True),
+  meteo=dict(ok=True, ora=NOW - 1200, attuale=dict(temp=8.4, cond="partlycloudy", codice=2), testo="partlycloudy;3;11|rainy;5;9|sunny;2;12",
+             giorni=[dict(data=dt.date.fromtimestamp(NOW + 86400 * k).isoformat(), cond=c, codice=w, min=lo, max=hi, pioggia=p)
+                     for k, (c, w, lo, hi, p) in enumerate([("partlycloudy", 2, 3.2, 11.4, 10), ("rainy", 61, 5.1, 9.3, 80), ("sunny", 0, 1.8, 12.0, 0)])]),
+  calendario=dict(mese=dt.date.fromtimestamp(NOW).strftime("%Y-%m"), calendari="Famiglia;#44739e|Compleanni;#e67e22",
+                  eventi="0|3|3|18:00-19:00|Palestra|\n1|10|10||Compleanno di Marta|\n0|21|23||Montagna|Rifugio",
+                  fonti=[dict(id=1, nome="Famiglia", colore="#44739e", url="webcal://p00-caldav.icloud.com/published/2/esempio", ok=True, n=2, ora=NOW - 300),
+                         dict(id=2, nome="Compleanni", colore="#e67e22", url="", file=True, ok=True, n=1, ora=NOW - 300)]),
   script=dict(attivo=True, salvato=True),
   alexa=dict(on=True, echos=["192.168.1.60"]),
   extcams=[dict(id=1, name="Telecamera giardino", room="Esterno", foto="http://192.168.1.52:8081/", live="http://192.168.1.52:8080/")],
@@ -84,6 +91,10 @@ JPG = camera_jpeg()
 def static(route):
     path = route.request.url.split(BASE, 1)[1].split("?")[0]
     if path == "/auto": return route.fulfill(status=200, content_type="text/plain", body=SCRIPT)
+    if path == "/calendario/file":     # file .ics di un calendario
+        for f in snapshot["calendario"]["fonti"]:
+            if f["id"] == int(parse_qs(urlparse(route.request.url).query)["id"][0]): f["file"] = True
+        return route.fulfill(status=200, content_type="application/json", body='{"ok":true}')
     if path == "/storico/file":
         body = sd_file(parse_qs(urlparse(route.request.url).query)["p"][0])
         return route.fulfill(status=200 if body is not None else 404, content_type="text/csv", body=body or "")
@@ -164,6 +175,16 @@ def ws_handler(ws):
                 i = c["id"] or max([x["id"] for x in ext] or [0]) + 1
                 ext[:] = [x for x in ext if x["id"] != i] + [dict(id=i, name=c["name"], room=c["room"], foto=c["foto"], live=c["live"])]
             ws.send(json.dumps(dict(evt="extcams", extcams=ext)))
+        elif c.get("cmd") in ("calendario", "calendario_del"):   # calendari degli HMI, uno per volta
+            fonti = snapshot["calendario"]["fonti"]
+            if c["cmd"] == "calendario_del": fonti[:] = [x for x in fonti if x["id"] != c["id"]]
+            else:
+                f = {k: c[k] for k in ("id", "nome", "colore", "url")}
+                f["id"] = f["id"] or max([x["id"] for x in fonti] + [0]) + 1
+                vecchia = next((x for x in fonti if x["id"] == f["id"]), {})
+                if not f["url"]: f["file"] = vecchia.get("file", False)
+                fonti[:] = [x for x in fonti if x["id"] != f["id"]] + [dict(vecchia, **f)]
+            ws.send(json.dumps(dict(evt="calendario", calendario=snapshot["calendario"])))
         elif c.get("cmd") == "thermo":   # termostato: applica il comando e rimanda il nodo
             n = next(x for x in nodes if x["id"] == c["id"]); t = n["thermo"]
             for k in ("mode", "set", "hyst", "cool", "src", "kind"):

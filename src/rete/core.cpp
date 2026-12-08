@@ -794,7 +794,9 @@ void wifiDevSetIp(int i, uint32_t ip) {
 
 int wifiDevHello(const uint8_t mac[6], uint8_t type, uint8_t channels) {
   int i = findByMac(mac);
-  if (i >= 0 && nodeOnWifi(i)) {
+  // stesso MAC ma tipo diverso (es. pannello HMI passato da ESPHome, dove era un relè, al firmware nuovo, dove è un
+  // nodo sensori): non è più quel dispositivo, si fa trovare come nuovo e accettandolo prende il posto del vecchio
+  if (i >= 0 && nodeOnWifi(i) && nodes[i].type == type) {
     touch(i, 0);  // abbinato (alla prima volta diventa confermato)
     return i;
   }
@@ -818,6 +820,13 @@ void wifiDevState(int i, const RelayState& s) {
   rt[i].hasRelay = true;
   printRelay(i);
   uiNodeChanged(i);
+}
+
+// Dispositivo WiFi con sensori (es. il pannello HMI con il suo AHT10): stessa strada dello STATE dei nodi "sensori"
+void wifiDevSensors(int i, const SensorsState& s) {
+  touch(i, rt[i].rssi);
+  uint8_t cnt = min((uint8_t)s.count, (uint8_t)MAX_MEASURES);
+  if (sensorState(i, (const uint8_t*)&s, SENSORS_STATE_LEN(cnt))) uiNodeChanged(i);
 }
 
 void wifiDevMotion(int i, int motion) {

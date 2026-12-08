@@ -607,6 +607,21 @@ telecamere). Un nodo con più relè o sensori vale uno.
 ## 12. La pagina web e l'app sul telefono
 
 - Indirizzo: **`http://esp-now-home.local`** oppure l'IP dell'ESP rete. Si entra con il PIN; il browser lo ricorda.
+- In alto, il **tempo**: adesso e i prossimi 3 giorni (massima, minima, probabilità di pioggia dal 30 %). Le previsioni
+  vengono da [Open-Meteo](https://open-meteo.com) (gratis, senza account), scaricate dall'ESP rete ogni ora per la
+  posizione scelta in *Impostazioni → Generali → Casa*: senza posizione la striscia non compare. Dalla console:
+  `meteo` (`meteo aggiorna` per scaricarle subito).
+- **Calendari** (per la pagina Calendario dei pannelli HMI): *Impostazioni → Collegamenti → Calendari → Aggiungi
+  calendario*, con nome e colore, poi **un link iCal** (iCloud: nell'app Calendario, condividi il calendario e attiva
+  *Calendario pubblico*, poi copia il link `webcal://…`; Google: *Impostazioni del calendario → Indirizzo segreto in
+  formato iCal*) **oppure un file .ics** (al massimo 256 KB, per esempio un calendario esportato). Al massimo 6.
+  L'ESP rete li rilegge ogni 15 minuti (subito con *Aggiorna adesso*) e tiene in memoria solo gli eventi del mese
+  (al massimo 80); sotto ogni calendario c'è quanti eventi ha trovato o l'errore. Eventi ripetuti, eccezioni ed
+  eventi annullati sono capiti. La memoria flash si scrive solo quando cambi i calendari o carichi un file; i file
+  restano anche quando si aggiorna la pagina. Dalla console: `calendario` (`calendario aggiorna`). Nella pagina
+  principale, sotto il meteo, una striscia mostra gli eventi di oggi e dei prossimi giorni; toccandola si apre il mese,
+  con un punto sui giorni che hanno eventi (tocca un giorno per vederli). Dal computer il mese è sempre visibile
+  accanto agli eventi, e su uno schermo largo meteo e calendario passano in una colonna a destra.
 - I dispositivi sono divisi per **stanza**; *⋯* su ognuno apre nome, stanza, dettagli (e la taratura per i motori).
   - **Relè**: tocca l'interruttore. **Sensori**: temperatura e umidità in grande, le altre misure sotto.
   - **Motore**: posizione in %, cursore (parte quando lo rilasci), **▼ ■ ▲** = chiudi, ferma, apri.
@@ -627,6 +642,8 @@ telecamere). Un nodo con più relè o sensori vale uno.
   sua); di serie segue la lingua del browser. Anche gli avvisi dell'ESP rete vengono tradotti. La pagina della
   telecamera, aperta da "Archivio e impostazioni", prende la stessa lingua (e ha la sua scelta in *Impostazioni*).
   Il pannello HMI e la console seriale restano in italiano.
+- **Tema**: *Impostazioni → Generali → Tema* → Automatico (chiaro o scuro come il dispositivo), Chiaro o Scuro. Come
+  la lingua, vale per il browser in cui lo scegli.
 - Il **pallino** accanto a "Casa" è verde quando la pagina è collegata all'ESP rete e **lampeggia** a ogni messaggio
   (almeno ogni 5 secondi). Se smette di lampeggiare il collegamento è perso: la pagina si ricollega da sola.
 
@@ -671,10 +688,55 @@ pagina `main_config_page`); per altri progetti ESPHome il componente `espnow_hom
   20.4°" mentre scalda, altrimenti temperatura > soglia); lo slot sensore "temperatura" mostra quella del suo sensore.
 - **Telecamere**: tocco = immagine.
 - **Campanello**: quando suonano, il pannello si riaccende e mostra la sua telecamera a tutto schermo ("Suonano ·
-  nome"); si chiude toccando l'immagine o con *Chiudi*, da solo dopo 5 minuti. Il pannello non ha altoparlante: niente
-  suoneria. Per un pannello che non deve aprirsi: `enh_ring: "false"` tra le variabili.
+  nome"); si chiude toccando l'immagine o con *Chiudi*, da solo dopo 60 secondi (`enh_ring_timeout`; una telecamera
+  aperta dagli slot dopo 120, `enh_cam_timeout`). Per un pannello che non deve aprirsi: `enh_ring: "false"` tra le
+  variabili.
+- **Rispondere dal pannello** (facoltativo, pacchetto `pages/espnow_home_audio.yaml`): sulla diretta del campanello
+  compaiono *Ascolta* e *Tieni per parlare* (si parla a turno: mentre si tiene premuto l'altoparlante del pannello
+  tace). Il pannello **senza relè** ha già l'amplificatore (NS4168) con il connettore "Speak": basta un altoparlante
+  da 4-8 ohm. Il microfono (INMP441) va aggiunto con qualche saldatura. Collegamenti e piedini in testa al file;
+  la versione con i relè non ha audio a bordo.
+- **Xiaozhi Ball** (pallina con assistente vocale ESPHome): con `pages/espnow_home_ball.yaml` diventa un citofono.
+  Quando suonano fa il din-don e mostra la foto del campanello (ogni 10 s); tocco = rispondi / chiudi, dito tenuto =
+  parla (a turno). L'assistente vocale resta. Gli agganci da fare nel file della pallina sono elencati in testa al
+  pacchetto.
 - *Config → Aggiungi*: cerca e abbina un dispositivo nuovo dal pannello.
 - Facoltativo: `enh_relay` espone il relè del pannello come dispositivo di ESP-NOW Home.
+
+### Il pannello con il suo firmware (senza Home Assistant)
+
+Lo stesso pannello Guition ESP32-S3-4848S040 può usare un firmware di questo progetto al posto di ESPHome (ambiente
+`hmi`, cartella [`src/hmi/`](../src/hmi)): serve solo l'ESP rete, non Home Assistant.
+
+**Primo caricamento** (con il cavo USB; sostituisce ESPHome su quel pannello). Facoltativa ma consigliata, una copia
+della flash vecchia per tornare indietro: `esptool.py --port /dev/ttyUSB0 read-flash 0 0x1000000 backup.bin` (si
+rimette con `write-flash 0 backup.bin`). Poi `pio run -e hmi -t upload`. Da lì in poi via WiFi:
+`pio run -e hmi -t ota --upload-port <IP del pannello>` (chiede il PIN della pagina salvato nel pannello). Durante un
+aggiornamento il pannello mostra la percentuale mentre riceve il file, poi scrive "Installo..." e spegne lo schermo
+per qualche secondo: è normale.
+
+**Primo avvio**: si apre la schermata del WiFi (scegli la rete, password con la tastiera), poi le impostazioni
+chiedono il **PIN della pagina**; l'ESP rete la trova da solo (`esp-now-home.local`, oppure scrivi il suo IP).
+
+**Schermate**:
+- **Home**: ora, meteo, eventi di oggi e domani (tocco = il mese), poi i dispositivi per stanza. Tocco = acceso/spento;
+  tocco lungo su un termostato o una tenda = dettaglio (soglia, posizione). Una telecamera: tocco = la sua immagine.
+- **Riposo**: dopo il tempo scelto senza tocchi: ora grande, temperatura di casa ed esterna, meteo, prossimi eventi.
+- **Impostazioni** (ingranaggio): luminosità e luminosità a riposo, dopo quanto va a riposo, quali temperature mostra
+  il riposo, WiFi, ESP rete (indirizzo e PIN), informazioni (firmware, memoria, sensore del pannello).
+
+**Il sensore di temperatura del pannello** (AHT10 su GPIO43/44, come negli HMI di Home Assistant): letto ogni 30 s,
+−2 °C di correzione (il pannello lo scalda). È la temperatura di casa del riposo. Per averlo sulla pagina web, nello
+storico e nelle automazioni abbina il pannello come un dispositivo qualsiasi: **Aggiungi dispositivo** sulla pagina,
+compare come "Sensori" (WiFi), conferma con nome e stanza. Nota: GPIO43/44 sono anche la seriale: se il sensore
+risponde la seriale si ferma dopo i messaggi di avvio (`-DSENSORE_PANNELLO=0` per tenerla durante le prove).
+
+**Campanello**: quando suonano il pannello si accende con la foto del campanello e il pulsante **Ascolta**, poi
+**Riaggancia**. Il pannello senza relè ha l'amplificatore NS4168 (connettore "Speak", altoparlante da 4-8 ohm). Con un
+microfono INMP441 (SCK/WS su BCLK/LRCLK dell'amplificatore, SD su GPIO41, L/R a GND; si compila con
+`-DAUDIO_PIN_MIC=41`) il pulsante diventa **Rispondi** e si ascolta e si parla insieme: il pannello toglie l'eco del
+suo altoparlante. Una chiamata dura al massimo 3 minuti. Sul pannello **con i relè** i piedini 1, 2, 40 comandano i
+relè: lì l'audio non va usato.
 
 ## 14. Automazioni
 

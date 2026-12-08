@@ -6,6 +6,8 @@
 #   pio run -e nodo_contatto -t ota         firmware di un nodo (passa dall'ESP rete e dalla radio via ESP-NOW)
 #   pio run -e camera -t ota                firmware della telecamera (direttamente, via WiFi: custom_cam_host)
 #   pio run -e campanello -t ota            firmware del campanello (come la telecamera)
+#   pio run -e hmi -t ota --upload-port <IP del pannello>   firmware del pannello senza Home Assistant
+#                                           (oppure ENH_HMI_HOST; PIN = quello dell'ESP rete, salvato nel pannello)
 #
 # Nodi: se c'è un solo nodo registrato di quel tipo (e con la stessa alimentazione) si sceglie da solo;
 # altrimenti si indica l'id o il nome:   pio run -e nodo_contatto -t ota --upload-port 5
@@ -197,6 +199,18 @@ def ota_camera(path):
                        % (host, getattr(e, "reason", e)))
 
 
+def ota_hmi(path):
+    host = os.environ.get("ENH_HMI_HOST") or env.subst("$UPLOAD_PORT").strip()
+    if not host or host.startswith("/dev/"):
+        raise OtaError("indica il pannello: --upload-port <IP> oppure ENH_HMI_HOST=<IP> "
+                       "(lo trovi nel pannello: Impostazioni -> WiFi)")
+    _, pin = settings()
+    data = open(path, "rb").read()
+    print("Pannello: %s (%d byte) -> http://%s" % (os.path.relpath(path), len(data), host))
+    r = http("POST", host, "/api/ota", pin, data=data, timeout=180)
+    print(r.get("msg", "Aggiornato"))
+
+
 def ota_firmware(target, source, env):
     host, pin = settings()
     name = env.subst("$PIOENV")
@@ -205,6 +219,8 @@ def ota_firmware(target, source, env):
     try:
         if name in ("camera", "camera_s3", "campanello"):
             ota_camera(path)
+        elif name == "hmi":
+            ota_hmi(path)
         elif name == "rete":
             upload(path, "rete", "ESP rete", host, pin)
         elif name == "radio":

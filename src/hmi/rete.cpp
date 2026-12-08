@@ -1,0 +1,691 @@
+#include "rete.h"
+#include "audio.h"
+#include "sensore.h"
+#include <WiFi.h>
+#include <ESPmDNS.h>
+#include <Preferences.h>
+#include <ArduinoJson.h>
+#include <esp_random.h>
+#include <esp_mac.h>
+#include <esp_wifi.h>
+#include <fcntl.h>
+#include <lwip/netdb.h>
+#include <lwip/sockets.h>
+#include <mdns.h>
+#include <algorithm>
+
+static const uint32_t RETRY_MS = 5000;
+static const uint32_t AUTH_FAIL_RETRY_MS = 65000;  // PIN sbagliato: oltre il blocco di 1 min dell'ESP rete
+static const uint32_t CONNECT_TIMEOUT_MS = 5000;
+static const uint32_t MDNS_TIMEOUT_MS = 3000;
+static const uint32_t PING_MS = 30000;
+static const uint32_t RX_TIMEOUT_MS = 20000;       // l'ESP rete manda un battito ogni 5 s
+static const size_t MAX_MESSAGE = 65536;           // fotografia con 60 dispositivi
+
+Impostazioni imp;
+uint32_t verNodi, verMeteo, verCal, verStato, verMsg, verSuono;
+std::string ultimoMsg;
+bool ultimoMsgErrore;
+uint16_t suonatoId;
+std::string suonatoNome;
+
+static Preferences prefs;
+static std::vector<Nodo> lista;
+static Meteo met;
+static Calendari cals;
+
+enum WsStato : uint8_t { WS_IDLE, WS_RESOLVING, WS_CONNECTING, WS_HANDSHAKE, WS_OPEN };
+static WsStato ws = WS_IDLE;
+static int sock = -1;
+static mdns_search_once_t* ricerca = nullptr;
+static uint32_t prossimo = 0, da = 0, ultimoRx = 0, ultimoPing = 0;
+static std::string rx, frammento;
+static bool dentro = false, pinErrato = false;
+
+// ============================================================
+// Impostazioni (NVS "hmi"): si scrivono solo quando cambiano
+// ============================================================
+static void impCarica() {
+  prefs.begin("hmi", false);
+  imp.ssid = prefs.getString("ssid", "");
+  imp.pass = prefs.getString("pass", "");
+  imp.host = prefs.getString("host", "esp-now-home.local");
+  imp.pin = prefs.getString("pin", "");
+  imp.luce = prefs.getInt("luce", 100);
+  imp.luceRiposo = prefs.getInt("luceRip", 30);
+  imp.riposoS = prefs.getInt("riposo", 30);
+  imp.esterno = prefs.getUShort("esterno", 0);
+  imp.interno = prefs.getUShort("interno", 0xFFFF);  // di serie il sensore del pannello (ID_PANNELLO)
+}
+
+void impSalva() {
+  if (prefs.getString("ssid", "") != imp.ssid) prefs.putString("ssid", imp.ssid);
+  if (prefs.getString("pass", "") != imp.pass) prefs.putString("pass", imp.pass);
+  if (prefs.getString("host", "esp-now-home.local") != imp.host) prefs.putString("host", imp.host);
+  if (prefs.getString("pin", "") != imp.pin) { prefs.putString("pin", imp.pin); pinErrato = false; prossimo = millis(); }
+  if (prefs.getInt("luce", 100) != imp.luce) prefs.putInt("luce", imp.luce);
+  if (prefs.getInt("luceRip", 30) != imp.luceRiposo) prefs.putInt("luceRip", imp.luceRiposo);
+  if (prefs.getInt("riposo", 30) != imp.riposoS) prefs.putInt("riposo", imp.riposoS);
+  if (prefs.getUShort("esterno", 0) != imp.esterno) prefs.putUShort("esterno", imp.esterno);
+  if (prefs.getUShort("interno", 0xFFFF) != imp.interno) prefs.putUShort("interno", imp.interno);
+}
+
+// ============================================================
+// WebSocket (client RFC 6455 minimo, come il componente ESPHome hmi/components/espnow_home)
+// ============================================================
+static std::string b64(const uint8_t* in, size_t len) {
+  static const char* const T = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  for (size_t i = 0; i < len; i += 3) {
+    uint32_t v = in[i] << 16 | (i + 1 < len ? in[i + 1] << 8 : 0) | (i + 2 < len ? in[i + 2] : 0);
+    out += T[(v >> 18) & 63];
+    out += T[(v >> 12) & 63];
+    out += i + 1 < len ? T[(v >> 6) & 63] : '=';
+    out += i + 2 < len ? T[v & 63] : '=';
+  }
+  return out;
+}
+
+static void chiudi(const char* perche, uint32_t riprova = RETRY_MS) {
+  if (ricerca) { mdns_query_async_delete(ricerca); ricerca = nullptr; }
+  if (sock >= 0) { ::close(sock); sock = -1; }
+  if (ws != WS_IDLE) Serial.printf("ESP rete: scollegato (%s)\n", perche);
+  ws = WS_IDLE;
+  if (dentro) { dentro = false; verNodi++; }
+  rx.clear();
+  frammento.clear();
+  prossimo = millis() + riprova;
+  verStato++;
+}
+
+static bool inviaFrame(uint8_t op, const char* dati, size_t len) {
+  if (sock < 0 || len >= 65536) return false;
+  std::string f;
+  f.reserve(len + 8);
+  f += (char)(0x80 | op);
+  if (len < 126) f += (char)(0x80 | len);
+  else { f += (char)(0x80 | 126); f += (char)(len >> 8); f += (char)(len & 0xFF); }
+  uint8_t m[4];
+  esp_fill_random(m, 4);
+  f.append((const char*)m, 4);
+  for (size_t i = 0; i < len; i++) f += (char)(dati[i] ^ m[i & 3]);
+  size_t off = 0;
+  uint32_t t0 = millis();
+  while (off < f.size()) {
+    int n = ::send(sock, f.data() + off, f.size() - off, 0);
+    if (n > 0) off += n;
+    else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) && millis() - t0 < 300) delay(1);
+    else { chiudi("invio non riuscito"); return false; }
+  }
+  return true;
+}
+
+static bool inviaJson(JsonDocument& d);
+static uint16_t audioId = 0;   // campanello con cui si parla (0 = nessuna chiamata)
+static bool parlo = false;
+static void audioComandi(bool on) {
+  if (!dentro || !audioId) return;
+  JsonDocument d;
+  d["cmd"] = "listen"; d["id"] = audioId; d["on"] = on;
+  inviaJson(d);
+  if (!parlo) return;
+  JsonDocument t;
+  t["cmd"] = "talk"; t["id"] = audioId; t["on"] = on;
+  inviaJson(t);
+}
+
+static bool inviaJson(JsonDocument& d) {
+  if (ws != WS_OPEN) return false;
+  std::string s;
+  serializeJson(d, s);
+  return inviaFrame(0x1, s.data(), s.size());
+}
+
+static void apriSocket(uint32_t ip) {
+  sock = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+  if (sock < 0) { prossimo = millis() + RETRY_MS; return; }
+  ::fcntl(sock, F_SETFL, ::fcntl(sock, F_GETFL, 0) | O_NONBLOCK);
+  int uno = 1;
+  ::setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, &uno, sizeof(uno));
+  struct sockaddr_in a = {};
+  a.sin_family = AF_INET;
+  a.sin_port = htons(80);
+  a.sin_addr.s_addr = ip;
+  if (::connect(sock, (struct sockaddr*)&a, sizeof(a)) < 0 && errno != EINPROGRESS) { chiudi("collegamento rifiutato"); return; }
+  ws = WS_CONNECTING;
+  da = millis();
+}
+
+// nome .local: ricerca mDNS asincrona a ogni collegamento (se l'ESP rete cambia IP si ritrova da sola)
+static void collega() {
+  if (!imp.pin.length()) return;
+  String h = imp.host;
+  if (h.endsWith(".local")) {
+    ricerca = mdns_query_async_new(h.substring(0, h.length() - 6).c_str(), nullptr, nullptr, MDNS_TYPE_A, MDNS_TIMEOUT_MS, 1, nullptr);
+    if (!ricerca) { prossimo = millis() + RETRY_MS; return; }
+    ws = WS_RESOLVING;
+    da = millis();
+    verStato++;
+    return;
+  }
+  struct addrinfo hints = {};
+  hints.ai_family = AF_INET;
+  hints.ai_socktype = SOCK_STREAM;
+  struct addrinfo* res = nullptr;
+  if (getaddrinfo(h.c_str(), "80", &hints, &res) != 0 || !res) { prossimo = millis() + 2 * RETRY_MS; return; }
+  uint32_t ip = ((struct sockaddr_in*)res->ai_addr)->sin_addr.s_addr;
+  freeaddrinfo(res);
+  apriSocket(ip);
+  verStato++;
+}
+
+// ============================================================
+// Messaggi
+// ============================================================
+static void leggiNodo(JsonObjectConst o, Nodo& n) {
+  n.id = o["id"] | 0;
+  n.nome = o["name"] | "";
+  n.stanza = o["room"] | "";
+  n.tipo = o["typeId"] | 0;
+  n.canali = o["channels"] | 1;
+  n.online = !strcmp(o["status"] | "", "online");
+  n.batteria = o["battery"] | false;
+  n.battBassa = o["lowBatt"] | false;
+  n.wifi = o["wifi"] | false;
+  JsonArrayConst on = o["on"];
+  n.haRele = !on.isNull();
+  n.mask = 0;
+  int ch = 0;
+  for (JsonVariantConst v : on) { if (v.as<bool>()) n.mask |= 1 << ch; ch++; }
+  n.temp = o["temp"] | NAN;
+  n.umid = o["hum"] | NAN;
+  n.misure.clear();
+  for (JsonPairConst kv : o["meas"].as<JsonObjectConst>()) n.misure.push_back({kv.key().c_str(), kv.value().as<float>()});
+  n.pos = o["pos"] | -1;
+  n.muove = o["moving"] | 0;
+  JsonObjectConst t = o["thermo"];
+  n.haTermo = n.tipo == NODE_THERMO && t["mode"].is<const char*>();
+  if (n.haTermo) {
+    n.termoModo = t["mode"] | "off";
+    n.termoAcceso = t["on"] | false;
+    n.termoRaffresca = t["cool"] | false;
+    n.termoSoglia = t["set"] | NAN;
+    n.termoTemp = t["srcTemp"] | NAN;
+  }
+  n.haBin = o["active"].is<bool>();
+  n.attivo = o["active"] | false;
+  n.batt = o["batt"] | 0;
+  n.ip = o["ip"] | "";
+  n.camKey = o["camKey"] | "";
+}
+
+static uint32_t coloreHex(const char* s) { return s[0] == '#' ? strtoul(s + 1, nullptr, 16) : 0x44739e; }
+
+static void leggiMeteo(JsonObjectConst m) {
+  met = Meteo();
+  met.ok = m["ok"] | false;
+  met.temp = m["attuale"]["temp"] | NAN;
+  met.cond = m["attuale"]["cond"] | "";
+  for (JsonObjectConst g : m["giorni"].as<JsonArrayConst>())
+    met.giorni.push_back({g["data"] | "", g["cond"] | "", g["min"] | NAN, g["max"] | NAN, g["pioggia"] | -1});
+  verMeteo++;
+}
+
+static std::vector<std::string> dividi(const std::string& s, char sep) {
+  std::vector<std::string> v;
+  size_t a = 0;
+  for (;;) {
+    size_t b = s.find(sep, a);
+    v.push_back(s.substr(a, b == std::string::npos ? std::string::npos : b - a));
+    if (b == std::string::npos) return v;
+    a = b + 1;
+  }
+}
+
+static void leggiCalendario(JsonObjectConst c) {
+  cals = Calendari();
+  sscanf(c["mese"] | "", "%d-%d", &cals.anno, &cals.mese);
+  std::string cs = c["calendari"] | "";
+  if (cs.size())
+    for (auto& x : dividi(cs, '|')) {
+      auto p = dividi(x, ';');
+      cals.cal.push_back({p[0], coloreHex(p.size() > 1 ? p[1].c_str() : "")});
+    }
+  std::string ev = c["eventi"] | "";
+  if (ev.size())
+    for (auto& r : dividi(ev, '\n')) {
+      auto p = dividi(r, '|');
+      if (p.size() < 5) continue;
+      cals.eventi.push_back({atoi(p[0].c_str()), atoi(p[1].c_str()), atoi(p[2].c_str()), p[3], p[4], p.size() > 5 ? p[5] : ""});
+    }
+  verCal++;
+}
+
+// ---- il pannello come dispositivo di ESP-NOW Home (WiFi): nodo "Sensori" con temperatura e umidità del suo AHT10.
+// Si abbina dalla pagina (Aggiungi dispositivo) come gli altri; è riconosciuto dal MAC (l'accesso è già col PIN).
+static uint16_t devId = 0;          // id nel registro dell'ESP rete (0 = non abbinato)
+static uint32_t devStatoInviato = 0, devHb = 0;
+static float devT = NAN, devH = NAN;
+
+static void devHello() {
+  if (!dentro || !sensorePresente()) return;
+  JsonDocument d;
+  d["cmd"] = "dev_hello";
+  d["mac"] = WiFi.macAddress();
+  d["type"] = NODE_SENSORS;
+  d["channels"] = 0;
+  inviaJson(d);
+}
+
+static void devStato() {
+  if (!dentro || !devId || isnan(sensoreTemp())) return;
+  JsonDocument d;
+  d["cmd"] = "dev_state";
+  JsonArray m = d["meas"].to<JsonArray>();
+  JsonObject t = m.add<JsonObject>();
+  t["k"] = M_TEMP; t["c"] = CHIP_AHT10; t["v"] = (int32_t)lroundf(sensoreTemp() * 100);
+  if (!isnan(sensoreUmid())) {
+    JsonObject h = m.add<JsonObject>();
+    h["k"] = M_HUM; h["c"] = CHIP_AHT10; h["v"] = (int32_t)lroundf(sensoreUmid() * 100);
+  }
+  if (inviaJson(d)) { devStatoInviato = millis(); devT = sensoreTemp(); devH = sensoreUmid(); }
+}
+
+// come i nodi sensori: subito se cambia di 0,3 °C o 2 %, comunque ogni 5 minuti; segno di vita ogni 60 s
+static void devPoll() {
+  if (!dentro || !devId) return;
+  float t = sensoreTemp(), h = sensoreUmid();
+  if (!isnan(t) && (isnan(devT) || fabsf(t - devT) >= 0.3f || (!isnan(h) && (isnan(devH) || fabsf(h - devH) >= 2)) ||
+                    millis() - devStatoInviato > 300000))
+    devStato();
+  if (millis() - devHb > 60000) {
+    devHb = millis();
+    JsonDocument d;
+    d["cmd"] = "dev_hb";
+    d["rssi"] = WiFi.RSSI();
+    inviaJson(d);
+  }
+}
+
+static void devComando(uint16_t tag, uint8_t code) {
+  uint8_t res = ACK_OK;
+  if (code == CMD_UNPAIR) { devId = 0; Serial.println("Pannello: tolto da ESP-NOW Home"); }
+  else if (code != CMD_GET) res = ACK_ERR_CMD;
+  JsonDocument d;
+  d["cmd"] = "dev_result";
+  d["tag"] = tag;
+  d["result"] = res;
+  inviaJson(d);
+  if (res == ACK_OK && code == CMD_GET) { devT = NAN; devStato(); }
+}
+
+static void messaggio(const std::string& testo) {
+  JsonDocument d;
+  if (deserializeJson(d, testo)) return;
+  const char* evt = d["evt"] | "";
+  if (!strcmp(evt, "hb")) return;
+  if (!strcmp(evt, "auth")) {
+    if (d["ok"] | false) {
+      dentro = true;
+      pinErrato = false;
+      Serial.printf("ESP rete: collegato (%s)\n", imp.host.c_str());
+      audioComandi(true);  // chiamata in corso: si riprende
+    } else {
+      pinErrato = true;
+      ultimoMsg = d["err"] | "PIN errato";
+      ultimoMsgErrore = true;
+      verMsg++;
+      chiudi("accesso rifiutato", AUTH_FAIL_RETRY_MS);
+    }
+    verStato++;
+    return;
+  }
+  if (!strcmp(evt, "snapshot")) {
+    lista.clear();
+    for (JsonObjectConst o : d["nodes"].as<JsonArrayConst>()) { Nodo n; leggiNodo(o, n); lista.push_back(n); }
+    verNodi++;
+    if (d["meteo"].is<JsonObjectConst>()) leggiMeteo(d["meteo"]);
+    if (d["calendario"].is<JsonObjectConst>()) leggiCalendario(d["calendario"]);
+    devHello();  // abbinato: risponde dev_status; altrimenti compare tra i trovati se l'abbinamento è aperto
+  } else if (!strcmp(evt, "pair")) {
+    if ((d["pair"]["open"] | false) && !devId) devHello();
+  } else if (!strcmp(evt, "dev_status")) {
+    devId = (d["paired"] | false) ? (uint16_t)(d["id"] | 0) : 0;
+    Serial.printf("Pannello come dispositivo: %s\n", devId ? "abbinato" : "non abbinato");
+    devT = NAN;
+    devStato();
+    devHb = millis();
+  } else if (!strcmp(evt, "dev_cmd")) {
+    devComando(d["tag"] | 0, d["code"] | 0);
+  } else if (!strcmp(evt, "node")) {
+    Nodo n;
+    leggiNodo(d["node"].as<JsonObjectConst>(), n);
+    auto it = std::find_if(lista.begin(), lista.end(), [&](const Nodo& x) { return x.id == n.id; });
+    if (it != lista.end()) *it = n; else lista.push_back(n);
+    verNodi++;
+  } else if (!strcmp(evt, "removed")) {
+    uint16_t id = d["id"] | 0;
+    lista.erase(std::remove_if(lista.begin(), lista.end(), [id](const Nodo& x) { return x.id == id; }), lista.end());
+    verNodi++;
+  } else if (!strcmp(evt, "meteo")) {
+    leggiMeteo(d["meteo"]);
+  } else if (!strcmp(evt, "calendario")) {
+    leggiCalendario(d["calendario"]);
+  } else if (!strcmp(evt, "msg")) {
+    ultimoMsg = d["text"] | "";
+    ultimoMsgErrore = d["error"] | false;
+    verMsg++;
+  } else if (!strcmp(evt, "ring")) {
+    suonatoId = d["id"] | 0;
+    const Nodo* n = nodo(suonatoId);
+    suonatoNome = n ? n->nome : std::string(d["name"] | "");
+    verSuono++;
+  }
+}
+
+static void leggiFrame() {
+  while (sock >= 0 && rx.size() >= 2) {
+    const uint8_t* p = (const uint8_t*)rx.data();
+    bool fin = p[0] & 0x80;
+    uint8_t op = p[0] & 0x0F;
+    bool mascherato = p[1] & 0x80;
+    uint64_t len = p[1] & 0x7F;
+    size_t h = 2;
+    if (len == 126) { if (rx.size() < 4) return; len = (p[2] << 8) | p[3]; h = 4; }
+    else if (len == 127) {
+      if (rx.size() < 10) return;
+      len = 0;
+      for (int k = 0; k < 8; k++) len = (len << 8) | p[2 + k];
+      h = 10;
+    }
+    if (len > MAX_MESSAGE) { chiudi("messaggio troppo lungo"); return; }
+    size_t mh = mascherato ? h + 4 : h;
+    if (rx.size() < mh + len) return;
+    std::string dati = rx.substr(mh, len);
+    if (mascherato) for (size_t i = 0; i < len; i++) dati[i] ^= p[h + (i & 3)];
+    rx.erase(0, mh + len);
+    switch (op) {
+      case 0x1: if (fin) messaggio(dati); else frammento = dati; break;
+      case 0x0: frammento += dati; if (fin) { std::string m; m.swap(frammento); messaggio(m); } break;
+      case 0x8: chiudi("chiuso dall'ESP rete"); return;
+      case 0x9: inviaFrame(0xA, dati.data(), dati.size()); break;
+      case 0x2:  // audio: [2, id basso, id alto, PCM 16 bit] = microfono del campanello
+        if (fin && dati.size() >= 5 && (uint8_t)dati[0] == 2 && audioId &&
+            ((uint8_t)dati[1] | ((uint8_t)dati[2] << 8)) == audioId) {
+          size_t n = std::min<size_t>((dati.size() - 3) / 2, 2048);
+          int16_t* b = (int16_t*)malloc(n * 2);
+          if (b) { memcpy(b, dati.data() + 3, n * 2); audioAltoparlante(b, n); free(b); }
+        }
+        break;
+      default: break;  // pong
+    }
+  }
+}
+
+static void wsPoll() {
+  uint32_t ora = millis();
+  if (WiFi.status() != WL_CONNECTED) { if (ws != WS_IDLE) chiudi("WiFi non collegato"); return; }
+  switch (ws) {
+    case WS_IDLE:
+      if ((int32_t)(ora - prossimo) >= 0) collega();
+      return;
+    case WS_RESOLVING: {
+      mdns_result_t* res = nullptr;
+      uint8_t n = 0;
+      if (!mdns_query_async_get_results(ricerca, 0, &res, &n)) {
+        if (ora - da > MDNS_TIMEOUT_MS + 2000) chiudi("ricerca mDNS bloccata");
+        return;
+      }
+      uint32_t ip = 0;
+      for (mdns_result_t* r = res; r && !ip; r = r->next)
+        for (mdns_ip_addr_t* a = r->addr; a && !ip; a = a->next)
+          if (a->addr.type == ESP_IPADDR_TYPE_V4) ip = a->addr.u_addr.ip4.addr;
+      if (res) mdns_query_results_free(res);
+      mdns_query_async_delete(ricerca);
+      ricerca = nullptr;
+      ws = WS_IDLE;
+      if (!ip) { prossimo = ora + RETRY_MS; verStato++; return; }
+      apriSocket(ip);
+      return;
+    }
+    case WS_CONNECTING: {
+      fd_set wr;
+      FD_ZERO(&wr);
+      FD_SET(sock, &wr);
+      struct timeval tv = {0, 0};
+      if (::select(sock + 1, nullptr, &wr, nullptr, &tv) > 0) {
+        int err = 0;
+        socklen_t l = sizeof(err);
+        ::getsockopt(sock, SOL_SOCKET, SO_ERROR, &err, &l);
+        if (err) { chiudi("ESP rete non raggiungibile"); return; }
+        uint8_t k[16];
+        esp_fill_random(k, 16);
+        std::string req = "GET /ws HTTP/1.1\r\nHost: " + std::string(imp.host.c_str()) +
+                          "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " + b64(k, 16) +
+                          "\r\nSec-WebSocket-Version: 13\r\n\r\n";
+        if (::send(sock, req.data(), req.size(), 0) != (int)req.size()) { chiudi("richiesta non inviata"); return; }
+        ws = WS_HANDSHAKE;
+        da = ora;
+        rx.clear();
+      } else if (ora - da > CONNECT_TIMEOUT_MS) chiudi("ESP rete non raggiungibile");
+      return;
+    }
+    case WS_HANDSHAKE:
+    case WS_OPEN:
+      break;
+  }
+  char buf[1024];
+  for (int k = 0; k < 32; k++) {  // al massimo 32 KB per giro: lo schermo non si blocca
+    int n = ::recv(sock, buf, sizeof(buf), MSG_DONTWAIT);
+    if (n > 0) { rx.append(buf, n); ultimoRx = ora; continue; }
+    if (n == 0) { chiudi("chiuso dall'ESP rete"); return; }
+    if (errno != EAGAIN && errno != EWOULDBLOCK) { chiudi("errore di ricezione"); return; }
+    break;
+  }
+  if (ws == WS_HANDSHAKE) {
+    size_t fine = rx.find("\r\n\r\n");
+    if (fine == std::string::npos) { if (ora - da > CONNECT_TIMEOUT_MS) chiudi("nessuna risposta"); return; }
+    if (rx.compare(0, 12, "HTTP/1.1 101")) { chiudi("WebSocket rifiutato"); return; }
+    rx.erase(0, fine + 4);
+    ws = WS_OPEN;
+    ultimoRx = ultimoPing = ora;
+    JsonDocument d;
+    d["cmd"] = "auth";
+    d["pin"] = imp.pin;
+    d["session"] = false;
+    inviaJson(d);
+  }
+  leggiFrame();
+  if (ws != WS_OPEN) return;
+  if (ora - ultimoPing > PING_MS) { ultimoPing = ora; inviaFrame(0x9, "", 0); }
+  if (ora - ultimoRx > RX_TIMEOUT_MS) chiudi("l'ESP rete non risponde");
+}
+
+// perché il WiFi non si collega (dall'ultimo evento di scollegamento), per la seriale e lo schermo
+static volatile uint8_t wifiMotivo = 0;
+static const char* motivoTesto(uint8_t m) {
+  switch (m) {
+    case WIFI_REASON_AUTH_FAIL: case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT: case WIFI_REASON_HANDSHAKE_TIMEOUT:
+    case WIFI_REASON_MIC_FAILURE: return "password sbagliata?";
+    case WIFI_REASON_NO_AP_FOUND: return "rete non trovata";
+    case WIFI_REASON_ASSOC_FAIL: case WIFI_REASON_AUTH_EXPIRE: return "il router non risponde";
+    case WIFI_REASON_BEACON_TIMEOUT: return "segnale perso";
+    default: return nullptr;
+  }
+}
+
+// ============================================================
+void reteBegin() {
+  impCarica();
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);  // risposte più pronte al tocco
+  uint8_t mac[6];
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);  // dall'eFuse: WiFi.macAddress() qui dava ancora zeri
+  char nome[32];
+  snprintf(nome, sizeof(nome), "esp-now-home-hmi-%02x%02x", mac[4], mac[5]);
+  WiFi.setHostname(nome);
+  WiFi.onEvent([](arduino_event_id_t ev, arduino_event_info_t info) {
+    if (ev == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+      uint8_t m = info.wifi_sta_disconnected.reason;
+      if (m != wifiMotivo) Serial.printf("WiFi: non collegato, motivo %u %s\n", m, motivoTesto(m) ? motivoTesto(m) : "");
+      wifiMotivo = m;
+    } else if (ev == ARDUINO_EVENT_WIFI_STA_GOT_IP) wifiMotivo = 0;
+  });
+  if (imp.ssid.length()) { Serial.printf("WiFi: provo \"%s\"\n", imp.ssid.c_str()); WiFi.begin(imp.ssid.c_str(), imp.pass.c_str()); }
+  WiFi.setAutoReconnect(true);
+  MDNS.begin(nome);  // anche il servizio mDNS per cercare l'ESP rete
+  MDNS.addService("http", "tcp", 80);
+  configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org", "time.inrim.it");
+  Serial.printf("Pannello: %s.local\n", nome);
+  Serial.printf("Luce %d %%, a riposo %d %% dopo %d s\n", imp.luce, imp.luceRiposo, imp.riposoS);
+}
+
+void retePoll() {
+  static wl_status_t prima = WL_IDLE_STATUS;
+  wl_status_t s = WiFi.status();
+  if (s != prima) {
+    prima = s;
+    verStato++;
+    if (s == WL_CONNECTED) Serial.printf("WiFi: collegato, %s\n", WiFi.localIP().toString().c_str());
+  }
+  wsPoll();
+  devPoll();
+  // microfono del pannello al campanello: [1, id basso, id alto, 320 campioni] (20 ms), al massimo 8 per giro
+  if (parlo && ws == WS_OPEN && dentro) {
+    uint8_t f[3 + 640];
+    for (int k = 0; k < 8 && audioMicLeggi((int16_t*)(f + 3), 320) == 320; k++) {
+      f[0] = 1; f[1] = audioId & 0xFF; f[2] = audioId >> 8;
+      if (!inviaFrame(0x2, (const char*)f, sizeof(f))) break;
+    }
+  }
+}
+
+// chiamata con il campanello id (0 = riaggancia): si ascolta e, se c'è il microfono, si parla insieme
+void reteChiamata(uint16_t id) {
+  if (id == audioId) return;
+  if (audioId) { audioComandi(false); audioFerma(); audioId = 0; parlo = false; }
+  if (!id) return;
+  audioId = id;
+  parlo = audioHaMic();
+  audioAvvia();
+  audioComandi(true);
+}
+uint16_t reteChiamataId() { return audioId; }
+
+StatoRete reteStato() {
+  if (WiFi.status() != WL_CONNECTED) return R_NO_WIFI;
+  if (dentro) return R_COLLEGATO;
+  if (pinErrato) return R_PIN_ERRATO;
+  return ws == WS_IDLE ? R_WIFI : R_CERCO;
+}
+
+const char* reteStatoTesto() {
+  switch (reteStato()) {
+    case R_NO_WIFI: {
+      if (!imp.ssid.length()) return "WiFi da configurare";
+      const char* m = motivoTesto(wifiMotivo);
+      static char b[64];
+      if (!m) return "WiFi non collegato";
+      snprintf(b, sizeof(b), "WiFi non collegato: %s", m);
+      return b;
+    }
+    case R_WIFI: return imp.pin.length() ? "ESP rete non trovata" : "PIN da impostare";
+    case R_CERCO: return "Mi collego all'ESP rete...";
+    case R_PIN_ERRATO: return "PIN errato";
+    default: return "Collegato";
+  }
+}
+
+const std::vector<Nodo>& nodi() { return lista; }
+const Nodo* nodo(uint16_t id) {
+  for (auto& n : lista) if (n.id == id) return &n;
+  return nullptr;
+}
+const Meteo& meteo() { return met; }
+const Calendari& calendari() { return cals; }
+
+bool reteSet(uint16_t id, uint8_t ch, bool on) {
+  JsonDocument d;
+  d["cmd"] = "set";
+  d["id"] = id;
+  d["ch"] = ch;
+  d["on"] = on;
+  return inviaJson(d);
+}
+
+bool reteToggle(uint16_t id) {
+  JsonDocument d;
+  d["cmd"] = "toggle";
+  d["id"] = id;
+  d["ch"] = 0;
+  return inviaJson(d);
+}
+
+bool reteMuovi(uint16_t id, int pct) {
+  JsonDocument d;
+  d["cmd"] = "move";
+  d["id"] = id;
+  d["pct"] = pct;
+  return inviaJson(d);
+}
+
+bool reteFerma(uint16_t id) {
+  JsonDocument d;
+  d["cmd"] = "stop";
+  d["id"] = id;
+  return inviaJson(d);
+}
+
+bool reteTermoModo(uint16_t id, const char* modo) {
+  JsonDocument d;
+  d["cmd"] = "thermo";
+  d["id"] = id;
+  d["mode"] = modo;
+  return inviaJson(d);
+}
+
+bool reteSoglia(uint16_t id, float c) {
+  JsonDocument d;
+  d["cmd"] = "thermo";
+  d["id"] = id;
+  d["set"] = c;
+  return inviaJson(d);
+}
+
+std::string fotoUrl(const Nodo& n) {
+  if (n.tipo != NODE_CAMERA || n.ip.empty() || !n.online) return "";
+  return "http://" + n.ip + "/foto.jpg?k=" + n.camKey;
+}
+
+// ============================================================
+void wifiCerca() { WiFi.scanNetworks(true); }
+
+int wifiRisultati(std::vector<std::pair<String, int>>& reti) {
+  int n = WiFi.scanComplete();
+  if (n < 0) return n == WIFI_SCAN_RUNNING ? -1 : (WiFi.scanNetworks(true), -1);
+  reti.clear();
+  for (int i = 0; i < n; i++) {
+    String s = WiFi.SSID(i);
+    if (!s.length()) continue;
+    bool gia = false;
+    for (auto& r : reti) if (r.first == s) { gia = true; r.second = std::max(r.second, (int)WiFi.RSSI(i)); }
+    if (!gia) reti.push_back({s, WiFi.RSSI(i)});
+  }
+  std::sort(reti.begin(), reti.end(), [](auto& a, auto& b) { return a.second > b.second; });
+  WiFi.scanDelete();
+  return reti.size();
+}
+
+void wifiUsa(const String& ssid, const String& pass) {
+  imp.ssid = ssid;
+  imp.pass = pass;
+  impSalva();
+  // una ricerca delle reti ancora in corso fa fallire WiFi.begin(): la fermo
+  if (WiFi.scanComplete() == WIFI_SCAN_RUNNING) esp_wifi_scan_stop();
+  WiFi.scanDelete();
+  WiFi.disconnect();
+  wifiMotivo = 0;
+  Serial.printf("WiFi: provo \"%s\"\n", ssid.c_str());
+  WiFi.begin(ssid.c_str(), pass.c_str());
+  verStato++;
+}

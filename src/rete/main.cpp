@@ -14,6 +14,8 @@
 #include "web.h"
 #include "console.h"
 #include "casa.h"
+#include "meteo.h"
+#include "calendario.h"
 #include "auto_script.h"
 #include "alexa.h"
 #include "ventola.h"
@@ -45,12 +47,14 @@ void setup() {
   fanBegin();   // subito: pin della ventola in uno stato definito
   autoBegin();  // controlla subito se l'ultimo riavvio è stato un crash
   casaBegin();
+  meteoBegin();
   camextBegin();
   storicoBegin();  // l'evento "avvio" aspetta l'ora; la scheda la monta il suo task
   webBegin();   // prima: accende il WiFi, che serve anche come fonte di entropia per le chiavi
   coreBegin();
   mqttBegin();   // dopo webBegin: serve il MAC del WiFi; si collega quando c'è il WiFi
   scriptBegin();    // dopo webBegin (LittleFS)
+  calBegin();       // dopo webBegin (LittleFS)
   enableLoopWDT();  // un'automazione bloccata riavvia la scheda (5 s) invece di fermarla
   Serial.println("Scrivi 'help' per i comandi.");
 }
@@ -59,6 +63,8 @@ void loop() {
   corePoll();
   webPoll();
   casaPoll();
+  meteoPoll();
+  calPoll();
   autoPoll();
   scriptPoll();
   alexaPoll();

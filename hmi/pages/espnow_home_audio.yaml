@@ -1,0 +1,169 @@
+---
+# ESP-NOW Home sull'HMI: rispondere al campanello dal pannello (altoparlante + microfono).  OPZIONALE.
+#
+# Si include DOPO pages/espnow_home.yaml:
+#
+#   packages:
+#     espnow_home: !include { file: esphome-modular-lvgl-buttons/pages/espnow_home.yaml, vars: {...} }
+#     espnow_home_audio: !include
+#       file: esphome-modular-lvgl-buttons/pages/espnow_home_audio.yaml
+#       vars:
+#         enh_audio_bclk: GPIO1     # (opz.) piedini, vedi sotto
+#         enh_audio_lrclk: GPIO2
+#         enh_audio_dout: GPIO40
+#         enh_audio_din: GPIO41
+#         enh_audio_mic_gain: 4     # (opz.) guadagno del microfono del pannello, 1-64
+#
+# Come si usa: quando suonano si apre la telecamera del campanello (come senza audio) con due pulsanti in più:
+#   "Ascolta" (tocco = acceso/spento): si sente chi è alla porta;
+#   "Tieni per parlare" (tenere premuto): il microfono del pannello va al campanello, intanto l'altoparlante
+#   del pannello tace. Il campanello cancella l'eco, il pannello no: per questo qui si parla a turno.
+# Chiudendo la diretta l'audio si ferma. Si ascolta sempre l'ultimo campanello che ha suonato.
+#
+# =====================================================================================================
+# QUALE PANNELLO
+# =====================================================================================================
+# Il 4848S040 esiste in due versioni:
+#  a) con relè (1 o 3, morsettiera 230 V): i relè sono su GPIO40, GPIO2, GPIO1. Niente audio a bordo.
+#  b) SENZA relè, "V1.2" (foto dell'utente, 2026-12-07): al posto dei relè c'è l'amplificatore I2S NS4168
+#     (U4) con il connettore "Speak" (P7, 2 poli) per l'altoparlante; c'è anche il caricabatteria IP5306
+#     (connettore BAT). Sui piedini dei relè (40, 2, 1) passano i segnali dell'amplificatore, passando per
+#     le resistenze da 0 ohm accanto all'NS4168.
+#     Piedini dell'NS4168 secondo un forum (non ancora verificati con il tester): BCLK GPIO1, LRCLK GPIO2,
+#     DIN GPIO40. Se l'altoparlante tace o gracchia, scambiare enh_audio_bclk ed enh_audio_lrclk.
+# Questo file è pensato per la versione b). Sulla a) servirebbe un amplificatore esterno e i piedini dei
+# relè NON vanno usati.
+#
+# Sulla versione b) il file hardware/guition-esp32-s3-4848s040.yaml dichiara comunque i "relè" su 40, 2, 1:
+# vanno tolti (output internal_relay_1/2/3 e switch "Relay 1"), altrimenti ESPHome segnala i piedini doppi.
+# Se nel pacchetto espnow_home c'è enh_relay: switch_internal_relay_1, va tolto anche quello (il "relè"
+# era il filo dei dati dell'amplificatore).
+#
+# =====================================================================================================
+# ALTOPARLANTE (versione b): nessun filo da saldare
+# =====================================================================================================
+# Un altoparlante da 4-8 ohm, 2-3 W, sul connettore "Speak" (P7, 2 poli, passo piccolo: di solito
+# JST 1,25 mm; verificare). Piccolo e piatto ci sta nella scatola del pannello.
+#
+# =====================================================================================================
+# MICROFONO: modulo INMP441 (I2S, 3,3 V), da saldare
+# =====================================================================================================
+# A bordo non c'è. L'INMP441 usa lo stesso clock dell'amplificatore (BCLK e LRCLK in comune) e un filo dei
+# dati suo, su un piedino libero:
+#
+#   Pannello                                     INMP441
+#   -------------------------------------------  -------
+#   3V3 (piedino "V" del connettore H1 2x4)       VDD
+#   GND                                           GND, L/R  (L/R a GND = canale sinistro)
+#   BCLK  = GPIO1, lato NS4168 della resistenza   SCK
+#           da 0 ohm (o il piedino BCLK dell'NS4168)
+#   LRCLK = GPIO2, come sopra                     WS
+#   enh_audio_din (GPIO41)                        SD
+#
+# Quale piedino per i dati del microfono? Tutto il resto dell'S3 è occupato da display, touch, flash e PSRAM.
+#   GPIO41  va allo slot della microSD (non usata): piedino 7 della microSD (DAT0) secondo i forum, da
+#           verificare con il tester (continuità tra il piedino dello slot e il piedino 41 del modulo).
+#           Si salda un filo sottile sulla piazzola dello slot, oppure un adattatore microSD "a prolunga".
+#           Con un filo saldato lì la microSD non si usa più. Alternativa: GPIO42 (piedino 2, CS/DAT3).
+#   GPIO44  RX del connettore P1 (+5V TX RX GND) e di H1: oggi ci sono i fili dell'AHT10 (bus_b, 43/44).
+#           Usarlo vuol dire spostare l'AHT10 sul bus del touch (bus_a, 19/45: indirizzi diversi, AHT10 0x38,
+#           GT911 0x5D/0x14), ma il bus del touch non ha un connettore: altre saldature. Meglio GPIO41.
+#   Non usare 43/44 se servono per l'USB: passano anche dal convertitore CH340 (caricare via cavo e i log).
+#
+# Prova senza microfono: si può includere anche solo l'altoparlante (togliere `microphone:` e
+# `espnow_home: microphone:` qui sotto); "Tieni per parlare" allora resta nascosto. È il primo passo
+# consigliato: conferma i piedini dell'NS4168 senza saldare nulla.
+#
+# Pannello con i relè (laboratorio: relè 1 = caldaia): niente audio con questo file.
+
+i2s_audio:
+  - id: enh_i2s
+    i2s_bclk_pin: ${enh_audio_bclk | default('GPIO1')}
+    i2s_lrclk_pin: ${enh_audio_lrclk | default('GPIO2')}
+
+speaker:
+  - platform: i2s_audio
+    id: enh_spk
+    i2s_audio_id: enh_i2s
+    dac_type: external
+    i2s_dout_pin: ${enh_audio_dout | default('GPIO40')}
+    channel: mono
+    sample_rate: 16000
+    bits_per_sample: 16bit
+
+microphone:
+  - platform: i2s_audio
+    id: enh_mic
+    i2s_audio_id: enh_i2s
+    adc_type: external
+    i2s_din_pin: ${enh_audio_din | default('GPIO41')}
+    pdm: false
+    channel: left          # INMP441 con L/R a GND
+    sample_rate: 16000
+    bits_per_sample: 32bit # l'INMP441 manda 24 bit in parole da 32: il componente li riduce a 16
+
+espnow_home:
+  id: enh
+  speaker: enh_spk
+  microphone:
+    microphone: enh_mic
+    gain_factor: ${enh_audio_mic_gain | default(4)}
+
+interval:
+  # Pulsanti audio: visibili solo con la telecamera aperta dal campanello; la diretta chiusa ferma l'audio
+  - interval: 300ms
+    then:
+      - lambda: |-
+          auto *c = id(enh);
+          bool page = lv_scr_act() == id(camera_page)->obj;
+          bool ring = page && id(cam_from_idx) == 99 && c->ring_id() != 0 && c->is_connected();
+          if (!page && c->audio_active()) c->audio_stop();
+          lv_obj_set_hidden(id(enh_listen_btn), !(ring && c->has_speaker()));
+          lv_obj_set_hidden(id(enh_talk_btn), !(ring && c->has_microphone()));
+          lv_label_set_text(id(enh_listen_lbl), c->audio_listening() ? "In ascolto" : "Ascolta");
+          lv_obj_set_style_bg_color(id(enh_listen_btn),
+                                    lv_color_hex(c->audio_listening() ? 0xF28C28 : 0x0E7C86), 0);
+          lv_label_set_text(id(enh_talk_lbl), c->audio_talking() ? "Parla..." : "Tieni per parlare");
+          lv_obj_set_style_bg_color(id(enh_talk_btn),
+                                    lv_color_hex(c->audio_talking() ? 0xF28C28 : 0x0E7C86), 0);
+
+lvgl:
+  # nel livello sopra tutte le pagine (le pagine di pacchetti diversi non si uniscono): l'interval qui sopra
+  # li mostra solo sulla camera_page di telecamere.yaml aperta dal campanello
+  top_layer:
+    widgets:
+      - button:
+          id: enh_listen_btn
+          align: bottom_left
+          x: 8
+          y: -4
+          width: 150
+          height: 52
+          radius: 15
+          hidden: true
+          widgets:
+            - label:
+                id: enh_listen_lbl
+                align: center
+                text_color: $label_on_color
+                text: "Ascolta"
+          on_click:
+            - lambda: 'id(enh)->audio_listen(!id(enh)->audio_listening());'
+      - button:
+          id: enh_talk_btn
+          align: bottom_mid
+          y: -4
+          width: 160
+          height: 52
+          radius: 15
+          hidden: true
+          widgets:
+            - label:
+                id: enh_talk_lbl
+                align: center
+                text_color: $label_on_color
+                text: "Tieni per parlare"
+          on_press:
+            - lambda: 'id(enh)->audio_talk(true);'
+          on_release:
+            - lambda: 'id(enh)->audio_talk(false);'

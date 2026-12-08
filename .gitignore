@@ -37,3 +37,6 @@ case/ESP32-Cam tripod/
 # istruzioni personali (solo sul PC)
 docs/home-assistant-camera.md
 docs/home-assistant-camera.it.md
+
+# file del programma di stampa (slicer): solo sul PC
+case/**/*.gcode

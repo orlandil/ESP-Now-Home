@@ -14,7 +14,10 @@
 // {"cmd":"ring","id":7}: prova, come se avessero premuto il pulsante del campanello 7.
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
 // ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}
-// (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Aggiornamenti: {"evt":"ota","ota":{...}} (vedi otaStatusJson()).
+// (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Previsioni del tempo: {"evt":"meteo","meteo":{...}}
+// (anche nella fotografia iniziale, vedi meteoJson() in meteo.h). Calendari: {"evt":"calendario","calendario":{...}} (anche
+// nella fotografia iniziale, vedi calJson() in calendario.h); comandi {"cmd":"calendario","id","nome","colore","url"}
+// (uno per volta), {"cmd":"calendario_del","id"} e {"cmd":"calendario_aggiorna"}; il file .ics di un calendario si carica con POST /calendario/file?id=<id>. Aggiornamenti: {"evt":"ota","ota":{...}} (vedi otaStatusJson()).
 // {"cmd":"info"} -> {"evt":"info","wifi":..,"casa":..,"fan":..,"mqtt":..,"sd":..} solo a chi lo chiede: la pagina lo manda
 // ogni 5 s con le impostazioni aperte ("info":true nello snapshot = comando disponibile).
 // {"cmd":"auth","pin":"...","session":false}: accesso senza creare un token (HMI, che ha il PIN nella sua configurazione).
@@ -29,6 +32,8 @@
 //   -> {"cmd":"dev_state","mask":1,"channels":1,"powerOn":2}        stato dei relè (dopo ogni cambio)
 //   -> {"cmd":"dev_state","motion":1}                               telecamera: 1 movimento, 0 fermo, -1 rilevamento spento
 //   -> {"cmd":"dev_state","ring":1}                                 campanello: hanno premuto il pulsante
+//   -> {"cmd":"dev_state","meas":[{"k":1,"c":1,"v":2190},..]}       sensori (NODE_SENSORS, es. AHT10 del pannello HMI):
+//      k = MeasKind, c = SensorChip, v = valore nell'unità di MeasKind (protocol.h)
 //   -> {"cmd":"dev_hb","rssi":-60}                                  ogni 60 s (offline dopo 3 mancati)
 //   <- {"evt":"dev_audio","listen":true,"talk":false}               campanello: qualcuno ascolta / parla
 //
@@ -70,6 +75,8 @@
 #include "espnow_link.h"  // macStr()
 #include "ota.h"
 #include "casa.h"
+#include "meteo.h"
+#include "calendario.h"
 #include "riavvio.h"
 #include "auto_script.h"
 #include "alexa.h"
@@ -342,6 +349,8 @@ static void sendSnapshot(uint32_t client) {
   mqttJson(d["mqtt"].to<JsonObject>());
   camextJson(d["extcams"].to<JsonArray>());
   storicoJson(d["sd"].to<JsonObject>());
+  meteoJson(d["meteo"].to<JsonObject>());
+  calJson(d["calendario"].to<JsonObject>());
   d["info"] = true;
   sendTo(client, d);
 }
@@ -489,6 +498,22 @@ void uiCasa() {
   JsonObject casa = d["casa"].to<JsonObject>();
   casaJson(casa);
   casa["auto"] = autoEnabled();
+  broadcast(d);
+}
+
+void uiMeteo() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "meteo";
+  meteoJson(d["meteo"].to<JsonObject>());
+  broadcast(d);
+}
+
+void uiCalendario() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "calendario";
+  calJson(d["calendario"].to<JsonObject>());
   broadcast(d);
 }
 
@@ -718,6 +743,17 @@ static void handleDevCmd(uint32_t client, const char* cmd, JsonDocument& d) {
   if (i < 0) { wdev[k].id = 0; sendDevStatus(client, 0); return; }  // rimosso nel frattempo
   if (!strcmp(cmd, "dev_state") && d["ring"].is<int>()) {
     if (d["ring"].as<int>()) wifiDevRing(i);
+  } else if (!strcmp(cmd, "dev_state") && d["meas"].is<JsonArrayConst>()) {
+    SensorsState s = {};
+    for (JsonObjectConst m : d["meas"].as<JsonArrayConst>()) {
+      if (s.count >= MAX_MEASURES) break;
+      s.m[s.count].kind = m["k"] | 0;
+      s.m[s.count].chip = m["c"] | 0;
+      s.m[s.count].value = m["v"] | 0;
+      s.count++;
+    }
+    s.batt_mV = d["batt"] | 0;
+    wifiDevSensors(i, s);
   } else if (!strcmp(cmd, "dev_state") && d["motion"].is<int>()) {
     wifiDevMotion(i, d["motion"].as<int>());
   } else if (!strcmp(cmd, "dev_state")) {
@@ -964,6 +1000,18 @@ static void handleCmd(uint32_t client, const char* text) {
   } else if (!strcmp(cmd, "extcam_del")) {
     if (camextDel(d["id"] | 0)) msgTo(client, false, "Telecamera tolta");
     else msgTo(client, true, "Telecamera non trovata");
+  } else if (!strcmp(cmd, "calendario")) {       // una fonte {id (0 = nuova), nome, colore, url}
+    String err;
+    if (calSalva(d.as<JsonObjectConst>(), err)) { msgTo(client, false, "Calendario salvato"); uiCalendario(); }
+    else msgTo(client, true, err.c_str());
+  } else if (!strcmp(cmd, "calendario_del")) {
+    calTogli(d["id"] | 0);
+    msgTo(client, false, "Calendario tolto");
+    uiCalendario();
+  } else if (!strcmp(cmd, "_lungo")) {          // messo in coda al posto di un comando oltre WS_MSG_MAX
+    msgTo(client, true, "Comando troppo lungo");
+  } else if (!strcmp(cmd, "calendario_aggiorna")) {
+    calAggiorna();
   } else if (!strcmp(cmd, "ota_abort")) {
     otaAbort("annullato");
   } else {
@@ -983,11 +1031,14 @@ static void onWsEvent(AsyncWebSocket*, AsyncWebSocketClient* c, AwsEventType typ
     if (!info->final || info->index != 0 || info->len != len) { if (info->opcode == WS_BINARY || info->message_opcode == WS_BINARY) audioScarti++; return; }
     if (info->opcode == WS_BINARY) { audioRelay(c->id(), data, len); return; }   // audio del campanello
     if (info->opcode != WS_TEXT) return;
-    if (len >= WS_MSG_MAX) return;
     WsMsg m;
     m.client = c->id();
+    if (len >= WS_MSG_MAX) {  // prima si perdeva senza dirlo
+      len = strlcpy(m.text, "{\"cmd\":\"_lungo\"}", sizeof(m.text));
+      data = (uint8_t*)m.text;
+    }
     m.len = len;
-    memcpy(m.text, data, len);
+    memmove(m.text, data, len);
     m.text[len] = 0;
     xQueueSend(wsQueue, &m, 0);  // coda piena: il messaggio si perde
   }
@@ -1017,6 +1068,25 @@ static bool upStalled() { return up.req && (int32_t)(millis() - up.lastData) > O
 // passaggio al task di loop
 static volatile bool startPending = false;
 static String fsKeep;  // script delle automazioni durante l'aggiornamento della pagina
+// file dei calendari caricati, tenuti in PSRAM durante l'aggiornamento della pagina
+struct FsFile { char path[20]; uint8_t* dati; size_t len; };
+static FsFile fsFiles[CAL_MAX_FONTI];
+static int fsNFiles = 0;
+static void fsTieni(const char* p) {
+  if (fsNFiles >= CAL_MAX_FONTI) return;
+  File f = LittleFS.open(p, "r");
+  if (!f) return;
+  FsFile& k = fsFiles[fsNFiles];
+  k.len = f.size();
+  k.dati = (uint8_t*)ps_malloc(k.len ? k.len : 1);
+  if (k.dati && f.read(k.dati, k.len) == k.len) { strlcpy(k.path, p, sizeof(k.path)); fsNFiles++; }
+  else free(k.dati);
+  f.close();
+}
+static void fsLibera() {
+  for (int i = 0; i < fsNFiles; i++) free(fsFiles[i].dati);
+  fsNFiles = 0;
+}
 static OtaTarget startTarget;
 static int startIdx;
 static uint8_t* startBuf;
@@ -1085,6 +1155,8 @@ static void otaBegin(AsyncWebServerRequest* req, size_t total, const uint8_t* fi
     } else {
       // lo script delle automazioni sta nella stessa partizione: si tiene da parte e si rimette dopo
       fsKeep = LittleFS.exists(SCRIPT_PATH) ? scriptSource() : String();
+      fsLibera();
+      calFileDaTenere(fsTieni);
       LittleFS.end();  // si riscrive la sua partizione; dopo si riavvia
     }
     if (!Update.begin(total, t == OTA_RETE ? U_FLASH : U_SPIFFS)) {
@@ -1143,12 +1215,19 @@ static void onOtaBody(AsyncWebServerRequest* req, uint8_t* data, size_t len, siz
       upClose(err);
       return;
     }
-    if (up.target == OTA_FS && fsKeep.length() && LittleFS.begin(false)) {
-      File f = LittleFS.open(SCRIPT_PATH, "w");
-      if (f) { f.print(fsKeep); f.close(); }
+    if (up.target == OTA_FS && (fsKeep.length() || fsNFiles) && LittleFS.begin(false)) {
+      if (fsKeep.length()) {
+        File f = LittleFS.open(SCRIPT_PATH, "w");
+        if (f) { f.print(fsKeep); f.close(); }
+      }
+      for (int i = 0; i < fsNFiles; i++) {
+        File f = LittleFS.open(fsFiles[i].path, "w");
+        if (f) { f.write(fsFiles[i].dati, fsFiles[i].len); f.close(); }
+      }
       LittleFS.end();
     }
     fsKeep = "";
+    fsLibera();
     snprintf(err, sizeof(err), "%s aggiornata: riavvio tra 2 secondi",
              up.target == OTA_RETE ? "ESP rete" : "Pagina web");
     reqFail(req, 200, err);
@@ -1234,6 +1313,45 @@ static void onAutoPost(AsyncWebServerRequest* req) {
   String s;
   serializeJson(d, s);
   req->send(b ? 200 : 401, "application/json", s);
+}
+
+// ============================================================
+// Calendari: file .ics caricato dalla pagina (POST /calendario/file?id=<id>, corpo = file)
+// ============================================================
+static void onCalBody(AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t index, size_t total) {
+  if (index == 0) {
+    if (!httpAuth(req)) return;  // _tempObject vuoto: risposta 401
+    if (total > CAL_MAX_FILE) { req->_tempObject = nullptr; return; }
+    AutoBody* b = (AutoBody*)ps_malloc(sizeof(AutoBody) + total + 1);
+    if (!b) return;
+    b->code = 200;
+    b->len = total;
+    b->text[total] = 0;
+    req->_tempObject = b;
+  }
+  AutoBody* b = (AutoBody*)req->_tempObject;
+  if (b && index + len <= b->len) memcpy(b->text + index, data, len);
+}
+
+static void onCalPost(AsyncWebServerRequest* req) {
+  AutoBody* b = (AutoBody*)req->_tempObject;
+  JsonDocument d;
+  String errore;
+  int code = 200;
+  if (!httpAuth(req)) { code = 401; errore = "PIN o accesso non valido"; }
+  else if (!b) { code = 413; errore = "File troppo grande (al massimo 256 KB)"; }
+  else {
+    int id = req->hasParam("id") ? req->getParam("id")->value().toInt() : 0;
+    if (id < 1 || id > 255 || !calSalvaFile(id, (const uint8_t*)b->text, b->len, errore)) {
+      code = 400;
+      if (!errore.length()) errore = "Calendario sconosciuto";
+    }
+  }
+  d["ok"] = code == 200;
+  if (errore.length()) d["errore"] = errore;
+  String s;
+  serializeJson(d, s);
+  req->send(code, "application/json", s);
 }
 
 static void onOtaStatus(AsyncWebServerRequest* req) {
@@ -1344,6 +1462,7 @@ void webBegin() {
   server.on("/auto", HTTP_GET, onAutoGet);
   server.on("/auto", HTTP_POST, onAutoPost, nullptr, onAutoBody);
   server.on("/storico/file", HTTP_GET, onStoricoFile);
+  server.on("/calendario/file", HTTP_POST, onCalPost, nullptr, onCalBody);
   server.on("/ota/status", HTTP_GET, onOtaStatus);
   server.on("/ota/devices", HTTP_GET, onOtaDevices);
   server.on("/ota", HTTP_POST, onOtaRequest, nullptr, onOtaBody);

@@ -14,6 +14,7 @@ void casaPoll();
 
 bool casaOraValida();                 // false finché l'NTP non ha risposto
 bool casaHaPosizione();
+bool casaPosizione(float& lat, float& lon);  // false se non è impostata
 int  casaMinuti();                    // minuti dalla mezzanotte (ora locale), -1 se l'ora non è valida
 int  casaAlba();                      // minuti dalla mezzanotte, -1 se non disponibile (o il sole non sorge)
 int  casaTramonto();

@@ -146,7 +146,7 @@ console stay in Italian.
   off.
 - Fixed address http://esp-now-home.local (mDNS). Single page `data/index.html` (LittleFS, no external libraries).
 - No confirm()/alert() in the page: the mini-browsers of captive portals block them silently.
-- Settings in 4 groups (2026-12-03, approved by the user): Generali (language, home, PIN, log out), Rete (WiFi),
+- Settings in 4 groups (2026-12-03, approved by the user): Generali (language, theme, home, PIN, log out), Rete (WiFi),
   Collegamenti (Alexa, MQTT, other cameras), Sistema (fan, history, firmware). `setGo(g)`, g = gen/rete/coll/sis; from
   700 px list on the left and group on the right, on the phone list → group → ‹ (the back key too). `renderSum()` writes
   the summary under each name. Notices open their group (`data-act="settings" data-g="..."`). WiFi form only when not
@@ -312,6 +312,8 @@ console stay in Italian.
 - Local compile test: ESPHome 2026.11.1 in a temporary venv, fake secrets. The user compiles from HA.
   Since 2026-12-05 there is an ESPHome 2026.11.2 venv in `~/.local/share/esphome-venv`: copy of `riferimenti/` + the
   `hmi/` files + the package included in hmi-sala.yaml, compiled in the temporary folder.
+  **Not in /tmp** (2026-12-07): /tmp is a 3.6 GB tmpfs in RAM, two ESPHome builds there filled it ("Quota disco
+  superata") and caused the compiler crashes; build in `~/.cache/enh-prove/` with `IDF_PY_BUILD_JOBS=4`.
 
 ### Doorbell (2026-12-05, requested by the user; first part: HMI)
 - The video doorbell of `../Campanello_Smart_13_ESPHome` (S3-CAM N16R8 on the ES8388 audio expansion, working with
@@ -327,6 +329,35 @@ console stay in Italian.
   without IP/key: the page with "Telecamera del campanello non raggiungibile"). Var `enh_ring` (default true).
   Needs telecamere.yaml and backlight_time.yaml (already in both panels). No chime: the Guition has no speaker.
   **Tested by the user on 2026-12-05 on both panels** (recompiled from HA, test with `{"cmd":"ring","id":5}`): works.
+- HMI live-view timeout (2026-12-07, requested by the user: it stayed open too long): interval in the package,
+  `enh_ring_timeout` (60 s, opened by the doorbell) / `enh_cam_timeout` (120 s, from the slots), the count restarts
+  while audio is on; telecamere.yaml's 5 min cam_timeout stays as the upper limit.
+- **HMI with audio** (2026-12-07, requested by the user: prepared, hardware not fitted yet): optional package
+  `hmi/pages/espnow_home_audio.yaml` (wiring in the comments) + `speaker`/`microphone` options of the component
+  (defines USE_ESPNOW_HOME_SPEAKER / _MIC). MAX98357A + INMP441 on one I2S bus (shared BCLK/LRCLK): **half duplex**
+  (the HMI has no AEC: the speaker is stopped while talking, it restarts 300 ms after the microphone stops). Frames
+  as the page; speaker with a 100 ms reserve and gain 4 with a limiter; microphone → stream buffer → 320-sample
+  frames from loop(). Buttons in the `top_layer` (LVGL pages from different packages are not merged by id), shown
+  only with the camera_page opened by the doorbell (cam_from_idx 99); closing the live view stops the audio. Pins:
+  from the user's photo (2026-12-07) their panel is the **version without relays** ("V1.2"): on the relay pins there is
+  an **NS4168 I2S amplifier already fitted** (U4) with a 2-pin "Speak" connector (P7), plus an IP5306 battery
+  charger (BAT connector); no microphone. Speaker defaults BCLK 1, LRCLK 2, DOUT 40 (forum pins, to be confirmed:
+  speaker-only first); INMP441 microphone with SCK/WS soldered on the 0 Ω resistors next to the NS4168 and SD on
+  GPIO41 (microSD slot, DAT0 per the forums, to be checked with a meter). On this version the hardware file's
+  internal_relay_1/2/3 and "Relay 1" switch must be removed (and enh_relay: the "relay" was the amplifier's data
+  line). The component now AUTO_LOADs `switch` (without any switch in the config it did not build). Built locally
+  (ESPHome 2026.11.2, copy without relays, with audio and without); not tested on the panel.
+- **Xiaozhi Ball V2 as an intercom** (2026-12-07, the user's idea: it already has a microphone, an ES8311 speaker and a
+  round 240x240 screen): it stays ESPHome with HA's voice assistant; package `hmi/pages/espnow_home_ball.yaml` + sound
+  `hmi/sounds/dindon.wav` (the doorbell's own ding-dong, 16 kHz WAV). ESPHome mixer: `enh_media_spk` (assistant) and
+  `enh_call_spk` (doorbell) on i2s_audio_speaker; microphone = MicrophoneSource of i2s_mics. Call `enh_call` 0/1
+  ringing/2 answered: ding-dong, orange LED, doorbell photo every 10 s (online_image 240x180, the user's choice), tap
+  = answer/hang up, finger ≥ 0.4 s = talk (half duplex; microphone unmuted only while talking), timeout 60 s
+  unanswered / 180 s without talking, wake word paused. Hooks in the user's file (copy in riferimenti/xiaozhi/, not in
+  git: it has IPs and names): announcement_pipeline → enh_media_spk, `speaker.is_playing: i2s_audio_speaker` (with 3
+  speakers the id is required), draw_display / start_wake_word / tap_action become dispatchers (the originals with
+  the `_assistente` suffix), long press and screen_wake respect the call, enh_ring_page page in the display. Lists
+  merge with `!extend` (media_player files), pages do not.
 - **`campanello` firmware** (2026-12-07, the user's choice: inside esp-now-home; the ESPHome project stays
   suspended, untouched): environment `campanello` = `src/camera/` + `src/campanello/campanello.cpp`, -DCAMPANELLO.
   Role "campanello" (identity card and OTA check: camera and doorbell do not swap firmware), mDNS
@@ -376,6 +407,87 @@ console stay in Italian.
   history/automations/MQTT, manual chapter.
 - Note (2026-12-07): one link failed with "bad_cast.o (.debug_frame) is too large" with the swap almost full; run
   again, it built. A transient memory error, not the code.
+
+### Weather and an HMI without Home Assistant (2026-12-08, requested by the user)
+- **Weather** (`src/rete/meteo.*`, the user's choice: Open-Meteo downloaded by the ESP rete): "meteo" task (core 0,
+  8 KB) with esp_http_client over HTTPS (`esp_crt_bundle_attach`, the bundle is already in the libraries) to
+  api.open-meteo.com with the home location: current temperature_2m/weather_code/is_day, daily weather_code/max/min/
+  precipitation_probability_max, 3 days, timezone=auto. Every hour, at once at start-up (it waits for WiFi, valid time
+  and location), again when the location changes (meteoAggiorna()); error → retry after 5 min keeping the data. WMO
+  codes → Home Assistant conditions (sunny, clear-night, partlycloudy, cloudy, fog, rainy, pouring, snowy-rainy, snowy,
+  lightning-rainy, exceptional). Event `meteo` {ok, ora, errore, attuale{temp,cond,codice}, giorni[{data,cond,codice,
+  min,max,pioggia}], testo "cond;min;max|…" like the old sensor.hmi_meteo}, also in the snapshot; console `meteo
+  [aggiorna]`. Page: strip above the rooms (emoji, now + 3 days, 💧 from 30 %), errors translated in SRV;
+  tools/screenshot.py has example data. Request tested from the PC with generic coordinates (749 bytes).
+- **HMI without Home Assistant**: the user chose a **new C++ firmware in PlatformIO** (LVGL) for the Guition
+  4848S040, not ESPHome without api. To do. Today the HMI takes from HA: api (start-up page waiting for it), time,
+  slots of the Dispositivi page (sensor.hmi_2xx_slot_stati + entity lists), homeassistant.toggle, outdoor temperature,
+  weather (sensor.hmi_meteo), calendar (sensor.hmi_calendario, attributes mese/calendari/eventi).
+  **Written** (2026-12-08): environment `hmi` = `src/hmi/` (LVGL 9.2 with lv_conf.h there, TinyTTF Nunito + MDI icons
+  in font_data.h made by tools/hmi_font.py). schermo.* (ST7701S over 9-bit bit-bang SPI CS 39/SCK 48/SDA 47, RGB
+  esp_lcd 12 MHz with bounce buffer, GT911 on 19/45, backlight GPIO38), rete.* (WiFi + settings in NVS "hmi" written
+  only on change, WebSocket client like the ESPHome component, mDNS of the ESP rete, NTP), foto.* (camera photo every
+  2 s, esp_jpeg in a task), ui.* (home with clock, weather, agenda today/tomorrow, room tiles: tap = toggle, long
+  press = thermostat/motor detail; rest screen, calendar, photo, settings, WiFi; doorbell opens the photo). OTA:
+  `POST /api/ota` with X-Pin (role "hmi"), `pio run -e hmi -t ota --upload-port <IP>` (or ENH_HMI_HOST). Builds;
+  screens checked with a PC simulator. **Flashed over USB on 2026-12-08** (CH340, /dev/ttyUSB0; ESPHome flash backed
+  up first in riferimenti/backup-hmi/, restorable with esptool write-flash 0): starts, GT911 at 0x5D. First start =
+  WiFi screen, then PIN (it connects like a browser, it is not paired as a node). LV_USE_LOG 0: tiny_ttf logs
+  "cache not allocated" for every glyph missing from a font before the fallback (harmless, but it floods the serial).
+  Panel mounted upside down: `SCHERMO_180` → esp_lcd_panel_mirror(true, true) for the image and
+  x/y = 479 − x/y for the touch (checked by the user). WiFi: disconnect reason on the serial and on screen, a running
+  scan stopped before WiFi.begin(). Connected to WiFi and to the ESP rete on 2026-12-08.
+  **LVGL memory in PSRAM** (`src/hmi/lv_mem_psram.c`, LV_STDLIB_CUSTOM): with the CLIB malloc LVGL filled the internal
+  RAM while scrolling the settings, WiFi dropped and mDNS's ESP_LOG aborted in lock_init (malloc failed). Now ~128 KB
+  internal free; `Memoria:` line on the serial every minute.
+  Backlight GPIO38 at **100 Hz** like ESPHome (at 5 kHz the driver did not follow: only 100 % worked), curve with a
+  visible minimum from 1 %; the rest-brightness slider previews at ≥ 10 % only while held (RELEASED/PRESS_LOST save and
+  restore). Version = first 8 hex of the ELF SHA256 (`firmware` in GET /, settings screen): __DATE__ changed only
+  when main.cpp was recompiled. OTA over WiFi tested: `pio run -e hmi -t ota --upload-port <IP>` (~30 s).
+  OTA screen (otaPct): the RGB panel loses sync whenever the flash is written (the PSRAM framebuffer cannot be read:
+  shifted, striped image, seen in the user's video; esp_lcd_rgb_panel_restart() after each write did not help). So the
+  .bin is first received **whole in PSRAM** (clean progress screen), then "Installo..." (OTA_INSTALLO), backlight off
+  (`schermoSpegni()`), flash written, restart. schermoRiallinea() stays once a second (NVS writes). The ESP rete now
+  treats a WiFi device with a known MAC but a different type as new (this panel was registered as the ESPHome relay
+  "TEST_RELÈ_HMI_LAB": Aggiungi found nothing); paired by the user on 2026-12-08.
+  Panel sensor (`sensore.*`, 2026-12-08, the user's request): AHT10 on GPIO43/44 like the HA panels (offset −2 °C,
+  every 30 s); the serial stops when it answers (`-DSENSORE_PANNELLO=0` to keep it); default "Temperatura di casa"
+  of the rest screen (ID_PANNELLO 0xFFFF); also in GET / (temp, hum). **The panel is a WiFi device**: dev_hello type
+  NODE_SENSORS (paired from the page's Aggiungi, recognised by MAC, access with the PIN), `dev_state {"meas":[{k,c,v}]}`
+  → `wifiDevSensors()` (same path as the ESP-NOW STATE: page, history, automations, MQTT), every 0.3 °C / 2 % / 5 min,
+  dev_hb 60 s. Rest screen: logo-scuro bottom right (tools/hmi_logo.py → logo_data.h, 200 px ARGB8888).
+  **Doorbell audio** (`audio.*`, 2026-12-08): "Ascolta"/"Rispondi" → "Riaggancia" on the photo opened by the ring,
+  listen + talk together (no walkie-talkie: esp-sr AEC like the doorbell, block from aec_get_chunksize, ECO_RITARDO_MS
+  91 to be measured on the panel). I2S 32-bit stereo 16 kHz, NS4168 BCLK 1 / LRCLK 2 / DOUT 40 (forum pins, to be
+  confirmed), INMP441 with `-DAUDIO_PIN_MIC=41` (not fitted: listening only); engine task on core 0 only during a
+  call; WebSocket binary frames like the page; call max 3 min. Built with and without microphone; not yet heard.
+- Page theme (2026-12-08, requested by the user): Settings → General → Tema = Automatico/Chiaro/Scuro, localStorage
+  "tema", `data-tema` on <html> set by a script in <head> (no flash of the wrong theme), theme-color metas follow.
+- **Calendars** (`src/rete/calendario.*`, 2026-12-08; the user's choices: the iCloud calendars "Condiviso" and
+  "iCloud" through their **public link**, "Compleanni" (HA local calendar, `.storage/local_calendar.compleanni.ics`)
+  by **uploading the .ics to the ESP rete**). Sources (max 6, NVS "cal" key "fonti" JSON, written only when it
+  changes): https/webcal link or LittleFS file `/cal<id>.ics` (max 256 KB, kept in PSRAM during otafs: fsTieni/fsLibera
+  in web.cpp). Task "calendario" (core 0, 8 KB) every 15 min, at every change and when the month changes: streaming
+  iCalendar reader (folded lines, VEVENT/VALARM, DTSTART/DTEND/DURATION, all-day / TZID read as home time / Z, RRULE
+  DAILY/WEEKLY/MONTHLY/YEARLY with INTERVAL/COUNT/UNTIL/BYDAY also -1FR/BYMONTHDAY/BYMONTH, EXDATE, RECURRENCE-ID,
+  CANCELLED), current month only (max 400 occurrences in PSRAM, 80 output lines). Output like the old
+  sensor.hmi_calendario: mese "AAAA-MM", calendari "Name;#col|…", eventi "cal|d0|d1|time|title|place". WS event
+  `calendario` (also in the snapshot), commands `calendario {id,nome,colore,url}` (one at a time: WebSocket commands are 400 bytes at most; beyond that it now answers "Comando troppo lungo" instead of dropping it silently) / `calendario_del {id}` / `calendario_aggiorna`, POST
+  `/calendario/file?id=`, console `calendario [aggiorna]`. Home of the page (2026-12-08, requested by the user): strip `#agenda` under the weather (today + next 6 days, max 6
+  rows), tap → month dialog `#meseDlg` (dots per calendar colour, tap a day = its events); from 860 px the month is always
+  beside the list (tap a day = its events in the list, `agSel`), from 1180 px weather + agenda in `<aside id="lato">`
+  as a 340 px right column (the user's request); tested with the simulated
+  ESP rete and on the real one. Settings page: Settings → Connections → Calendars (the file of a new
+  calendar is sent as soon as the event brings its id). Reader tested on the PC with the birthdays file and test
+  cases (weekly with EXDATE, moved occurrence, last Friday, multi-day, cancelled): correct. Page tested with the
+  simulated ESP rete. **Uploaded to the ESP rete on 2026-12-08** with the user's 3 calendars (links in NVS, never in
+the repository): December 10 events, same dates and times as recurring_ical_events (Python); on the PC the same for
+every month of 2026-2027 of the 3 files.
+- **ArduinoJson 7.4 pitfall** (found on 2026-12-08): `j["x"] = s.field` with `field` a `char[N]` reached through a
+  `const` reference is taken as a literal: only the pointer is kept (and length N−1). With local data or data shared
+  between tasks → garbage in the JSON (the weather's 3 days made the snapshot invalid UTF-8). Use
+  `(const char*)s.field` (copied). nodeJson with `const Node&` is fine only because nodes are global and change in
+  the same task.
 
 ### Automations and home (phase 6, first part)
 - The user's choice: automations **written in C++** (free calculations, e.g. the difference between two sensors), not

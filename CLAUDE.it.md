@@ -142,7 +142,7 @@ HMI e console seriale restano in italiano.
   ogni 2 min se nessuno è collegato. Dopo il collegamento la rete di configurazione resta 2 min, poi si spegne.
 - Indirizzo fisso http://esp-now-home.local (mDNS). Pagina unica `data/index.html` (LittleFS, niente librerie esterne).
 - Niente confirm()/alert() nella pagina: i mini-browser dei portali captive li bloccano in silenzio.
-- Impostazioni in 4 gruppi (2026-12-03, approvato dall'utente): Generali (lingua, casa, PIN, esci), Rete (WiFi),
+- Impostazioni in 4 gruppi (2026-12-03, approvato dall'utente): Generali (lingua, tema, casa, PIN, esci), Rete (WiFi),
   Collegamenti (Alexa, MQTT, altre telecamere), Sistema (ventola, storico, firmware). `setGo(g)`, g = gen/rete/coll/sis;
   da 700 px elenco a sinistra e gruppo a destra, sul telefono elenco → gruppo → ‹ (anche il tasto indietro).
   `renderSum()` scrive il riassunto sotto ogni nome. Gli avvisi aprono il loro gruppo (`data-act="settings"
@@ -305,6 +305,8 @@ HMI e console seriale restano in italiano.
 - Prova di compilazione locale: ESPHome 2026.11.1 in un venv temporaneo, secrets finti. L'utente compila da HA.
   Dal 2026-12-05 c'è il venv di ESPHome 2026.11.2 in `~/.local/share/esphome-venv`: copia di `riferimenti/` + file di
   `hmi/` + pacchetto incluso in hmi-sala.yaml, compilata nella cartella temporanea.
+  **Non in /tmp** (2026-12-07): /tmp è un tmpfs da 3,6 GB in RAM, due build ESPHome lì l'hanno riempito ("Quota disco
+  superata") e causavano i crash del compilatore; compilare in `~/.cache/enh-prove/` con `IDF_PY_BUILD_JOBS=4`.
 
 ### Campanello (2026-12-05, richiesto dall'utente; prima parte: HMI)
 - Il videocitofono di `../Campanello_Smart_13_ESPHome` (S3-CAM N16R8 sull'espansione audio ES8388, funziona con
@@ -320,6 +322,35 @@ HMI e console seriale restano in italiano.
   Richiede telecamere.yaml e backlight_time.yaml (già in entrambi i pannelli). Niente suoneria: il Guition non ha
   altoparlante. **Provato dall'utente il 2026-12-05 su entrambi i pannelli** (ricompilati da HA, prova con
   `{"cmd":"ring","id":5}`): funziona.
+- HMI, timeout della diretta (2026-12-07, richiesto dall'utente: restava aperta troppo): interval nel pacchetto,
+  `enh_ring_timeout` (60 s, diretta aperta dal campanello) / `enh_cam_timeout` (120 s, dagli slot), il conto riparte
+  mentre c'è audio; il cam_timeout di 5 min di telecamere.yaml resta come limite massimo.
+- **HMI con audio** (2026-12-07, richiesto dall'utente: predisposto, hardware non ancora montato): pacchetto
+  facoltativo `hmi/pages/espnow_home_audio.yaml` (collegamenti nei commenti) + opzioni `speaker`/`microphone` del
+  componente (define USE_ESPNOW_HOME_SPEAKER / _MIC). MAX98357A + INMP441 su un solo bus I2S (BCLK/LRCLK in comune):
+  **a turno** (l'HMI non ha AEC: mentre si parla l'altoparlante è fermo, riparte 300 ms dopo lo stop del
+  microfono). Frame come la pagina; altoparlante con 100 ms di riserva e guadagno 4 con limitatore; microfono →
+  stream buffer → frame da 320 campioni dal loop(). Pulsanti nel `top_layer` (le pagine LVGL di pacchetti diversi
+  non si uniscono per id), visibili solo con la camera_page aperta dal campanello (cam_from_idx 99); chiusa la
+  diretta l'audio si ferma. Piedini: dalla foto dell'utente (2026-12-07) il suo pannello è la **versione senza relè** ("V1.2"): sui
+  piedini dei relè c'è un **amplificatore I2S NS4168 già montato** (U4) con il connettore "Speak" (P7, 2 poli), più
+  il caricabatteria IP5306 (connettore BAT); microfono no. Altoparlante di default BCLK 1, LRCLK 2, DOUT 40 (piedini
+  da forum, da confermare: prima solo altoparlante); microfono INMP441 con SCK/WS saldati sulle resistenze da 0 ohm
+  accanto all'NS4168 e SD su GPIO41 (slot microSD, DAT0 secondo i forum, da verificare col tester). Su questa
+  versione vanno tolti dal file hardware internal_relay_1/2/3 e lo switch "Relay 1" (ed enh_relay: il "relè" era il
+  filo dei dati dell'amplificatore). Il componente ora fa AUTO_LOAD di `switch` (senza nessuno switch non compilava).
+  Compilato in locale (ESPHome 2026.11.2, copia senza relè, con e senza audio); non provato sul pannello.
+- **Xiaozhi Ball V2 come citofono** (2026-12-07, proposto dall'utente: ha già microfono, altoparlante ES8311 e schermo
+  rotondo 240x240): resta ESPHome con l'assistente vocale di HA; pacchetto `hmi/pages/espnow_home_ball.yaml` + suono
+  `hmi/sounds/dindon.wav` (stesso din-don del campanello, 16 kHz WAV). Mixer ESPHome: `enh_media_spk` (assistente) e
+  `enh_call_spk` (campanello) su i2s_audio_speaker; microfono = MicrophoneSource di i2s_mics. Chiamata `enh_call`
+  0/1 suonano/2 risposto: din-don, LED arancio, foto del campanello ogni 10 s (online_image 240x180, scelta
+  dell'utente), tocco = risponde/chiude, dito ≥ 0,4 s = parla (a turno; microfono smutato solo mentre parla),
+  timeout 60 s senza risposta / 180 s senza parlare, parola di attivazione in pausa. Agganci nel file dell'utente
+  (copia in riferimenti/xiaozhi/, non in git: ha IP e nomi): announcement_pipeline → enh_media_spk,
+  `speaker.is_playing: i2s_audio_speaker` (con 3 altoparlanti l'id è obbligatorio), draw_display / start_wake_word /
+  tap_action diventano smistatori (gli originali con suffisso `_assistente`), tocco lungo e screen_wake rispettano la
+  chiamata, pagina enh_ring_page nel display. Le liste si uniscono con `!extend` (media_player files), le pagine no.
 - **Firmware `campanello`** (2026-12-07, scelta dell'utente: dentro esp-now-home; il progetto ESPHome resta
   sospeso, non toccato): ambiente `campanello` = `src/camera/` + `src/campanello/campanello.cpp`, -DCAMPANELLO.
   Ruolo "campanello" (carta d'identità e controllo dell'OTA: telecamera e campanello non si scambiano il firmware),
@@ -369,6 +400,90 @@ HMI e console seriale restano in italiano.
   in HTTPS), storico/automazioni/MQTT, capitolo del manuale.
 - Nota (2026-12-07): un link fallito con "bad_cast.o (.debug_frame) is too large" con lo swap quasi pieno; rilanciato
   ha compilato. Errore transitorio di memoria, non del codice.
+
+### Meteo e HMI senza Home Assistant (2026-12-08, chiesto dall'utente)
+- **Meteo** (`src/rete/meteo.*`, scelta dell'utente: Open-Meteo scaricato dall'ESP rete): task "meteo" (core 0, 8 KB)
+  con esp_http_client in HTTPS (`esp_crt_bundle_attach`, il bundle c'è già nelle librerie) su api.open-meteo.com con
+  la posizione della casa: current temperature_2m/weather_code/is_day, daily weather_code/max/min/
+  precipitation_probability_max, 3 giorni, timezone=auto. Ogni ora, subito all'avvio (aspetta WiFi, ora valida e
+  posizione), di nuovo al cambio di posizione (meteoAggiorna()); errore → riprova dopo 5 min tenendo i dati. Codici WMO
+  → condizioni di Home Assistant (sunny, clear-night, partlycloudy, cloudy, fog, rainy, pouring, snowy-rainy, snowy,
+  lightning-rainy, exceptional). Evento `meteo` {ok, ora, errore, attuale{temp,cond,codice}, giorni[{data,cond,codice,
+  min,max,pioggia}], testo "cond;min;max|…" come il vecchio sensor.hmi_meteo} anche nella fotografia; console `meteo
+  [aggiorna]`. Pagina: striscia sopra le stanze (emoji, adesso + 3 giorni, 💧 dal 30 %), errori tradotti in SRV;
+  tools/screenshot.py ha dati di esempio. Richiesta provata dal PC con coordinate generiche (749 byte).
+- **HMI senza Home Assistant**: scelta dell'utente un **firmware C++ nuovo in PlatformIO** (LVGL) per il Guition
+  4848S040, non ESPHome senza api. Da fare. Oggi l'HMI prende da HA: api (pagina di avvio che la aspetta), ora,
+  slot della pagina Dispositivi (sensor.hmi_2xx_slot_stati + elenchi entità), homeassistant.toggle, temperatura
+  esterna, meteo (sensor.hmi_meteo), calendario (sensor.hmi_calendario, attributi mese/calendari/eventi).
+  **Scritto** (2026-12-08): ambiente `hmi` = `src/hmi/` (LVGL 9.2 con lv_conf.h lì, TinyTTF Nunito + icone MDI in
+  font_data.h fatto da tools/hmi_font.py). schermo.* (ST7701S via SPI 9 bit bit-bang CS 39/SCK 48/SDA 47, RGB
+  esp_lcd 12 MHz con bounce buffer, GT911 su 19/45, retroilluminazione GPIO38), rete.* (WiFi + impostazioni in NVS
+  "hmi" scritte solo se cambiano, client WebSocket come il componente ESPHome, mDNS dell'ESP rete, NTP), foto.* (foto
+  della telecamera ogni 2 s, esp_jpeg in un task), ui.* (home con ora, meteo, agenda oggi/domani, riquadri per stanza:
+  tocco = commuta, pressione lunga = dettaglio termostato/motore; riposo, calendario, foto, impostazioni, WiFi; il
+  campanello apre la foto). OTA: `POST /api/ota` con X-Pin (ruolo "hmi"), `pio run -e hmi -t ota --upload-port <IP>`
+  (o ENH_HMI_HOST). Compila; schermate controllate con un simulatore sul PC. **Caricato via USB il 2026-12-08** (CH340,
+  /dev/ttyUSB0; prima copia della flash ESPHome in riferimenti/backup-hmi/, si rimette con esptool write-flash 0):
+  parte, GT911 a 0x5D. Primo avvio = schermata WiFi, poi PIN (si collega come un browser, non si abbina come un nodo).
+  LV_USE_LOG 0: tiny_ttf scrive "cache not allocated" per ogni carattere che manca in un font prima del ripiego
+  (innocuo, ma riempie la seriale). Pannello montato capovolto: `SCHERMO_180` →
+  esp_lcd_panel_mirror(true, true) per l'immagine e x/y = 479 − x/y per il tocco (verificato dall'utente). WiFi:
+  motivo dello scollegamento su seriale e schermo, ricerca in corso fermata prima di WiFi.begin(). Collegato al WiFi e
+  all'ESP rete il 2026-12-08. **Memoria di LVGL in PSRAM** (`src/hmi/lv_mem_psram.c`, LV_STDLIB_CUSTOM): con la malloc
+  CLIB LVGL riempiva la RAM interna scorrendo le impostazioni, il WiFi cadeva e l'ESP_LOG dell'mDNS faceva abort in
+  lock_init (malloc fallita). Ora ~128 KB interni liberi; riga `Memoria:` sulla seriale ogni minuto.
+  Retroilluminazione GPIO38 a **100 Hz** come ESPHome (a 5 kHz il driver non seguiva: andava solo il 100 %), curva con
+  un minimo visibile da 1 %; il cursore della luce a riposo fa vedere ≥ 10 % solo mentre lo si tiene (RELEASED/
+  PRESS_LOST salvano e ripristinano). Versione = primi 8 caratteri dello SHA256 dell'ELF (`firmware` in GET /,
+  schermata impostazioni): __DATE__ cambiava solo ricompilando main.cpp. OTA via WiFi provato:
+  `pio run -e hmi -t ota --upload-port <IP>` (~30 s). Schermata dell'OTA (otaPct): lo schermo RGB perde il passo ogni
+  volta che si scrive la flash (il frame buffer in PSRAM non si legge: immagine spostata, a strisce, visto nel video
+  dell'utente; esp_lcd_rgb_panel_restart() dopo ogni scrittura non basta). Quindi il .bin arriva prima **tutto in
+  PSRAM** (schermata pulita con la percentuale), poi "Installo..." (OTA_INSTALLO), luce spenta (`schermoSpegni()`),
+  scrittura e riavvio. schermoRiallinea() resta ogni secondo (scritture NVS). L'ESP rete ora tratta come nuovo un
+  dispositivo WiFi con MAC noto ma tipo diverso (questo pannello era registrato come relè ESPHome "TEST_RELÈ_HMI_LAB":
+  Aggiungi non trovava nulla); abbinato dall'utente il 2026-12-08.
+  Sensore del pannello (`sensore.*`, 2026-12-08, chiesto dall'utente): AHT10 su GPIO43/44 come negli HMI di HA (offset
+  −2 °C, ogni 30 s); se risponde la seriale si ferma (`-DSENSORE_PANNELLO=0` per tenerla); "Temperatura di casa" di
+  serie del riposo (ID_PANNELLO 0xFFFF); anche in GET / (temp, hum). **Il pannello è un dispositivo WiFi**: dev_hello
+  tipo NODE_SENSORS (si abbina da Aggiungi della pagina, riconosciuto dal MAC, accesso col PIN), `dev_state
+  {"meas":[{k,c,v}]}` → `wifiDevSensors()` (stessa strada dello STATE ESP-NOW: pagina, storico, automazioni, MQTT),
+  a 0,3 °C / 2 % / 5 min, dev_hb 60 s. Riposo: logo-scuro in basso a destra (tools/hmi_logo.py → logo_data.h, 200 px).
+  **Audio del campanello** (`audio.*`, 2026-12-08): "Ascolta"/"Rispondi" → "Riaggancia" sulla foto aperta dal
+  campanello, ascolto + voce insieme (niente walkie-talkie: AEC di esp-sr come il campanello, ECO_RITARDO_MS 91 da
+  misurare sul pannello). I2S 32 bit stereo 16 kHz, NS4168 BCLK 1 / LRCLK 2 / DOUT 40 (piedini del forum, da
+  confermare), INMP441 con `-DAUDIO_PIN_MIC=41` (non montato: solo ascolto); task del motore sul core 0 solo durante
+  la chiamata; frame binari del WebSocket come la pagina; chiamata max 3 min. Compila con e senza microfono; non
+  ancora ascoltato.
+- Tema della pagina (2026-12-08, chiesto dall'utente): Impostazioni → Generali → Tema = Automatico/Chiaro/Scuro,
+  localStorage "tema", `data-tema` su <html> messo da uno script nell'<head> (niente lampo del tema sbagliato), i meta
+  theme-color seguono.
+- **Calendari** (`src/rete/calendario.*`, 2026-12-08; scelte dell'utente: i calendari iCloud "Condiviso" e "iCloud"
+  con il **link pubblico**, "Compleanni" (calendario locale di HA, `.storage/local_calendar.compleanni.ics`)
+  **caricando il .ics sull'ESP rete**). Fonti (max 6, NVS "cal" chiave "fonti" JSON, scritta solo se cambia): link
+  https/webcal oppure file LittleFS `/cal<id>.ics` (max 256 KB, tenuti durante otafs in PSRAM: fsTieni/fsLibera in
+  web.cpp). Task "calendario" (core 0, 8 KB) ogni 15 min, a ogni modifica e al cambio di mese: lettore iCalendar a
+  pezzi (righe ripiegate, VEVENT/VALARM, DTSTART/DTEND/DURATION, giorno intero / TZID come ora di casa / Z, RRULE
+  DAILY/WEEKLY/MONTHLY/YEARLY con INTERVAL/COUNT/UNTIL/BYDAY anche -1FR/BYMONTHDAY/BYMONTH, EXDATE, RECURRENCE-ID,
+  CANCELLED), solo il mese corrente (max 400 ricorrenze in PSRAM, 80 righe in uscita). Uscita come il vecchio
+  sensor.hmi_calendario: mese "AAAA-MM", calendari "Nome;#col|…", eventi "cal|g0|g1|ora|titolo|luogo". Evento WS
+  `calendario` (anche nella fotografia), comandi `calendario {id,nome,colore,url}` (uno per volta: i comandi WebSocket hanno al massimo 400 byte; oltre, ora risponde "Comando troppo lungo" invece di perderlo in silenzio) / `calendario_del {id}` / `calendario_aggiorna`, POST
+  `/calendario/file?id=`, console `calendario [aggiorna]`. Home della pagina (2026-12-08, chiesta dall'utente): striscia `#agenda` sotto il meteo (oggi + 6 giorni, max 6
+  righe), tocco → finestra del mese `#meseDlg` (punti col colore del calendario, tocco su un giorno = i suoi eventi); da 860 px
+  il mese è sempre accanto alla lista (tocco su un giorno = i suoi eventi nella lista, `agSel`), da 1180 px meteo +
+  agenda in `<aside id="lato">`, colonna di 340 px a destra (richiesta dell'utente);
+  provata con l'ESP rete simulata e su quella vera. Impostazioni: Impostazioni → Collegamenti → Calendari (il file di
+  un calendario nuovo parte appena l'evento porta il suo id). Lettore provato sul PC con il file dei compleanni e
+  casi di prova (settimanale con EXDATE, ricorrenza spostata, ultimo venerdì, più giorni, annullato): giusto. Pagina
+  provata con l'ESP rete simulato. **Caricato sull'ESP rete il 2026-12-08** con i 3 calendari dell'utente (link in NVS,
+mai nel repository): dicembre 10 eventi, uguali a recurring_ical_events (Python) per date e ore; sul PC uguali per
+tutti i mesi 2026-2027 dei 3 file.
+- **Trappola di ArduinoJson 7.4** (trovata il 2026-12-08): `j["x"] = s.campo` con `campo` un `char[N]` raggiunto da un
+  riferimento `const` viene preso come letterale: si tiene solo il puntatore (e lunghezza N−1). Con dati locali o
+  condivisi tra task → spazzatura nel JSON (i 3 giorni del meteo rendevano la fotografia UTF-8 non valida). Usare
+  `(const char*)s.campo` (si copia). Il nodeJson con `const Node&` va bene solo perché i nodi sono globali e cambiano
+  nello stesso task.
 
 ### Automazioni e casa (fase 6, prima parte)
 - Scelta dell'utente: automazioni **scritte in C++** (calcoli liberi, es. differenza tra due sensori), non regole a menu.

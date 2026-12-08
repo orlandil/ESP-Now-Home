@@ -1,4 +1,5 @@
 #include "casa.h"
+#include "meteo.h"
 #include <Preferences.h>
 #include <WiFi.h>
 #include <time.h>
@@ -14,6 +15,11 @@ static int sunrise = -1, sunset = -1;
 void uiCasa();                     // in web.cpp
 
 bool casaHaPosizione() { return !isnan(lat) && !isnan(lon); }
+bool casaPosizione(float& la, float& lo) {
+  la = lat;
+  lo = lon;
+  return casaHaPosizione();
+}
 
 bool casaOraValida() {
   time_t now = time(nullptr);
@@ -101,6 +107,7 @@ bool casaSetPosizione(const char* l, float la, float lo) {
   cprefs.putFloat("lon", lon);
   computeSun(true);
   uiCasa();
+  meteoAggiorna();  // previsioni per il posto nuovo
   return true;
 }
 

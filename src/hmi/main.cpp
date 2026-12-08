@@ -1,12 +1,146 @@
-// ESP-NOW Home — firmware "hmi" (scheletro, vedi CLAUDE.md per il piano)
+// ESP-NOW Home — firmware "hmi": pannello Guition ESP32-S3-4848S040 senza Home Assistant.
+//
+// Mostra e comanda i dispositivi dell'ESP rete, il meteo e i calendari che l'ESP rete scarica (meteo.h,
+// calendario.h), le telecamere e il campanello. Impostazioni dal pannello stesso (WiFi, indirizzo e PIN
+// dell'ESP rete, luminosità), salvate nella NVS "hmi" solo quando cambiano.
+//
+// HTTP sulla porta 80:
+//   GET  /          stato in JSON (nome, IP, versione, collegamento all'ESP rete)
+//   POST /api/ota   nuovo firmware (corpo = firmware.bin dell'ambiente hmi), intestazione X-Pin = PIN dell'ESP rete
+//                   salvato nel pannello (pio run -e hmi -t ota)
+#include <esp_app_desc.h>
+#include <esp_heap_caps.h>
 #include <Arduino.h>
+#include <WiFi.h>
+#include <Update.h>
+#include <esp_http_server.h>
 #include "protocol.h"
+#include "riavvio.h"
+#include "schermo.h"
+#include "rete.h"
+#include "foto.h"
+#include "ui.h"
+#include "sensore.h"
+#include "audio.h"
+
+static const char FW_ID[] = ENH_FW_ID("hmi", 0, 0);
+static httpd_handle_t web;
+
+static esp_err_t rispondi(httpd_req_t* r, const char* stato, const char* json) {
+  httpd_resp_set_status(r, stato);
+  httpd_resp_set_type(r, "application/json");
+  return httpd_resp_sendstr(r, json);
+}
+
+static esp_err_t hStato(httpd_req_t* r) {
+  char b[256], sha[9];
+  // impronta del firmware che gira: __DATE__/__TIME__ cambiano solo se si ricompila questo file
+  esp_app_get_elf_sha256(sha, sizeof(sha));
+  snprintf(b, sizeof(b), "{\"ruolo\":\"hmi\",\"ip\":\"%s\",\"mac\":\"%s\",\"firmware\":\"%s\",\"espRete\":\"%s\",\"sensore\":%s,\"temp\":%.1f,\"hum\":%.0f}",
+           WiFi.localIP().toString().c_str(), WiFi.macAddress().c_str(), sha, reteStatoTesto(),
+           sensorePresente() ? "true" : "false", isnan(sensoreTemp()) ? -99.0f : sensoreTemp(), isnan(sensoreUmid()) ? -1.0f : sensoreUmid());
+  return rispondi(r, "200 OK", b);
+}
+
+// Il firmware arriva tutto in PSRAM prima di scrivere la flash: mentre si scrive la flash la PSRAM del frame buffer
+// non si legge e lo schermo RGB perde il passo (immagine spostata, a strisce). Così durante la ricezione (la parte
+// lunga) la schermata dell'aggiornamento resta pulita; per la scrittura (pochi secondi) lo schermo si spegne.
+static esp_err_t hOta(httpd_req_t* r) {
+  char pin[16] = "";
+  httpd_req_get_hdr_value_str(r, "X-Pin", pin, sizeof(pin));
+  if (!imp.pin.length() || imp.pin != pin) return rispondi(r, "401 Unauthorized", "{\"ok\":false,\"msg\":\"PIN errato\"}");
+  size_t tot = r->content_len;
+  if (!tot) return rispondi(r, "411 Length Required", "{\"ok\":false,\"msg\":\"manca il file\"}");
+  if (tot > 6 * 1024 * 1024) return rispondi(r, "413 Payload Too Large", "{\"ok\":false,\"msg\":\"file troppo grande\"}");
+  uint8_t* img = (uint8_t*)heap_caps_malloc(tot, MALLOC_CAP_SPIRAM);
+  if (!img) return rispondi(r, "507 Insufficient Storage", "{\"ok\":false,\"msg\":\"memoria insufficiente\"}");
+  auto fallito = [&](const char* stato, const char* json) { free(img); otaPct = -2; return rispondi(r, stato, json); };
+  size_t got = 0;
+  while (got < tot) {
+    int n = httpd_req_recv(r, (char*)img + got, std::min<size_t>(4096, tot - got));
+    if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
+    if (n <= 0) return fallito("400 Bad Request", "{\"ok\":false,\"msg\":\"trasferimento interrotto\"}");
+    if (got == 0) {
+      uint16_t chip = n >= 14 ? img[12] | (img[13] << 8) : 0xFFFF;
+      if (n < 14 || img[0] != 0xE9 || chip != CONFIG_IDF_FIRMWARE_CHIP_ID) {
+        free(img);
+        return rispondi(r, "400 Bad Request", "{\"ok\":false,\"msg\":\"non e' un firmware per questa scheda (ESP32-S3)\"}");
+      }
+    }
+    got += n;
+    otaPct = (int)(got * 100 / tot);  // la UI mostra la schermata dell'aggiornamento
+  }
+  static const char PAT[] = "ENHFW1|hmi|";  // carta d'identità del firmware (protocol.h)
+  if (!memmem(img, tot, PAT, sizeof(PAT) - 1))
+    return fallito("400 Bad Request", "{\"ok\":false,\"msg\":\"non e' il firmware \\\"hmi\\\" di ESP-NOW Home\"}");
+  // scrittura: "Installo..." sullo schermo, poi luce spenta finché non riparte
+  otaPct = OTA_INSTALLO;
+  delay(400);  // il loop disegna la scritta
+  schermoSpegni();
+  if (!Update.begin(tot)) return fallito("413 Payload Too Large", "{\"ok\":false,\"msg\":\"file troppo grande\"}");
+  for (size_t off = 0; off < tot; off += 4096) {
+    size_t n = std::min<size_t>(4096, tot - off);
+    if (Update.write(img + off, n) != n) { Update.abort(); schermoLuce(imp.luce); return fallito("500 Internal Server Error", "{\"ok\":false,\"msg\":\"errore di scrittura\"}"); }
+  }
+  free(img);
+  if (!Update.end(true)) { schermoLuce(imp.luce); otaPct = -2; return rispondi(r, "500 Internal Server Error", "{\"ok\":false,\"msg\":\"verifica fallita\"}"); }
+  rispondi(r, "200 OK", "{\"ok\":true,\"msg\":\"Pannello aggiornato: riavvio\"}");
+  Serial.println("Firmware aggiornato: riavvio");
+  delay(500);
+  riavvia();
+  return ESP_OK;
+}
+
+static void httpBegin() {
+  httpd_config_t c = HTTPD_DEFAULT_CONFIG();
+  c.stack_size = 8192;
+  c.lru_purge_enable = true;
+  if (httpd_start(&web, &c) != ESP_OK) return;
+  httpd_uri_t u = {};
+  u.uri = "/";
+  u.method = HTTP_GET;
+  u.handler = hStato;
+  httpd_register_uri_handler(web, &u);
+  u.uri = "/api/ota";
+  u.method = HTTP_POST;
+  u.handler = hOta;
+  httpd_register_uri_handler(web, &u);
+}
 
 void setup() {
   Serial.begin(115200);
-  Serial.println("ESP-NOW Home: hmi avviato");
+  delay(200);
+  Serial.println("\nESP-NOW Home: hmi");
+  Serial.println(FW_ID);
+  schermoBegin();
+  reteBegin();
+  fotoBegin();
+  uiBegin();
+  httpBegin();
+  audioBegin();
+  sensoreBegin();  // ultimo: se c'è il sensore la seriale si ferma
 }
 
 void loop() {
-  delay(10);
+  if (otaPct >= 0) {  // aggiornamento in corso: niente rete, si disegna solo a ogni 5 %
+    static int disegnato = -100;
+    uiPoll();
+    int q = otaPct == OTA_INSTALLO ? 1000 : otaPct / 5;
+    if (q != disegnato) { disegnato = q; schermoPoll(); }
+    delay(20);
+    return;
+  }
+  static uint32_t riall = 0;
+  if (millis() - riall > 1000) { riall = millis(); schermoRiallinea(); }
+  retePoll();
+  sensorePoll();
+  uiPoll();
+  schermoPoll();
+  static uint32_t mem = 0;  // memoria libera sulla seriale ogni minuto (la interna serve al WiFi)
+  if (millis() - mem > 60000) {
+    mem = millis();
+    Serial.printf("Memoria: interna %u KB (minimo %u KB), PSRAM %u KB\n", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+                  (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024), (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
+  }
+  delay(2);
 }

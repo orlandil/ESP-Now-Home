@@ -60,8 +60,8 @@ interr_z       = 18;            // centro del foro dal fondo interno
 pettine_h   = 8.5;              // altezza dei pettini femmina su cui si innestano le schede
 usb_ups_z   = 1.2;              // centro della USB-C dell'UPS sopra il suo circuito (modello 3D: 24,2 mm dal fondo)
 usb_ups_foro = [13, 8];         // apertura per la spina USB-C (larghezza, altezza)
-led_da_usb  = 10;               // LED RGB dell'ESP rete: distanza dal bordo delle USB (dalle foto)
-led_spost   = 4;                // e spostamento dal centro, verso il retro della scatola
+led_da_usb  = 21;               // LED RGB dell'ESP rete: distanza dal bordo delle USB (dalle foto)
+led_spost   = 7;                // e spostamento dal centro, verso il retro della scatola
 millefori_fori = [85.5, 65.5];  // interasse dei fori di fissaggio della millefori (misurato, 2026-11-29), centrati
 // Griglia della millefori e pettini (2026-11-30): le schede stanno sui fori veri, così scatola e dima coincidono
 millefori_griglia = [31, 26];   // fori (lungo × largo) a passo 2,54, centrati: contati dall'utente (2026-11-30)

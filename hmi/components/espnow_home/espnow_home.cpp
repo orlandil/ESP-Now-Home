@@ -46,6 +46,13 @@ static const uint32_t PING_MS = 30000;
 static const uint32_t RX_TIMEOUT_MS = 75000;       // niente dall'ESP rete (neanche il pong): si ricollega
 static const uint32_t HEARTBEAT_MS = 60000;
 static const size_t MAX_MESSAGE = 65536;  // snapshot con 60 dispositivi
+
+// Audio del campanello (stesso formato della pagina e di src/rete/web.cpp)
+static const uint32_t AUDIO_FS = 16000;           // campioni al secondo, 16 bit mono
+static const size_t AUDIO_FRAME = 320;             // campioni per frame verso il campanello (20 ms)
+static const size_t AUDIO_PREBUF = AUDIO_FS / 10 * 2;  // 100 ms di riserva prima di far partire l'altoparlante
+static const float AUDIO_GAIN = 4.0f;              // il microfono del campanello è basso (come la pagina)
+static const float AUDIO_PEAK = 30000.0f;          // limitatore: oltre si abbassa il guadagno invece di saturare
 static const char *const PREFIX = "ESP \xC2\xB7 ";  // "ESP · " davanti ai nomi negli elenchi degli slot
 
 static std::string b64(const uint8_t *in, size_t len) {
@@ -76,6 +83,15 @@ void EspNowHome::setup() {
     this->apply_power_on_();
     this->relay_->add_on_state_callback([this](bool) { this->dev_state_(); });
   }
+#ifdef USE_ESPNOW_HOME_MIC
+  if (this->mic_ != nullptr) {
+    // il microfono chiama dal suo task: i campioni passano al loop() da qui (0,5 s, quello che non ci sta si perde)
+    this->mic_buf_ = xStreamBufferCreate(AUDIO_FS, 1);
+    this->mic_->add_data_callback([this](const microphone::AudioCapture &c) {
+      if (this->mic_buf_ != nullptr) xStreamBufferSend(this->mic_buf_, c.data.data(), c.data.size(), 0);
+    });
+  }
+#endif
 }
 
 void EspNowHome::dump_config() {
@@ -83,10 +99,14 @@ void EspNowHome::dump_config() {
   if (this->relay_ != nullptr)
     ESP_LOGCONFIG(TAG, "  Rele' del pannello: %s, dopo un blackout: %s", this->mac_,
                   this->power_on_ == POWER_ON_ON ? "acceso" : this->power_on_ == POWER_ON_OFF ? "spento" : "com'era");
+  if (this->has_speaker() || this->has_microphone())
+    ESP_LOGCONFIG(TAG, "  Audio del campanello: altoparlante %s, microfono %s", this->has_speaker() ? "si'" : "no",
+                  this->has_microphone() ? "si'" : "no");
 }
 
 void EspNowHome::loop() {
   this->ws_poll_();
+  this->audio_poll_();
   if (this->dirty_) {
     this->dirty_ = false;
     this->change_cb_.call();
@@ -175,6 +195,7 @@ void EspNowHome::ws_close_(const char *why, uint32_t retry_ms) {
   this->authed_ = false;
   this->rx_.clear();
   this->frag_.clear();
+  this->audio_reset_();
   this->next_try_ = millis() + retry_ms;
   if (was) {
     this->pair_open_ = false;
@@ -409,10 +430,168 @@ void EspNowHome::parse_frames_() {
       case 0x9:  // ping -> pong
         this->ws_send_frame_(0xA, payload.data(), payload.size());
         break;
-      default:  // pong, binario: niente
+      case 0x2:  // binario: audio del campanello
+        if (fin) this->audio_frame_(payload);
+        break;
+      default:  // pong: niente
         break;
     }
   }
+}
+
+// ============================================================
+// Audio del campanello (opzionale: microfono e altoparlante in pages/espnow_home_audio.yaml)
+// ============================================================
+bool EspNowHome::has_speaker() const {
+#ifdef USE_ESPNOW_HOME_SPEAKER
+  return this->spk_ != nullptr;
+#else
+  return false;
+#endif
+}
+
+bool EspNowHome::has_microphone() const {
+#ifdef USE_ESPNOW_HOME_MIC
+  return this->mic_ != nullptr;
+#else
+  return false;
+#endif
+}
+
+static std::string audio_cmd_json(const char *cmd, uint16_t id, bool on) {
+  JsonDocument d;
+  d["cmd"] = cmd;
+  d["id"] = id;
+  d["on"] = on;
+  std::string s;
+  serializeJson(d, s);
+  return s;
+}
+
+void EspNowHome::audio_listen(bool on, uint16_t id) {
+  if (on) {
+    if (id == 0) id = this->ring_id_;
+    if (id == 0 || !this->has_speaker() || !this->authed_) {
+      ESP_LOGW(TAG, "Ascolto: %s", id == 0 ? "nessun campanello ha ancora suonato"
+                                   : !this->has_speaker() ? "nessun altoparlante configurato" : "non collegato");
+      return;
+    }
+    if (this->listen_id_ == id) return;
+    if (this->listen_id_) this->send_json_(audio_cmd_json("listen", this->listen_id_, false));
+    this->listen_id_ = id;
+    this->send_json_(audio_cmd_json("listen", id, true));
+    ESP_LOGI(TAG, "In ascolto del campanello %u", id);
+  } else if (this->listen_id_) {
+    this->send_json_(audio_cmd_json("listen", this->listen_id_, false));
+    this->listen_id_ = 0;
+    ESP_LOGI(TAG, "Ascolto finito");
+  }
+}
+
+void EspNowHome::audio_talk(bool on, uint16_t id) {
+  if (on) {
+    if (id == 0) id = this->listen_id_ ? this->listen_id_ : this->ring_id_;
+    if (id == 0 || !this->has_microphone() || !this->authed_) {
+      ESP_LOGW(TAG, "Parla: %s", id == 0 ? "nessun campanello ha ancora suonato"
+                                 : !this->has_microphone() ? "nessun microfono configurato" : "non collegato");
+      return;
+    }
+    if (this->talk_id_ == id) return;
+    if (this->talk_id_) this->send_json_(audio_cmd_json("talk", this->talk_id_, false));
+    this->talk_id_ = id;
+    this->send_json_(audio_cmd_json("talk", id, true));
+    ESP_LOGI(TAG, "Parlo al campanello %u", id);
+  } else if (this->talk_id_) {
+    this->send_json_(audio_cmd_json("talk", this->talk_id_, false));
+    this->talk_id_ = 0;
+    ESP_LOGI(TAG, "Fine del parlato");
+  }
+}
+
+void EspNowHome::audio_reset_() {
+  this->listen_id_ = this->talk_id_ = 0;  // l'ESP rete li dimentica da sé quando il collegamento cade
+}
+
+// [2, id basso, id alto, PCM]: microfono del campanello
+void EspNowHome::audio_frame_(const std::string &payload) {
+#ifdef USE_ESPNOW_HOME_SPEAKER
+  if (payload.size() < 5 || payload.size() > 3 + 4096 || (uint8_t) payload[0] != 2) return;
+  uint16_t id = (uint8_t) payload[1] | ((uint8_t) payload[2] << 8);
+  if (!this->spk_on_ || id != this->listen_id_) return;
+  size_t n = (payload.size() - 3) / 2;
+  int16_t pcm[n];
+  memcpy(pcm, payload.data() + 3, n * 2);
+  // guadagno con limitatore: il picco del frame decide quanto si può alzare, il guadagno risale piano
+  int peak = 1;
+  for (size_t i = 0; i < n; i++) peak = std::max(peak, abs((int) pcm[i]));
+  static float g = AUDIO_GAIN;
+  float lim = AUDIO_PEAK / peak;
+  g = std::min(lim, std::min(AUDIO_GAIN, g * 1.05f));
+  for (size_t i = 0; i < n; i++) pcm[i] = (int16_t) lroundf(pcm[i] * g);
+  if (this->spk_pre_ != nullptr) {
+    // riserva iniziale: senza, il primo ritardo della rete svuota subito l'altoparlante (scricchiolii)
+    this->spk_pre_->append((const char *) pcm, n * 2);
+    if (this->spk_pre_->size() < AUDIO_PREBUF) return;
+    this->spk_->play((const uint8_t *) this->spk_pre_->data(), this->spk_pre_->size(), 0);
+    delete this->spk_pre_;
+    this->spk_pre_ = nullptr;
+    return;
+  }
+  this->spk_->play((const uint8_t *) pcm, n * 2, 0);  // buffer pieno: il frame si perde
+#endif
+}
+
+// Altoparlante e microfono condividono il bus I2S (BCLK e LRCLK), quindi uno alla volta:
+// mentre si parla l'altoparlante è spento (il pannello non cancella l'eco), poi riparte.
+void EspNowHome::audio_poll_() {
+#ifdef USE_ESPNOW_HOME_SPEAKER
+  if (this->spk_ != nullptr) {
+    bool want = this->listen_id_ && !this->talk_id_;
+    // dopo il microfono si aspetta che liberi il bus (si ferma nel suo task)
+    bool bus_free = !this->mic_on_ && millis() - this->mic_off_at_ > 300;
+    if (want && !this->spk_on_ && bus_free) {
+      this->spk_->set_audio_stream_info(audio::AudioStreamInfo(16, 1, AUDIO_FS));
+      this->spk_->start();
+      this->spk_on_ = true;
+      delete this->spk_pre_;
+      this->spk_pre_ = new std::string();
+      this->spk_pre_->reserve(AUDIO_PREBUF + 1024);
+    } else if (!want && this->spk_on_) {
+      this->spk_->stop();
+      this->spk_on_ = false;
+      delete this->spk_pre_;
+      this->spk_pre_ = nullptr;
+    }
+  }
+  bool spk_free = this->spk_ == nullptr || this->spk_->is_stopped();
+#else
+  bool spk_free = true;
+#endif
+#ifdef USE_ESPNOW_HOME_MIC
+  if (this->mic_ != nullptr) {
+    bool want = this->talk_id_ != 0;
+    if (want && !this->mic_on_ && spk_free) {
+      xStreamBufferReset(this->mic_buf_);
+      this->mic_->start();
+      this->mic_on_ = true;
+    } else if (!want && this->mic_on_) {
+      this->mic_->stop();
+      this->mic_on_ = false;
+      this->mic_off_at_ = millis();
+    }
+    // [1, id basso, id alto, 320 campioni]: al massimo 8 frame per giro, il resto al giro dopo
+    uint8_t f[3 + AUDIO_FRAME * 2];
+    for (int k = 0; k < 8 && xStreamBufferBytesAvailable(this->mic_buf_) >= AUDIO_FRAME * 2; k++) {
+      xStreamBufferReceive(this->mic_buf_, f + 3, AUDIO_FRAME * 2, 0);
+      if (!this->talk_id_ || this->ws_ != WS_OPEN) continue;  // coda dopo "smetti di parlare": si butta
+      f[0] = 1;
+      f[1] = this->talk_id_ & 0xFF;
+      f[2] = this->talk_id_ >> 8;
+      if (!this->ws_send_frame_(0x2, (const char *) f, sizeof(f))) break;
+    }
+  }
+#endif
+  (void) spk_free;
 }
 
 // ============================================================
@@ -527,6 +706,7 @@ void EspNowHome::on_message_(const std::string &text) {
     const EnhNode *n = this->node(id);
     std::string name = n != nullptr ? n->name : std::string(d["name"] | "");
     std::string url = this->camera_url("enh:" + std::to_string(id) + "/c");
+    this->ring_id_ = id;
     ESP_LOGI(TAG, "Suonano al campanello \"%s\"", name.c_str());
     this->ring_cb_.call(url, name);
     return;

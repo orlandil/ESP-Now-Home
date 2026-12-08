@@ -121,10 +121,13 @@ Le schermate si rifanno con `python3 tools/screenshot.py . docs/screenshot` (ESP
 - **ESP rete** (ESP32-S3): registro, abbinamento, pagina web (WebSocket, PIN), automazioni in C++ o scritte dalla
   pagina (interprete PicoC), alba/tramonto, Alexa in locale (emulazione Hue), aggiornamenti senza cavo (OTA) di tutte
   le schede, storico di misure ed eventi su microSD (grafici e CSV), ventola della scatola comandata dalla
-  temperatura del chip, LED di stato. La pagina si installa sul telefono come app.
+  temperatura del chip, LED di stato, meteo (Open-Meteo) e calendari (link iCal o file .ics) nella home della
+  pagina, tema chiaro / scuro / automatico. La pagina si installa sul telefono come app.
 - **Telecamere** (ESP32-S3-CAM): diretta, foto periodiche su microSD, archivio, rilevamento del movimento confrontando
   le foto, raffiche. La pagina può mostrare anche telecamere di altri sistemi (es. ESPHome): anteprima e diretta.
-- **HMI**: componente esterno per ESPHome (cartella `hmi/`).
+- **HMI**: pannello touch Guition ESP32-S3-4848S040 con il suo firmware (`src/hmi/`, LVGL, senza Home Assistant):
+  stanze e dispositivi, meteo, calendario, schermata di riposo, il sensore di temperatura del pannello come
+  dispositivo, campanello con l'audio. Oppure componente esterno per pannelli ESPHome (cartella `hmi/`).
 - **Contenitori** stampabili in 3D (`case/`, OpenSCAD parametrico): scatola principale per ESP rete, radio, ventola e
   UPS 18650; nodo C3 (USB e a batteria), nodo motore, telecamera S3.
 

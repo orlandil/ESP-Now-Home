@@ -127,10 +127,13 @@ data).
 - **ESP rete** (ESP32-S3): device registry, pairing, web page (WebSocket, PIN), automations in C++ or written from
   the page (PicoC interpreter), sunrise/sunset, local Alexa (Hue emulation), over-the-air updates (OTA) of every
   board, history of measurements and events on microSD (charts and CSV), enclosure fan driven by the chip
-  temperature, status LED. The page can be installed on a phone as an app.
+  temperature, status LED, weather (Open-Meteo) and calendars (iCal links or .ics files) on the home of the page,
+  light / dark / automatic theme. The page can be installed on a phone as an app.
 - **Cameras** (ESP32-S3-CAM): live view, periodic snapshots on microSD, archive, motion detection by comparing
   snapshots, bursts. Cameras of other systems (e.g. ESPHome) can be shown on the page too: preview and live view.
-- **HMI**: external component for ESPHome (`hmi/` folder).
+- **HMI**: touch panel Guition ESP32-S3-4848S040 with its own firmware (`src/hmi/`, LVGL, no Home Assistant needed):
+  rooms and devices, weather, calendar, rest screen, the panel's temperature sensor as a device, doorbell with
+  audio. Or an external component for ESPHome panels (`hmi/` folder).
 - **Enclosures**, 3D-printable (`case/`, parametric OpenSCAD): main box for ESP rete, radio, fan and 18650 UPS;
   C3 node (USB and battery), motor node, S3 camera.
 

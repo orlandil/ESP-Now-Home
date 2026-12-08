@@ -10,13 +10,15 @@
 #     - lambda: 'hmi_slots::enh_sync(id(enh));'
 #   on_ring:                    # suonano al campanello: url = foto della telecamera ("" se non raggiungibile),
 #     - logger.log: ...         #  name = nome del dispositivo
+#   microphone: enh_mic         # (opz.) microfono e altoparlante per rispondere al campanello dal pannello:
+#   speaker: enh_spk            #  vedi pages/espnow_home_audio.yaml (collegamenti e pulsanti)
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome import automation
-from esphome.components import switch
+from esphome.components import microphone, speaker, switch
 from esphome.const import CONF_ID, CONF_PORT, CONF_TRIGGER_ID
 
-AUTO_LOAD = ["json", "mdns"]  # mdns: per trovare esp-now-home.local
+AUTO_LOAD = ["json", "mdns", "switch"]  # mdns: per trovare esp-now-home.local; switch: anche senza relè
 DEPENDENCIES = ["wifi"]
 
 CONF_HOST = "host"
@@ -24,6 +26,8 @@ CONF_PIN = "pin"
 CONF_RELAY = "relay"
 CONF_ON_CHANGE = "on_change"
 CONF_ON_RING = "on_ring"
+CONF_MICROPHONE = "microphone"
+CONF_SPEAKER = "speaker"
 
 espnow_home_ns = cg.esphome_ns.namespace("espnow_home")
 EspNowHome = espnow_home_ns.class_("EspNowHome", cg.Component)
@@ -52,8 +56,22 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_ON_RING): automation.validate_automation(
             {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(RingTrigger)}
         ),
+        # audio del campanello: PCM 16 bit mono 16 kHz, lo stesso formato dei frame binari dell'ESP rete
+        cv.Optional(CONF_MICROPHONE): microphone.microphone_source_schema(16, 16, 1, 1),
+        cv.Optional(CONF_SPEAKER): cv.use_id(speaker.Speaker),
     }
 ).extend(cv.COMPONENT_SCHEMA)
+
+
+def _final_validate(config):
+    if CONF_MICROPHONE in config:
+        microphone.final_validate_microphone_source_schema("espnow_home", sample_rate=16000)(
+            config[CONF_MICROPHONE]
+        )
+    return config
+
+
+FINAL_VALIDATE_SCHEMA = _final_validate
 
 
 async def to_code(config):
@@ -66,6 +84,14 @@ async def to_code(config):
     if config[CONF_RELAY]:
         sw = await cg.get_variable(config[CONF_RELAY])
         cg.add(var.set_relay(sw))
+    if CONF_MICROPHONE in config:
+        cg.add_define("USE_ESPNOW_HOME_MIC")
+        mic = await microphone.microphone_source_to_code(config[CONF_MICROPHONE])
+        cg.add(var.set_microphone(mic))
+    if CONF_SPEAKER in config:
+        cg.add_define("USE_ESPNOW_HOME_SPEAKER")
+        spk = await cg.get_variable(config[CONF_SPEAKER])
+        cg.add(var.set_speaker(spk))
     for conf in config.get(CONF_ON_CHANGE, []):
         trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
         await automation.build_automation(trigger, [], conf)

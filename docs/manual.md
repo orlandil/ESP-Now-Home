@@ -616,6 +616,20 @@ relays or sensors counts as one.
 
 - Address: **`http://esp-now-home.local`** or the IP of the ESP rete. You log in with the PIN; the browser
   remembers it.
+- At the top, the **weather**: now and the next 3 days (high, low, chance of rain from 30 %). The forecast comes
+  from [Open-Meteo](https://open-meteo.com) (free, no account), downloaded by the ESP rete every hour for the location
+  chosen in *Settings → General → Home*: without a location the strip does not show. From the console: `meteo`
+  (`meteo aggiorna` to download it at once).
+- **Calendars** (for the Calendar page of the HMI panels): *Settings → Connections → Calendars → Add calendar*, with
+  name and colour, then **an iCal link** (iCloud: in the Calendar app, share the calendar and turn on *Public
+  Calendar*, then copy the `webcal://…` link; Google: *Calendar settings → Secret address in iCal format*) **or an .ics
+  file** (256 KB at most, for example an exported calendar). 6 at most. The ESP rete reads them again every 15 minutes
+  (at once with *Refresh now*) and keeps in memory only the month's events (80 at most); under each calendar you see
+  how many events it found or the error. Repeating events, exceptions and cancelled events are understood. The flash
+  memory is written only when you change the calendars or upload a file; the files stay when the page is updated.
+  From the console: `calendario` (`calendario aggiorna`). On the home page, under the weather, a strip shows today's
+  events and those of the next days; tap it for the month, with a dot on the days with events (tap a day to see them). On a computer the month is always
+  visible beside the events, and on a wide screen weather and calendar move to a column on the right.
 - Devices are grouped by **room**; **⋯** on each opens name, room, details (and calibration for motors).
   - **Relay**: tap the switch. **Sensors**: temperature and humidity in large type, the other measurements below.
   - **Motor**: position in %, slider (starts when you release it), **▼ ■ ▲** = close, stop, open.
@@ -636,6 +650,8 @@ relays or sensors counts as one.
   you choose it (each one can have its own); by default it follows the browser's language. The messages from the
   ESP rete are translated too. The camera page, opened from "Archive and settings", takes the same language (and has
   its own choice in *Settings*). The HMI panel and the serial console stay in Italian.
+- **Theme**: *Impostazioni → Generali → Tema* (Settings → General → Theme) → Automatic (light or dark like the
+  device), Light or Dark. Like the language, it applies to the browser where you choose it.
 - The **dot** next to "Casa" (home) is green while the page is connected to the ESP rete and **blinks** at every
   message (at least every 5 seconds). If it stops blinking the connection is lost: the page reconnects by itself.
 
@@ -680,10 +696,55 @@ The package is designed for panels built with *esphome-modular-lvgl-buttons* (it
   heating, otherwise temperature > set point); a "temperatura" sensor slot shows its sensor's temperature.
 - **Cameras**: tap = image.
 - **Doorbell**: when someone rings, the panel wakes up and shows the doorbell's camera full screen ("Suonano · name");
-  it closes with a tap on the image or *Chiudi*, by itself after 5 minutes. The panel has no speaker: no chime. For a
-  panel that should not open it: `enh_ring: "false"` among the variables.
+  it closes with a tap on the image or *Chiudi*, by itself after 60 seconds (`enh_ring_timeout`; a camera opened from
+  the slots after 120, `enh_cam_timeout`). For a panel that should not open it: `enh_ring: "false"` among the
+  variables.
+- **Answering from the panel** (optional, package `pages/espnow_home_audio.yaml`): the doorbell's live view shows
+  *Ascolta* (listen) and *Tieni per parlare* (hold to talk); you talk in turns: while the button is held the panel's
+  speaker is silent. The panel **without relays** already has the amplifier (NS4168) with a "Speak" connector: a
+  4-8 ohm speaker is enough. The microphone (INMP441) must be added with some soldering. Wiring and pins at the top
+  of the file; the version with relays has no audio on board.
+- **Xiaozhi Ball** (ESPHome voice assistant ball): with `pages/espnow_home_ball.yaml` it becomes an intercom. When
+  someone rings it plays the ding-dong and shows the doorbell's photo (every 10 s); tap = answer / hang up, hold =
+  talk (in turns). The voice assistant stays. The hooks needed in the ball's file are listed at the top of the
+  package.
 - **Config → Aggiungi** (add): search for and pair a new device from the panel.
 - Optional: `enh_relay` exposes the panel's own relay as an ESP-NOW Home device.
+
+### The panel with its own firmware (without Home Assistant)
+
+The same Guition ESP32-S3-4848S040 panel can run a firmware of this project instead of ESPHome (environment `hmi`,
+folder [`src/hmi/`](../src/hmi)): it needs only the ESP rete, not Home Assistant.
+
+**First upload** (with the USB cable; it replaces ESPHome on that panel). Optional but advised, a copy of the old
+flash to go back: `esptool.py --port /dev/ttyUSB0 read-flash 0 0x1000000 backup.bin` (put it back with
+`write-flash 0 backup.bin`). Then `pio run -e hmi -t upload`. From then on over WiFi:
+`pio run -e hmi -t ota --upload-port <panel IP>` (the page PIN saved in the panel is asked). During an update the
+panel shows the percentage while it receives the file, then writes "Installo..." and turns the screen off for a few
+seconds: it is normal.
+
+**First start**: the WiFi screen opens (choose the network, password with the keyboard), then the settings ask for
+the **page PIN**; the ESP rete is found by itself (`esp-now-home.local`, or type its IP).
+
+**Screens**:
+- **Home**: clock, weather, today's and tomorrow's events (tap = the month), then the devices by room. Tap = on/off;
+  long press on a thermostat or a curtain = detail (set point, position). A camera: tap = its image.
+- **Rest**: after the chosen time without touches: big clock, home and outdoor temperature, weather, next events.
+- **Settings** (cog): brightness and rest brightness, rest delay, which temperatures the rest screen shows, WiFi,
+  ESP rete (address and PIN), information (firmware, memory, the panel's sensor).
+
+**The panel's temperature sensor** (AHT10 on GPIO43/44, as in the Home Assistant panels): read every 30 s, −2 °C of
+correction (the panel warms it). It is the home temperature of the rest screen. To have it on the web page, in the
+history and in the automations, pair the panel like any device: **Aggiungi dispositivo** on the page, it appears as
+"Sensori" (WiFi), confirm with name and room. Note: GPIO43/44 are also the serial port: when the sensor answers the
+serial stops after the start-up messages (`-DSENSORE_PANNELLO=0` to keep it while testing).
+
+**Doorbell**: when someone rings the panel wakes up with the doorbell's photo and an **Ascolta** (listen) button,
+then **Riaggancia** (hang up). The panel without relays has the NS4168 amplifier ("Speak" connector, 4-8 ohm
+speaker). With an INMP441 microphone (SCK/WS on the amplifier's BCLK/LRCLK, SD on GPIO41, L/R to GND; build with
+`-DAUDIO_PIN_MIC=41`) the button becomes **Rispondi** (answer) and you listen and talk at the same time: the panel
+removes the echo of its own speaker. A call lasts 3 minutes at most. On the panel **with relays** pins 1, 2, 40 drive
+the relays: do not use the audio there.
 
 ## 14. Automations
 

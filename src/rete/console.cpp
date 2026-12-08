@@ -5,6 +5,8 @@
 #include "espnow_link.h"  // macStr()
 #include "ota.h"
 #include "casa.h"
+#include "meteo.h"
+#include "calendario.h"
 #include "mqtt.h"
 #include "storico.h"
 
@@ -32,6 +34,8 @@ static void cmdHelp() {
       "  casa                          ora, posizione, alba e tramonto, stato delle automazioni\n"
       "  storico                       stato della microSD dello storico\n"
       "  mqtt                          stato del collegamento MQTT\n"
+      "  meteo [aggiorna]              previsioni del tempo (Open-Meteo)\n"
+      "  calendario [aggiorna]         calendari per gli HMI\n"
       "  log                           log dettagliato on/off");
 }
 
@@ -134,6 +138,14 @@ static void handleLine(char* line) {
     else Serial.println("PIN cambiato");
   }
   else if (!strcmp(cmd, "storico")) storicoPrint();
+  else if (!strcmp(cmd, "calendario")) {
+    if (a1 && !strcmp(a1, "aggiorna")) { calAggiorna(); Serial.println("Calendario: rileggo le fonti"); }
+    else calPrint();
+  }
+  else if (!strcmp(cmd, "meteo")) {
+    if (a1 && !strcmp(a1, "aggiorna")) { meteoAggiorna(); Serial.println("Meteo: scarico le previsioni"); }
+    else meteoPrint();
+  }
   else if (!strcmp(cmd, "mqtt")) mqttPrintStatus();
   else if (!strcmp(cmd, "casa")) {
     casaPrint();
