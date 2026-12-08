@@ -90,7 +90,7 @@ console stay in Italian.
 - Releases with the `.bin` of every board: `<env>.bin` for OTA, `<env>-factory.bin` for the first USB upload at 0x0
   (pioarduino's firmware.factory.bin; for the ESP rete merged with the page's littlefs at 0xc90000), `nodo_esp01s.bin`
   already full. Release builds: `PLATFORMIO_BUILD_FLAGS="-fmacro-prefix-map=$HOME=."`, otherwise the .bin files contain
-  the PC's paths (user name). 2.0 = v2.0.0 (2026-12-03). reed_batt is not included (separate project, very long build).
+  the PC's paths (user name). 2.0 = v2.0.0 (2026-12-03), 2.1 = v2.1.0, 2.2 = v2.2.0 (2026-12-08, mesh network; the notes list what is not yet tested on hardware). The factory image of the ESP rete: `esptool merge-bin --flash-size 16MB --pad-to-size 16MB 0x0 rete-factory.bin 0xc90000 rete-page-littlefs.bin` (address before each file). reed_batt is not included (separate project, very long build).
 - Social preview `logo/social-preview.png` (English, phone with the page): GitHub has no API for it, the user uploads
   it in Settings → Social preview. Drafts of the posts (Reddit, HA forum...) in `progetto_claude/` (not in git).
 
