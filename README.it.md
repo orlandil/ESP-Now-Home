@@ -116,7 +116,9 @@ Le schermate si rifanno con `python3 tools/screenshot.py . docs/screenshot` (ESP
   DHT22, MAX4466) e un nodo **motore passo-passo** (28BYJ-48) per tende e valvole, con taratura dalla pagina e
   finecorsa facoltativi, e un **termostato** (relè con soglia e isteresi, comandato da un qualsiasi sensore di
   temperatura scelto nella pagina). Sensori anche a batteria con deep sleep. Firmware dedicato per i moduli relè economici
-  "ESP-01S Relay" (ESP8266). Messaggi cifrati AES-128-GCM con contatore anti-replay.
+  "ESP-01S Relay" (ESP8266). Messaggi cifrati AES-128-GCM con contatore anti-replay. **Rete a maglia**: i nodi a
+  corrente fanno da ripetitori (un passaggio, strada imparata da sola o scelta nella pagina) per muri spessi e più
+  piani, con la percentuale dei messaggi arrivati per ogni dispositivo.
 - **ESP radio** (ESP32): solo ESP-NOW, inoltra all'ESP rete via UART.
 - **ESP rete** (ESP32-S3): registro, abbinamento, pagina web (WebSocket, PIN), automazioni in C++ o scritte dalla
   pagina (interprete PicoC), alba/tramonto, Alexa in locale (emulazione Hue), aggiornamenti senza cavo (OTA) di tutte

@@ -200,10 +200,23 @@ what it receives on its serial line and cannot read the files back.
   still live in the ESP rete's own memory and run even without the card: the copy is only a backup, made again when
   the card is put back if the script changed meanwhile. **⚙ → Sistema → Storico (microSD)** shows the date of the last copy
   with **Scarica** (download). To restore a version, open the file and paste its text into the **</>** editor.
+- **Copy of the devices**: at every change (device added, renamed, removed...) the list of paired devices, with their
+  keys and the radio's MAC, is copied to `storico/config/registro.bin` (the previous copy stays in
+  `registro-prec.bin`). If the ESP rete breaks or has to be erased, put the same microSD in the new one and use
+  **⚙ → Sistema → Storico (microSD) → Dispositivi → Ripristina** (restore; two taps): all the devices come back without
+  pairing them again, and the ESP rete restarts. **Careful**: the copy holds the devices' keys in clear; whoever has
+  the card can control them. Keep the microSD like a house key (the page does not let anyone download it).
 - With less than 10 % free space the oldest days of 5-minute data are deleted; hourly averages and events stay.
   An 8 GB card holds many years.
 - Measurements are saved only once the ESP rete knows the time (NTP); the events of the first seconds after a
   restart are kept and written as soon as the time is known.
+
+### Replacing the radio
+
+Paired nodes talk to the MAC of the radio that paired them. If the radio breaks and you fit another one (loaded with
+the `radio` firmware), the ESP rete notices at start-up and gives it the old radio's MAC and sequence numbers: the new
+radio restarts by itself and the devices keep working without pairing them again (notice on the page: *New radio: it
+now uses the previous radio's MAC*). Radio and ESP rete must be updated together.
 
 ### The enclosure
 
@@ -608,6 +621,20 @@ Devices switched on outside the 60 seconds are ignored (nobody can add themselve
 **Removing**: **⋯** on the device → **Rimuovi dispositivo** (remove device; tap twice to confirm).
 A battery node must then be reset by hand (RESET + BOOT 5 s) before it can be paired again.
 
+**Thick walls and several floors (mesh network)**: mains-powered nodes (relay, motor, thermostat, USB sensors, ESP-01S)
+also act as **repeaters**. There is nothing to set: if a device cannot reach the radio, the message goes through
+another mains node that hears both (one hop at most), for pairing and updates too. Encryption stays between radio and
+device: the repeater forwards without being able to read. In **Modifica** (edit; and in the panel's detail page):
+- **Collegamento radio** (radio link): *direct* or *through* which node it goes now, and the percentage of messages
+  delivered in the last exchanges (below 90 % the link is weak: move the radio closer or put a mains node half-way).
+- **Strada verso la radio** (path to the radio): *Automatic* (recommended), *Direct* or *Through* a node you choose. If
+  the chosen path does not answer, the message still tries all the others.
+- **Fa da ripetitore per gli altri** (acts as a repeater): on by default; switch it off for a node you do not want
+  busy with other devices' messages.
+
+It needs the 2026-12 firmware (version 3) on the radio, the ESP rete and all the nodes involved; battery nodes go
+through repeaters but do not repeat (they sleep). A node with the old firmware works as before, direct only.
+
 **How many**: up to **60 devices** in all. Of these, at most **8 WiFi devices** (cameras and HMI panel relays) connected
 together. At most **12 connections** open at once to the ESP rete (pages, phones, panels, cameras). A node with several
 relays or sensors counts as one.
@@ -735,7 +762,8 @@ integrations (MQTT broker, calendars, cameras of other systems) stay on the page
 - **Long press** on any device = its **detail page**: commands (relay channels, thermostat set point and mode, curtain
   slider and ▼ ■ ▲), measurements, name and room, "after a power cut", visible on Alexa / MQTT (only when that
   integration is on), thermostat sensor, heating/cooling and hysteresis, curtain calibration (with the PIN),
-  information (type, signal, battery, MAC) and **Rimuovi** (with the PIN, then a second tap to confirm).
+  path to the radio and "acts as a repeater" (mesh network, chapter 11), information (type, signal, link, battery,
+  MAC) and **Rimuovi** (with the PIN, then a second tap to confirm).
 - **+** at the top (next to the cog) = **Aggiungi dispositivo**: with the PIN the ESP rete listens for 60 s, the
   devices found appear with type and signal; tap one, give it a name and a room.
 - **Rest**: after the chosen time without touches: big clock, home and outdoor temperature, weather and, bottom left,
@@ -890,6 +918,7 @@ The system works only inside the home: there is no cloud and no account, and not
 | Part | Protection |
 |---|---|
 | Radio (nodes ⇄ ESP radio) | every message after pairing is encrypted and authenticated with **AES-128-GCM**, with a **key of its own for each node**. A neighbour with an ESP32 can neither read the messages nor send fake commands. A **counter** that is never reused, not even after a power cut, rejects recorded messages sent again (*replay*) |
+| Repeaters (mesh network) | the node acting as a repeater forwards the message as it is: it does not have the other node's key and can neither read nor change it |
 | Pairing | a new device is accepted only during the **60 s** after **Aggiungi dispositivo** (add device), and only after you confirm it on the page or the HMI |
 | Web page, app, HMI | access with the **PIN**; the browser then keeps a random token (64 bits from the chip's hardware generator; at most 16 remembered devices). **5 wrong PINs = 1 minute lock-out**, for the page and the OTA alike. Changing the PIN logs out every device that was remembered |
 | WiFi devices (HMI relay, cameras) | they can send commands only with the PIN or with the key received at pairing; otherwise they can only show up as "found" during the 60 s search |
@@ -908,6 +937,8 @@ The system works only inside the home: there is no cloud and no account, and not
 - **The PIN is short** (4-8 digits). With 4 digits, someone already on your WiFi can try them all in about 33 hours.
 - **Physical access = full control**: with the USB cable you can read the keys and set a new PIN from the serial
   console (this is how a forgotten PIN is recovered). The firmware is not signed and the flash is not encrypted.
+- **The copy of the devices on the microSD** (chapter 4) holds their keys in clear: whoever takes the card can
+  control them. The page does not let anyone download it, but the card must be kept as safe as the box.
 - **Alexa** recognises Echo devices only by their IP address (a limit of the Hue emulation).
 - **MQTT** has no TLS: whoever can publish on the broker can command the devices. Protect the broker with a user
   and password (Mosquitto in Home Assistant does it by default).
@@ -959,7 +990,7 @@ The system works only inside the home: there is no cloud and no account, and not
 | The page does not refresh after an update | reload it (on a phone: close and reopen the app) |
 | No ↺ button and no 📈 on the cards | the microSD is not ready: ⚙ → Sistema → Storico (microSD) says why (card missing, not FAT32, wiring) |
 | The new device does not appear | search open (60 s)? Is the node already paired? Hold BOOT 5 s and try again |
-| A node is "Non raggiungibile" (unreachable) | power, distance from the radio; on battery check the voltage |
+| A node is "Non raggiungibile" (unreachable) | power, distance from the radio; on battery check the voltage. Too far: a mains node half-way acts as a repeater by itself (chapter 11) |
 | The sensors node does not find a sensor | SDA/SCL swapped? 3.3 V power? Press RESET after connecting |
 | After a restart the S3 does not come back (garbage on the serial) | remove and restore power |
 | Forgotten PIN | connect the ESP rete to the PC, serial monitor: `pin 5678` sets a new PIN |

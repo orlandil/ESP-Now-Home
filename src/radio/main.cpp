@@ -9,6 +9,10 @@
 // consumerebbe la flash): dopo un riavvio possono passare, ma non cambiano niente.
 // OTA: l'ESP rete manda alla radio i pezzi del firmware dei nodi (U_NODE_OTA, inoltrati come MSG_OTA)
 // e quelli del firmware della radio stessa (U_RADIO_OTA, scritti con ota_rx).
+// Rete a maglia (RelayHeader in protocol.h): per ogni nodo la radio impara la strada dai suoi messaggi validi
+// (diretta o tramite un ripetitore) e la usa per rispondergli; l'ESP rete può fissarla (UPeerSet.via). Se la strada
+// non risponde, gli ultimi tentativi vanno in broadcast incartati: arrivano tramite qualunque ripetitore.
+// L'ESP rete sa la strada e i messaggi persi (buchi nei numeri di sequenza del nodo) con U_LINK.
 #include <Arduino.h>
 #include <Preferences.h>
 #include <esp_mac.h>
@@ -19,6 +23,8 @@
 #include "uart_link.h"
 #include "uart_msgs.h"
 #include "ota_rx.h"
+#include "riavvio.h"
+#include <esp_wifi.h>
 
 static const char FW_ID[] = ENH_FW_ID("radio", 0, 0);
 
@@ -49,6 +55,9 @@ struct Peer {
   uint8_t  wakeTries;
   uint32_t lastRxSeq;    // anti-replay / duplicati per i messaggi del nodo
   bool     seqDirty;     // seq dell'ultimo STATE da salvare in NVS (lo fa il loop, non la ricezione)
+  bool     seqFresh;     // primo messaggio dopo U_PEER_SET: i buchi nei seq non sono messaggi persi
+  uint8_t  via1;         // strada imparata: indice del ripetitore in peers[] + 1, 0 = diretta
+  uint16_t forcedVia;    // strada scelta dall'utente (UPeerSet.via)
   // comando in volo (uno per nodo, così l'ordine è garantito)
   bool     busy;
   uint8_t  buf[ESPNOW_MAX_LEN];
@@ -66,6 +75,8 @@ struct Peer {
 static Peer peers[MAX_PEERS];
 static QMsg pool[TX_POOL_LEN];
 static int8_t poolFree = -1;   // primo posto libero
+static uint32_t restartAt = 0;   // U_SET_MAC: riavvio a quest'istante (0 = no)
+static uint32_t seqMinRiavvio = 0;   // U_SET_MAC: numeri di sequenza da cui ripartire (0 = i propri)
 static Preferences rxSeq;   // namespace "rxseq": chiave "n<id>" -> SeqRec
 static SeqCounter seqCounter;
 static UartLink rete;
@@ -129,11 +140,85 @@ static void sendResult(uint16_t id, uint16_t tag, uint8_t status, uint8_t ackRes
 // ============================================================
 // Invio comandi con ACK e ritrasmissione
 // ============================================================
+// ============================================================
+// Rete a maglia
+// ============================================================
+#define PATH_DIRECT -1
+#define PATH_BCAST  -2
+static uint8_t myMac[6];
+
+static int findByMac(const uint8_t mac[6]) {
+  for (int i = 0; i < MAX_PEERS; i++) if (peers[i].id && !memcmp(peers[i].mac, mac, 6)) return i;
+  return -1;
+}
+
+// Strada per parlare al nodo: indice del ripetitore, PATH_DIRECT
+static int pathOf(const Peer& p) {
+  if (p.forcedVia == VIA_DIRECT) return PATH_DIRECT;
+  if (p.forcedVia) { int k = findById(p.forcedVia); if (k >= 0) return k; }
+  return p.via1 ? p.via1 - 1 : PATH_DIRECT;
+}
+
+// Manda un messaggio al nodo i: diretto, tramite il ripetitore `path` o in broadcast (incartato)
+static bool sendPath(int i, const uint8_t* buf, size_t len, int path) {
+  if (path == PATH_DIRECT || len > RELAY_MAX_INNER) return linkSend(peers[i].mac, buf, len);
+  uint8_t out[ESPNOW_MAX_LEN];
+  RelayHeader h = {PROTO_VERSION, MSG_RELAY, {0}};
+  memcpy(h.mac, peers[i].mac, 6);
+  memcpy(out, &h, sizeof(h));
+  memcpy(out + sizeof(h), buf, len);
+  return linkSend(path == PATH_BCAST ? BROADCAST_MAC : peers[path].mac, out, sizeof(h) + len);
+}
+
+static void sendLink(int i, uint8_t lost) {
+  Peer& p = peers[i];
+  ULink l = {p.id, (uint16_t)(p.via1 ? peers[p.via1 - 1].id : 0), lost};
+  rete.send(U_LINK, &l, sizeof(l));
+}
+
+// Messaggio valido e nuovo dal nodo i, arrivato per la strada `path` (PATH_DIRECT o indice del ripetitore)
+static void learnPath(int i, int path) {
+  uint8_t v = path >= 0 ? path + 1 : 0;
+  if (peers[i].via1 == v) return;
+  peers[i].via1 = v;
+  if (verbose) Serial.printf("[nodo %u] strada: %s\n", peers[i].id, v ? "tramite un ripetitore" : "diretta");
+  sendLink(i, 0);
+}
+
+// HELLO dei nodi non abbinati: da dove arrivano (il PAIR_OK torna per la stessa strada)
+struct HelloRoute { uint8_t mac[6]; uint32_t directAt, viaAt; int8_t via; };
+#define HELLO_ROUTES 8
+#define HELLO_FRESH_MS 10000
+static HelloRoute helloRoutes[HELLO_ROUTES];
+
+static HelloRoute* helloRoute(const uint8_t mac[6], bool add) {
+  HelloRoute* old = &helloRoutes[0];
+  for (auto& r : helloRoutes) {
+    if ((r.directAt || r.viaAt) && !memcmp(r.mac, mac, 6)) return &r;
+    if (max(r.directAt, r.viaAt) < max(old->directAt, old->viaAt)) old = &r;
+  }
+  if (!add) return nullptr;
+  memset(old, 0, sizeof(*old));
+  memcpy(old->mac, mac, 6);
+  return old;
+}
+
+// Strada migliore per un nodo che ha mandato HELLO: diretta se sentito direttamente da poco
+static int helloPath(const uint8_t mac[6]) {
+  HelloRoute* r = helloRoute(mac, false);
+  if (!r) return PATH_DIRECT;
+  if (r->directAt && millis() - r->directAt < HELLO_FRESH_MS) return PATH_DIRECT;
+  if (r->viaAt && millis() - r->viaAt < HELLO_FRESH_MS && r->via >= 0 && peers[r->via].id) return r->via;
+  return PATH_DIRECT;
+}
+
 static void sendCurrent(int i) {
   Peer& p = peers[i];
   p.sentAt = millis();
   p.attempts++;
-  if (!linkSend(p.mac, p.buf, p.len) && verbose) Serial.println("esp_now_send fallito");
+  // i primi tentativi per la strada solita, gli altri in broadcast tramite qualunque ripetitore
+  int path = p.attempts > MAX_RETRIES + 1 ? PATH_BCAST : pathOf(p);
+  if (!sendPath(i, p.buf, p.len, path) && verbose) Serial.println("esp_now_send fallito");
 }
 
 static bool awake(const Peer& p) { return !p.sleepy || (int32_t)(p.awakeUntil - millis()) > 0; }
@@ -203,7 +288,9 @@ static void serviceTx() {
     Peer& p = peers[i];
     if (!p.id) continue;
     if (p.busy && !p.parked && millis() - p.sentAt >= ACK_TIMEOUT_MS) {
-      if (p.attempts <= MAX_RETRIES && (awake(p) || otaFollowUp(p.cur))) {
+      // a batteria niente broadcast: è sveglio pochi ms e la strada l'ha appena detta il suo STATE
+      uint8_t maxAttempts = p.sleepy ? MAX_RETRIES + 1 : 2 * (MAX_RETRIES + 1);
+      if (p.attempts < maxAttempts && (awake(p) || otaFollowUp(p.cur))) {
         if (verbose) Serial.printf("[nodo %u] ritrasmissione %u\n", p.id, p.attempts);
         sendCurrent(i);
       } else if (p.sleepy && canPark(p) && ++p.wakeTries < SLEEPY_MAX_WAKES) {
@@ -221,20 +308,27 @@ static void serviceTx() {
 // Ricezione ESP-NOW
 // ============================================================
 static void sendPairOk(int i) {
-  PairOkPayload po;
-  po.nodeId = peers[i].id;
-  memcpy(po.key, peers[i].key, KEY_LEN);
+  PairOkRelayed po;
+  po.p.nodeId = peers[i].id;
+  memcpy(po.p.key, peers[i].key, KEY_LEN);
+  memcpy(po.radioMac, myMac, 6);
+  int path = helloPath(peers[i].mac);
+  // tramite un ripetitore il nodo non vede chi è la radio: il suo MAC va in fondo (PairOkRelayed)
+  uint8_t len = path == PATH_DIRECT ? sizeof(PairOkPayload) : sizeof(PairOkRelayed);
   uint8_t buf[ESPNOW_MAX_LEN];
-  size_t n = protoBuild(buf, MSG_PAIR_OK, peers[i].id, 0, &po, sizeof(po), nullptr, DIR_TO_NODE);
-  linkSend(peers[i].mac, buf, n);
-  if (verbose) Serial.printf("[nodo %u] PAIR_OK inviato a %s\n", peers[i].id, macStr(peers[i].mac));
+  size_t n = protoBuild(buf, MSG_PAIR_OK, peers[i].id, 0, &po, len, nullptr, DIR_TO_NODE);
+  sendPath(i, buf, n, path);
+  learnPath(i, path);
+  if (verbose) Serial.printf("[nodo %u] PAIR_OK inviato a %s%s\n", peers[i].id, macStr(peers[i].mac),
+                             path == PATH_DIRECT ? "" : " tramite un ripetitore");
 }
 
-static void sendAck(int i, uint32_t seq) {
+// ACK per la strada da cui è arrivato il messaggio
+static void sendAck(int i, uint32_t seq, int path) {
   AckPayload a = {ACK_OK};
   uint8_t buf[ESPNOW_MAX_LEN];
   size_t n = protoBuild(buf, MSG_ACK, peers[i].id, seq, &a, sizeof(a), peers[i].key, DIR_TO_NODE);
-  if (n) linkSend(peers[i].mac, buf, n);
+  if (n) sendPath(i, buf, n, path);
 }
 
 // Un nodo a batteria ha appena parlato (e ricevuto l'ACK): resta in ascolto per poco, si mandano i comandi
@@ -259,19 +353,46 @@ static void forwardNodeMsg(uint8_t type, int i, int8_t rssi, const uint8_t* pl, 
   rete.send(type, out, sizeof(m) + len);
 }
 
+// Messaggio nuovo del nodo: i numeri saltati sono messaggi che non sono mai arrivati (oltre 20 = il nodo si è
+// riavviato e ha saltato un blocco del contatore, vedi seq_counter.h)
+static void countLost(int i, uint32_t seq) {
+  Peer& r = peers[i];
+  uint32_t gap = r.lastRxSeq && !r.seqFresh && seq > r.lastRxSeq + 1 ? seq - r.lastRxSeq - 1 : 0;
+  r.seqFresh = false;
+  if (gap && gap <= 20) sendLink(i, gap);
+}
+
 static void handlePacket(RxPacket& p) {
+  // involucro della rete a maglia: dentro c'è il messaggio di un nodo
+  int path = PATH_DIRECT;
+  if (p.len > sizeof(RelayHeader) && p.data[1] == MSG_RELAY && p.data[0] == PROTO_VERSION) {
+    RelayHeader rh;
+    memcpy(&rh, p.data, sizeof(rh));
+    if (memcmp(rh.mac, myMac, 6) && memcmp(rh.mac, BROADCAST_MAC, 6)) {
+      path = findByMac(p.mac);              // inoltrato da un ripetitore: rh.mac = nodo di partenza
+      if (path < 0) { stats.unknown++; return; }
+      memcpy(p.mac, rh.mac, 6);
+    }                                       // altrimenti è il broadcast del nodo, sentito direttamente
+    p.len -= sizeof(rh);
+    memmove(p.data, p.data + sizeof(rh), p.len);
+  }
   const MsgHeader* hp = protoCheck(p.data, p.len);
   if (!hp) { stats.bad++; return; }
   MsgHeader h = *hp;
 
   if (h.type == MSG_HELLO) {
     if (h.len != sizeof(HelloPayload)) return;
+    HelloRoute* hr = helloRoute(p.mac, true);
+    if (path == PATH_DIRECT) hr->directAt = millis() | 1;
+    else { hr->viaAt = millis() | 1; hr->via = path; }
+    int best = helloPath(p.mac);
     UHello u;
     memcpy(u.mac, p.mac, 6);
     u.rssi = p.rssi;
     memcpy(&u.hello, p.data + sizeof(MsgHeader), sizeof(HelloPayload));
+    u.via = best >= 0 ? peers[best].id : 0;
     rete.send(U_HELLO, &u, sizeof(u));
-    if (verbose) Serial.printf("HELLO da %s, RSSI %d\n", macStr(p.mac), p.rssi);
+    if (verbose) Serial.printf("HELLO da %s, RSSI %d%s\n", macStr(p.mac), p.rssi, path >= 0 ? " (tramite un ripetitore)" : "");
     return;
   }
   if (!protoIsEncrypted(h.type)) return;
@@ -287,14 +408,17 @@ static void handlePacket(RxPacket& p) {
       if (r.busy && h.seq == r.seq && h.len == sizeof(AckPayload)) {
         // un nodo a batteria che risponde è sveglio; durante un aggiornamento resta in ascolto di continuo
         if (r.sleepy) r.awakeUntil = millis() + (r.cur.type == MSG_OTA ? SLEEPY_OTA_MS : SLEEPY_WINDOW_MS);
+        learnPath(i, path);
         cmdDone(i, true, pl[0], p.rssi);
       }
       break;
 
     case MSG_STATE:
       if (h.seq < r.lastRxSeq) { stats.replay++; break; }
-      sendAck(i, h.seq);
+      sendAck(i, h.seq, path);
       if (h.seq == r.lastRxSeq) { stats.dupState++; nodeAwake(i); break; }  // ritrasmissione: solo ACK
+      countLost(i, h.seq);
+      learnPath(i, path);
       r.lastRxSeq = h.seq;
       r.seqDirty = true;
       forwardNodeMsg(U_STATE, i, p.rssi, pl, h.len);
@@ -303,6 +427,8 @@ static void handlePacket(RxPacket& p) {
 
     case MSG_HEARTBEAT:
       if (h.seq <= r.lastRxSeq) { stats.replay++; break; }
+      countLost(i, h.seq);
+      learnPath(i, path);
       r.lastRxSeq = h.seq;
       forwardNodeMsg(U_HEARTBEAT, i, p.rssi, pl, h.len);
       nodeAwake(i);
@@ -317,6 +443,8 @@ static void removePeer(int i) {
   while (peers[i].qCount) qPop(peers[i]);
   linkRemovePeer(peers[i].mac);
   memset(&peers[i], 0, sizeof(Peer));
+  for (int k = 0; k < MAX_PEERS; k++)   // chi passava da lui torna diretto (se non risponde: broadcast)
+    if (peers[k].id && peers[k].via1 == i + 1) { peers[k].via1 = 0; sendLink(k, 0); }
 }
 
 static void enqueue(uint16_t id, uint16_t tag, uint8_t type, const uint8_t* data, uint8_t len) {
@@ -341,15 +469,17 @@ static void enqueue(uint16_t id, uint16_t tag, uint8_t type, const uint8_t* data
 static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
   switch (type) {
     case U_PEER_SET: {
-      if (len != sizeof(UPeerSet)) return;
-      UPeerSet s;
-      memcpy(&s, data, sizeof(s));
+      if (len != sizeof(UPeerSet) && len != UPEERSET_V1_LEN) return;
+      UPeerSet s = {};
+      memcpy(&s, data, len);
       if (!s.id) return;
       int i = findById(s.id);
-      // stesso nodo, stessa chiave: si tiene lo stato (ultimo seq, coda dei comandi)
+      // stesso nodo, stessa chiave: si tiene lo stato (ultimo seq, coda dei comandi, strada imparata)
       if (i >= 0 && !memcmp(peers[i].mac, s.mac, 6) && !memcmp(peers[i].key, s.key, KEY_LEN)) {
         peers[i].type = s.type;
         peers[i].sleepy = s.flags & PEER_SLEEPY;
+        peers[i].forcedVia = s.via;
+        if (peers[i].via1) sendLink(i, 0);   // l'ESP rete si è riavviato: non sa più da dove passa
         return;
       }
       if (i >= 0) {
@@ -363,6 +493,8 @@ static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
       memcpy(peers[i].key, s.key, KEY_LEN);
       peers[i].type = s.type;
       peers[i].sleepy = s.flags & PEER_SLEEPY;
+      peers[i].forcedVia = s.via;
+      peers[i].seqFresh = true;
       peers[i].lastRxSeq = loadSeq(s.id, s.key);   // dopo un riavvio della radio: i vecchi STATE restano fuori
       Serial.printf("[nodo %u] %s, %s%s, ultimo seq %u\n", s.id, macStr(s.mac), nodeTypeName(s.type),
                     peers[i].sleepy ? ", a batteria" : "", (unsigned)peers[i].lastRxSeq);
@@ -422,9 +554,26 @@ static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
 
     case U_WHO: {
       URadioReady w;
-      esp_read_mac(w.mac, ESP_MAC_WIFI_STA);
+      esp_wifi_get_mac(WIFI_IF_STA, w.mac);   // quello in uso (anche se impostato con U_SET_MAC)
       w.fw = FW_VERSION;
       rete.send(U_READY, &w, sizeof(w));
+      break;
+    }
+
+    case U_SET_MAC: {   // radio sostituita: si prende il MAC della precedente, così i nodi restano abbinati
+      if (len != sizeof(USetMac)) return;
+      USetMac m;
+      memcpy(&m, data, sizeof(m));
+      static const uint8_t zero[6] = {0};
+      Preferences p;
+      p.begin("radiocfg", false);
+      if (!memcmp(m.mac, zero, 6)) p.remove("mac");
+      else p.putBytes("mac", m.mac, 6);
+      p.end();
+      // numeri di sequenza oltre quelli della radio precedente: i nodi li accettano (seq_counter.h riparte da "seqres")
+      if (m.seqMin > seqCounter.reserved()) seqMinRiavvio = m.seqMin;   // scritto subito prima del riavvio
+      Serial.printf("Nuovo MAC dall'ESP rete: %s. Mi riavvio.\n", memcmp(m.mac, zero, 6) ? macStr(m.mac) : "quello della scheda");
+      restartAt = millis() + 300;   // dopo l'ACK UART (già partito) e qualche ms di margine
       break;
     }
 
@@ -445,8 +594,12 @@ static void printStatus() {
   for (int i = 0; i < MAX_PEERS; i++) {
     if (!peers[i].id) continue;
     n++;
-    Serial.printf("  id %-3u %s  %s  in coda %u\n", peers[i].id, macStr(peers[i].mac),
+    int path = pathOf(peers[i]);
+    Serial.printf("  id %-3u %s  %s  in coda %u  strada: ", peers[i].id, macStr(peers[i].mac),
                   nodeTypeName(peers[i].type), peers[i].qCount + peers[i].busy);
+    if (path == PATH_DIRECT) Serial.print("diretta");
+    else Serial.printf("tramite id %u", peers[path].id);
+    Serial.println(peers[i].forcedVia ? " (scelta dall'utente)" : "");
   }
   if (!n) Serial.println("  nessun nodo (il registro arriva dall'ESP rete)");
   const UartLink::Stats& u = rete.stats();
@@ -492,17 +645,25 @@ void setup() {
   poolBegin();
   seqCounter.begin("radioseq");
   rxSeq.begin("rxseq", false);
-  if (!linkBegin()) {
+  // MAC della radio precedente (U_SET_MAC): i nodi abbinati mandano i loro messaggi a quello
+  uint8_t macSet[6];
+  Preferences cfg;
+  cfg.begin("radiocfg", true);
+  bool haMac = cfg.getBytesLength("mac") == 6 && cfg.getBytes("mac", macSet, 6) == 6;
+  cfg.end();
+  if (!linkBegin(haMac ? macSet : nullptr)) {
     Serial.println("ERRORE: ESP-NOW non avviato");
     while (true) delay(1000);
   }
   rete.begin(Serial2, RADIO_UART_RX_PIN, RADIO_UART_TX_PIN, onUart);
 
   URadioReady r;
-  esp_read_mac(r.mac, ESP_MAC_WIFI_STA);
+  esp_wifi_get_mac(WIFI_IF_STA, r.mac);
+  memcpy(myMac, r.mac, 6);
   r.fw = FW_VERSION;
   rete.send(U_READY, &r, sizeof(r));
-  Serial.printf("MAC %s, canale %d. Attendo il registro dall'ESP rete...\n", macStr(r.mac), ESPNOW_CHANNEL);
+  Serial.printf("MAC %s%s, canale %d. Attendo il registro dall'ESP rete...\n", macStr(r.mac),
+                haMac ? " (della radio precedente, impostato dall'ESP rete)" : "", ESPNOW_CHANNEL);
   Serial.println("Comandi: stato, log");
 }
 
@@ -515,5 +676,19 @@ void loop() {
   readSerial();
   otaRxPoll();
   saveSeqs();
+  if (restartAt && (int32_t)(millis() - restartAt) >= 0) {   // U_SET_MAC
+    if (seqMinRiavvio) {   // dopo: nessun nuovo blocco del contatore può più sovrascriverlo
+      Preferences p;
+      p.begin("radioseq", false);
+      p.putUInt("seqres", seqMinRiavvio);
+      p.end();
+    }
+    riavvia();
+  }
+  static uint32_t seqDetto = 0;   // l'ESP rete ricorda fin dove sono arrivati i numeri di sequenza
+  if (seqCounter.reserved() != seqDetto) {
+    seqDetto = seqCounter.reserved();
+    rete.send(U_RADIO_SEQ, &seqDetto, sizeof(seqDetto));
+  }
   if (linkReceive(p, 1)) handlePacket(p);  // attesa di 1 ms che si interrompe all'arrivo di un pacchetto
 }

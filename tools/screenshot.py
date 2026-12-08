@@ -30,6 +30,12 @@ nodes = [
        thermo=dict(src=3, kind="temp", srcTemp=21.4, on=True, mode="auto", cool=False, tempOk=True, temp=21.4, set=21.5, hyst=0.5)),
 ]
 for n in nodes: n["mac"] = mac(n["id"])
+# rete a maglia: i nodi radio a corrente ripetono, le luci del giardino passano dalle luci della cucina
+for n in nodes:
+    if n.get("wifi"): continue
+    n["mesh"] = dict(via=0, route=0, link=100 if n["status"] == "online" else 72)
+    if not n.get("battery") and n["typeId"] in (1, 6, 7, 8): n["mesh"]["repeater"] = True
+nodes[[n["id"] for n in nodes].index(10)]["mesh"].update(via=4, viaName="Luci cucina", link=96)
 snapshot = dict(evt="snapshot", nodes=nodes, info=True,
   pair=dict(open=False, left=0, found=[]),
   wifi=dict(configured=True, ssid="CasaMia", connected=True, ip="192.168.1.50", rssi=-48, host="esp-now-home.local", apSsid="ESP-NOW-Home", apPass="k7mp-xq4r-2tzw",
@@ -51,7 +57,7 @@ snapshot = dict(evt="snapshot", nodes=nodes, info=True,
           copiaScript=dt.datetime.fromtimestamp(NOW - 86400 * 2).strftime("%Y-%m-%d 18:42:05")))
 pair_open = dict(evt="pair", pair=dict(open=True, left=47, found=[
   dict(n=0, mac="24:6F:28:1A:20:A4", type="sensori", channels=1, rssi=-57),
-  dict(n=1, mac="24:6F:28:1A:21:C9", type="rele", channels=4, rssi=-64)]))
+  dict(n=1, mac="24:6F:28:1A:21:C9", type="rele", channels=4, rssi=-64, via="Luci cucina")]))
 
 SCRIPT = """// Automazioni di casa: girano sull'ESP rete 10 volte al secondo.
 // Le funzioni sono descritte nell'aiuto (?).

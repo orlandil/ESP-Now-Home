@@ -41,10 +41,17 @@ struct Nodo {
   bool termoOk = false;            // il termostato riceve la temperatura
   bool calibrato = false, incerto = false, autocal = false, invertito = false, aChiuso = false, aAperto = false;
   int finecorsa = 0, passi = 0, corsa = 0, velocita = 0;   // motore: ends, steps, travel, speed
+  // rete a maglia (solo i nodi radio: "mesh" del JSON)
+  bool haMaglia = false;
+  uint16_t via = 0;                // da dove passa adesso: id del ripetitore, 0 = diretto
+  std::string viaNome;
+  int strada = 0;                  // scelta: 0 = automatica, -1 = diretta, id del ripetitore
+  int link = -1;                   // % dei messaggi arrivati (-1 = ancora troppo pochi)
+  int8_t ripete = -1;              // -1 = non può fare da ripetitore, 0/1 = lo fa
 };
 
 // ricerca dei dispositivi nuovi ("Aggiungi dispositivo"): evento "pair" dell'ESP rete
-struct Trovato { int n; std::string mac, tipo, gia; int canali, rssi; };   // tipo: "rele", "sensori"...; gia = nome se già abbinato
+struct Trovato { int n; std::string mac, tipo, gia; int canali, rssi; std::string via; };   // tipo: "rele", "sensori"...; gia = nome se già abbinato; via = ripetitore
 struct Ricerca { bool aperta = false; uint32_t fine = 0; std::vector<Trovato> trovati; };   // fine = millis() di chiusura
 
 struct GiornoMeteo { std::string data, cond; float min, max; int pioggia; };

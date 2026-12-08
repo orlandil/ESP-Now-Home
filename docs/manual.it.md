@@ -196,10 +196,23 @@ soltanto quello che riceve sulla seriale e non può rileggere i file.
   di sicurezza, e si rifà quando la scheda viene rimessa se nel frattempo lo script è cambiato. **⚙ → Sistema → Storico
   (microSD)** mostra la data dell'ultima copia con **Scarica**. Per recuperare una versione si apre il file e se ne
   incolla il testo nell'editor **</>**.
+- **Copia dei dispositivi**: a ogni cambio (dispositivo aggiunto, rinominato, rimosso...) l'elenco dei dispositivi
+  abbinati, con le loro chiavi e il MAC della radio, viene copiato in `storico/config/registro.bin` (la copia di prima
+  resta in `registro-prec.bin`). Se l'ESP rete si rompe o va azzerato, su quello nuovo si mette la stessa microSD e
+  **⚙ → Sistema → Storico (microSD) → Dispositivi → Ripristina** (due tocchi): i dispositivi tornano tutti, senza
+  riabbinarli, e l'ESP rete si riavvia. **Attenzione**: la copia contiene le chiavi dei dispositivi in chiaro; chi ha
+  la scheda in mano può comandarli. Tieni la microSD come una chiave di casa (la pagina non la fa scaricare).
 - Con meno del 10 % libero si cancellano i giorni più vecchi dei dati da 5 minuti; medie orarie ed eventi restano.
   Una scheda da 8 GB basta per molti anni.
 - Le misure si salvano solo quando l'ESP rete conosce l'ora (NTP); gli eventi dei primi secondi dopo un riavvio si
   tengono da parte e si scrivono appena l'ora è nota.
+
+### Sostituire la radio
+
+I nodi abbinati parlano al MAC della radio che li ha abbinati. Se la radio si rompe e ne metti un'altra (caricata con il
+firmware `radio`), l'ESP rete se ne accorge all'avvio e le dà il MAC e i numeri di sequenza di quella vecchia: la radio
+nuova si riavvia da sola e i dispositivi continuano a funzionare senza riabbinarli (avviso sulla pagina: *Radio nuova:
+ora usa il MAC della precedente*). Radio ed ESP rete vanno aggiornati insieme.
 
 ### La scatola
 
@@ -600,6 +613,20 @@ Dispositivi accesi fuori dai 60 secondi vengono ignorati (nessuno può aggiunger
 **Rimuovere**: *⋯* sul dispositivo → *Rimuovi dispositivo* (tocca due volte per confermare).
 Un nodo a batteria va poi resettato a mano (RESET + BOOT 5 s) per poterlo riabbinare.
 
+**Muri spessi e più piani (rete a maglia)**: i nodi alimentati dalla corrente (relè, motore, termostato, sensori da USB,
+ESP-01S) fanno anche da **ripetitori**. Non c'è niente da impostare: se un dispositivo non arriva alla radio, il
+messaggio passa da un altro nodo a corrente che sente tutti e due (al massimo un passaggio), anche per l'abbinamento e
+gli aggiornamenti. La cifratura resta tra radio e dispositivo: il ripetitore inoltra senza poter leggere. In **Modifica**
+(e nella pagina di dettaglio del pannello):
+- **Collegamento radio**: *diretto* o *tramite* quale nodo passa adesso, e la percentuale dei messaggi arrivati negli
+  ultimi scambi (sotto il 90 % il collegamento è debole: avvicina la radio o metti un nodo a corrente a metà strada).
+- **Strada verso la radio**: *Automatica* (consigliata), *Diretta* oppure *Tramite* un nodo scelto da te. Se la strada
+  scelta non risponde, il messaggio prova comunque tutte le altre.
+- **Fa da ripetitore per gli altri**: acceso di serie; si spegne per un nodo che non vuoi carico di messaggi altrui.
+
+Serve il firmware del 2026-12 (versione 3) su radio, ESP rete e su tutti i nodi coinvolti; i nodi a batteria passano
+dai ripetitori ma non ripetono (dormono). Un nodo con il firmware vecchio funziona come prima, solo diretto.
+
 **Quanti**: fino a **60 dispositivi** in tutto. Di questi, al massimo **8 dispositivi WiFi** (telecamere e relè dei pannelli
 HMI) collegati insieme. Al massimo **12 collegamenti** aperti insieme con l'ESP rete (pagine, telefoni, pannelli,
 telecamere). Un nodo con più relè o sensori vale uno.
@@ -727,7 +754,8 @@ automazioni e la configurazione delle integrazioni (broker MQTT, calendari, tele
 - **Tocco lungo** su qualsiasi dispositivo = la sua **pagina di dettaglio**: comandi (canali del relè, soglia e modo del
   termostato, cursore e ▼ ■ ▲ della tenda), misure, nome e stanza, "dopo un'interruzione di corrente", visibile su
   Alexa / MQTT (solo se quell'integrazione è accesa), sensore, riscaldamento/raffrescamento e isteresi del termostato,
-  taratura della tenda (col PIN), informazioni (tipo, segnale, batteria, MAC) e **Rimuovi** (col PIN, poi un secondo
+  taratura della tenda (col PIN), strada verso la radio e "fa da ripetitore" (rete a maglia, capitolo 11),
+  informazioni (tipo, segnale, collegamento, batteria, MAC) e **Rimuovi** (col PIN, poi un secondo
   tocco per confermare).
 - **+** in alto (accanto all'ingranaggio) = **Aggiungi dispositivo**: col PIN l'ESP rete ascolta per 60 s, i dispositivi
   trovati compaiono con tipo e segnale; se ne tocca uno, si dà nome e stanza.
@@ -879,6 +907,7 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 | Parte | Protezione |
 |---|---|
 | Radio (nodi ⇄ ESP radio) | dopo l'abbinamento ogni messaggio è cifrato e autenticato con **AES-128-GCM**, con una **chiave diversa per ogni nodo**. Un vicino con un ESP32 non può né leggere i messaggi né mandare comandi falsi. Un **contatore** che non si ripete mai, neanche dopo un blackout, scarta i messaggi registrati e rimandati (*replay*) |
+| Ripetitori (rete a maglia) | il nodo che fa da ripetitore inoltra il messaggio così com'è: non ha la chiave dell'altro e non può né leggerlo né cambiarlo |
 | Abbinamento | un dispositivo nuovo viene accettato solo nei **60 s** dopo **Aggiungi dispositivo**, e solo dopo la conferma dalla pagina o dall'HMI |
 | Pagina web, app, HMI | accesso con il **PIN**; poi il browser tiene un token casuale (64 bit dal generatore hardware del chip; al massimo 16 dispositivi ricordati). **5 PIN sbagliati = 1 minuto di blocco**, sia per la pagina sia per l'OTA. Cambiare il PIN fa uscire tutti i dispositivi ricordati |
 | Dispositivi WiFi (relè dell'HMI, telecamere) | possono mandare comandi solo con il PIN o con la chiave ricevuta all'abbinamento; altrimenti possono solo farsi trovare durante la ricerca di 60 s |
@@ -898,6 +927,8 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 - **Il PIN è corto** (4-8 cifre). Con 4 cifre, chi è già sulla tua WiFi può provarle tutte in circa 33 ore.
 - **Accesso fisico = controllo completo**: con il cavo USB si leggono le chiavi e dalla console seriale si imposta
   un PIN nuovo (è così che si recupera un PIN dimenticato). Il firmware non è firmato e la flash non è cifrata.
+- **La copia dei dispositivi sulla microSD** (capitolo 4) contiene le loro chiavi in chiaro: chi prende la scheda può
+  comandarli. La pagina non la fa scaricare, ma la scheda va tenuta al sicuro come la scatola.
 - **Alexa** riconosce gli Echo solo dall'indirizzo IP (limite dell'emulazione Hue).
 - **MQTT** è senza TLS: chi può pubblicare sul broker può comandare i dispositivi. Proteggi il broker con utente e
   password (Mosquitto di Home Assistant lo fa di serie).
@@ -949,7 +980,7 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 | La pagina non si aggiorna dopo un aggiornamento | ricaricala (su telefono: chiudi e riapri l'app) |
 | Manca il pulsante ↺ e le schede non hanno 📈 | la microSD non è pronta: ⚙ → Sistema → Storico (microSD) dice perché (scheda assente, non FAT32, collegamenti) |
 | Il dispositivo nuovo non compare | ricerca aperta (60 s)? Il nodo è già abbinato? Tieni BOOT 5 s e riprova |
-| Un nodo è "Non raggiungibile" | alimentazione, distanza dalla radio; a batteria guarda la tensione |
+| Un nodo è "Non raggiungibile" | alimentazione, distanza dalla radio; a batteria guarda la tensione. Troppo lontano: un nodo a corrente a metà strada fa da ripetitore da solo (capitolo 11) |
 | Il nodo sensori non trova un sensore | fili SDA/SCL invertiti? Alimentazione 3,3 V? Premi RESET dopo aver collegato |
 | Dopo un riavvio la S3 non riparte (caratteri strani sulla seriale) | togli e ridai corrente |
 | PIN dimenticato | collega l'ESP rete al PC, monitor seriale: `pin 5678` imposta un PIN nuovo |

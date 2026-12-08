@@ -90,7 +90,7 @@ static void disegna() {
     lv_obj_set_width(a, 330);
     lv_label_set_long_mode(a, LV_LABEL_LONG_DOT);
     lv_obj_align(a, LV_ALIGN_TOP_LEFT, 0, 0);
-    lv_obj_t* b = etichetta(c, (t.mac + " \xC2\xB7 " + segnale(t.rssi)).c_str(), 16, C_TENUE);
+    lv_obj_t* b = etichetta(c, (t.mac + " \xC2\xB7 " + segnale(t.rssi) + (t.via.empty() ? "" : " \xC2\xB7 tramite " + t.via)).c_str(), 16, C_TENUE);
     lv_obj_align(b, LV_ALIGN_BOTTOM_LEFT, 0, 0);
     lv_obj_t* g = etichetta(c, "Aggiungi " MDI_CHEVRON_RIGHT, 18, C_BLU);
     lv_obj_align(g, LV_ALIGN_RIGHT_MID, 0, 0);

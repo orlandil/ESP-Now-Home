@@ -17,6 +17,8 @@ static std::string firma;
 
 // widget che cambiano valore
 static lv_obj_t *wSotto, *wVal, *wStato, *wSet, *wSlider, *wInfo, *wMisure, *wBinIc, *wBin, *wAlexa, *wMqtt, *wTermoInfo;
+static lv_obj_t *wStrada, *wRipete;
+static std::vector<int> strade;      // rete a maglia: valore di "route" per ogni voce del menu (0, -1, id)
 static lv_obj_t *wModi[3], *wPw[3], *wCool[2], *wSrc, *wIst, *wRimuovi;
 static lv_obj_t *wCanale[8], *wCanaleIc[8], *wCanaleSt[8], *wCanaleNome[8];
 static Attesa canAtt[8];             // stato mostrato subito al tocco, come le tessere della home
@@ -223,6 +225,16 @@ static void mqttClic(lv_event_t*) {
   bool v = lv_obj_has_state(wMqtt, LV_STATE_CHECKED);
   invia("mqtt_dev", [&](JsonDocument& d) { d["visible"] = v; });
 }
+static void stradaScelta(lv_event_t*) {
+  uint32_t i = lv_dropdown_get_selected(wStrada);
+  if (i >= strade.size()) return;
+  int v = strade[i];
+  invia("route", [&](JsonDocument& d) { d["via"] = v; });
+}
+static void ripeteClic(lv_event_t*) {
+  bool v = lv_obj_has_state(wRipete, LV_STATE_CHECKED);
+  invia("repeater", [&](JsonDocument& d) { d["on"] = v; });
+}
 static void srcScelta(lv_event_t*) {
   uint32_t i = lv_dropdown_get_selected(wSrc);
   if (i >= sorgenti.size()) return;
@@ -364,6 +376,9 @@ static std::string firmaDi(const Nodo& n) {
   for (auto& m : n.misure) f += m.chiave + ",";
   if (n.haTermo)  // il menu dei sensori dipende dai nodi con la temperatura
     for (auto& x : nodi()) if (!isnan(x.temp) || x.misure.size()) f += std::to_string(x.id) + x.nome + ",";
+  f += "|" + std::to_string(n.haMaglia) + std::to_string(n.ripete >= 0);
+  if (n.haMaglia)  // il menu delle strade dipende dai nodi che possono ripetere
+    for (auto& x : nodi()) if (x.ripete >= 0 && x.id != n.id) f += std::to_string(x.id) + x.nome + std::to_string(x.ripete) + ",";
   return f;
 }
 
@@ -504,6 +519,19 @@ static void impostazioni(const Nodo& n) {
     lv_label_set_long_mode(wTermoInfo, LV_LABEL_LONG_WRAP);
   }
   if (n.tipo == NODE_MOTOR) voce(s, "Taratura, finecorsa, velocit\xC3\xA0", "", taraturaClic);
+  if (n.haMaglia) {   // rete a maglia: da dove passa per arrivare alla radio, e se fa da ripetitore per gli altri
+    strade = {0, -1};
+    std::string opz = "Automatica (consigliata)\nDiretta, senza ripetitore";
+    std::vector<const Nodo*> rip;
+    for (auto& x : nodi()) if (x.ripete >= 0 && x.id != n.id) rip.push_back(&x);
+    std::sort(rip.begin(), rip.end(), [](const Nodo* a, const Nodo* b) { return a->nome < b->nome; });
+    for (auto x : rip) {
+      opz += "\nTramite " + x->nome + (x->ripete ? "" : " (non ripete)");
+      strade.push_back(x->id);
+    }
+    wStrada = menuTendina(s, "Strada verso la radio", opz.c_str(), stradaScelta);
+    if (n.ripete >= 0) wRipete = interruttore(s, "Fa da ripetitore", ripeteClic);
+  }
 }
 
 static void aggiornaInfo(const Nodo& n) {
@@ -520,6 +548,11 @@ static void aggiornaInfo(const Nodo& n) {
     snprintf(b, sizeof(b), "%.2f V%s", n.batt / 1000.0f, n.battBassa ? " (scarica)" : "");
     kv(wInfo, "Batteria", b);
   }
+  if (n.haMaglia) {
+    String c = n.via ? "tramite " + String(n.viaNome.empty() ? "?" : n.viaNome.c_str()) : String("diretto");
+    if (n.link >= 0) c += " \xC2\xB7 " + String(n.link) + " % dei messaggi arrivati";
+    kv(wInfo, "Collegamento", c);
+  }
   if (n.tipo == NODE_MOTOR && n.pos >= 0) {
     char b[64];
     snprintf(b, sizeof(b), "%d %% (passo %d di %d)", n.pos, n.passi, n.corsa);
@@ -535,6 +568,7 @@ static void costruisci() {
   int32_t sy = corpo ? lv_obj_get_scroll_y(corpo) : 0;
   lv_obj_clean(scr);
   wSotto = wVal = wStato = wSet = wSlider = wMisure = wBinIc = wBin = wAlexa = wMqtt = wTermoInfo = wSrc = wIst = nullptr;
+  wStrada = wRipete = nullptr;
   memset(wModi, 0, sizeof(wModi));
   memset(wPw, 0, sizeof(wPw));
   memset(wCool, 0, sizeof(wCool));
@@ -623,6 +657,12 @@ static void aggiornaValori() {
   if (wPw[0]) evidenzia(wPw, 3, n->powerOn == "off" ? 1 : n->powerOn == "on" ? 2 : 0);
   if (wAlexa) { if (n->alexa) lv_obj_add_state(wAlexa, LV_STATE_CHECKED); else lv_obj_remove_state(wAlexa, LV_STATE_CHECKED); }
   if (wMqtt) { if (n->mqtt) lv_obj_add_state(wMqtt, LV_STATE_CHECKED); else lv_obj_remove_state(wMqtt, LV_STATE_CHECKED); }
+  if (wRipete) { if (n->ripete == 1) lv_obj_add_state(wRipete, LV_STATE_CHECKED); else lv_obj_remove_state(wRipete, LV_STATE_CHECKED); }
+  if (wStrada && !lv_dropdown_is_open(wStrada)) {
+    size_t k = 0;
+    for (size_t i = 0; i < strade.size(); i++) if (strade[i] == n->strada) k = i;
+    lv_dropdown_set_selected(wStrada, k);
+  }
   aggiornaMisure(*n);
   aggiornaInfo(*n);
 }

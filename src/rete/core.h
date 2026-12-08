@@ -26,12 +26,15 @@ struct Node {
   uint16_t measKinds;    // nodo "sensori": bit k = misura MeasKind k vista (per HMI e pagina prima del primo STATE)
   uint16_t thermoSrc;    // termostato: id del nodo con il sensore di temperatura (0 = nessuno)
   uint8_t  thermoKind;   // termostato: M_TEMP o M_TEMP2 (sonda)
-  uint8_t  spare[1];     // riserva: aggiungere campi qui senza cambiare la dimensione salvata
+  uint8_t  route;        // rete a maglia, strada scelta dall'utente: 0 = automatica, ROUTE_DIRECT = diretta,
+                         // altrimenti posto del ripetitore nel registro + 1 (era spare[0]: 0 = automatica)
 };
+#define ROUTE_DIRECT 0xFF
 
 enum NodeOpts : uint8_t {
   OPT_NO_ALEXA = 0x01,   // relè nascosto ad Alexa
   OPT_NO_MQTT  = 0x02,   // dispositivo non pubblicato su MQTT (sparisce anche dalla discovery di Home Assistant)
+  OPT_NO_REPEAT = 0x04,  // nodo che non fa da ripetitore della rete a maglia (CMD_REPEATER 0)
 };
 
 // ---------------- Stato in RAM ----------------
@@ -61,9 +64,13 @@ struct NodeRt {
   uint16_t   removeTag;  // UNPAIR in corso
   uint32_t   ip;         // dispositivi WiFi: indirizzo (ordine di rete, 0 = non noto)
   bool       wentOffline; // è andato offline da questo avvio (per l'evento "online" nello storico)
+  uint16_t   via;        // rete a maglia: id del ripetitore da cui passa adesso (0 = diretto; dalla radio, U_LINK)
+  uint16_t   fw;         // FW_VERSION dall'heartbeat o dall'HELLO (0 = non ancora visto da questo avvio)
+  uint16_t   linkOk, linkTot;   // messaggi arrivati / da arrivare nei due versi (gli ultimi ~64)
 };
 
-struct Candidate { uint8_t mac[6]; HelloPayload hello; int8_t rssi; int known; /* indice nel registro o -1 */ };
+struct Candidate { uint8_t mac[6]; HelloPayload hello; int8_t rssi; int known; /* indice nel registro o -1 */
+                   uint16_t via; /* sentito tramite il ripetitore con questo id (0 = diretto) */ };
 
 extern Node nodes[MAX_PEERS];
 extern NodeRt rt[MAX_PEERS];
@@ -102,12 +109,27 @@ bool nodeRemove(int i);
 void nodeEdit(int i, const char* name, const char* room);
 void nodeSetAlexa(int i, bool visible);
 void nodeSetMqtt(int i, bool visible);
+// Rete a maglia
+bool nodeCanRepeat(int i);               // nodo radio a corrente con il firmware che ripete (FW_VERSION >= 3)
+bool nodeRepeats(int i);                 // fa da ripetitore (scelta dell'utente)
+bool nodeSetRepeater(int i, bool on);
+uint16_t nodeRoute(int i);               // strada scelta: 0 = automatica, VIA_DIRECT = diretta, altrimenti id del ripetitore
+bool nodeSetRoute(int i, uint16_t via);
+int nodeLinkPct(int i);                  // % dei messaggi arrivati, -1 = ancora troppo pochi
 
 // Abbinamento
 void pairOpen();
 void pairClose();
 uint32_t pairSecondsLeft();             // 0 = finestra chiusa
 bool pairAccept(int k, const char* name, const char* room);
+// MAC a cui sono legati i nodi (quello della prima radio) e fin dove sono arrivati i numeri di sequenza della radio;
+// la copia del registro sulla microSD li conserva
+bool radioMacGet(uint8_t mac[6], uint32_t* seq = nullptr);
+void radioMacRemember(const uint8_t mac[6]);
+void radioSeqRemember(uint32_t seq);
+// Sostituisce tutto il registro (ripristino dalla microSD, storico.h); poi va riavviato l'ESP rete
+void registroSostituisci(const Node* src, const uint8_t* radioMacPrec, uint32_t radioSeq);
+bool registroSalvato();                 // false = ESP rete nuovo: la copia sulla microSD non si tocca
 
 // MAC della radio ("" finché non si è presentata con U_READY)
 const char* radioMac();

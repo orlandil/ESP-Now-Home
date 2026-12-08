@@ -94,6 +94,7 @@ const char* msgTypeName(uint8_t t) {
     case MSG_ACK: return "ACK";
     case MSG_HEARTBEAT: return "HEARTBEAT";
     case MSG_OTA: return "OTA";
+    case MSG_RELAY: return "RELAY";
     default: return "?";
   }
 }

@@ -71,12 +71,27 @@ static uint32_t regBlockCrc(int b) {
 
 static void saveNodes() {
   const size_t size = sizeof(Node) * REG_BLOCK;
+  bool scritto = false;
   for (int b = 0; b < REG_BLOCKS; b++) {
     uint32_t crc = regBlockCrc(b);
     if (crc == regCrc[b]) continue;
-    if (prefs.putBytes(regKey(b), &nodes[b * REG_BLOCK], size) == size) regCrc[b] = crc;
+    if (prefs.putBytes(regKey(b), &nodes[b * REG_BLOCK], size) == size) { regCrc[b] = crc; scritto = true; }
     else notify(true, "Registro non salvato: memoria piena");
   }
+  if (scritto) storicoCopiaRegistro();   // copia sulla microSD (storico.h)
+}
+
+// Il registro è stato salvato almeno una volta su questo ESP rete. Un ESP rete nuovo (registro mai salvato) non deve
+// sovrascrivere con un registro vuoto la copia sulla microSD che serve proprio a ripristinarlo.
+bool registroSalvato() { return prefs.isKey("nodes"); }
+
+// Ripristino dalla copia della microSD: il chiamante poi riavvia l'ESP rete
+void registroSostituisci(const Node* src, const uint8_t* radioMacPrec, uint32_t radioSeq) {
+  memcpy(nodes, src, sizeof(nodes));
+  for (int b = 0; b < REG_BLOCKS; b++) regCrc[b] = ~regBlockCrc(b);   // si riscrivono tutti i blocchi
+  saveNodes();
+  if (radioMacPrec) radioMacRemember(radioMacPrec);
+  radioSeqRemember(radioSeq);
 }
 
 // Registro delle fasi 2-3 (senza caps): si converte al primo avvio
@@ -169,6 +184,7 @@ static void sendPeerSet(int i) {
   memcpy(s.key, nodes[i].key, KEY_LEN);
   s.type = nodes[i].type;
   s.flags = nodeOnBattery(i) ? PEER_SLEEPY : 0;
+  s.via = nodeRoute(i);
   radio.send(U_PEER_SET, &s, sizeof(s));
 }
 
@@ -210,8 +226,13 @@ static void forgetNode(int i) {
   uint16_t id = nodes[i].id;
   memset(&nodes[i], 0, sizeof(Node));
   memset(&rt[i], 0, sizeof(NodeRt));
-  for (int k = 0; k < MAX_PEERS; k++)   // termostati che usavano questo sensore: restano senza
-    if (nodes[k].id && nodes[k].thermoSrc == id) { nodes[k].thermoSrc = 0; uiNodeChanged(k); }
+  for (int k = 0; k < MAX_PEERS; k++) {
+    if (!nodes[k].id) continue;
+    // termostati che usavano questo sensore: restano senza
+    if (nodes[k].thermoSrc == id) { nodes[k].thermoSrc = 0; uiNodeChanged(k); }
+    // strade scelte che passavano da lui: tornano automatiche
+    if (nodes[k].route == i + 1) { nodes[k].route = 0; sendPeerSet(k); uiNodeChanged(k); }
+  }
   saveNodes();
   sendPeerSync();
   uiNodeRemoved(id);
@@ -342,6 +363,58 @@ void nodeSetMqtt(int i, bool visible) {
   uiNodeChanged(i);
 }
 
+// ============================================================
+// Rete a maglia
+// ============================================================
+bool nodeCanRepeat(int i) { return !nodeOnWifi(i) && !nodeOnBattery(i) && rt[i].fw >= 3; }
+bool nodeRepeats(int i) { return !(nodes[i].opts & OPT_NO_REPEAT); }
+
+static uint16_t repeaterTag = 0;   // ultimo CMD_REPEATER: l'esito lo dice a parole
+
+bool nodeSetRepeater(int i, bool on) {
+  if (nodeOnWifi(i) || nodeOnBattery(i)) return false;
+  if (on) nodes[i].opts &= ~OPT_NO_REPEAT;
+  else nodes[i].opts |= OPT_NO_REPEAT;
+  saveNodes();
+  uiNodeChanged(i);
+  repeaterTag = newTag();
+  return sendCmd(i, CMD_REPEATER, 0, on, repeaterTag);
+}
+
+uint16_t nodeRoute(int i) {
+  uint8_t r = nodes[i].route;
+  if (r == ROUTE_DIRECT) return VIA_DIRECT;
+  if (r && r <= MAX_PEERS && nodes[r - 1].id) return nodes[r - 1].id;
+  return 0;
+}
+
+bool nodeSetRoute(int i, uint16_t via) {
+  if (nodeOnWifi(i)) return false;
+  uint8_t r = 0;
+  if (via == VIA_DIRECT) r = ROUTE_DIRECT;
+  else if (via) {
+    int k = findById(via);
+    if (k < 0 || k == i || nodeOnWifi(k) || nodeOnBattery(k)) { notify(true, "Ripetitore non valido"); return false; }
+    r = k + 1;
+  }
+  nodes[i].route = r;
+  saveNodes();
+  sendPeerSet(i);
+  uiNodeChanged(i);
+  return true;
+}
+
+static void linkCount(int i, bool ok, int n = 1) {
+  NodeRt& r = rt[i];
+  for (; n > 0; n--) {
+    if (r.linkTot >= 64) { r.linkTot /= 2; r.linkOk /= 2; }
+    r.linkTot++;
+    if (ok) r.linkOk++;
+  }
+}
+
+int nodeLinkPct(int i) { return rt[i].linkTot >= 8 ? (rt[i].linkOk * 100 + rt[i].linkTot / 2) / rt[i].linkTot : -1; }
+
 void nodeEdit(int i, const char* name, const char* room) {
   if (name && *name) copyText(nodes[i].name, NAME_LEN, name);
   if (room) copyText(nodes[i].room, ROOM_LEN, room);
@@ -394,6 +467,8 @@ bool pairAccept(int k, const char* name, const char* room) {
   nodes[i].type = c.hello.nodeType;
   nodes[i].channels = c.hello.channels;
   nodes[i].caps = c.hello.caps;
+  rt[i].fw = c.hello.fw;
+  rt[i].via = c.via;
   if (name && *name) copyText(nodes[i].name, NAME_LEN, name);
   else snprintf(nodes[i].name, NAME_LEN, "%s_%u", nodeTypeName(c.hello.nodeType), id);
   copyText(nodes[i].room, ROOM_LEN, room);
@@ -627,13 +702,20 @@ static void onHello(const UHello& u) {
     return;
   }
   for (int k = 0; k < nCands; k++)
-    if (memcmp(cands[k].mac, u.mac, 6) == 0) { cands[k].rssi = u.rssi; return; }
+    if (memcmp(cands[k].mac, u.mac, 6) == 0) {
+      bool cambia = cands[k].via != u.via;
+      cands[k].rssi = u.rssi;
+      cands[k].via = u.via;
+      if (cambia) uiPairChanged();
+      return;
+    }
   if (nCands >= MAX_CANDS) return;
   Candidate& c = cands[nCands];
   memcpy(c.mac, u.mac, 6);
   c.hello = u.hello;
   c.rssi = u.rssi;
   c.known = i;
+  c.via = u.via;
   Serial.printf("TROVATO [%d] %s  tipo %s  canali %u  RSSI %d  fw %u%s\n", nCands, macStr(c.mac),
                 nodeTypeName(c.hello.nodeType), c.hello.channels, c.rssi, c.hello.fw,
                 i >= 0 ? "  (gia' registrato, verra' riabbinato)" : "");
@@ -646,7 +728,16 @@ static void onResult(const UResult& r) {  // (dichiarata più in alto)
   int i = findById(r.id);
   if (i < 0) return;
   if (r.status == RES_OK) touch(i, r.rssi);
+  if (!nodeOnWifi(i) && (r.status == RES_OK || r.status == RES_NO_ACK)) linkCount(i, r.status == RES_OK);
   if (r.tag & OTA_TAG_BIT) { otaOnResult(r); return; }
+  if (repeaterTag && r.tag == repeaterTag) {
+    repeaterTag = 0;
+    if (r.status == RES_OK && r.ackResult == ACK_OK)
+      notify(false, nodeRepeats(i) ? "%s: fa da ripetitore" : "%s: non fa più da ripetitore", nodes[i].name);
+    else if (r.status == RES_OK) notify(true, "%s: il firmware non fa da ripetitore, aggiornalo", nodes[i].name);
+    else notify(true, "%s non risponde: riprova quando è online", nodes[i].name);
+    return;
+  }
 
   if (rt[i].removeTag && r.tag == rt[i].removeTag) {
     if (r.status == RES_OK || nodeOnWifi(i)) notify(false, "%s rimosso", nodes[i].name);
@@ -683,12 +774,95 @@ static void onResult(const UResult& r) {  // (dichiarata più in alto)
   }
 }
 
+// ============================================================
+// MAC della radio
+// ============================================================
+// I nodi abbinati mandano i messaggi al MAC della radio che li ha abbinati. L'ESP rete lo ricorda (NVS "radiomac",
+// anche nella copia del registro sulla microSD): se si presenta una radio diversa e ci sono nodi radio nel
+// registro, le manda U_SET_MAC con quello vecchio; la radio lo salva e si riavvia, e i nodi continuano a funzionare.
+// Con il MAC va anche il limite dei numeri di sequenza della radio di prima (U_RADIO_SEQ, NVS "radioseq"): i nodi
+// accettano solo numeri più alti dell'ultimo ricevuto.
+static uint8_t radioMacSaved[6];
+static bool radioMacKnown = false;
+static uint32_t radioSeqMax = 0;
+static uint32_t macSentAt = 0;          // U_SET_MAC mandato (0 = no): se la radio non lo prende, si avvisa
+static bool macTried = false;           // già mandato a questa radio (si riprova al suo prossimo avvio)
+
+static bool anyRadioNode() {
+  for (int i = 0; i < MAX_PEERS; i++) if (nodes[i].id && !nodeOnWifi(i)) return true;
+  return false;
+}
+
+void radioMacRemember(const uint8_t mac[6]) {
+  memcpy(radioMacSaved, mac, 6);
+  radioMacKnown = true;
+  prefs.putBytes("radiomac", mac, 6);
+  storicoCopiaRegistro();
+}
+
+void radioSeqRemember(uint32_t seq) {
+  if (seq <= radioSeqMax) return;
+  radioSeqMax = seq;
+  prefs.putUInt("radioseq", seq);   // una volta ogni SEQ_BLOCK messaggi della radio
+  storicoCopiaRegistro();
+}
+
+bool radioMacGet(uint8_t mac[6], uint32_t* seq) {
+  if (radioMacKnown) memcpy(mac, radioMacSaved, 6);
+  if (seq) *seq = radioSeqMax;
+  return radioMacKnown;
+}
+
+// false = U_SET_MAC mandato: la radio si riavvia e si ripresenta
+static bool checkRadioMac(const uint8_t mac[6]) {
+  if (!radioMacKnown || !anyRadioNode()) {   // prima radio, o nessun nodo da tenere: si prende questa
+    if (!radioMacKnown || memcmp(radioMacSaved, mac, 6)) radioMacRemember(mac);
+    macSentAt = 0;
+    return true;
+  }
+  if (!memcmp(radioMacSaved, mac, 6)) {
+    if (macSentAt) notify(false, "Radio nuova: ora usa il MAC della precedente, i dispositivi restano abbinati");
+    macSentAt = 0;
+    return true;
+  }
+  if (macTried) return true;   // in attesa (o non lo prende: l'avviso lo dà checkRadioMacTimeout)
+  macTried = true;
+  macSentAt = millis() | 1;
+  char nuovo[18];
+  strlcpy(nuovo, macStr(mac), sizeof(nuovo));
+  notify(false, "Radio nuova (MAC %s): le do il MAC della precedente (%s) per non riabbinare i dispositivi",
+         nuovo, macStr(radioMacSaved));
+  USetMac m;
+  memcpy(m.mac, radioMacSaved, 6);
+  m.seqMin = radioSeqMax + SEQ_BLOCK;   // la precedente può aver usato tutto il blocco che aveva riservato
+  radio.send(U_SET_MAC, &m, sizeof(m));
+  return false;
+}
+
+static void checkRadioMacTimeout() {
+  if (macSentAt && millis() - macSentAt > 10000) {
+    macSentAt = 0;
+    macTried = false;   // al prossimo avvio della radio (per esempio dopo il suo aggiornamento) si riprova
+    notify(true, "La radio non ha preso il MAC della precedente: aggiornane il firmware");
+    radioSync();
+  }
+}
+
 static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
   switch (type) {
+    case U_RADIO_SEQ: {
+      if (len != 4) return;
+      uint32_t s;
+      memcpy(&s, data, 4);
+      radioSeqRemember(s);
+      break;
+    }
+
     case U_READY: {
       if (len != sizeof(URadioReady)) return;
       URadioReady r;
       memcpy(&r, data, sizeof(r));
+      if (!checkRadioMac(r.mac)) break;   // radio sostituita: prende il MAC della precedente e si riavvia
       Serial.printf("Radio pronta (MAC %s, fw %u): invio il registro\n", macStr(r.mac), r.fw);
       if (strcmp(radioMacTxt, macStr(r.mac))) {
         strlcpy(radioMacTxt, macStr(r.mac), sizeof(radioMacTxt));
@@ -700,10 +874,27 @@ static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
     }
 
     case U_HELLO: {
-      if (len != sizeof(UHello)) return;
-      UHello u;
-      memcpy(&u, data, sizeof(u));
+      if (len != sizeof(UHello) && len != UHELLO_V1_LEN) return;
+      UHello u = {};
+      memcpy(&u, data, len);
       onHello(u);
+      break;
+    }
+
+    case U_LINK: {
+      if (len != sizeof(ULink)) return;
+      ULink l;
+      memcpy(&l, data, sizeof(l));
+      int i = findById(l.id);
+      if (i < 0) return;
+      if (l.lost) linkCount(i, false, l.lost);
+      if (rt[i].via != l.via) {
+        rt[i].via = l.via;
+        int k = findById(l.via);
+        Serial.printf("[nodo %u %s] strada: %s%s\n", nodes[i].id, nodes[i].name, l.via ? "tramite " : "diretta",
+                      l.via ? (k >= 0 ? nodes[k].name : "?") : "");
+        uiNodeChanged(i);
+      }
       break;
     }
 
@@ -715,6 +906,7 @@ static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
       int i = findById(m.id);
       if (i < 0) return;
       touch(i, m.rssi);
+      linkCount(i, true);
       const uint8_t* pl = data + sizeof(m);
       uint8_t plen = len - sizeof(m);
       if (type == U_STATE) {
@@ -751,6 +943,7 @@ static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
           HeartbeatPayload hb;
           memcpy(&hb, pl, sizeof(hb));
           setBattery(i, hb.batt_mV);
+          if (rt[i].fw != hb.fw) { rt[i].fw = hb.fw; uiNodeChanged(i); }
           if (coreVerbose) Serial.printf("[nodo %u] heartbeat: acceso da %u s, RSSI %d\n", m.id, hb.uptime_s, m.rssi);
         }
         uiNodeChanged(i);  // RSSI aggiornato
@@ -902,6 +1095,8 @@ void radioPrintStats() {
 void coreBegin() {
   prefs.begin("rete", false);
   loadNodes();
+  radioMacKnown = prefs.getBytesLength("radiomac") == 6 && prefs.getBytes("radiomac", radioMacSaved, 6) == 6;
+  radioSeqMax = prefs.getUInt("radioseq", 0);
   radio.begin(Serial1, RETE_UART_RX_PIN, RETE_UART_TX_PIN, onUart, 250);  // due radioSync() di 60 nodi (in PSRAM)
   radioSync();  // se la radio è già accesa; altrimenti lo rifà al suo U_READY
   radio.send(U_WHO);  // la radio si presenta (MAC) anche se era già accesa
@@ -916,6 +1111,7 @@ void corePoll() {
     radio.send(U_PING);
   }
   checkTimers();
+  checkRadioMacTimeout();
   thermoFeed();
   checkStress();
   otaPoll();

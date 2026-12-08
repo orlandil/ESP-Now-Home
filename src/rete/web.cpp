@@ -13,7 +13,8 @@
 // {"evt":"ring","id":7,"name":"Porta"}: hanno suonato al campanello 7 (telecamera con pulsante; HMI: apre la camera).
 // {"cmd":"ring","id":7}: prova, come se avessero premuto il pulsante del campanello 7.
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
-// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}, mqtt_dev {"id","visible"}
+// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}, mqtt_dev {"id","visible"}, route {"id","via"}, repeater {"id","on"} (rete a maglia),
+// sd_ripristina (dispositivi dalla copia sulla microSD, poi riavvio)
 // (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Previsioni del tempo: {"evt":"meteo","meteo":{...}}
 // (anche nella fotografia iniziale, vedi meteoJson() in meteo.h). Calendari: {"evt":"calendario","calendario":{...}} (anche
 // nella fotografia iniziale, vedi calJson() in calendario.h); comandi {"cmd":"calendario","id","nome","colore","url"}
@@ -49,7 +50,8 @@
 //   GET  /ota/devices                           nodi registrati (X-Token o X-Pin)
 //
 // Storico su microSD (storico.h), X-Token o X-Pin:
-//   GET  /storico/file?p=eventi/2026-11.csv     un file sotto /storico (404 = non c'è; 503 = scheda assente)
+//   GET  /storico/file?p=eventi/2026-11.csv     un file sotto /storico (404 = non c'è; 503 = scheda assente;
+//                                               config/ no: la copia del registro contiene le chiavi dei nodi)
 //   {"evt":"sd","sd":{"ok":true,"mb":..,"liberiMb":..}} quando la scheda viene montata o tolta (anche nello snapshot)
 //   {"evt":"evento","e":{"data":"2026-11-29 15:42:07","tipo":"offline","id":7,"nome":"..","testo":".."}} a ogni evento
 //
@@ -282,6 +284,17 @@ static void nodeJson(JsonObject o, int i) {
   if (nodes[i].caps & CAP_ESP8266) o["esp8266"] = true;
   if (n.type == NODE_RELAY || n.type == NODE_MOTOR || n.type == NODE_THERMO) o["alexa"] = !(n.opts & OPT_NO_ALEXA);
   o["mqtt"] = !(n.opts & OPT_NO_MQTT);
+  if (!nodeOnWifi(i)) {   // rete a maglia e qualità del collegamento
+    JsonObject m = o["mesh"].to<JsonObject>();
+    m["via"] = rt[i].via;                         // da dove passa adesso: id del ripetitore, 0 = diretto
+    int k = rt[i].via ? findById(rt[i].via) : -1;
+    if (k >= 0) m["viaName"] = (const char*)nodes[k].name;
+    uint16_t r = nodeRoute(i);
+    m["route"] = r == VIA_DIRECT ? -1 : r;        // strada scelta: 0 = automatica, -1 = diretta, id del ripetitore
+    int q = nodeLinkPct(i);
+    if (q >= 0) m["link"] = q;                    // % dei messaggi arrivati
+    if (nodeCanRepeat(i)) m["repeater"] = nodeRepeats(i);
+  }
   if (nodeOnWifi(i)) {
     o["wifi"] = true;
     if (rt[i].ip) o["ip"] = IPAddress(rt[i].ip).toString();
@@ -305,6 +318,10 @@ static void pairJson(JsonObject o) {
     c["type"] = nodeTypeName(cands[k].hello.nodeType);
     c["channels"] = cands[k].hello.channels;
     c["rssi"] = cands[k].rssi;
+    if (cands[k].via) {   // sentito tramite un ripetitore
+      int r = findById(cands[k].via);
+      c["via"] = r >= 0 ? (const char*)nodes[r].name : "?";
+    }
     if (cands[k].known >= 0 && nodes[cands[k].known].id) c["known"] = nodes[cands[k].known].name;
   }
 }
@@ -973,12 +990,23 @@ static void handleCmd(uint32_t client, const char* text) {
     alexaLinkStop();
   } else if (!strcmp(cmd, "alexa_forget")) {
     alexaForget(d["ip"] | "");
+  } else if (!strcmp(cmd, "sd_ripristina")) {  // rimette i dispositivi dalla copia sulla microSD, poi riavvio
+    String err;
+    if (storicoRipristinaRegistro(err)) restartAt = millis() + 2000;
+    else msgTo(client, true, ("Ripristino non riuscito: " + err).c_str());
   } else if (!strcmp(cmd, "alexa_dev")) {
     int i = nodeFromJson(client, d);
     if (i >= 0) nodeSetAlexa(i, d["visible"] | true);
   } else if (!strcmp(cmd, "mqtt_dev")) {      // {"id", "visible"}: dispositivo pubblicato o no su MQTT
     int i = nodeFromJson(client, d);
     if (i >= 0) nodeSetMqtt(i, d["visible"] | true);
+  } else if (!strcmp(cmd, "route")) {         // {"id", "via"}: strada del nodo (0 = automatica, -1 = diretta, id)
+    int i = nodeFromJson(client, d);
+    int via = d["via"] | 0;
+    if (i >= 0) nodeSetRoute(i, via < 0 ? VIA_DIRECT : (uint16_t)via);
+  } else if (!strcmp(cmd, "repeater")) {      // {"id", "on"}: il nodo fa da ripetitore
+    int i = nodeFromJson(client, d);
+    if (i >= 0 && !nodeSetRepeater(i, d["on"] | true)) msgTo(client, true, "Questo dispositivo non può fare da ripetitore");
   } else if (!strcmp(cmd, "casa")) {
     float la = d["lat"] | NAN, lo = d["lon"] | NAN;
     if (casaSetPosizione(d["label"] | "", la, lo)) msgTo(client, false, "Posizione salvata");
@@ -1403,6 +1431,7 @@ static void onStoricoFile(AsyncWebServerRequest* req) {
   bool ok = p.length() && p.length() < 64 && p.indexOf("..") < 0 && p[0] != '/';
   for (size_t k = 0; ok && k < p.length(); k++) ok = isalnum((uint8_t)p[k]) || strchr("-_./", p[k]);
   if (!ok) { req->send(400, "text/plain", "Percorso non valido"); return; }
+  if (p.indexOf("config") >= 0) { req->send(403, "text/plain", "Non disponibile"); return; }
   if (!storicoSdPronta()) { req->send(503, "text/plain", "microSD non disponibile"); return; }
   String path = "/storico/" + p;
   if (!SD.exists(path)) { req->send(404, "text/plain", "Non trovato"); return; }

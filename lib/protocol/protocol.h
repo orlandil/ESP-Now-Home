@@ -7,7 +7,7 @@
 #include <stddef.h>
 
 #define PROTO_VERSION        1
-#define FW_VERSION           2      // 2 = aggiornabile via OTA
+#define FW_VERSION           3      // 2 = aggiornabile via OTA, 3 = rete a maglia (ripetitore, percorso via un altro nodo)
 #define ESPNOW_CHANNEL       1      // canale fisso, lontano da quello del WiFi di casa
 #define ESPNOW_MAX_LEN       250
 #define PAIR_WINDOW_MS       60000
@@ -34,7 +34,26 @@ enum MsgType : uint8_t {
   MSG_ACK       = 5,  // entrambe: seq = numero di sequenza confermato
   MSG_HEARTBEAT = 6,  // nodo -> radio: presenza (senza ACK)
   MSG_OTA       = 7,  // radio -> nodo: un pezzo di aggiornamento del firmware (richiede ACK), vedi OtaOp
+  MSG_RELAY     = 8,  // involucro della rete a maglia: RelayHeader + un messaggio intero, inoltrato così com'è
 };
+
+// ---------------- Rete a maglia (un salto al massimo) ----------------
+// I nodi a corrente fanno da ripetitori (si può spegnere nodo per nodo con CMD_REPEATER). Il ripetitore non apre
+// il messaggio che porta: cifratura e anti-replay restano tra radio e nodo, come senza ripetitore.
+//   radio -> ripetitore R (o broadcast): mac = nodo di destinazione. R lo manda al nodo così com'è, senza involucro
+//                                        (solo se arriva dalla radio a cui R è abbinato: niente catene di ripetitori).
+//                                        Il nodo di destinazione che sente il broadcast lo apre da sé.
+//   nodo -> ripetitore R (o broadcast):  mac = radio (FF:FF:FF:FF:FF:FF = una radio qualsiasi, per gli HELLO di chi
+//                                        non è abbinato). R lo inoltra alla sua radio con mac = nodo di partenza.
+// Il percorso lo imparano tutti e due dai messaggi validi: la radio risponde per la strada da cui il nodo le ha
+// parlato, il nodo per quella da cui gli ha parlato la radio. Se la strada solita non risponde (tutti i tentativi),
+// si riprova in broadcast: arriva per qualunque ripetitore (e direttamente, se la radio è a portata).
+struct __attribute__((packed)) RelayHeader {
+  uint8_t version;    // PROTO_VERSION
+  uint8_t type;       // MSG_RELAY
+  uint8_t mac[6];
+};
+#define RELAY_MAX_INNER (ESPNOW_MAX_LEN - sizeof(RelayHeader))   // 242 byte
 
 // Tipi di dispositivo (stessi valori di NODE_TYPE in platformio.ini)
 enum NodeType : uint8_t {
@@ -78,6 +97,11 @@ struct __attribute__((packed)) PairOkPayload {
   uint16_t nodeId;
   uint8_t  key[KEY_LEN];
 };
+// PAIR_OK arrivato tramite un ripetitore: il mittente non è la radio, che quindi mette il suo MAC in fondo
+struct __attribute__((packed)) PairOkRelayed {
+  PairOkPayload p;
+  uint8_t radioMac[6];
+};
 
 enum CmdCode : uint8_t {
   CMD_SET      = 1,  // channel, value 0/1
@@ -97,6 +121,7 @@ enum CmdCode : uint8_t {
   CMD_TEMP     = 10, // temperatura del sensore scelto in decimi di °C (TEMP_NONE = sensore non disponibile)
   CMD_SETPOINT = 11, // soglia in decimi di °C
   CMD_THERMO   = 12, // channel: ThermoCfg
+  CMD_REPEATER = 13, // value 1/0: il nodo fa da ripetitore della rete a maglia (predefinito 1, salvato dal nodo)
 };
 enum ThermoCfg : uint8_t {
   TC_MODE = 0,       // value = ThermoMode
@@ -240,7 +265,7 @@ struct __attribute__((packed)) OtaBegin {
 };
 
 #define OTA_DATA_HDR   5                              // op + offset
-#define OTA_NODE_CHUNK (MAX_PAYLOAD - OTA_DATA_HDR)   // 228 byte per pacchetto ESP-NOW
+#define OTA_NODE_CHUNK (MAX_PAYLOAD - OTA_DATA_HDR - sizeof(RelayHeader))   // 220 byte: c'è posto per l'involucro
 #define OTA_IDLE_MS    30000                          // senza pezzi nuovi per 30 s l'aggiornamento si annulla
 
 // Carta d'identità del firmware: l'ESP rete la cerca nel file .bin prima di un aggiornamento,

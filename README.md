@@ -122,7 +122,9 @@ data).
   DHT22, MAX4466) and a **stepper motor** node (28BYJ-48) for curtains and valves, calibrated from the page, with
   optional end-stop switches, and a **thermostat** (a relay with set point and hysteresis, driven by any temperature
   sensor chosen on the page). Sensors can also run on battery with deep sleep. Dedicated firmware for the cheap
-  "ESP-01S Relay" modules (ESP8266). Messages encrypted with AES-128-GCM and an anti-replay counter.
+  "ESP-01S Relay" modules (ESP8266). Messages encrypted with AES-128-GCM and an anti-replay counter. **Mesh
+  network**: mains-powered nodes act as repeaters (one hop, path learned by itself or chosen on the page) for thick
+  walls and several floors, with the percentage of messages delivered for each device.
 - **ESP radio** (ESP32): ESP-NOW only, forwards to the ESP rete over UART.
 - **ESP rete** (ESP32-S3): device registry, pairing, web page (WebSocket, PIN), automations in C++ or written from
   the page (PicoC interpreter), sunrise/sunset, local Alexa (Hue emulation), over-the-air updates (OTA) of every

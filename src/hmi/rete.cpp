@@ -53,7 +53,7 @@ static void leggiRicerca(JsonObjectConst p) {
   ric.fine = millis() + (uint32_t)(p["left"] | 0) * 1000;
   ric.trovati.clear();
   for (JsonObjectConst f : p["found"].as<JsonArrayConst>())
-    ric.trovati.push_back({f["n"] | -1, f["mac"] | "", f["type"] | "", f["known"] | "", f["channels"] | 1, f["rssi"] | 0});
+    ric.trovati.push_back({f["n"] | -1, f["mac"] | "", f["type"] | "", f["known"] | "", f["channels"] | 1, f["rssi"] | 0, f["via"] | ""});
   verRicerca++;
 }
 std::string ultimoMsg;
@@ -256,6 +256,13 @@ static void leggiNodo(JsonObjectConst o, Nodo& n) {
   n.alexa = o["alexa"] | true;
   n.mqtt = o["mqtt"] | true;
   n.esp8266 = o["esp8266"] | false;
+  JsonObjectConst m = o["mesh"];
+  n.haMaglia = !m.isNull();
+  n.via = m["via"] | 0;
+  n.viaNome = m["viaName"] | "";
+  n.strada = m["route"] | 0;
+  n.link = m["link"] | -1;
+  n.ripete = m["repeater"].is<bool>() ? (m["repeater"].as<bool>() ? 1 : 0) : -1;
   n.sensori.clear();
   for (JsonVariantConst v : o["sensors"].as<JsonArrayConst>()) {
     if (!n.sensori.empty()) n.sensori += ", ";

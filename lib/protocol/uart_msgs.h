@@ -21,6 +21,10 @@ enum UartMsg : uint8_t {
   U_RESULT    = 0x05,  // UResult: esito di un U_CMD
   U_STATS     = 0x06,  // URadioStats
   U_RADIO_OTA_RES = 0x07,  // URadioOtaRes: esito di un U_RADIO_OTA
+  U_RADIO_SEQ = 0x08,  // uint32_t: limite del blocco di numeri di sequenza riservato dalla radio (all'avvio e a
+                       // ogni nuovo blocco). L'ESP rete lo ricorda: una radio sostituita deve ripartire da lì,
+                       // altrimenti i nodi scartano i suoi comandi come replay (e il nonce si ripeterebbe)
+  U_LINK      = 0x09,  // ULink: strada di un nodo cambiata, o suoi messaggi persi (rete a maglia, qualità)
   // ---- rete -> radio ----
   U_PEER_SET  = 0x10,  // UPeerSet: aggiunge o aggiorna un nodo
   U_PEER_SYNC = 0x11,  // uint16_t id[]: la radio toglie i nodi che non sono nell'elenco
@@ -31,6 +35,8 @@ enum UartMsg : uint8_t {
   U_RADIO_OTA = 0x16,  // tag (uint16) + pacchetto OTA per la radio stessa, esito in U_RADIO_OTA_RES
   U_WHO       = 0x17,  // nessun payload: la radio risponde con U_READY (MAC e fw), anche se non si è riavviata
   U_PING      = 0x18,  // nessun payload e nessuna risposta: basta l'ACK del collegamento (la radio è viva)
+  U_SET_MAC   = 0x19,  // USetMac: la radio salva il MAC e si riavvia usandolo (tutti zero = torna al suo).
+                       // Serve quando si sostituisce la radio: i nodi sono legati al MAC della radio di prima.
 };
 
 // I tag con il bit alto acceso sono dell'aggiornamento OTA (ota.cpp dell'ESP rete), gli altri dei comandi
@@ -46,6 +52,15 @@ struct __attribute__((packed)) UHello {
   uint8_t      mac[6];
   int8_t       rssi;
   HelloPayload hello;
+  uint16_t     via;     // arrivato tramite il ripetitore con questo id (0 = direttamente)
+};
+#define UHELLO_V1_LEN (sizeof(UHello) - 2)   // radio senza rete a maglia
+
+#define VIA_DIRECT 0xFFFF   // UPeerSet.via: sempre diretto (scelto dall'utente)
+struct __attribute__((packed)) ULink {
+  uint16_t id;
+  uint16_t via;         // strada in uso: id del ripetitore, 0 = diretta
+  uint8_t  lost;        // messaggi del nodo mai arrivati (buchi nei numeri di sequenza) da quello prima
 };
 
 struct __attribute__((packed)) UNodeMsg {
@@ -81,7 +96,9 @@ struct __attribute__((packed)) UPeerSet {
   uint8_t  key[KEY_LEN];
   uint8_t  type;
   uint8_t  flags;      // PeerFlags
+  uint16_t via;        // strada scelta dall'utente: 0 = automatica, VIA_DIRECT = diretta, altrimenti id del ripetitore
 };
+#define UPEERSET_V1_LEN (sizeof(UPeerSet) - 2)
 
 struct __attribute__((packed)) UCmd {
   uint16_t   id;
@@ -98,6 +115,11 @@ struct __attribute__((packed)) UNodeOta {
   uint16_t id;
   uint16_t tag;
   // segue il pacchetto OTA (al massimo MAX_PAYLOAD byte)
+};
+
+struct __attribute__((packed)) USetMac {
+  uint8_t  mac[6];
+  uint32_t seqMin;    // la radio riparte almeno da qui con i numeri di sequenza (U_RADIO_SEQ della precedente)
 };
 
 struct __attribute__((packed)) URadioOtaRes {

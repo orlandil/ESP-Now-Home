@@ -282,7 +282,7 @@ console stay in Italian.
 - Identity card `ENH_FW_ID("role", type, battery)` (protocol.h) in every firmware, printed at start-up: the ESP rete
   refuses a .bin with a different role, node type or power source. Firmware without a card = built before OTA
   existed.
-- The first upload of the OTA-capable firmware must be done with the cable. FW_VERSION = 2.
+- The first upload of the OTA-capable firmware must be done with the cable. FW_VERSION = 2 (3 since 2026-12-08: mesh network).
 - **No further OTA speed-ups** (the user's decision, 2026-11-30: reliability first). Dropped: a higher ESP-NOW rate
   (less range, more lost packets), bigger chunks with ESP-NOW v2 (the ESP-01S/ESP8266 does not support it, message
   format to change, big frames get lost more easily far away), radio writing the flash outside the UART receiver
@@ -690,6 +690,52 @@ every month of 2026-2027 of the 3 files.
   commanded (27-127 ms), a room change kept across a restart, 8 more WebSockets together with HMIs and camera: none closed, free heap ~123 KB.
   Not testable: 60 real nodes, the registry blocks after the first; HMI component not yet recompiled.
 
+### Mesh network and link quality (2026-12-08, requested by the user; to be tested on hardware)
+- The user's choices: one hop at most; **every mains node repeats** (relay, motor, thermostat, USB sensors, ESP-01S),
+  switchable per node; path **automatic, can be forced** from the page. Encryption stays end to end.
+- `MSG_RELAY` (8) = `RelayHeader` {version, type, mac[6]} + a whole message, forwarded untouched
+  (`RELAY_MAX_INNER` 242: `OTA_NODE_CHUNK` is now 220 for every node). Radio → repeater R (or broadcast): mac = target
+  node, R sends it unwrapped (only if it comes from R's own radio: no chains). Node → R (or broadcast): mac = radio
+  (FF.. = any radio, for unpaired HELLOs), R forwards it to its radio with mac = origin. The target node opens a radio
+  broadcast addressed to itself. Nodes accept encrypted frames from any MAC (the key says who sent them).
+- Node side `lib/protocol/maglia.h` (header-only, also for the ESP-01S): magliaRx (forwards / unwraps), magliaInvia
+  (direct, via the learned repeater, or broadcast), magliaRispondi (ACK by the path the message came from),
+  magliaImpara (valid new frame from the radio → path), magliaPairOk (PAIR_OK direct, or `PairOkRelayed` with the
+  radio's MAC at the end). STATE: 4 attempts on the usual path, then 4 in broadcast; HELLO alternately direct and
+  wrapped; when relayed, a STATE every heartbeat too (heartbeats have no ACK: otherwise a dead repeater would go
+  unnoticed). CMD_REPEATER (13) value 0/1 in NVS "ripetitore" (ESP-01S: LittleFS file). Battery: path in RTC, no
+  repeating. ESP-01S: peers limited to 16, the oldest is dropped (ESP8266 limit 20).
+- Radio: per peer `via1` (repeater index + 1, learned from valid new STATE/HEARTBEAT/ACK), `forcedVia` (UPeerSet.via:
+  0 auto, VIA_DIRECT, id); sendCurrent: attempts 1-4 on the path, 5-8 broadcast wrapped (not for sleepy nodes); ACK
+  to a STATE by the path it came from; HELLO path table (8, direct preferred if heard within 10 s) for PAIR_OK.
+  `U_LINK` (0x09) {id, via, lost} when the path changes (also after U_PEER_SET with the same key, for a restarted ESP
+  rete) or when seq gaps (1-20, not the first message after U_PEER_SET) show lost messages. UHello + via, UPeerSet +
+  via (old lengths still accepted).
+- ESP rete: `Node.route` (was spare[0]: 0 auto, 0xFF direct, registry index + 1), `OPT_NO_REPEAT` 0x04; rt via, fw
+  (heartbeat/HELLO; FW_VERSION = 3 = mesh), linkOk/linkTot (U_STATE/HB = ok, U_RESULT OK/NO_ACK, U_LINK lost; halved
+  at 64). JSON `mesh` {via, viaName, route (0/-1/id), link %, repeater (only fw ≥ 3 mains radio nodes)}, candidates
+  `via` (name). WebSocket `route {id, via}`, `repeater {id, on}`. Removing a repeater: forced routes through it go
+  back to automatic.
+- Page: Modifica → "Strada verso la radio", "Fa da ripetitore per gli altri", info "Collegamento radio" (diretto /
+  tramite X · N % dei messaggi arrivati); "· tramite X" in the found list. Panel: the same in the detail page and in
+  Aggiungi. Tested with the simulated ESP rete (Playwright) and the panel PC simulator; everything builds.
+
+### Radio MAC kept and copy of the devices on the microSD (2026-12-08, from the cloud branch, adapted)
+- From branch `claude/brave-mendel-cinb1i` the user kept points 2 and 3 (not "Identifica"). **Radio MAC**: the ESP rete
+  remembers it (NVS "rete"/"radiomac"); a different radio with radio nodes in the registry gets `U_SET_MAC` (0x19,
+  USetMac {mac, seqMin}): it saves it (NVS "radiocfg"/"mac", `linkBegin(mac)` → esp_wifi_set_mac) and restarts.
+  Added (missing in the branch): the radio's **sequence numbers**, otherwise nodes reject the new radio as a replay and
+  the nonce would repeat: the radio sends `U_RADIO_SEQ` (0x08, its reserved block limit) at start-up and at every new
+  block, the ESP rete keeps the maximum (NVS "radioseq") and sends seqMin = max + SEQ_BLOCK, written to "radioseq"/
+  "seqres" just before the restart.
+- **Registry copy** (in clear, the user's choice): `/storico/config/registro.bin` = RegTesta {"ENHREG1", sizes, time,
+  radio MAC, node count, radioSeq, CRC} + Node[MAX_PEERS] (all 60, the 3 NVS blocks), written via .tmp + rename,
+  previous copy `registro-prec.bin`, skipped if the CRC (NVS "storico"/"regcrc") is unchanged; triggered by saveNodes
+  when a block changed, by radio MAC/seq changes and when the card is mounted; never written by an ESP rete whose
+  registry was never saved. Restore: WebSocket `sd_ripristina` → registroSostituisci (all blocks rewritten) + restart;
+  page: Settings → System → Storico → "Dispositivi: copia del ... · Ripristina" (two taps). `/storico/file` refuses
+  paths containing "config". Not tested on hardware yet.
+
 ### Cameras of other systems (2026-12-02, requested by the user: only preview and live view, HA YAML untouched)
 - `src/rete/camext.*`: list (max 8, NVS "camext", JSON) of name, room, snapshot URL, live URL (http:// only, checked).
   The ESP rete only keeps the list; **the browser** reads the images, only with the page open. Not paired devices: no
@@ -789,7 +835,7 @@ first upload over USB on /dev/ttyACM0, calibration from the page), ESP-01S relay
 included), windowed OTA to the nodes, status LED. Tests done: stress test of 10000 commands in 70 s without losses
 (average latency 6.6 ms); OTA radio ~44 s, C3 node 64 s (1 MB), ESP-01S 22 s (320 KB).
 Done but not yet tested on real hardware: sensors node, PIR, thermostat node, phone app on Android (iPhone OK), camera motion detection, MQTT with a real Home Assistant (tested with a test broker and the HA schemas), history on
-microSD (2026-11-29).
+microSD (2026-11-29), mesh network, radio MAC kept and copy of the devices on the microSD (2026-12-08).
 
 ## Open points
 **To be tested (by the user, when the hardware is available)**

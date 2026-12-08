@@ -29,6 +29,8 @@
 #include "seq_counter.h"
 #include "ota_rx.h"
 #include "riavvio.h"
+#include "maglia.h"
+#include <esp_wifi.h>
 
 #ifndef NODE_TYPE
 #error "Definisci NODE_TYPE: 6 sensori, 3 PIR, 4 contatto"
@@ -93,6 +95,7 @@ static bool linkUp = false;
 // ---------------- Memoria RTC: sopravvive al deep sleep ----------------
 #define LAST_MAGIC 0x4C415354
 RTC_DATA_ATTR static SeqRtc seqRtc;
+RTC_DATA_ATTR static struct { bool via; uint8_t rip[6]; } viaRtc;   // a batteria: strada verso la radio (maglia.h)
 RTC_DATA_ATTR static struct {
   uint32_t magic;
   int32_t  val[M_COUNT];   // tipo 6: ultimo valore inviato per ogni misura
@@ -215,17 +218,32 @@ static void printReading(const Reading& r) {
 static void ensureLink() {
   if (linkUp) return;
   linkUp = linkBegin();
-  if (!linkUp) Serial.println("ERRORE: ESP-NOW non avviato");
+  if (!linkUp) { Serial.println("ERRORE: ESP-NOW non avviato"); return; }
+  uint8_t self[6];
+  esp_wifi_get_mac(WIFI_IF_STA, self);
+  // a batteria non ripete (dorme); da USB sì, se non è stato spento dalla pagina
+  magliaBegin(self, pairing.radioMac, &pairing.id, !BATTERY && prefs.getBool("ripetitore", true));
+#if BATTERY
+  maglia.via = viaRtc.via;
+  memcpy(maglia.rip, viaRtc.rip, 6);
+#endif
 }
 
-static void sendRaw(const uint8_t* buf, size_t len) {
-  if (len) linkSend(pairing.radioMac, buf, len);
+static void sendRaw(const uint8_t* buf, size_t len, bool bcast = false) {
+  magliaInvia(buf, len, bcast);
 }
 
-static void sendAck(uint32_t seq, uint8_t result) {
+// ACK per la strada da cui è arrivato il messaggio (src = radio o ripetitore)
+static void sendAck(const uint8_t src[6], uint32_t seq, uint8_t result) {
   AckPayload a = {result};
   uint8_t buf[ESPNOW_MAX_LEN];
-  sendRaw(buf, protoBuild(buf, MSG_ACK, pairing.id, seq, &a, sizeof(a), pairing.key, DIR_FROM_NODE));
+  magliaRispondi(src, buf, protoBuild(buf, MSG_ACK, pairing.id, seq, &a, sizeof(a), pairing.key, DIR_FROM_NODE));
+}
+
+static void impara(const uint8_t src[6]) {
+  magliaImpara(src);
+  viaRtc.via = maglia.via;
+  memcpy(viaRtc.rip, maglia.rip, 6);
 }
 
 static void unpair() {
@@ -235,46 +253,56 @@ static void unpair() {
   lastRxSeq = 0;
   prefs.putUInt("rxseq", 0);
   last.magic = 0;
+  maglia.via = viaRtc.via = false;
   Serial.println("Abbinamento cancellato: invio HELLO (apri 'Aggiungi dispositivo' sulla pagina).");
 }
 
 // Gestisce un pacchetto. waitSeq: seq dello STATE in attesa di ACK (0 = nessuno).
 // Restituisce true se è l'ACK atteso; *gotCmd = true se è arrivato un comando.
 static bool handlePacket(RxPacket& p, uint32_t waitSeq, bool* gotCmd = nullptr) {
+  if (!magliaRx(p)) return false;   // involucro da inoltrare (fatto) o da scartare
   const MsgHeader* hp = protoCheck(p.data, p.len);
   if (!hp) return false;
   MsgHeader h = *hp;
   uint8_t* pl = protoPayload(p.data);
 
   if (h.type == MSG_PAIR_OK) {
-    if (pairing.id || h.len != sizeof(PairOkPayload)) return false;
+    if (pairing.id) return false;
     PairOkPayload po;
-    memcpy(&po, pl, sizeof(po));
-    if (!po.nodeId) return false;
+    uint8_t radio[6];
+    if (!magliaPairOk(p.mac, pl, h.len, po, radio) || !po.nodeId) return false;
     pairing.id = po.nodeId;
-    memcpy(pairing.radioMac, p.mac, 6);
+    memcpy(pairing.radioMac, radio, 6);
     memcpy(pairing.key, po.key, KEY_LEN);
     prefs.putBytes("pairing", &pairing, sizeof(pairing));
+    impara(p.mac);
     last.magic = 0;  // primo STATE subito
     Serial.printf("Abbinato: id %u, radio %s\n", pairing.id, macStr(pairing.radioMac));
     return false;
   }
 
+  // dalla radio o da un ripetitore: chi l'ha mandato lo dice la cifratura, non il MAC
   if (!pairing.id || !protoIsEncrypted(h.type)) return false;
-  if (h.nodeId != pairing.id || memcmp(p.mac, pairing.radioMac, 6) != 0) return false;
+  if (h.nodeId != pairing.id) return false;
   if (!protoDecrypt(p.data, p.len, pairing.key, DIR_TO_NODE)) return false;
 
-  if (h.type == MSG_ACK) return waitSeq && h.seq == waitSeq;
+  if (h.type == MSG_ACK) {
+    if (!waitSeq || h.seq != waitSeq) return false;
+    impara(p.mac);
+    return true;
+  }
 
   if (h.type == MSG_CMD && h.len == sizeof(CmdPayload)) {
     if (gotCmd) *gotCmd = true;
     if (h.seq < lastRxSeq) return false;
-    if (h.seq == lastRxSeq) { sendAck(h.seq, lastResult); return false; }
+    if (h.seq == lastRxSeq) { sendAck(p.mac, h.seq, lastResult); return false; }
     CmdPayload c;
     memcpy(&c, pl, sizeof(c));
     lastRxSeq = h.seq;
-    lastResult = c.code == CMD_GET || c.code == CMD_UNPAIR ? ACK_OK : ACK_ERR_CMD;
-    sendAck(h.seq, lastResult);
+    impara(p.mac);
+    if (c.code == CMD_REPEATER && !BATTERY) { maglia.ripetitore = c.value; prefs.putBool("ripetitore", c.value); }
+    lastResult = c.code == CMD_GET || c.code == CMD_UNPAIR || (c.code == CMD_REPEATER && !BATTERY) ? ACK_OK : ACK_ERR_CMD;
+    sendAck(p.mac, h.seq, lastResult);
     prefs.putUInt("rxseq", lastRxSeq);
     if (c.code == CMD_GET) stateRequested = true;
     if (c.code == CMD_UNPAIR) unpair();
@@ -284,10 +312,11 @@ static bool handlePacket(RxPacket& p, uint32_t waitSeq, bool* gotCmd = nullptr) 
   if (h.type == MSG_OTA && h.len >= 1) {
     if (gotCmd) *gotCmd = true;
     if (h.seq < lastRxSeq) return false;
-    if (h.seq == lastRxSeq) { sendAck(h.seq, lastResult); return false; }
+    if (h.seq == lastRxSeq) { sendAck(p.mac, h.seq, lastResult); return false; }
     lastRxSeq = h.seq;
+    impara(p.mac);
     lastResult = otaRxHandle(pl, h.len);
-    sendAck(h.seq, lastResult);
+    sendAck(p.mac, h.seq, lastResult);
     if (pl[0] != OTA_DATA) prefs.putUInt("rxseq", lastRxSeq);  // non a ogni pezzo: troppe scritture in flash
   }
   return false;
@@ -328,8 +357,9 @@ static bool sendState(const Reading& r) {
   uint32_t seq = seqCounter.next();
   uint8_t buf[ESPNOW_MAX_LEN];
   size_t len = protoBuild(buf, MSG_STATE, pairing.id, seq, pl, n, pairing.key, DIR_FROM_NODE);
-  for (int attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    sendRaw(buf, len);
+  // prima per la strada solita, poi tramite chiunque ripeta (o direttamente): vedi maglia.h
+  for (int attempt = 0; attempt <= 2 * MAX_RETRIES + 1; attempt++) {
+    sendRaw(buf, len, attempt > MAX_RETRIES);
     uint32_t t0 = millis();
     RxPacket p;
     while (millis() - t0 < ACK_TIMEOUT_MS) {
@@ -343,7 +373,10 @@ static void sendHello() {
   ensureLink();
   uint8_t buf[ESPNOW_MAX_LEN];
   size_t n = protoBuild(buf, MSG_HELLO, 0, 0, &helloInfo, sizeof(helloInfo), nullptr, DIR_FROM_NODE);
-  linkSend(BROADCAST_MAC, buf, n);
+  // un HELLO sì e uno no anche tramite i ripetitori: la radio può essere lontana
+  static bool tramite = false;
+  if ((tramite = !tramite)) linkSend(BROADCAST_MAC, buf, n);
+  else magliaInvia(buf, n, true);
 }
 
 static void loadPairing() {
@@ -495,6 +528,9 @@ static void readSerial() {
     if (!strcmp(line, "stato")) {
       Serial.printf("sensore %s, %s", typeName(), pairing.id ? "abbinato" : "NON abbinato");
       if (pairing.id) Serial.printf(" (id %u)", pairing.id);
+      Serial.printf("\nrete a maglia: parlo alla radio %s%s; ripetitore %s, messaggi inoltrati %u",
+                    maglia.via ? "tramite " : "direttamente", maglia.via ? macStr(maglia.rip) : "",
+                    maglia.ripetitore ? "acceso" : "spento", maglia.inoltrati);
       Serial.print("\nlettura: ");
 #if NODE_TYPE == 6
       sensorsPrintFound();
@@ -549,7 +585,11 @@ void loop() {
         retryAt = millis() + 5000;
       }
     }
-    if (millis() - lastHeartbeat >= HEARTBEAT_MS) sendHeartbeat();
+    if (millis() - lastHeartbeat >= HEARTBEAT_MS) {
+      sendHeartbeat();
+      // tramite un ripetitore anche uno STATE (con ACK): se il ripetitore si spegne si cerca un'altra strada
+      if (maglia.via) stateRequested = true;
+    }
   }
 
   serviceButton();

@@ -14,7 +14,8 @@ struct RxPacket {
 extern const uint8_t BROADCAST_MAC[6];
 
 // WiFi in STA senza collegarsi al router, canale ESPNOW_CHANNEL, ESP-NOW avviato.
-bool linkBegin();
+// mac: MAC da usare al posto di quello della scheda (radio sostituita, vedi U_SET_MAC); nullptr = il suo.
+bool linkBegin(const uint8_t* mac = nullptr);
 
 // Preleva un pacchetto ricevuto (riempito dal callback ESP-NOW). wait_ms = 0: non attende.
 bool linkReceive(RxPacket& p, uint32_t wait_ms = 0);

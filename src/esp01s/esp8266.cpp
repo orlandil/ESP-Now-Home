@@ -37,9 +37,20 @@ bool linkReceive(RxPacket& p) {
   return true;
 }
 
+// L'ESP8266 tiene al massimo 20 peer: da ripetitore (maglia.h) se ne aggiunge uno per ogni nodo servito, quindi
+// si ricordano gli ultimi PEER_MAX aggiunti e si toglie il più vecchio (se era la radio, linkSend la riaggiunge).
+#define PEER_MAX 16
+static uint8_t peerMac[PEER_MAX][6];
+static uint8_t peerN = 0, peerNext = 0;
+
 void linkAddPeer(const uint8_t mac[6]) {
-  if (!esp_now_is_peer_exist((uint8_t*)mac))
-    esp_now_add_peer((uint8_t*)mac, ESP_NOW_ROLE_COMBO, ESPNOW_CHANNEL, nullptr, 0);
+  if (esp_now_is_peer_exist((uint8_t*)mac)) return;
+  if (!memcmp(mac, BROADCAST_MAC, 6)) { esp_now_add_peer((uint8_t*)mac, ESP_NOW_ROLE_COMBO, ESPNOW_CHANNEL, nullptr, 0); return; }
+  if (peerN == PEER_MAX) esp_now_del_peer(peerMac[peerNext]);
+  else peerN++;
+  memcpy(peerMac[peerNext], mac, 6);
+  peerNext = (peerNext + 1) % PEER_MAX;
+  esp_now_add_peer((uint8_t*)mac, ESP_NOW_ROLE_COMBO, ESPNOW_CHANNEL, nullptr, 0);
 }
 
 bool linkBegin() {

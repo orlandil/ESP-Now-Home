@@ -30,6 +30,7 @@ class SeqCounter {
     if (rtc_) rtc_->cur = cur_;
     return cur_;
   }
+  uint32_t reserved() const { return reserved_; }   // nessun valore usato finora arriva a questo
  private:
   void open() {
     if (!open_) open_ = prefs_.begin(ns_, false);

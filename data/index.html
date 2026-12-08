@@ -331,6 +331,8 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
   </label>
   <label class="check" id="editAlexaWrap"><input type="checkbox" id="editAlexa"> Visibile su Alexa</label>
   <label class="check" id="editMqttWrap"><input type="checkbox" id="editMqtt"> Visibile su MQTT</label>
+  <label id="editRouteWrap">Strada verso la radio <select id="editRoute"></select></label>
+  <label class="check" id="editRepWrap"><input type="checkbox" id="editRep"> Fa da ripetitore per gli altri</label>
   <section class="sect hidden" id="editMotor">
     <h4>Taratura</h4>
     <p class="muted" data-l="it">1. Porta il motore dove deve stare <b>chiuso</b> e premi "Qui è chiuso".<br>
@@ -754,6 +756,10 @@ const EN = {
   "Automazioni": "Automations", "Impostazioni": "Settings", "Chiudi": "Close", "Dispositivo": "Device",
   "Nome": "Name", "Stanza": "Room", "es. Sala": "e.g. Living room", "Dopo un blackout": "After a power cut",
   "Torna com'era": "Back as it was", "Spento": "Off", "Acceso": "On", "Visibile su Alexa": "Visible on Alexa", "Visibile su MQTT": "Visible on MQTT",
+  "Strada verso la radio": "Path to the radio", "Fa da ripetitore per gli altri": "Acts as a repeater for the others",
+  "Automatica (consigliata)": "Automatic (recommended)", "Diretta, senza ripetitore": "Direct, no repeater",
+  "Tramite {0}": "Through {0}", "Collegamento radio": "Radio link", "diretto": "direct", "tramite {0}": "through {0}",
+  "{0} % dei messaggi arrivati": "{0} % of messages delivered", " · tramite {0}": " · through {0}",
   "Taratura": "Calibration", "Indietro di un giro": "Back one turn", "Indietro di un quarto di giro": "Back a quarter turn",
   "Indietro di poco": "Back a little", "Avanti di poco": "Forward a little", "Avanti di un quarto di giro": "Forward a quarter turn",
   "Avanti di un giro": "Forward one turn", "−1 giro": "−1 turn", "+1 giro": "+1 turn",
@@ -911,8 +917,11 @@ const EN = {
   "pronta": "ready", "Spazio": "Space", 
   "da {0} GB": "{0} GB", "{0} % usato · {1} GB liberi": "{0} % used · {1} GB free", "Righe perse": "Rows lost",
   "Data e ora": "Date and time", "media": "avg",
-  "Misure ogni 5 minuti e medie orarie di ogni dispositivo, eventi in un file al mese. Con meno del 10 % libero si cancellano i giorni più vecchi (le medie orarie restano). Ogni versione salvata delle automazioni della pagina viene copiata in /storico/script.":
-    "Readings every 5 minutes and hourly averages for each device, events in one file per month. With less than 10 % free the oldest days are deleted (hourly averages stay). Every saved version of the page automations is copied to /storico/script.",
+  "Misure ogni 5 minuti e medie orarie di ogni dispositivo, eventi in un file al mese. Con meno del 10 % libero si cancellano i giorni più vecchi (le medie orarie restano). Ogni versione salvata delle automazioni della pagina viene copiata in /storico/script, i dispositivi (con le loro chiavi: tieni la scheda al sicuro) in /storico/config.":
+    "Readings every 5 minutes and hourly averages for each device, events in one file per month. With less than 10 % free the oldest days are deleted (hourly averages stay). Every saved version of the page automations is copied to /storico/script, the devices (with their keys: keep the card safe) to /storico/config.",
+  "Dispositivi": "Devices", "copia del {0} ({1})": "copy of {0} ({1})", "Ripristina": "Restore",
+  "Tocca di nuovo: sostituisce i dispositivi attuali e riavvia": "Tap again: replaces the current devices and restarts",
+  "Tocca di nuovo per ripristinare (riavvia)": "Tap again to restore (restarts)",
   "copia del {0}": "copy of {0}",
   "Scarica": "Download", "Copia non trovata sulla microSD": "Copy not found on the microSD",
   "Lettura dalla microSD non riuscita": "Could not read from the microSD",
@@ -1039,6 +1048,20 @@ const SRV = [
   [/^Finestra di abbinamento chiusa: riaprila$/, "Pairing window closed: open it again"],
   [/^Dispositivo non valido$/, "Invalid device"],
   [/^Registro non salvato: memoria piena$/, "Registry not saved: memory full"],
+  [/^Ripetitore non valido$/, "Invalid repeater"],
+  [/^Questo dispositivo non può fare da ripetitore$/, "This device cannot act as a repeater"],
+  [/^(.*): fa da ripetitore$/, "$1: now acts as a repeater"],
+  [/^(.*): non fa più da ripetitore$/, "$1: no longer acts as a repeater"],
+  [/^(.*): il firmware non fa da ripetitore, aggiornalo$/, "$1: its firmware cannot repeat, update it"],
+  [/^(.*) non risponde: riprova quando è online$/, "$1 is not answering: try again when it is online"],
+  [/^Dispositivi ripristinati dalla microSD \((\d+), copia del (.*)\): mi riavvio$/, "Devices restored from the microSD ($1, copy of $2): restarting"],
+  [/^Ripristino non riuscito: microSD non disponibile$/, "Restore failed: microSD not available"],
+  [/^Ripristino non riuscito: nessuna copia valida dei dispositivi sulla microSD$/, "Restore failed: no valid copy of the devices on the microSD"],
+  [/^Ripristino non riuscito: copia dei dispositivi rovinata$/, "Restore failed: the copy of the devices is damaged"],
+  [/^Ripristino non riuscito: memoria insufficiente$/, "Restore failed: not enough memory"],
+  [/^Radio nuova \(MAC (\S+)\): le do il MAC della precedente \((\S+)\) per non riabbinare i dispositivi$/, "New radio (MAC $1): giving it the previous radio's MAC ($2) so the devices stay paired"],
+  [/^Radio nuova: ora usa il MAC della precedente, i dispositivi restano abbinati$/, "New radio: it now uses the previous radio's MAC, the devices stay paired"],
+  [/^La radio non ha preso il MAC della precedente: aggiornane il firmware$/, "The radio did not take the previous radio's MAC: update its firmware"],
   [/^Registro pieno \(massimo (\d+) dispositivi\)$/, "Registry full (at most $1 devices)"],
   [/^(.*) rimosso\. Per riabbinarlo resetta il sensore: .*/, "$1 removed. To pair it again reset the sensor: press RESET and right after hold BOOT for 5 s"],
   [/^(.*) rimosso, ma non ha risposto: resettalo a mano \(tasto 5 s\)$/, "$1 removed, but it did not answer: reset it by hand (button 5 s)"],
@@ -1621,7 +1644,7 @@ function renderPair() {
   const found = p.found.length
     ? `<div class="list">${p.found.map(f => `<button class="item" data-act="accept" data-n="${f.n}">
         <span class="grow">${esc(typeLabel(f.type, f.channels))}${f.known ? T(" · già “{0}”", esc(f.known)) : ""}
-        <small>${esc(f.mac)} · ${signal(f.rssi)}</small></span><span>${T("Aggiungi ›")}</span></button>`).join("")}</div>`
+        <small>${esc(f.mac)} · ${signal(f.rssi)}${f.via ? T(" · tramite {0}", esc(f.via)) : ""}</small></span><span>${T("Aggiungi ›")}</span></button>`).join("")}</div>`
     : `<p class="muted"><span class="spinner"></span>&nbsp; ${T("In ascolto…")}</p>`;
   body.innerHTML = `<p class="muted">${T("Accendi il nuovo dispositivo, oppure tieni premuto il suo tasto per 5 secondi.")}
     ${T("Ricerca attiva ancora per")} <b class="countdown" id="pairLeft"></b>.</p>${found}
@@ -1657,6 +1680,21 @@ function openEdit(id) {
   $("#editPowerWrap").classList.toggle("hidden", n.typeId !== 1);
   $("#editAlexaWrap").classList.toggle("hidden", ![1, 7, 8].includes(n.typeId) || !S.alexa.on);
   $("#editMqttWrap").classList.toggle("hidden", !S.mqtt?.on);
+  // rete a maglia: strada (solo nodi radio) e ripetitore (solo nodi a corrente con il firmware nuovo)
+  const mesh = n.mesh;
+  $("#editRouteWrap").classList.toggle("hidden", !mesh);
+  $("#editRepWrap").classList.toggle("hidden", mesh?.repeater == null);
+  if (mesh) {
+    const reps = [...S.nodes.values()].filter(r => r.id !== n.id && r.mesh?.repeater != null)
+      .sort((a, b) => a.name.localeCompare(b.name));
+    $("#editRoute").innerHTML = `<option value="0">${T("Automatica (consigliata)")}</option>
+      <option value="-1">${T("Diretta, senza ripetitore")}</option>` +
+      reps.map(r => `<option value="${r.id}">${esc(T("Tramite {0}", r.name))}${r.mesh.repeater ? "" : " ✕"}</option>`).join("");
+    $("#editRoute").value = String(mesh.route || 0);
+    $("#editRoute").dataset.orig = String(mesh.route || 0);
+    $("#editRep").checked = !!mesh.repeater;
+    $("#editRep").dataset.orig = mesh.repeater ? "1" : "0";
+  }
   $("#editMotor").classList.toggle("hidden", n.typeId !== 7);
   $("#editThermo").classList.toggle("hidden", n.typeId !== 8);
   if (n.typeId === 8) {
@@ -1691,6 +1729,7 @@ function fillEditInfo(n) {
   const sw = on => on ? `<b>${T("premuto")}</b>` : T("libero");
   $("#editInfo").innerHTML = `<dt>${T("Tipo")}</dt><dd>${esc(typeLabel(n.type, n.channels))}</dd>
     <dt>${T("Stato")}</dt><dd>${esc(statusText(n)[0])}${n.rssi != null ? ` (${n.rssi} dBm)` : ""}</dd>
+    ${n.mesh ? `<dt>${T("Collegamento radio")}</dt><dd>${n.mesh.via ? esc(T("tramite {0}", n.mesh.viaName || "?")) : T("diretto")}${n.mesh.link != null ? " · " + T("{0} % dei messaggi arrivati", n.mesh.link) : ""}</dd>` : ""}
     ${n.typeId === 7 && n.pos != null ? `<dt>${T("Posizione")}</dt><dd>${T("{0} % (passo {1} di {2})", n.pos, n.steps, n.travel)}${n.reversed ? T(" · verso invertito") : ""}</dd>
       <dt>Switch</dt><dd>${T("chiuso")} ${sw(n.atClosed)} · ${T("aperto")} ${sw(n.atOpen)}${n.ends ? "" : T(" (non in uso)")}</dd>` : ""}
     ${n.sensors?.length ? `<dt>${T("Sensori")}</dt><dd>${esc(n.sensors.join(", "))}</dd>` : ""}
@@ -1709,6 +1748,10 @@ $("#editForm").onsubmit = e => {
   if ([1, 7, 8].includes(S.nodes.get(editId)?.typeId) && ax !== $("#editAlexa").dataset.orig) send({cmd:"alexa_dev", id: editId, visible: ax === "1"});
   const mq = $("#editMqtt").checked ? "1" : "0";
   if (S.mqtt?.on && mq !== $("#editMqtt").dataset.orig) send({cmd:"mqtt_dev", id: editId, visible: mq === "1"});
+  const mesh = S.nodes.get(editId)?.mesh;
+  if (mesh && $("#editRoute").value !== $("#editRoute").dataset.orig) send({cmd: "route", id: editId, via: +$("#editRoute").value});
+  const rep = $("#editRep").checked ? "1" : "0";
+  if (mesh?.repeater != null && rep !== $("#editRep").dataset.orig) send({cmd: "repeater", id: editId, on: rep === "1"});
   $("#editDlg").close();
 };
 // conferma con un secondo tocco (niente confirm(), vedi sopra)
@@ -2767,6 +2810,7 @@ $("#appBtn").onclick = () => {
   for (const id of ["appAndroid", "appAndroidEn"]) $("#" + id).open = android || (!ios && !android);
   $("#appDlg").showModal();
 };
+const fmtCopia = s => new Date(s.replace(" ", "T")).toLocaleString(locale(), {dateStyle: "short", timeStyle: "short"});
 function renderSd() {
   const d = S.sd || {};
   $("#evBtn").classList.toggle("hidden", !d.ok);
@@ -2776,13 +2820,27 @@ function renderSd() {
     ? `<dt>${T("Stato")}</dt><dd>${T("pronta")} · ${esc(d.tipo || "")} ${T("da {0} GB", gb(d.schedaMb || d.mb))}</dd>
        <dt>${T("Spazio")}</dt><dd>${T("{0} % usato · {1} GB liberi", pct, gb(d.liberiMb))}
          <div class="bar" style="margin-top:6px"><div style="width:${pct}%"></div></div></dd>
-       ${d.copiaScript ? `<dt>${T("Automazioni")}</dt><dd>${T("copia del {0}", new Date(d.copiaScript.replace(" ", "T")).toLocaleString(locale(), {dateStyle: "short", timeStyle: "short"}))}
+       ${d.copiaScript ? `<dt>${T("Automazioni")}</dt><dd>${T("copia del {0}", fmtCopia(d.copiaScript))}
          · <a href="#" id="sdScript">${T("Scarica")}</a></dd>` : ""}
+       ${d.copiaReg ? `<dt>${T("Dispositivi")}</dt><dd>${T("copia del {0} ({1})", fmtCopia(d.copiaReg), d.copiaRegNodi)}
+         · <a href="#" id="sdRipristina">${T("Ripristina")}</a></dd>` : ""}
        ${d.persi ? `<dt>${T("Righe perse")}</dt><dd style="color:var(--bad)">${d.persi}</dd>` : ""}`
     : `<dt>${T("Stato")}</dt><dd>${T("non disponibile")}${d.errore ? ` (${esc(tr(d.errore))})` : ""}</dd>`);
   $("#sdHint").textContent = T(d.ok
-    ? "Misure ogni 5 minuti e medie orarie di ogni dispositivo, eventi in un file al mese. Con meno del 10 % libero si cancellano i giorni più vecchi (le medie orarie restano). Ogni versione salvata delle automazioni della pagina viene copiata in /storico/script."
+    ? "Misure ogni 5 minuti e medie orarie di ogni dispositivo, eventi in un file al mese. Con meno del 10 % libero si cancellano i giorni più vecchi (le medie orarie restano). Ogni versione salvata delle automazioni della pagina viene copiata in /storico/script, i dispositivi (con le loro chiavi: tieni la scheda al sicuro) in /storico/config."
     : "Modulo microSD SPI a 3,3 V: CS → GPIO10, MOSI → GPIO11, CLK → GPIO12, MISO → GPIO13, 3V3, GND. Scheda FAT32.");
+  // ripristino dei dispositivi: conferma con un secondo tocco (niente confirm())
+  const rip = $("#sdRipristina");
+  if (rip) rip.onclick = e => {
+    e.preventDefault();
+    if (!rip.dataset.armed) {
+      rip.dataset.armed = "1";
+      rip.textContent = T(S.nodes.size ? "Tocca di nuovo: sostituisce i dispositivi attuali e riavvia" : "Tocca di nuovo per ripristinare (riavvia)");
+      setTimeout(() => { delete rip.dataset.armed; rip.textContent = T("Ripristina"); }, 5000);
+      return;
+    }
+    send({cmd: "sd_ripristina"});
+  };
   const link = $("#sdScript");
   if (link) link.onclick = async e => {
     e.preventDefault();

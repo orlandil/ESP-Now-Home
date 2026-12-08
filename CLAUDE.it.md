@@ -276,7 +276,7 @@ HMI e console seriale restano in italiano.
   e resta sveglio (la radio lo considera sveglio per 2 s dopo ogni ACK OTA). Fermo da 30 s → annullato.
 - Carta d'identità `ENH_FW_ID("ruolo", tipo, batteria)` (protocol.h) in ogni firmware, stampata all'avvio: l'ESP rete
   rifiuta un .bin di ruolo, tipo di nodo o alimentazione diversi. Firmware senza carta = compilato prima dell'OTA.
-- Il primo caricamento del firmware con l'OTA va fatto con il cavo. FW_VERSION = 2.
+- Il primo caricamento del firmware con l'OTA va fatto con il cavo. FW_VERSION = 2 (3 dal 2026-12-08: rete a maglia).
 - **Niente altre accelerazioni dell'OTA** (decisione dell'utente, 2026-11-30: prima l'affidabilità). Scartati: rate
   ESP-NOW più alto (meno portata, più pacchetti persi), pezzi più grandi con ESP-NOW v2 (l'ESP-01S/ESP8266 non lo
   supporta, formato dei messaggi da cambiare, i pacchetti grandi si perdono più facilmente da lontano), radio con la
@@ -689,6 +689,57 @@ tutti i mesi 2026-2027 dei 3 file.
   relè sul C3 comandato (27-127 ms), un cambio di stanza conservato dopo un riavvio, 8 WebSocket in più insieme a HMI e telecamera: nessuno
   chiuso, heap libero ~123 KB. Non provabili: 60 nodi veri, i blocchi del registro dopo il primo; componente HMI non ancora ricompilato.
 
+### Rete a maglia e qualità del collegamento (2026-12-08, richiesta dall'utente; da provare sull'hardware)
+- Scelte dell'utente: un passaggio al massimo; **ripetono tutti i nodi a corrente** (relè, motore, termostato, sensori
+  da USB, ESP-01S), spegnibile nodo per nodo; strada **automatica e forzabile** dalla pagina. La cifratura resta da
+  capo a capo.
+- `MSG_RELAY` (8) = `RelayHeader` {version, type, mac[6]} + un messaggio intero, inoltrato senza toccarlo
+  (`RELAY_MAX_INNER` 242: `OTA_NODE_CHUNK` ora è 220 per tutti i nodi). Radio → ripetitore R (o broadcast): mac = nodo
+  di destinazione, R lo manda senza involucro (solo se arriva dalla sua radio: niente catene). Nodo → R (o broadcast):
+  mac = radio (FF.. = una radio qualsiasi, per gli HELLO di chi non è abbinato), R lo inoltra alla sua radio con mac =
+  nodo di partenza. Il nodo di destinazione apre da sé un broadcast della radio indirizzato a lui. I nodi accettano i
+  messaggi cifrati da qualunque MAC (chi li manda lo dice la chiave).
+- Lato nodi `lib/protocol/maglia.h` (solo header, anche per l'ESP-01S): magliaRx (inoltra / apre), magliaInvia
+  (diretto, tramite il ripetitore imparato o in broadcast), magliaRispondi (ACK per la strada da cui è arrivato il
+  messaggio), magliaImpara (messaggio valido e nuovo dalla radio → strada), magliaPairOk (PAIR_OK diretto, oppure
+  `PairOkRelayed` con il MAC della radio in fondo). STATE: 4 tentativi per la strada solita, poi 4 in broadcast; HELLO
+  a turno diretto e incartato; passando da un ripetitore, uno STATE anche a ogni heartbeat (gli heartbeat non hanno
+  ACK: altrimenti un ripetitore spento non si noterebbe). CMD_REPEATER (13) valore 0/1 in NVS "ripetitore" (ESP-01S:
+  file LittleFS). A batteria: strada in RTC, non ripete. ESP-01S: peer limitati a 16, si toglie il più vecchio
+  (limite dell'ESP8266: 20).
+- Radio: per ogni peer `via1` (indice del ripetitore + 1, imparato da STATE/HEARTBEAT/ACK validi e nuovi), `forcedVia`
+  (UPeerSet.via: 0 automatica, VIA_DIRECT, id); sendCurrent: tentativi 1-4 per la strada, 5-8 in broadcast incartati
+  (non per i nodi che dormono); ACK allo STATE per la strada da cui è arrivato; tabella delle strade degli HELLO (8,
+  diretta preferita se sentita negli ultimi 10 s) per il PAIR_OK. `U_LINK` (0x09) {id, via, lost} quando cambia la
+  strada (anche dopo un U_PEER_SET con la stessa chiave, per un ESP rete riavviato) o quando i buchi nei seq (1-20,
+  non il primo messaggio dopo U_PEER_SET) dicono messaggi persi. UHello + via, UPeerSet + via (lunghezze vecchie
+  ancora accettate).
+- ESP rete: `Node.route` (era spare[0]: 0 automatica, 0xFF diretta, posto nel registro + 1), `OPT_NO_REPEAT` 0x04; rt
+  via, fw (heartbeat/HELLO; FW_VERSION = 3 = maglia), linkOk/linkTot (U_STATE/HB = arrivato, U_RESULT OK/NO_ACK,
+  persi di U_LINK; dimezzati a 64). JSON `mesh` {via, viaName, route (0/-1/id), link %, repeater (solo nodi radio a
+  corrente con fw ≥ 3)}, trovati con `via` (nome). WebSocket `route {id, via}`, `repeater {id, on}`. Tolto un
+  ripetitore: le strade forzate che passavano da lui tornano automatiche.
+- Pagina: Modifica → "Strada verso la radio", "Fa da ripetitore per gli altri", informazioni "Collegamento radio"
+  (diretto / tramite X · N % dei messaggi arrivati); "· tramite X" nell'elenco dei trovati. Pannello: lo stesso nella
+  pagina di dettaglio e in Aggiungi. Provato con l'ESP rete simulato (Playwright) e il simulatore del pannello sul PC;
+  compila tutto.
+
+### MAC della radio conservato e copia dei dispositivi sulla microSD (2026-12-08, dal branch cloud, adattati)
+- Dal branch `claude/brave-mendel-cinb1i` l'utente ha tenuto i punti 2 e 3 (non "Identifica"). **MAC della radio**:
+  l'ESP rete lo ricorda (NVS "rete"/"radiomac"); una radio diversa con nodi radio nel registro riceve `U_SET_MAC`
+  (0x19, USetMac {mac, seqMin}): lo salva (NVS "radiocfg"/"mac", `linkBegin(mac)` → esp_wifi_set_mac) e si riavvia.
+  Aggiunto (mancava nel branch): i **numeri di sequenza** della radio, altrimenti i nodi scartano la radio nuova come
+  replay e il nonce si ripeterebbe: la radio manda `U_RADIO_SEQ` (0x08, limite del blocco riservato) all'avvio e a
+  ogni nuovo blocco, l'ESP rete tiene il massimo (NVS "radioseq") e manda seqMin = massimo + SEQ_BLOCK, scritto in
+  "radioseq"/"seqres" subito prima del riavvio.
+- **Copia del registro** (in chiaro, scelta dell'utente): `/storico/config/registro.bin` = RegTesta {"ENHREG1",
+  dimensioni, ora, MAC della radio, numero di nodi, radioSeq, CRC} + Node[MAX_PEERS] (tutti i 60, i 3 blocchi della
+  NVS), scritto con .tmp + rename, copia di prima `registro-prec.bin`, saltata se il CRC (NVS "storico"/"regcrc") non
+  cambia; la fanno saveNodes quando un blocco è cambiato, i cambi di MAC/seq della radio e il montaggio della scheda;
+  mai da un ESP rete il cui registro non è mai stato salvato. Ripristino: WebSocket `sd_ripristina` →
+  registroSostituisci (riscritti tutti i blocchi) + riavvio; pagina: Impostazioni → Sistema → Storico → "Dispositivi:
+  copia del ... · Ripristina" (due tocchi). `/storico/file` rifiuta i percorsi con "config". Da provare sull'hardware.
+
 ### Telecamere di altri sistemi (2026-12-02, richiesto dall'utente: solo anteprima e diretta, YAML di HA non toccati)
 - `src/rete/camext.*`: elenco (max 8, NVS "camext", JSON) di nome, stanza, indirizzo della foto e della diretta (solo
   http://, controllati). L'ESP rete tiene solo l'elenco; le immagini le legge **il browser**, solo con la pagina aperta.
@@ -792,7 +843,7 @@ nodo motore passo-passo (Super Mini, primo caricamento via USB su /dev/ttyACM0, 
 relè ESP-01S (firmware dedicato ESP8266, OTA incluso), OTA a finestra verso i nodi, LED di stato.
 Prove fatte: stress 10000 comandi in 70 s senza perdite (latenza media 6,6 ms); OTA radio ~44 s, nodo C3 64 s (1 MB), ESP-01S 22 s (320 KB).
 Fatto ma non ancora provato con l'hardware vero: nodo sensori, PIR, nodo termostato, app sul telefono su Android (iPhone OK), movimento
-della telecamera, MQTT con un Home Assistant vero (provato con un broker di prova e gli schemi di HA), storico su microSD (2026-11-29).
+della telecamera, MQTT con un Home Assistant vero (provato con un broker di prova e gli schemi di HA), storico su microSD (2026-11-29), rete a maglia, MAC della radio conservato e copia dei dispositivi sulla microSD (2026-12-08).
 
 ## Punti aperti
 **Da provare (l'utente, quando ha l'hardware)**
