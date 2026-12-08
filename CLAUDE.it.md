@@ -465,7 +465,19 @@ HMI e console seriale restano in italiano.
   + secondo tocco entro 6 s). La schermata si rifà solo quando cambia la sua "firma", altrimenti si aggiornano i
   valori. "+" nell'intestazione accanto all'ingranaggio = Aggiungi dispositivo (PIN, `pair` 60 s, elenco dei trovati,
   nome, stanza, `accept`). PIN chiesto solo per i cambiamenti grossi (confrontato col PIN salvato; 5 errori chiudono la
-  finestra). Fase 2 (grafici ed eventi dalla microSD) ancora da fare.
+  finestra). **Fase 2** (`storico.cpp`, 2026-12-08): grafici ed eventi dalla microSD dell'ESP rete, gli stessi file della
+  pagina con `GET /storico/file` e X-Pin (IP preso dal WebSocket, `reteIp()`), scaricati da un task "storico" (core 0,
+  8 KB, una richiesta alla volta, la più nuova vince) in vettori PSRAM. Dettaglio: pulsanti "Grafici" (solo con misure
+  o batteria) ed "Eventi", solo con la microSD pronta (`reteSdPronta()`, nella firma). Grafici: 24 ore / 7 giorni (file
+  da 5 min), 30 giorni (medie orarie con la fascia min-max), anno (medie giornaliere); un grafico per misura disegnato
+  una volta in una tela RGB565 (436 × 180, ~157 KB PSRAM l'una, liberate all'uscita), colonne = pixel (media/min/max dei
+  punti dello stesso pixel), buco > 2,5 intervalli = linea interrotta, ampiezza minima per misura come la pagina; dito
+  = riga verticale, punto, valore e ora. Eventi (icona storico nella home, accanto al "+", nascosta senza microSD;
+  dal dettaglio = solo quel dispositivo): mese con ‹ ›, filtro Tutti/Avvisi/Rete/Movimento, al massimo 120 righe
+  (il file intero, max 4000 righe, in PSRAM), quelli nuovi (`evt:"evento"`, ultimi 50 in rete.cpp) si aggiungono dal
+  vivo nel mese corrente. Le schermate vanno a riposo come il dettaglio. Icona `history` aggiunta a hmi_font.py
+  (Nunito da riferimenti/, MDI 7.4.47 scaricato). Provato col simulatore (file finti al posto della SD, thread al
+  posto del task) e caricato sul pannello: **provato dall'utente il 2026-12-08, tutto OK e niente sfarfallio**.
   **Tocco sui relè** (2026-12-08, l'utente ha visto uno sfarfallio acceso/spento sul pannello C++; sui pannelli
   ESPHome non c'è mai stato): `Attesa` in ui_int.h, il nuovo stato si vede subito e resta fermo 1,5 s qualunque cosa
   arrivi, poi lo stato vero appena coincide (al più 4 s); un secondo tocco entro 0,4 s = rimbalzo del touch, ignorato;

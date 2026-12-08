@@ -25,6 +25,7 @@ static const char* const MESI[] = {"gennaio", "febbraio", "marzo", "aprile", "ma
 
 lv_obj_t* scrHome;
 static lv_obj_t *scrRiposo, *scrCal, *scrImp, *scrWifi, *scrFoto;
+static lv_obj_t* btnEventi;          // home: eventi della microSD
 
 // ============================================================
 // Utilità
@@ -463,11 +464,11 @@ static void creaHome() {
   lblData = etichetta(scrHome, "", 16, C_TENUE);
   lv_obj_set_pos(lblData, 16, 50);
   icMeteo = icona(scrHome, "", 36, C_BLU);
-  lv_obj_align(icMeteo, LV_ALIGN_TOP_RIGHT, -204, 12);
+  lv_obj_align(icMeteo, LV_ALIGN_TOP_RIGHT, -256, 12);
   lblMeteo = etichetta(scrHome, "", 26);
-  lv_obj_align(lblMeteo, LV_ALIGN_TOP_RIGHT, -130, 16);
+  lv_obj_align(lblMeteo, LV_ALIGN_TOP_RIGHT, -182, 16);
   icStato = icona(scrHome, "", 26, C_ERRORE);
-  lv_obj_align(icStato, LV_ALIGN_TOP_RIGHT, -244, 18);
+  lv_obj_align(icStato, LV_ALIGN_TOP_RIGHT, -296, 18);
   lv_obj_t* b = bottone(scrHome, MDI_COG, apriImp, nullptr, 30);
   lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
   lv_obj_set_size(b, 60, 60);
@@ -477,6 +478,12 @@ static void creaHome() {
   lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
   lv_obj_set_size(b, 60, 60);
   lv_obj_align(b, LV_ALIGN_TOP_RIGHT, -64, 4);
+  // eventi della microSD dell'ESP rete (visibile solo con la scheda pronta)
+  btnEventi = bottone(scrHome, MDI_HISTORY, [](lv_event_t*) { eventiApri(0); }, nullptr, 30);
+  lv_obj_set_style_bg_opa(btnEventi, LV_OPA_TRANSP, 0);
+  lv_obj_set_size(btnEventi, 52, 60);
+  lv_obj_align(btnEventi, LV_ALIGN_TOP_RIGHT, -122, 4);
+  lv_obj_add_flag(btnEventi, LV_OBJ_FLAG_HIDDEN);
   // tocco sull'ora o sulla data: calendario
   lv_obj_add_flag(lblOra, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(lblOra, apriCal, LV_EVENT_CLICKED, nullptr);
@@ -1308,6 +1315,12 @@ void uiPoll() {
     aggiornaAgenda();
     if (lv_screen_active() == scrCal) disegnaCalendario();
   }
+  static uint32_t vSis = 0;
+  if (verSistema != vSis) {   // microSD montata o tolta: pulsanti dello storico
+    vSis = verSistema;
+    if (reteSdPronta()) lv_obj_remove_flag(btnEventi, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(btnEventi, LV_OBJ_FLAG_HIDDEN);
+    dettaglioAggiorna();
+  }
   if (verStato != vS) { vS = verStato; aggiornaStato(); if (lv_screen_active() == scrImp) aggiornaInfo(); }
   if (verMsg != vMsg) { vMsg = verMsg; if (ultimoMsg.size()) mostraAvviso(ultimoMsg.c_str(), ultimoMsgErrore); }
   if (verSuono != vSuono) {  // campanello: si accende e mostra chi c'è alla porta
@@ -1333,13 +1346,15 @@ void uiPoll() {
   }
   dettaglioPoll();
   abbinaPoll();
+  storicoPoll();
   sistemaPoll(lv_screen_active() == scrImp);
   if (avviso && avvisoFino && (int32_t)(millis() - avvisoFino) > 0) { lv_obj_add_flag(avviso, LV_OBJ_FLAG_HIDDEN); avvisoFino = 0; }
   pollFoto();
   pollWifi();
   // riposo dopo imp.riposoS secondi senza tocchi (non durante foto, impostazioni e WiFi)
   lv_obj_t* a = lv_screen_active();
-  if (imp.riposoS && (a == scrHome || a == scrCal || dettaglioAttivo()) && schermoInattivo() > (uint32_t)imp.riposoS * 1000) {
+  if (imp.riposoS && (a == scrHome || a == scrCal || dettaglioAttivo() || storicoAttivo()) && schermoInattivo() > (uint32_t)imp.riposoS * 1000) {
+    storicoChiudi();
     dettaglioChiudi();
     aggiornaRiposo();
     lv_screen_load(scrRiposo);

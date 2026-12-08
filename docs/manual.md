@@ -764,6 +764,10 @@ integrations (MQTT broker, calendars, cameras of other systems) stay on the page
   integration is on), thermostat sensor, heating/cooling and hysteresis, curtain calibration (with the PIN),
   path to the radio and "acts as a repeater" (mesh network, chapter 11), information (type, signal, link, battery,
   MAC) and **Rimuovi** (with the PIN, then a second tap to confirm).
+- **History** (with the microSD in the ESP rete, chapter 4, "History on microSD"): on the detail page **Grafici** (24 hours,
+  7 days, 30 days with the min-max band, year; a finger on the chart shows value and time) and **Eventi** of that
+  device; the clock-with-arrow icon at the top of the home opens the events of the whole house, month by month,
+  filterable (Avvisi, Rete, Movimento). New ones appear by themselves.
 - **+** at the top (next to the cog) = **Aggiungi dispositivo**: with the PIN the ESP rete listens for 60 s, the
   devices found appear with type and signal; tap one, give it a name and a room.
 - **Rest**: after the chosen time without touches: big clock, home and outdoor temperature, weather and, bottom left,

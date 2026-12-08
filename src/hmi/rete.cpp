@@ -173,7 +173,12 @@ static bool inviaJson(JsonDocument& d) {
   return inviaFrame(0x1, s.data(), s.size());
 }
 
+static uint32_t ipRete = 0;          // dell'ESP rete, per lo storico
+static std::vector<EventoStorico> evNuovi;
+uint32_t eventiTot = 0;
+
 static void apriSocket(uint32_t ip) {
+  ipRete = ip;
   sock = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
   if (sock < 0) { prossimo = millis() + RETRY_MS; return; }
   ::fcntl(sock, F_SETFL, ::fcntl(sock, F_GETFL, 0) | O_NONBLOCK);
@@ -467,6 +472,11 @@ static void messaggio(const std::string& testo) {
     ultimoMsg = d["text"] | "";
     ultimoMsgErrore = d["error"] | false;
     verMsg++;
+  } else if (!strcmp(evt, "evento")) {
+    JsonObjectConst e = d["e"];
+    if (evNuovi.size() >= 50) evNuovi.erase(evNuovi.begin());
+    evNuovi.push_back({e["data"] | "", e["tipo"] | "", e["nome"] | "", e["testo"] | "", (uint16_t)(e["id"] | 0)});
+    eventiTot++;
   } else if (!strcmp(evt, "ring")) {
     suonatoId = d["id"] | 0;
     const Nodo* n = nodo(suonatoId);
@@ -697,6 +707,10 @@ const Meteo& meteo() { return met; }
 const Calendari& calendari() { return cals; }
 
 bool reteInvia(JsonDocument& d) { return inviaJson(d); }
+
+uint32_t reteIp() { return dentro && ws == WS_OPEN ? ipRete : 0; }
+bool reteSdPronta() { return sistema("sd")["ok"] | false; }
+const std::vector<EventoStorico>& eventiNuovi() { return evNuovi; }
 
 void reteInfo() {
   JsonDocument d;

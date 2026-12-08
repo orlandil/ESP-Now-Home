@@ -376,7 +376,7 @@ static std::string firmaDi(const Nodo& n) {
   for (auto& m : n.misure) f += m.chiave + ",";
   if (n.haTermo)  // il menu dei sensori dipende dai nodi con la temperatura
     for (auto& x : nodi()) if (!isnan(x.temp) || x.misure.size()) f += std::to_string(x.id) + x.nome + ",";
-  f += "|" + std::to_string(n.haMaglia) + std::to_string(n.ripete >= 0);
+  f += "|" + std::to_string(n.haMaglia) + std::to_string(n.ripete >= 0) + std::to_string(reteSdPronta()) + std::to_string(n.batt > 0);
   if (n.haMaglia)  // il menu delle strade dipende dai nodi che possono ripetere
     for (auto& x : nodi()) if (x.ripete >= 0 && x.id != n.id) f += std::to_string(x.id) + x.nome + std::to_string(x.ripete) + ",";
   return f;
@@ -594,6 +594,18 @@ static void costruisci() {
   lv_obj_set_style_pad_bottom(corpo, 20, 0);
 
   comando(*n);
+  if (reteSdPronta()) {   // storico sulla microSD dell'ESP rete
+    lv_obj_t* r = riga(corpo);
+    bool misure = !n->misure.empty() || !isnan(n->temp) || n->batt;
+    if (misure) {
+      lv_obj_t* b = bottone(r, MDI_CHART_LINE "  Grafici", [](lv_event_t*) { graficiApri(did); }, nullptr, 20);
+      lv_obj_set_height(b, 56);
+      lv_obj_set_flex_grow(b, 1);
+    }
+    lv_obj_t* b = bottone(r, MDI_HISTORY "  Eventi", [](lv_event_t*) { eventiApri(did); }, nullptr, 20);
+    lv_obj_set_height(b, 56);
+    lv_obj_set_flex_grow(b, 1);
+  }
   impostazioni(*n);
   wInfo = riquadro(nullptr);
   lv_obj_set_style_pad_row(wInfo, 6, 0);

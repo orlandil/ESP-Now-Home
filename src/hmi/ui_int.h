@@ -72,3 +72,10 @@ void dettaglioPoll();        // ogni giro di loop()
 void abbinaApri();           // chiede il PIN, apre la ricerca dell'ESP rete
 bool abbinaAttivo();
 void abbinaPoll();
+
+// ---- storico della microSD dell'ESP rete (storico.cpp) ----
+void graficiApri(uint16_t id);  // grafici delle misure di un dispositivo (24 ore, 7 giorni, 30 giorni, anno)
+void eventiApri(uint16_t id);   // eventi del mese (id 0 = di tutti i dispositivi)
+bool storicoAttivo();           // una delle due schermate è quella visibile
+void storicoChiudi();           // torna alla home (schermata di riposo)
+void storicoPoll();

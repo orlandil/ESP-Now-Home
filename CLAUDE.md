@@ -469,7 +469,19 @@ console stay in Italian.
   calibration screen (PIN), info, Rimuovi (PIN + second tap within 6 s). The screen is rebuilt only when its
   "signature" changes, otherwise values are updated. "+" in the header next to the cog = Aggiungi dispositivo (PIN,
   `pair` 60 s, list of found devices, name, room, `accept`). PIN asked only for big changes (checked against the
-  saved PIN; 5 errors close the window). Phase 2 (charts and events from the microSD) still to do.
+  saved PIN; 5 errors close the window). **Phase 2** (`storico.cpp`, 2026-12-08): charts and events from the ESP rete's microSD, the same files as
+  the page through `GET /storico/file` with X-Pin (IP taken from the WebSocket, `reteIp()`), downloaded by a "storico"
+  task (core 0, 8 KB, one request at a time, the newest wins) into PSRAM vectors. Detail page: "Grafici" (only with
+  measurements or battery) and "Eventi" buttons, only with the microSD ready (`reteSdPronta()`, part of the signature).
+  Charts: 24 hours / 7 days (5-min files), 30 days (hourly averages with the min-max band), year (daily averages); one
+  chart per measurement drawn once into an RGB565 canvas (436 × 180, ~157 KB of PSRAM each, freed on leaving), columns
+  = pixels (average/min/max of the points on the same pixel), gap > 2.5 intervals = broken line, minimum span per
+  measurement as on the page; finger = vertical line, dot, value and time. Events (history icon on the home, next to
+  the "+", hidden without a microSD; from the detail page = only that device): month with ‹ ›, filter
+  Tutti/Avvisi/Rete/Movimento, at most 120 rows (the whole file, max 4000 rows, in PSRAM), new ones (`evt:"evento"`,
+  last 50 kept in rete.cpp) are added live to the current month. Both screens go to rest like the detail page. Icon
+  `history` added to hmi_font.py (Nunito from riferimenti/, MDI 7.4.47 downloaded). Tested with the simulator (fake
+  files instead of the SD, a thread instead of the task) and uploaded to the panel: **tested by the user on 2026-12-08, all OK, no flicker**.
   **Relay tap** (2026-12-08, the user saw an on/off flicker on the C++ panel; the ESPHome panels never had it):
   `Attesa` in ui_int.h, the new state shows at once and is held for 1.5 s whatever arrives, then the real state as
   soon as it matches (at most 4 s); a second tap within 0.4 s = touch bounce, ignored; pressed tiles are darkened

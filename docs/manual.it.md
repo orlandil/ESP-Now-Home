@@ -757,6 +757,10 @@ automazioni e la configurazione delle integrazioni (broker MQTT, calendari, tele
   taratura della tenda (col PIN), strada verso la radio e "fa da ripetitore" (rete a maglia, capitolo 11),
   informazioni (tipo, segnale, collegamento, batteria, MAC) e **Rimuovi** (col PIN, poi un secondo
   tocco per confermare).
+- **Storico** (con la microSD nell'ESP rete, capitolo 4, "Storico su microSD"): nella pagina di dettaglio **Grafici** (24 ore,
+  7 giorni, 30 giorni con la fascia minimo-massimo, anno; il dito sul grafico mostra valore e ora) ed **Eventi** di quel
+  dispositivo; l'icona dell'orologio con la freccia in alto nella home apre gli eventi di tutta la casa, mese per mese,
+  filtrabili (Avvisi, Rete, Movimento). Quelli nuovi compaiono da soli.
 - **+** in alto (accanto all'ingranaggio) = **Aggiungi dispositivo**: col PIN l'ESP rete ascolta per 60 s, i dispositivi
   trovati compaiono con tipo e segnale; se ne tocca uno, si dà nome e stanza.
 - **Riposo**: dopo il tempo scelto senza tocchi: ora grande, temperatura di casa ed esterna, meteo e, in basso a

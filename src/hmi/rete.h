@@ -93,6 +93,12 @@ extern std::string ultimoMsg;        // dall'ESP rete ("PIN errato", "Luce: non 
 extern bool ultimoMsgErrore;
 extern uint16_t suonatoId;           // campanello che ha suonato (verSuono cresce)
 extern std::string suonatoNome;
+// storico (microSD dell'ESP rete): indirizzo per GET /storico/file e gli eventi arrivati dall'accensione
+uint32_t reteIp();                   // IPv4 dell'ESP rete (ordine di rete), 0 = non collegato
+bool reteSdPronta();                 // la microSD dell'ESP rete è montata
+struct EventoStorico { std::string data, tipo, nome, testo; uint16_t id; };   // come una riga di eventi/AAAA-MM.csv
+const std::vector<EventoStorico>& eventiNuovi();   // gli ultimi (al più 50), dal più vecchio
+extern uint32_t eventiTot;           // quanti ne sono arrivati in tutto (cresce a ogni evento)
 
 // comandi
 bool reteInvia(JsonDocument& d);     // comando qualsiasi del WebSocket (protocollo in testa a src/rete/web.cpp)
