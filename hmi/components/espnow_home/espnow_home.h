@@ -125,6 +125,9 @@ class EspNowHome : public Component {
 
   // ---- campanello ----
   uint16_t ring_id() const { return this->ring_id_; }  // ultimo campanello che ha suonato (0 = nessuno)
+  // chiamata presa da questo pannello: le altre postazioni chiudono la loro finestra (anche audio_listen/audio_talk
+  // la prendono). id 0 = l'ultimo che ha suonato
+  void ring_ack(uint16_t id = 0);
   // Audio: senza microfono/altoparlante configurati le funzioni non fanno nulla (has_*() = false).
   bool has_speaker() const;
   bool has_microphone() const;
@@ -139,6 +142,8 @@ class EspNowHome : public Component {
   void add_on_change_callback(std::function<void()> &&cb) { this->change_cb_.add(std::move(cb)); }
   // campanello: (indirizzo della foto, "" se la telecamera non è raggiungibile; nome del dispositivo)
   void add_on_ring_callback(std::function<void(std::string, std::string)> &&cb) { this->ring_cb_.add(std::move(cb)); }
+  // ha risposto un'altra postazione: (nome del campanello, chi ha risposto, "" se non si sa)
+  void add_on_ring_end_callback(std::function<void(std::string, std::string)> &&cb) { this->ring_end_cb_.add(std::move(cb)); }
 
  protected:
   enum WsState : uint8_t { WS_IDLE, WS_RESOLVING, WS_CONNECTING, WS_HANDSHAKE, WS_OPEN };
@@ -191,6 +196,7 @@ class EspNowHome : public Component {
   bool dirty_ = false;
   CallbackManager<void()> change_cb_;
   CallbackManager<void(std::string, std::string)> ring_cb_;
+  CallbackManager<void(std::string, std::string)> ring_end_cb_;
 
   char mac_[18] = {0};
   uint16_t dev_id_ = 0;          // id del relè del pannello nel registro (0 = non abbinato)
@@ -222,6 +228,13 @@ class RingTrigger : public Trigger<std::string, std::string> {
  public:
   explicit RingTrigger(EspNowHome *parent) {
     parent->add_on_ring_callback([this](std::string url, std::string name) { this->trigger(url, name); });
+  }
+};
+
+class RingEndTrigger : public Trigger<std::string, std::string> {
+ public:
+  explicit RingEndTrigger(EspNowHome *parent) {
+    parent->add_on_ring_end_callback([this](std::string name, std::string by) { this->trigger(name, by); });
   }
 };
 

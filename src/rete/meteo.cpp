@@ -3,6 +3,7 @@
 #include <WiFi.h>
 #include <esp_http_client.h>
 #include <esp_crt_bundle.h>
+#include "tls_turno.h"
 #include <freertos/semphr.h>
 #include <math.h>
 #include <time.h>
@@ -92,10 +93,12 @@ static bool scarica(float lat, float lon) {
   cfg.event_handler = evento;
   cfg.user_data = &c;
   cfg.buffer_size = 1024;
+  bool turno = tlsPrendi(30000);   // una connessione HTTPS alla volta (tls_turno.h)
   esp_http_client_handle_t h = esp_http_client_init(&cfg);
   esp_err_t err = h ? esp_http_client_perform(h) : ESP_FAIL;
   int stato = h ? esp_http_client_get_status_code(h) : 0;
   if (h) esp_http_client_cleanup(h);
+  if (turno) tlsLascia();
   bool ok = false;
   char e[48];
   if (err != ESP_OK) snprintf(e, sizeof(e), "Open-Meteo non raggiungibile (%s)", esp_err_to_name(err));

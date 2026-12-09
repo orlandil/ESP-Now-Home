@@ -22,9 +22,9 @@ brackets: with the page in English you will see the text in brackets.
 10. [Camera](#10-camera)
 11. [Adding a device](#11-adding-a-device)
 12. [The web page and the phone app](#12-the-web-page-and-the-phone-app)
-13. [The HMI panel (ESPHome)](#13-the-hmi-panel-esphome)
+13. [The HMI panel](#13-the-hmi-panel)
 14. [Automations](#14-automations)
-15. [Alexa and MQTT](#15-alexa-and-mqtt)
+15. [Alexa, MQTT and Telegram](#15-alexa-mqtt-and-telegram)
 16. [Access from outside the home](#16-access-from-outside-the-home)
 17. [Updating the firmware over the air](#17-updating-the-firmware-over-the-air)
 18. [Security](#18-security)
@@ -63,6 +63,9 @@ Everything works without internet too.
 | Nodes | ESP32-C3 (Super Mini for sensors, DevKitM-1 for relays) | |
 | Cheap relays | "ESP-01S Relay" module (ESP8266) | dedicated firmware, single-channel relay only |
 | Camera | ESP32-S3-CAM N16R8 with OV3660/OV2640 and microSD | |
+| Doorbell (optional) | the same ESP32-S3-CAM on its ES8388 audio expansion board (K2 button, speaker, microphone) | |
+| Touch panel (optional) | Guition ESP32-S3-4848S040 (480 × 480) | own firmware or ESPHome (chapter 13) |
+| History (optional) | 3.3 V SPI microSD module + FAT32 card | chapter 4 |
 | Power | 5 V USB for radio + ESP rete (one power supply for both is fine) | |
 
 ## 3. Uploading the firmware
@@ -81,7 +84,9 @@ You need [PlatformIO](https://platformio.org/) (in VS Code). Each board has its 
 | Thermostat | `nodo_termostato` |
 | PIR | `nodo_pir` · `nodo_pir_batt` |
 | Door contact | `nodo_contatto` · on battery: the `reed_batt/` project |
-| Camera | `camera_s3` |
+| Camera | `camera_s3` (ESP32-S3-CAM) · `camera` (ESP32-CAM AI-Thinker) |
+| Doorbell | `campanello` |
+| HMI panel (own firmware) | `hmi` |
 
 **The first time, with the USB cable:**
 ```
@@ -592,8 +597,18 @@ both), brightness, contrast, colours, sharpness, effects, white balance, exposur
 few advanced corrections, with a preview next to them. Which ones are there depends on the sensor (OV3660, OV2640...).
 They apply at once and survive a restart; **Default values** goes back to the sensor's own.
 
-**In Home Assistant**: see [The camera in Home Assistant](home-assistant-camera.md) (MJPEG IP Camera
-integration and, with MQTT, the motion sensor).
+**Deleting recordings** (camera page → ⚙ → **General** → *Delete data*), as in web browsers: choose the **time range**
+(*last hour*, *today*, *last week*, *all time*) and what to delete (**photos and motion bursts**, **camera log**), then
+**Delete** and tap again to confirm. Files are removed from the camera's microSD and cannot be recovered; with many
+photos it takes a while (the page shows how many are gone) and meanwhile no new photo is saved. All periods except
+*all time* need the camera's clock (NTP).
+
+**In Home Assistant**: add the *MJPEG IP Camera* integration with *MJPEG URL*
+`http://<camera IP>:81/stream?k=<key>` and *Still image URL* `http://<camera IP>/foto.jpg?k=<key>` (no user or
+password, SSL check off). The key is in the **Archivio e impostazioni** link of the camera window (the text after
+`k=`, 32 characters); it changes if the camera is paired again. Reserve the camera's IP in the router. Only one live
+view at a time: while Home Assistant shows it, the page falls back to snapshots. With MQTT on, the camera also appears
+by itself as a motion sensor.
 
 **Cameras of other systems** (for example ESPHome cameras already used by Home Assistant): *Settings → Connections → Cameras of other
 systems → Add camera*, with name, room, snapshot address and, if there is one, live view address. With ESPHome's
@@ -608,6 +623,20 @@ snapshots. These cameras often have no password: never open their ports on the r
 on the PC. If it loses the home WiFi for more than 15 minutes it restarts by itself. The settings (WiFi, pairing,
 resolution, motion) have a backup copy in the internal memory: if they get corrupted, the camera restores them by
 itself at start-up.
+
+**Doorbell** (environment `campanello`: the same camera with the ES8388 audio board and the K2 button): when someone
+rings, every open page, every HMI panel and the Telegram chats are told (page: ding-dong, window with the live view;
+panels: the doorbell's photo). The **first device that takes the call** keeps it and the others close their window
+with "Ha risposto ..." (answered by ...). On the page any tap inside the window takes it (live view, listen, talk,
+flash, the image); closing it with × does not, so it keeps ringing elsewhere. On the panel with its own firmware: a
+tap on the photo or **Rispondi**; on the ESPHome panels and on the Xiaozhi ball: listening / answering. A call can be
+taken up to 3 minutes after the ring.
+In the camera window of the page, **Ascolta** (listen) plays the doorbell's microphone and **Parla** (talk) sends your
+voice: one tap opens the microphone, another closes it, and you can talk and listen together (the doorbell removes the
+echo of its own speaker). Browsers give the microphone only to HTTPS pages: from a PC, Chrome can be told to trust the
+ESP rete's address (`chrome://flags` → *Insecure origins treated as secure*); from a phone, listening works, talking
+does not yet. The doorbell's board is fixed (pins in chapter 19): it is uploaded like the camera, the first time over
+USB from the COM socket (hold BOOT, press RST).
 
 ## 11. Adding a device
 
@@ -635,7 +664,7 @@ device: the repeater forwards without being able to read. In **Modifica** (edit;
 It needs the 2026-12 firmware (version 3) on the radio, the ESP rete and all the nodes involved; battery nodes go
 through repeaters but do not repeat (they sleep). A node with the old firmware works as before, direct only.
 
-**How many**: up to **60 devices** in all. Of these, at most **8 WiFi devices** (cameras and HMI panel relays) connected
+**How many**: up to **60 devices** in all. Of these, at most **8 WiFi devices** (cameras, doorbell, HMI panels) connected
 together. At most **12 connections** open at once to the ESP rete (pages, phones, panels, cameras). A node with several
 relays or sensors counts as one.
 
@@ -669,8 +698,9 @@ relays or sensors counts as one.
   (chapter 4).
 - **↺** at the top (only with the microSD): the **event history**, month by month, with a filter (warnings, online
   and offline, motion and contacts) and the CSV export. New events appear while the window is open.
-- **</>** at the top: the automations. **⚙**: settings, in four groups: **Generali** (General: language, home,
-  PIN, log out), **Rete** (Network: WiFi), **Collegamenti** (Connections: Alexa, MQTT, cameras of other systems),
+- **</>** at the top: the automations. **⚙**: settings, in four groups: **Generali** (General: language, theme,
+  home, PIN, log out), **Rete** (Network: WiFi), **Collegamenti** (Connections: Alexa, MQTT, Telegram, calendars,
+  cameras of other systems),
   **Sistema** (System: fan, history, firmware update). To change WiFi: *Rete → Cambia rete* (Network → Change network).
   While the settings are open, their data (temperature, fan, signal, time...) is refreshed every 5 seconds.
 - **Language**: *Impostazioni → Generali → Lingua* (Settings → General → Language) → Italiano or English. It applies to the browser where
@@ -691,7 +721,10 @@ The same instructions, with the right address already filled in, are on the page
 
 Use the **IP** and not `esp-now-home.local`: that way the app also works away from home (chapter 16).
 
-## 13. The HMI panel (ESPHome)
+## 13. The HMI panel
+
+Two ways: an **ESPHome** panel (with Home Assistant) gets the `espnow_home` component, described first; or the
+Guition panel runs **its own firmware** and needs only the ESP rete ("The panel with its own firmware", below).
 
 ESPHome touch panels (for example a Guition ESP32-S3 480×480 with LVGL) connect to the ESP rete through the
 component in [`hmi/`](../hmi): they show the devices in **slots** and can add new ones from the display.
@@ -842,7 +875,7 @@ if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
 The full list is in the editor's **aiuto** (help). An error shows the line; if an automation crashes the board three
 times in a row, the automations disable themselves (warning on the page) until you fix them.
 
-## 15. Alexa and MQTT
+## 15. Alexa, MQTT and Telegram
 
 ### Alexa
 
@@ -886,6 +919,34 @@ The ESP rete stays in charge: page, HMI, automations and Alexa keep working with
 arrive over MQTT go through the same checks as those from the page. States are *retained*: whoever connects later
 finds the last state at once. Plain MQTT over TCP (no TLS), inside the home network like the page.
 
+### Telegram (notifications on the phone, also away from home)
+
+Optional and **off by default**. The ESP rete itself calls Telegram's servers (HTTPS): no port opened on the router,
+no VPN, no other computer. Notifications arrive even with the page closed and the phone away from home.
+1. On Telegram write to **@BotFather**, send `/newbot`, choose a name and a user name for the bot: BotFather answers
+   with a **token** (`123456789:AA…`). Keep it private: whoever has it controls the bot.
+2. **Impostazioni → Collegamenti → Telegram**: tick **Usa un bot Telegram** (use a Telegram bot), paste the **token**,
+   choose the **notifications** → **Salva** (save). The **Bot** line shows `@name` of the bot when the token works.
+3. **Collega una chat** (link a chat; the window stays open 5 minutes), then write `/start` to the bot from the phone
+   (or in a group where you added it). At most 4 chats; only linked chats receive notifications and can give
+   commands, the others get a refusal. **Togli** (remove) unlinks one; **Manda una prova** sends a test message.
+
+Notifications to choose: doorbell (with the camera's photo), automation warnings (`avviso()`), errors (device not
+answering, automations stopped), low battery, ESP rete restarted (e.g. after a power cut); off by default: devices
+offline / back online, motion, doors and windows opened / closed.
+
+Commands in the chat (the name can be just a part of it, e.g. `kitchen`):
+
+| Command | What it does |
+|---|---|
+| `/stato` | how the home is: devices, measurements, offline ones |
+| `/accendi name` `/spegni name` | relay on / off (`name 2` for channel 2); thermostat automatic / off |
+| `/apri name` `/chiudi name` | motor (curtain) fully open / closed |
+| `/foto name` | photo of a camera (without a name if there is only one) |
+| `/aiuto` | the list of commands |
+
+A notification leaves within ~2 s. Without internet the home keeps working; the notifications of that time are lost.
+
 ## 16. Access from outside the home
 
 No port open on the router: a **VPN** is used. The recommended way is **Tailscale** installed on an always-on
@@ -904,7 +965,8 @@ from outside.
   pio run -e radio -t ota             # ESP radio
   pio run -e nodo_sensori -t ota      # a node (if there is more than one: --upload-port <id or name>)
   pio run -e nodo_esp01s -t ota       # ESP-01S relay
-  pio run -e camera_s3 -t ota         # camera
+  pio run -e camera_s3 -t ota         # camera (doorbell: -e campanello)
+  pio run -e hmi -t ota --upload-port <panel IP>   # HMI panel with its own firmware
   ```
   Address and PIN: `custom_ota_host` / `custom_ota_pin` in `platformio.ini`, or the `ENH_HOST` / `ENH_PIN`
   variables.
@@ -929,6 +991,7 @@ The system works only inside the home: there is no cloud and no account, and not
 | Cameras | photos, live view and archive require the camera's key, set by the ESP rete at pairing |
 | Alexa | off by default; when it is on, it answers only the Echo devices linked during the 5-minute **Collega un Echo** window (the others get an error) |
 | MQTT | off by default; the broker's password stays in the ESP rete and is never sent back to the page |
+| Telegram | off by default; the bot token stays in the ESP rete and is never sent back to the page; only the chats linked during the 5-minute **Collega una chat** window receive notifications and can give commands. Messages go through Telegram's servers |
 | Firmware update (OTA) | requires the PIN; the ESP rete refuses a firmware of the wrong kind and checks its MD5 before activating it |
 | From outside the home | no port open on the router: only through a VPN (Tailscale, chapter 16), which is encrypted |
 
@@ -984,6 +1047,14 @@ The system works only inside the home: there is no cloud and no account, and not
 | | GPIO9 (BOOT) | short = automatic / off, 5 s = forget |
 | **PIR / contact** (C3 Super Mini) | GPIO3 | PIR output / reed to GND |
 | | GPIO4 | battery (divider) |
+| **Doorbell** (ESP32-S3-CAM + ES8388 board) | GPIO21 | K2 button |
+| | GPIO14 / GPIO47 | ES8388 codec I2C SDA / SCL |
+| | GPIO1 / 3 / 42 / 46 / 41 | I2S MCLK / BCLK / LRCK / to the speaker / from the microphone |
+| | GPIO2 | amplifier on |
+| **HMI panel** (Guition 4848S040, own firmware) | GPIO38 | backlight |
+| | GPIO19 / GPIO45 | touch (GT911) SDA / SCL |
+| | GPIO43 / GPIO44 | AHT10 temperature sensor (also the serial port) |
+| | GPIO1 / 2 / 40 (41) | audio: NS4168 BCLK / LRCLK / DOUT (INMP441 microphone SD), version without relays only |
 
 ## 20. Common problems
 

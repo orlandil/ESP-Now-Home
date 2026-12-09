@@ -10,6 +10,8 @@
 #     - lambda: 'hmi_slots::enh_sync(id(enh));'
 #   on_ring:                    # suonano al campanello: url = foto della telecamera ("" se non raggiungibile),
 #     - logger.log: ...         #  name = nome del dispositivo
+#   on_ring_end:                # ha risposto un'altra postazione (pagina, altro pannello): name = campanello,
+#     - logger.log: ...         #  by = chi ha risposto ("" se non si sa). id(enh)->ring_ack() = risponde questo
 #   microphone: enh_mic         # (opz.) microfono e altoparlante per rispondere al campanello dal pannello:
 #   speaker: enh_spk            #  vedi pages/espnow_home_audio.yaml (collegamenti e pulsanti)
 import esphome.codegen as cg
@@ -26,6 +28,7 @@ CONF_PIN = "pin"
 CONF_RELAY = "relay"
 CONF_ON_CHANGE = "on_change"
 CONF_ON_RING = "on_ring"
+CONF_ON_RING_END = "on_ring_end"
 CONF_MICROPHONE = "microphone"
 CONF_SPEAKER = "speaker"
 
@@ -34,6 +37,9 @@ EspNowHome = espnow_home_ns.class_("EspNowHome", cg.Component)
 ChangeTrigger = espnow_home_ns.class_("ChangeTrigger", automation.Trigger.template())
 RingTrigger = espnow_home_ns.class_(
     "RingTrigger", automation.Trigger.template(cg.std_string, cg.std_string)
+)
+RingEndTrigger = espnow_home_ns.class_(
+    "RingEndTrigger", automation.Trigger.template(cg.std_string, cg.std_string)
 )
 
 def relay_or_none(value):
@@ -55,6 +61,9 @@ CONFIG_SCHEMA = cv.Schema(
         ),
         cv.Optional(CONF_ON_RING): automation.validate_automation(
             {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(RingTrigger)}
+        ),
+        cv.Optional(CONF_ON_RING_END): automation.validate_automation(
+            {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(RingEndTrigger)}
         ),
         # audio del campanello: PCM 16 bit mono 16 kHz, lo stesso formato dei frame binari dell'ESP rete
         cv.Optional(CONF_MICROPHONE): microphone.microphone_source_schema(16, 16, 1, 1),
@@ -99,4 +108,9 @@ async def to_code(config):
         trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
         await automation.build_automation(
             trigger, [(cg.std_string, "url"), (cg.std_string, "name")], conf
+        )
+    for conf in config.get(CONF_ON_RING_END, []):
+        trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
+        await automation.build_automation(
+            trigger, [(cg.std_string, "name"), (cg.std_string, "by")], conf
         )

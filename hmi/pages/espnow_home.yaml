@@ -13,6 +13,10 @@
 #    enh_ring_timeout: (opz.) secondi dopo i quali la diretta aperta dal campanello si chiude da sola (default 60)
 #    enh_cam_timeout:  (opz.) lo stesso per una telecamera aperta a mano dagli slot (default 120)
 #
+# Chiamata presa altrove: se dalla pagina o da un altro pannello qualcuno risponde (tocca la finestra, la diretta,
+# l'audio), qui la telecamera aperta dal campanello si chiude. Da qui la chiamata si prende con Ascolta / Parla
+# (pages/espnow_home_audio.yaml).
+#
 # Campanello: quando suonano, il pannello si riaccende e mostra la telecamera del campanello a tutto schermo
 # (pagina camera_page di telecamere.yaml, si chiude toccando l'immagine o con "Chiudi", da sola dopo
 # enh_ring_timeout secondi; mentre si ascolta o si parla il conto riparte da capo).
@@ -42,6 +46,12 @@ espnow_home:
         id: enh_ring
         url: !lambda 'return url;'
         name: !lambda 'return name;'
+  on_ring_end:
+    - if:
+        condition:
+          lambda: 'return lv_scr_act() == id(camera_page)->obj && id(cam_from_idx) == 99;'
+        then:
+          - script.execute: cam_close
 
 globals:
   - id: enh_pair_sel

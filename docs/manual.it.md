@@ -18,9 +18,9 @@ Come montare, collegare e usare il sistema. Per i dettagli tecnici (protocolli, 
 10. [Telecamera](#10-telecamera)
 11. [Aggiungere un dispositivo](#11-aggiungere-un-dispositivo)
 12. [La pagina web e l'app sul telefono](#12-la-pagina-web-e-lapp-sul-telefono)
-13. [Il pannello HMI (ESPHome)](#13-il-pannello-hmi-esphome)
+13. [Il pannello HMI](#13-il-pannello-hmi)
 14. [Automazioni](#14-automazioni)
-15. [Alexa e MQTT](#15-alexa-e-mqtt)
+15. [Alexa, MQTT e Telegram](#15-alexa-mqtt-e-telegram)
 16. [Accesso da fuori casa](#16-accesso-da-fuori-casa)
 17. [Aggiornare il firmware senza cavo](#17-aggiornare-il-firmware-senza-cavo)
 18. [Sicurezza](#18-sicurezza)
@@ -59,6 +59,9 @@ Tutto funziona anche senza internet.
 | Nodi | ESP32-C3 (Super Mini per i sensori, DevKitM-1 per i relè) | |
 | Relè economici | modulo "ESP-01S Relay" (ESP8266) | firmware dedicato, solo relè a un canale |
 | Telecamera | ESP32-S3-CAM N16R8 con OV3660/OV2640 e microSD | |
+| Campanello (facoltativo) | la stessa ESP32-S3-CAM sulla sua scheda audio ES8388 (pulsante K2, altoparlante, microfono) | |
+| Pannello touch (facoltativo) | Guition ESP32-S3-4848S040 (480 × 480) | firmware suo o ESPHome (capitolo 13) |
+| Storico (facoltativo) | modulo microSD SPI a 3,3 V + scheda FAT32 | capitolo 4 |
 | Alimentazione | 5 V USB per radio + rete (anche un solo alimentatore) | |
 
 ## 3. Caricare il firmware
@@ -76,7 +79,9 @@ Serve [PlatformIO](https://platformio.org/) (in VS Code). Ogni scheda ha il suo 
 | Termostato | `nodo_termostato` |
 | PIR | `nodo_pir` · `nodo_pir_batt` |
 | Contatto porta | `nodo_contatto` · a batteria: progetto `reed_batt/` |
-| Telecamera | `camera_s3` |
+| Telecamera | `camera_s3` (ESP32-S3-CAM) · `camera` (ESP32-CAM AI-Thinker) |
+| Campanello | `campanello` |
+| Pannello HMI (firmware suo) | `hmi` |
 
 **La prima volta con il cavo USB:**
 ```
@@ -584,8 +589,18 @@ due), luminosità, contrasto, colori, nitidezza, effetti, bilanciamento del bian
 mano) e alcune correzioni avanzate; con un'anteprima accanto. Quali ci sono dipende dal sensore (OV3660, OV2640...).
 Valgono subito e restano dopo un riavvio; **Valori predefiniti** torna a quelli del sensore.
 
-**In Home Assistant**: vedi [La telecamera in Home Assistant](home-assistant-camera.it.md) (integrazione MJPEG
-IP Camera e, con MQTT, il sensore di movimento).
+**Cancellare le registrazioni** (pagina della telecamera → ⚙ → **Generali** → *Cancella i dati*), come nei browser:
+scegli il **periodo** (*ultima ora*, *oggi*, *ultima settimana*, *tutto*) e cosa cancellare (**foto e raffiche del
+movimento**, **log della telecamera**), poi **Cancella** e un secondo tocco per confermare. I file si tolgono dalla
+microSD della telecamera e non si recuperano; con tante foto ci vuole un po' (la pagina mostra quante ne ha già
+tolte) e intanto non salva foto nuove. Tutti i periodi tranne *tutto* vogliono l'ora della telecamera (NTP).
+
+**In Home Assistant**: aggiungi l'integrazione *MJPEG IP Camera* con *MJPEG URL*
+`http://<IP della telecamera>:81/stream?k=<chiave>` e *Still image URL* `http://<IP della telecamera>/foto.jpg?k=<chiave>`
+(niente utente né password, verifica SSL spenta). La chiave è nel link **Archivio e impostazioni** della finestra
+della telecamera (il testo dopo `k=`, 32 caratteri); cambia se la telecamera viene abbinata di nuovo. Prenota l'IP
+della telecamera nel router. Una sola diretta alla volta: mentre la guarda Home Assistant, la pagina torna alle foto.
+Con MQTT acceso la telecamera compare da sola anche come sensore di movimento.
 
 **Telecamere di altri sistemi** (per esempio telecamere ESPHome già usate da Home Assistant): *Impostazioni → Collegamenti → Telecamere
 di altri sistemi → Aggiungi telecamera*, con nome, stanza, indirizzo della foto e, se c'è, della diretta. Con
@@ -600,6 +615,20 @@ ora, al massimo 2 MB), utile se ha smesso di rispondere: `http://<IP della telec
 oppure leggendo la scheda dal PC. Se perde la WiFi di casa per più di 15 minuti si riavvia da sola. Le impostazioni
 (WiFi, abbinamento, risoluzione, movimento) hanno una copia di riserva nella memoria interna: se si rovinano, la
 telecamera le ripristina da sola all'avvio.
+
+**Campanello** (ambiente `campanello`: la stessa telecamera con la scheda audio ES8388 e il pulsante K2): quando
+suonano, lo sanno tutte le pagine aperte, tutti i pannelli HMI e le chat Telegram (pagina: din-don e finestra con la
+diretta; pannelli: la foto del campanello). La **prima postazione che prende la chiamata** la tiene e le altre
+chiudono la loro finestra con "Ha risposto ...". Nella pagina la prende qualunque tocco dentro la finestra (diretta,
+ascolta, parla, flash, l'immagine); chiuderla con × no, così continua a suonare altrove. Sul pannello col suo
+firmware: un tocco sulla foto o **Rispondi**; sui pannelli ESPHome e sulla pallina Xiaozhi: ascoltare / rispondere.
+Una chiamata si può prendere fino a 3 minuti dopo lo squillo.
+Nella finestra della telecamera della pagina, **Ascolta** fa sentire il microfono del campanello e **Parla** manda la
+tua voce: un tocco apre il microfono, un altro lo chiude, e si può parlare e ascoltare insieme (il campanello toglie
+l'eco del suo altoparlante). I browser danno il microfono solo alle pagine HTTPS: dal PC si può dire a Chrome di
+fidarsi dell'indirizzo dell'ESP rete (`chrome://flags` → *Insecure origins treated as secure*); dal telefono per ora
+si ascolta ma non si parla. La scheda del campanello è fissa (pin nel capitolo 19): si carica come la telecamera, la
+prima volta via USB dalla presa COM (tieni BOOT, premi RST).
 
 ## 11. Aggiungere un dispositivo
 
@@ -627,7 +656,7 @@ gli aggiornamenti. La cifratura resta tra radio e dispositivo: il ripetitore ino
 Serve il firmware del 2026-12 (versione 3) su radio, ESP rete e su tutti i nodi coinvolti; i nodi a batteria passano
 dai ripetitori ma non ripetono (dormono). Un nodo con il firmware vecchio funziona come prima, solo diretto.
 
-**Quanti**: fino a **60 dispositivi** in tutto. Di questi, al massimo **8 dispositivi WiFi** (telecamere e relè dei pannelli
+**Quanti**: fino a **60 dispositivi** in tutto. Di questi, al massimo **8 dispositivi WiFi** (telecamere, campanello, pannelli HMI
 HMI) collegati insieme. Al massimo **12 collegamenti** aperti insieme con l'ESP rete (pagine, telefoni, pannelli,
 telecamere). Un nodo con più relè o sensori vale uno.
 
@@ -661,8 +690,9 @@ telecamere). Un nodo con più relè o sensori vale uno.
   (capitolo 4).
 - **↺** in alto (solo con la microSD): lo **storico eventi**, mese per mese, con un filtro (avvisi, online e offline,
   movimento e contatti) e l'esportazione CSV. Gli eventi nuovi compaiono con la finestra aperta.
-- **</>** in alto: le automazioni. **⚙** : impostazioni, in quattro gruppi: **Generali** (lingua, casa, PIN,
-  esci), **Rete** (WiFi), **Collegamenti** (Alexa, MQTT, telecamere di altri sistemi), **Sistema** (ventola, storico,
+- **</>** in alto: le automazioni. **⚙** : impostazioni, in quattro gruppi: **Generali** (lingua, tema,
+  casa, PIN, esci), **Rete** (WiFi), **Collegamenti** (Alexa, MQTT, Telegram, calendari, telecamere di altri
+  sistemi), **Sistema** (ventola, storico,
   aggiornamento del firmware). Per cambiare WiFi: *Rete → Cambia rete*.
   Con le impostazioni aperte i dati (temperatura, ventola, segnale, ora...) si aggiornano ogni 5 secondi.
 - **Lingua**: *Impostazioni → Generali → Lingua* → Italiano o English. Vale per il browser in cui la scegli (ognuno può avere la
@@ -683,7 +713,10 @@ l'indirizzo giusto già scritto, sono nella pagina: pulsante **📱** in alto.
 
 Usa l'**IP** e non `esp-now-home.local`: così l'app funziona anche da fuori casa (capitolo 16).
 
-## 13. Il pannello HMI (ESPHome)
+## 13. Il pannello HMI
+
+Due strade: un pannello **ESPHome** (con Home Assistant) riceve il componente `espnow_home`, descritto per primo;
+oppure il pannello Guition usa **un firmware suo** e gli basta l'ESP rete ("Il pannello con il suo firmware", più sotto).
 
 I pannelli touch con ESPHome (per esempio Guition ESP32-S3 480×480 con LVGL) si collegano all'ESP rete con il
 componente in [`hmi/`](../hmi): mostrano i dispositivi negli **slot** e possono aggiungerne di nuovi dal display.
@@ -834,7 +867,7 @@ if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
 L'elenco completo è nell'**aiuto** dell'editor. Un errore mostra la riga; se un'automazione blocca la scheda per
 tre volte di fila, le automazioni si disattivano da sole (avviso sulla pagina) finché non le correggi.
 
-## 15. Alexa e MQTT
+## 15. Alexa, MQTT e Telegram
 
 ### Alexa
 
@@ -876,6 +909,35 @@ L'ESP rete resta al comando: pagina, HMI, automazioni e Alexa funzionano anche s
 da MQTT passano dagli stessi controlli di quelli della pagina. Gli stati sono *conservati* (retained): chi si collega
 dopo trova subito l'ultimo stato. MQTT semplice su TCP (senza TLS), dentro la rete di casa come la pagina.
 
+### Telegram (notifiche sul telefono, anche fuori casa)
+
+Facoltativo e **spento di serie**. È l'ESP rete che chiama i server di Telegram (HTTPS): nessuna porta aperta sul
+router, nessuna VPN, nessun altro computer. Le notifiche arrivano anche con la pagina chiusa e il telefono fuori casa.
+1. Su Telegram scrivi a **@BotFather**, manda `/newbot`, scegli nome e nome utente del bot: BotFather risponde con un
+   **token** (`123456789:AA…`). Tienilo per te: chi lo ha comanda il bot.
+2. **Impostazioni → Collegamenti → Telegram**: spunta **Usa un bot Telegram**, incolla il **token**, scegli le
+   **notifiche** → **Salva**. La riga **Bot** mostra `@nome` del bot quando il token funziona.
+3. **Collega una chat** (la finestra resta aperta 5 minuti), poi scrivi `/start` al bot dal telefono (o in un gruppo
+   dove l'hai aggiunto). Al massimo 4 chat; solo le chat collegate ricevono le notifiche e possono dare comandi, le
+   altre ricevono un rifiuto. **Togli** ne scollega una; **Manda una prova** manda un messaggio di prova.
+
+Notifiche da scegliere: campanello (con la foto della telecamera), avvisi delle automazioni (`avviso()`), errori
+(dispositivo che non risponde, automazioni ferme), batteria scarica, ESP rete riaccesa (per esempio dopo
+un'interruzione di corrente); spente di serie: dispositivi offline / di nuovo online, movimento, porte e finestre
+aperte / chiuse.
+
+Comandi nella chat (il nome può essere anche solo una parte, per esempio `cucina`):
+
+| Comando | Cosa fa |
+|---|---|
+| `/stato` | come sta la casa: dispositivi, misure, quelli offline |
+| `/accendi nome` `/spegni nome` | relè acceso / spento (`nome 2` per il canale 2); termostato in automatico / spento |
+| `/apri nome` `/chiudi nome` | motore (tenda) tutto aperto / chiuso |
+| `/foto nome` | foto di una telecamera (senza nome se ce n'è una sola) |
+| `/aiuto` | l'elenco dei comandi |
+
+Una notifica parte entro ~2 s. Senza internet la casa funziona lo stesso; le notifiche di quel momento vanno perse.
+
 ## 16. Accesso da fuori casa
 
 Nessuna porta aperta sul router: si usa una **VPN**. La strada consigliata è **Tailscale** installato su un
@@ -894,7 +956,8 @@ I nomi `.local` da fuori non funzionano.
   pio run -e radio -t ota             # ESP radio
   pio run -e nodo_sensori -t ota      # un nodo (se ce n'è più d'uno: --upload-port <id o nome>)
   pio run -e nodo_esp01s -t ota       # relè ESP-01S
-  pio run -e camera_s3 -t ota         # telecamera
+  pio run -e camera_s3 -t ota         # telecamera (campanello: -e campanello)
+  pio run -e hmi -t ota --upload-port <IP del pannello>   # pannello HMI col suo firmware
   ```
   Indirizzo e PIN: `custom_ota_host` / `custom_ota_pin` in `platformio.ini`, oppure le variabili `ENH_HOST` / `ENH_PIN`.
 - L'ESP rete rifiuta un firmware del tipo sbagliato (es. quello di un relè su un sensore, o quello di un nodo ESP32
@@ -919,6 +982,7 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 | Alexa | spenta di default; quando è accesa risponde solo agli Echo collegati durante la finestra **Collega un Echo** di 5 minuti (gli altri ricevono un errore) |
 | Aggiornamento del firmware (OTA) | richiede il PIN; l'ESP rete rifiuta un firmware del tipo sbagliato e ne controlla l'MD5 prima di attivarlo |
 | MQTT | spento di serie; la password del broker resta nell'ESP rete e non viene mai rimandata alla pagina |
+| Telegram | spento di serie; il token del bot resta nell'ESP rete e non viene mai rimandato alla pagina; ricevono le notifiche e danno comandi solo le chat collegate nella finestra di 5 minuti di **Collega una chat**. I messaggi passano dai server di Telegram |
 | Da fuori casa | nessuna porta aperta sul router: solo attraverso una VPN (Tailscale, capitolo 16), che è cifrata |
 
 **Limiti noti**
@@ -974,6 +1038,14 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 | | GPIO9 (BOOT) | breve = automatico / spento, 5 s = dimentica |
 | **PIR / contatto** (C3 Super Mini) | GPIO3 | uscita PIR / reed verso GND |
 | | GPIO4 | batteria (partitore) |
+| **Campanello** (ESP32-S3-CAM + scheda ES8388) | GPIO21 | pulsante K2 |
+| | GPIO14 / GPIO47 | I2C del codec ES8388 SDA / SCL |
+| | GPIO1 / 3 / 42 / 46 / 41 | I2S MCLK / BCLK / LRCK / verso l'altoparlante / dal microfono |
+| | GPIO2 | accensione dell'amplificatore |
+| **Pannello HMI** (Guition 4848S040, firmware suo) | GPIO38 | retroilluminazione |
+| | GPIO19 / GPIO45 | touch (GT911) SDA / SCL |
+| | GPIO43 / GPIO44 | sensore di temperatura AHT10 (anche la porta seriale) |
+| | GPIO1 / 2 / 40 (41) | audio: NS4168 BCLK / LRCLK / DOUT (SD del microfono INMP441), solo versione senza relè |
 
 ## 20. Problemi comuni
 

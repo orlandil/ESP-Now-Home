@@ -1,4 +1,5 @@
 #include "core.h"
+#include "telegram.h"
 #include <Preferences.h>
 #include <esp_random.h>
 #include <esp_rom_crc.h>
@@ -1058,6 +1059,7 @@ bool wifiDevRing(int i) {
   lastRing[i] = now;
   Serial.printf("[nodo %u %s] SUONANO AL CAMPANELLO\n", nodes[i].id, nodes[i].name);
   uiRing(i);
+  telegramRing(i);
   return true;
 }
 

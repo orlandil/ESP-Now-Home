@@ -766,6 +766,7 @@ static void creaCal() {
 static lv_obj_t *fImg, *fTitolo, *fStato, *fRisp, *fRispTesto;
 static uint32_t fotoFino = 0;
 static uint16_t fotoCampanello = 0;  // foto aperta dal campanello che suona: si può rispondere
+static bool chiamataPresa = false;   // toccata qui: le altre postazioni l'hanno chiusa
 static const uint32_t CHIAMATA_MAX_MS = 180000;
 
 static void aggiornaRisposta() {
@@ -778,19 +779,29 @@ static void aggiornaRisposta() {
 }
 
 static void chiudiFoto(lv_event_t* = nullptr);
+// primo tocco sulla finestra del campanello: la chiamata è di questo pannello, le altre postazioni la chiudono
+static void prendiChiamata() {
+  if (!fotoCampanello || chiamataPresa) return;
+  chiamataPresa = true;
+  reteRispondo(fotoCampanello);
+  fotoFino = millis() + CHIAMATA_MAX_MS;
+}
 static void rispondi(lv_event_t*) {
   if (reteChiamataId()) { chiudiFoto(); return; }   // riaggancia
+  prendiChiamata();
   reteChiamata(fotoCampanello);
   fotoFino = millis() + CHIAMATA_MAX_MS;
   aggiornaRisposta();
 }
 static void tocchiFoto(lv_event_t*) {  // tocco sulla foto: chiude, ma non durante una chiamata (si usa Riaggancia)
+  if (fotoCampanello && !chiamataPresa) { prendiChiamata(); return; }   // il primo tocco prende la chiamata
   if (!reteChiamataId()) chiudiFoto();
 }
 
 static void chiudiFoto(lv_event_t*) {
   reteChiamata(0);
   fotoCampanello = 0;
+  chiamataPresa = false;
   fotoApri("");
   fotoFino = 0;
   lv_image_set_src(fImg, nullptr);
@@ -800,6 +811,7 @@ static void chiudiFoto(lv_event_t*) {
 void apriFoto(const std::string& url, const std::string& titolo, uint32_t durataMs, uint16_t campanello) {
   dettaglioChiudi();
   fotoCampanello = campanello;
+  chiamataPresa = false;
   aggiornaRisposta();
   lv_image_set_src(fImg, nullptr);
   lv_label_set_text(fTitolo, titolo.c_str());
@@ -1329,6 +1341,15 @@ void uiPoll() {
     schermoLuce(imp.luce);
     const Nodo* n = nodo(suonatoId);
     if (!reteChiamataId()) apriFoto(n ? fotoUrl(*n) : "", std::string(MDI_DOORBELL_VIDEO " ") + suonatoNome, 60000, suonatoId);
+  }
+  static uint32_t vRisposto = 0;
+  if (verRisposto != vRisposto) {  // ha risposto un'altra postazione: qui la chiamata si chiude
+    vRisposto = verRisposto;
+    if (lv_screen_active() == scrFoto && fotoCampanello == rispostoId && !chiamataPresa && !reteChiamataId()) {
+      chiudiFoto();
+      std::string t = rispostoDa.empty() ? "Ha risposto un'altra postazione" : "Ha risposto " + rispostoDa;
+      mostraAvviso(t.c_str(), false);
+    }
   }
   static uint32_t ultimoAtt = 0;
   if (millis() - ultimoAtt >= 200) {

@@ -56,6 +56,12 @@ espnow_home:
         id: enh_ring
         url: !lambda 'return url;'
         name: !lambda 'return name;'
+  on_ring_end:   # ha risposto un'altra postazione: smette di suonare (solo se qui nessuno ha risposto)
+    - if:
+        condition:
+          lambda: 'return id(enh_call) == 1;'
+        then:
+          - script.execute: enh_hangup
 
 # L'altoparlante è uno solo: il mixer lo divide tra l'assistente (enh_media_spk) e il campanello (enh_call_spk)
 speaker:

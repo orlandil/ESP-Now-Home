@@ -23,7 +23,7 @@ static const uint32_t RX_TIMEOUT_MS = 20000;       // l'ESP rete manda un battit
 static const size_t MAX_MESSAGE = 65536;           // fotografia con 60 dispositivi
 
 Impostazioni imp;
-uint32_t verNodi, verMeteo, verCal, verStato, verMsg, verSuono;
+uint32_t verNodi, verMeteo, verCal, verStato, verMsg, verSuono, verRisposto;
 uint32_t verSistema = 0, alexaLinkFine = 0;
 static JsonDocument sis;             // ultimi dati di sistema dell'ESP rete (vedi sistema())
 static std::string pinNuovo;         // PIN appena chiesto all'ESP rete, in attesa della sua risposta
@@ -60,6 +60,8 @@ std::string ultimoMsg;
 bool ultimoMsgErrore;
 uint16_t suonatoId;
 std::string suonatoNome;
+uint16_t rispostoId;
+std::string rispostoDa;
 
 static Preferences prefs;
 static std::vector<Nodo> lista;
@@ -482,6 +484,10 @@ static void messaggio(const std::string& testo) {
     const Nodo* n = nodo(suonatoId);
     suonatoNome = n ? n->nome : std::string(d["name"] | "");
     verSuono++;
+  } else if (!strcmp(evt, "ring_end")) {   // ha risposto qualcun altro
+    rispostoId = d["id"] | 0;
+    rispostoDa = d["da"] | "";
+    verRisposto++;
   }
 }
 
@@ -673,6 +679,13 @@ void reteChiamata(uint16_t id) {
   audioComandi(true);
 }
 uint16_t reteChiamataId() { return audioId; }
+
+void reteRispondo(uint16_t id) {
+  if (!dentro || !id) return;
+  JsonDocument d;
+  d["cmd"] = "ring_ack"; d["id"] = id;   // il nome lo mette l'ESP rete (questo pannello è un dispositivo WiFi)
+  inviaJson(d);
+}
 
 StatoRete reteStato() {
   if (WiFi.status() != WL_CONNECTED) return R_NO_WIFI;

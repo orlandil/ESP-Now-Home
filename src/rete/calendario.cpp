@@ -5,6 +5,7 @@
 #include <Preferences.h>
 #include <esp_http_client.h>
 #include <esp_crt_bundle.h>
+#include "tls_turno.h"
 #include <freertos/semphr.h>
 #include <time.h>
 #include <vector>
@@ -485,11 +486,13 @@ static bool leggiFonte(const Fonte& f, Lettore& l, char* errore, size_t max) {
   cfg.user_data = &c;
   cfg.buffer_size = 2048;
   cfg.max_redirection_count = 5;
+  bool turno = tlsPrendi(30000);   // una connessione HTTPS alla volta (tls_turno.h)
   esp_http_client_handle_t h = esp_http_client_init(&cfg);
-  if (!h) { strlcpy(errore, "memoria esaurita", max); return false; }
+  if (!h) { if (turno) tlsLascia(); strlcpy(errore, "memoria esaurita", max); return false; }
   esp_err_t err = esp_http_client_perform(h);
   int stato = esp_http_client_get_status_code(h);
   esp_http_client_cleanup(h);
+  if (turno) tlsLascia();
   if (err != ESP_OK) { snprintf(errore, max, "non raggiungibile (%s)", esp_err_to_name(err)); return false; }
   if (stato != 200) { snprintf(errore, max, "il server ha risposto %d", stato); return false; }
   l.fine();

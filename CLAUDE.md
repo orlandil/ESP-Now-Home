@@ -85,7 +85,7 @@ console stay in Italian.
 ### Publication (2026-12-01, the user's choice)
 - **MIT license** (LICENSE, copyright "orlandil", not the real name); PicoC stays BSD-3, logo letters from Space
   Grotesk (OFL): noted in the README. GitHub description and topics in English.
-- README: demo GIF (`docs/screenshot/demo.gif` / `demo.it.gif`, made with the simulated ESP rete, which now applies
+- README: demo GIF (`docs/screenshot/demo.gif` / `demo.it.gif`, made by tools/screenshot.py with the simulated ESP rete (redone on 2026-12-09), which applies
   `set` and `thermo`), section "Why not ESPHome + Home Assistant?", ready-made firmware, license.
 - Releases with the `.bin` of every board: `<env>.bin` for OTA, `<env>-factory.bin` for the first USB upload at 0x0
   (pioarduino's firmware.factory.bin; for the ESP rete merged with the page's littlefs at 0xc90000), `nodo_esp01s.bin`
@@ -403,6 +403,14 @@ console stay in Italian.
   conversation (voices together, NLP during double talk) from the PC with the Chrome flag; from the phone HTTPS is
   needed (Tailscale Serve: the HA add-on accepts only `127.0.0.1` targets for its `services`, so a forwarder inside HA
   would be needed; set aside by the user on 2026-12-07).
+- **Call taken in one place** (2026-12-09, requested by the user: the ring reaches everyone, whoever interacts keeps
+  it): WebSocket `ring_ack {id, da}` (also `listen`/`talk` on count); the ESP rete keeps the ring time per node
+  (`ringAt`, 3 min) and on the first answer sends the others `{"evt":"ring_end","id","name","da"}` (da = the panel's
+  registry name for WiFi devices, otherwise what the page sent: iPhone/iPad/Android/PC). Page: pointerdown inside
+  camDlg (not × nor the backdrop) = ack; ring_end closes the window if this page did not take it, toast "Ha risposto
+  X". C++ panel: first tap on the ring photo takes it (`reteRispondo`, window extended to 3 min), Rispondi too;
+  ring_end closes the photo. ESPHome component: `ring_ack()`, trigger `on_ring_end(name, by)`; espnow_home.yaml closes
+  the camera_page opened by the ring, the ball hangs up while still ringing. Page tested with the simulated ESP rete; **tested by the user on 2026-12-09 on the real doorbell**: works; the Xiaozhi ball package compiled by the user the same day.
 - To do: HTTPS with Tailscale Serve (cameras' photos and live view also come over http: blocked on an HTTPS page),
   history/automations/MQTT, manual chapter.
 - Note (2026-12-07): one link failed with "bad_cast.o (.debug_frame) is too large" with the swap almost full; run
@@ -613,6 +621,16 @@ every month of 2026-2027 of the 3 files.
   settings in a window as on the ESP rete: ⚙ button → Generali / Regolazioni / Movimento (from 700 px list on the left,
   on the phone list → group → ‹, the back key too), summary under each name (renderSum); the page keeps the live view
   and the archive. Zone photo and adjustments preview only while visible.
+- **Deleting recordings and log** (2026-12-09, requested by the user; built, page tested with a simulated camera and
+  the log filter on the PC, not yet on the camera): camera page → ⚙ → Generali → "Cancella i dati", browser-style
+  period (ultima ora = now − 1 h, oggi = since midnight, ultima settimana = now − 7 days, tutto) and two checkboxes
+  (photos and bursts, log), confirmed with a second tap. `GET /api/cancella?periodo=ora|oggi|settimana|tutto&foto=&log=`
+  (409 without microSD, without time for the relative periods, or while one is running); progress in `/api/stato` →
+  `cancella {attiva, file, fatta}`. It runs in the archive task (no race with photos, bursts and log writes), ~80 ms
+  per round, without saving photos meanwhile: queue of hour folders (files HHMMSS from the limit on) and burst folders
+  (whole, if started from the limit on), folders removed when empty. Log: `/log.txt` and `/log-vecchio.txt` rewritten
+  without the lines from the limit on ("+Ns" lines follow the next dated line; those at the end are dropped); "tutto"
+  removes them. The ESP rete's event history is not touched.
 - **microSD checked** (2026-12-05): sdMonta() = mount + a 512-byte write and read-back test; if it is not ready it
   is retried every 30 s (inserted after start-up). Cause in `/api/stato` sd.errore and on the page: "nessuna scheda
   (o non risponde)" (card_init/0x107), "non formattata FAT32" (mount), "non scrive (rovinata o protetta)", "errori di
@@ -686,6 +704,28 @@ every month of 2026-2027 of the 3 files.
   OPT_NO_MQTT = 0x02 in Node.opts (nodeSetMqtt, WebSocket `mqtt_dev {id, visible}`, JSON `mqtt`): a hidden device has
   its configs and retained state/avail cleared, MQTT commands for it are ignored. Page: "Visibile su MQTT" in
   Modifica (only with MQTT on); HMI: switch in the detail page.
+
+### Telegram bot (2026-12-08, requested by the user for notifications away from home; tested on 2026-12-08 with the user's bot: link, commands, test message)
+- `src/rete/telegram.*`, only on the ESP rete, **off by default**. The ESP rete calls api.telegram.org (HTTPS, crt
+  bundle): nothing comes in, no port, no VPN. Task "telegram" (core 0, 10 KB) with **one persistent connection**
+  (mbedTLS takes internal RAM): getMe → bot name, setMyCommands, then a loop that sends the queue (sendMessage JSON,
+  sendPhoto multipart with the camera's `/foto.jpg?k=`) and asks getUpdates (timeout 2 s, limit 3, only "message");
+  queues of PSRAM copies to and from loop(). Errors 401 (wrong token) / 409 (another getUpdates on the same token)
+  shown on the page.
+- **One HTTPS connection at a time** (`src/rete/tls_turno.*`, found on 2026-12-08: with Telegram connected only ~35 KB
+  of internal RAM were left and the iCloud calendars failed with ESP_ERR_HTTP_CONNECT): weather and calendars take
+  the turn (`tlsPrendi(30 s)` / `tlsLascia`), Telegram holds it while its connection is open and closes it as soon as
+  `tlsQualcunoAspetta()`, then reopens it (notifications delayed ~2 s at most). A new HTTPS client must use it too.
+- Settings in NVS "tg" (on, token, notif, chats); the token never goes back to the page (`hasToken`). Chats: max 4,
+  authorised only by "Collega una chat" (5 min window) + `/start`; others get a refusal.
+- Notifications (TgNotifica bits, default 31 = doorbell, warnings, errors, battery, start-up; also offline/online,
+  motion, doors): from storico.cpp scriviEvento (works without the microSD too) and core.cpp wifiDevRing (photo of the
+  doorbell, text if the photo fails). Commands from loop(): /stato, /accendi, /spegni (relay channel "name 2",
+  thermostat auto/off), /apri, /chiudi (motor), /foto, /aiuto; names exact or unique substring.
+- WebSocket `telegram {on, token?, notif}`, `telegram_link`, `telegram_link_stop`, `telegram_forget {chat}`,
+  `telegram_test`; event `telegram` {on, hasToken, notif, bot, errore, chats[{id,nome}], link, inviati, ricevuti,
+  persi} (also in the snapshot). Page: Settings → Connections → Telegram (tested with the simulated ESP rete, it/en,
+  no JS errors). Manual ch. 15.
 
 ### How many devices (2026-12-02, requested by the user: as many as reasonable, so the software is not touched again)
 - **60 devices** (`MAX_PEERS`; was 20), **8 WiFi devices** connected together (`MAX_WIFI_DEVS`; was 4), **12 WebSockets**
@@ -839,15 +879,20 @@ every month of 2026-2027 of the 3 files.
 - **Heartbeat** (2026-11-28): the ESP rete sends {"evt":"hb","up"} every 5 s; the page blinks the dot at every
   message and, with no messages for 15 s, reopens the WebSocket. The HMI ignores "hb".
 
-## Status (2026-11-28)
+## Status (2026-12-09)
 Done and tested on hardware: protocol and radio, ESP rete (registry, pairing), web page, OTA of every board (also from
-the page), HMI on two panels, automations (C++ and from the page), home/NTP/sunrise-sunset, S3 camera (live view,
-archive, pairing), local Alexa, remote access with Tailscale, battery reed contact, stepper motor node (Super Mini,
-first upload over USB on /dev/ttyACM0, calibration from the page), ESP-01S relay (dedicated ESP8266 firmware, OTA
-included), windowed OTA to the nodes, status LED. Tests done: stress test of 10000 commands in 70 s without losses
-(average latency 6.6 ms); OTA radio ~44 s, C3 node 64 s (1 MB), ESP-01S 22 s (320 KB).
-Done but not yet tested on real hardware: sensors node, PIR, thermostat node, phone app on Android (iPhone OK), camera motion detection, MQTT with a real Home Assistant (tested with a test broker and the HA schemas), history on
-microSD (2026-11-29), mesh network, radio MAC kept and copy of the devices on the microSD (2026-12-08).
+the page), HMI on two ESPHome panels, automations (C++ and from the page), home/NTP/sunrise-sunset, S3 camera (live
+view, archive, pairing), local Alexa, remote access with Tailscale, battery reed contact, stepper motor node (Super
+Mini, first upload over USB on /dev/ttyACM0, calibration from the page), ESP-01S relay (dedicated ESP8266 firmware, OTA
+included; hourly switching test since 2026-12-08: 47/47 OK after the separate power supply), windowed OTA to the nodes,
+status LED, fan, phone app on iPhone, history on microSD (charts and events read back by the C++ panel), doorbell (K2,
+listening, talking with the AEC from the PC, call taken in one place), C++ HMI panel (detail, pairing, settings,
+charts, events), weather, calendars (the user's 3 calendars), Telegram bot. Tests done: stress test of 10000 commands
+in 70 s without losses (average latency 6.6 ms); OTA radio ~44 s, C3 node 64 s (1 MB), ESP-01S 22 s (320 KB).
+Done but not yet tested on real hardware: sensors node, PIR, thermostat node, phone app on Android, camera motion
+detection, MQTT with a real Home Assistant (tested with a test broker and the HA schemas), mesh network, radio MAC kept
+and copy of the devices on the microSD (restore), audio of the C++ panel, a real two-way conversation with the doorbell
+from the phone (needs HTTPS), deleting camera recordings and log (2026-12-09).
 
 ## Open points
 **To be tested (by the user, when the hardware is available)**

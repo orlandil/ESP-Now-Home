@@ -1,6 +1,6 @@
 # Schermate della pagina web per il README, con un ESP rete simulato (dispositivi di esempio, nessun dato reale).
 # Uso: python3 tools/screenshot.py . docs/screenshot   (serve: pip install playwright pillow; playwright install chromium)
-import sys, os, io, json, time, math, random, datetime as dt
+import sys, os, io, json, time, math, random, copy, datetime as dt
 from urllib.parse import urlparse, parse_qs
 from PIL import Image, ImageDraw, ImageFilter
 from playwright.sync_api import sync_playwright
@@ -51,6 +51,7 @@ snapshot = dict(evt="snapshot", nodes=nodes, info=True,
                          dict(id=2, nome="Compleanni", colore="#e67e22", url="", file=True, ok=True, n=1, ora=NOW - 300)]),
   script=dict(attivo=True, salvato=True),
   alexa=dict(on=True, echos=["192.168.1.60"]),
+  telegram=dict(on=True, hasToken=True, notif=31, bot="casa_esempio_bot", errore="", chats=[dict(id=123456789, nome="Mario")], link=0, inviati=42, ricevuti=7, persi=0),
   extcams=[dict(id=1, name="Telecamera giardino", room="Esterno", foto="http://192.168.1.52:8081/", live="http://192.168.1.52:8080/")],
   fan=dict(temp=48.3, on=False, mode="auto", onC=55, offC=47, pin=21),
   sd=dict(ok=True, tipo="SDHC/SDXC", schedaMb=31914, mb=31880, liberiMb=31402, dal="2026-06-02", dalMese="2026-05", scritte=148230, persi=0,
@@ -197,12 +198,19 @@ def ws_handler(ws):
                 if k in c: t[k] = c[k]
             t["on"] = t["mode"] == "on" or (t["mode"] == "auto" and t["temp"] < t["set"])
             ws.send(json.dumps(dict(evt="node", node=n)))
+        elif c.get("cmd") in ("telegram", "telegram_link", "telegram_link_stop", "telegram_forget"):   # bot Telegram
+            t = snapshot["telegram"]
+            if c["cmd"] == "telegram": t.update(on=c["on"], notif=c.get("notif", t["notif"]), hasToken=t["hasToken"] or bool(c.get("token")))
+            elif c["cmd"] == "telegram_forget": t["chats"] = [x for x in t["chats"] if x["id"] != c["chat"]]
+            else: t["link"] = 300 if c["cmd"] == "telegram_link" else 0
+            ws.send(json.dumps(dict(evt="telegram", telegram=t)))
     ws.on_message(on_msg)
 
-def new_page(b, scheme, phone):
+def new_page(b, scheme, phone, scala=None, lingua=None):
     ctx = b.new_context(color_scheme=scheme, locale="it-IT",
         viewport=dict(width=390, height=844) if phone else dict(width=1280, height=900),
-        device_scale_factor=2 if phone else 1, is_mobile=phone, has_touch=phone)
+        device_scale_factor=scala or (2 if phone else 1), is_mobile=phone, has_touch=phone)
+    if lingua: ctx.add_init_script(f"localStorage.setItem('lang', '{lingua}')")
     p = ctx.new_page()
     p.route(BASE + "/**", static)
     p.route("http://192.168.1.51/**", lambda r: r.fulfill(status=200, content_type="image/jpeg", body=JPG))
@@ -246,4 +254,28 @@ with sync_playwright() as pw:
     p.click('[data-act="chart"][data-id="3"]'); p.wait_for_selector("#chartDlg .chart svg path"); snap(p, "pc-storico.png")
     p.keyboard.press("Escape")
     p.click("#evBtn"); p.wait_for_selector("#evList .ev"); snap(p, "pc-eventi.png")
+    p.context.close()
+    # GIF animata del README (telefono, una per lingua): meteo e agenda in cima, un relè acceso e spento,
+    # la soglia di un termostato alzata, poi spento e di nuovo automatico
+    iniziali = copy.deepcopy(nodes)
+    for lingua, nome in (("en", "demo.gif"), ("it", "demo.it.gif")):
+        nodes[:] = copy.deepcopy(iniziali)
+        p = new_page(b, "light", True, scala=1, lingua=lingua); login(p); fotogrammi = []
+        def fot(ms, attesa=600):
+            p.wait_for_timeout(attesa)
+            fotogrammi.append((Image.open(io.BytesIO(p.screenshot())).convert("RGB"), ms))
+        fot(1600)
+        p.evaluate("[...document.querySelectorAll('h2')].find(h => h.textContent.includes('Soggiorno')).scrollIntoView(); scrollBy(0, -80)")
+        fot(1200)
+        p.click('[data-act="switch"][data-id="1"]'); fot(1000)
+        p.click('[data-act="switch"][data-id="1"]'); fot(1000)
+        for ms in (450, 450, 1350):
+            p.click('[data-act="tset"][data-id="13"][data-d="0.5"]'); fot(ms, 250 if ms < 1000 else 1200)
+        p.click('[data-act="tmode"][data-id="13"][data-mode="off"]'); fot(1000)
+        p.click('[data-act="tmode"][data-id="13"][data-mode="auto"]'); fot(1400)
+        imm = [f.convert("P", palette=Image.ADAPTIVE, colors=256) for f, _ in fotogrammi]
+        imm[0].save(os.path.join(OUT, nome), save_all=True, append_images=imm[1:], duration=[d for _, d in fotogrammi],
+                    loop=0, optimize=True)
+        print("ok", nome); p.context.close()
+    nodes[:] = iniziali
     b.close()

@@ -1,4 +1,5 @@
 #include "storico.h"
+#include "telegram.h"
 #include "core.h"
 #include "casa.h"
 #include <SPI.h>
@@ -355,6 +356,7 @@ static void scriviEvento(time_t quando, EvTipo tipo, uint16_t id, const char* no
   snprintf(riga, sizeof(riga), "%s;%s;%s;%s;%s", data, TIPI[tipo], ids, n, tx);
   accoda(OP_APPEND, path, "data;tipo;id;nome;testo", riga);
   uiEvento(data, TIPI[tipo], id, n, tx);
+  telegramEvento(TIPI[tipo], id, n, tx);
 }
 
 void storicoEvento(EvTipo tipo, int i, const char* testo) {

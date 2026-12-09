@@ -21,6 +21,8 @@
 #include "ventola.h"
 #include "storico.h"
 #include "mqtt.h"
+#include "telegram.h"
+#include "tls_turno.h"
 #include "camext.h"
 
 // L'interprete delle automazioni della pagina (PicoC) è ricorsivo: lo stack di loop() passa da 8 a 32 KB
@@ -44,6 +46,7 @@ void setup() {
   delay(300);
   Serial.println("\nESP-NOW Home: rete");
   Serial.println(FW_ID);
+  tlsTurnoBegin();   // prima di meteo, calendari e Telegram
   fanBegin();   // subito: pin della ventola in uno stato definito
   autoBegin();  // controlla subito se l'ultimo riavvio è stato un crash
   casaBegin();
@@ -52,7 +55,8 @@ void setup() {
   storicoBegin();  // l'evento "avvio" aspetta l'ora; la scheda la monta il suo task
   webBegin();   // prima: accende il WiFi, che serve anche come fonte di entropia per le chiavi
   coreBegin();
-  mqttBegin();   // dopo webBegin: serve il MAC del WiFi; si collega quando c'è il WiFi
+  mqttBegin();
+  telegramBegin();   // dopo webBegin: serve il MAC del WiFi; si collega quando c'è il WiFi
   scriptBegin();    // dopo webBegin (LittleFS)
   calBegin();       // dopo webBegin (LittleFS)
   enableLoopWDT();  // un'automazione bloccata riavvia la scheda (5 s) invece di fermarla
@@ -69,6 +73,7 @@ void loop() {
   scriptPoll();
   alexaPoll();
   mqttPoll();
+  telegramPoll();
   fanPoll();
   storicoPoll();
   ledPoll();

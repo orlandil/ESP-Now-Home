@@ -1,5 +1,6 @@
 #include "espnow_home.h"
 
+#include "esphome/core/application.h"
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 #include "esphome/components/network/util.h"
@@ -468,6 +469,18 @@ static std::string audio_cmd_json(const char *cmd, uint16_t id, bool on) {
   return s;
 }
 
+void EspNowHome::ring_ack(uint16_t id) {
+  if (id == 0) id = this->ring_id_;
+  if (id == 0 || !this->authed_) return;
+  JsonDocument d;
+  d["cmd"] = "ring_ack";
+  d["id"] = id;
+  d["da"] = App.get_friendly_name().empty() ? App.get_name() : App.get_friendly_name();
+  std::string s;
+  serializeJson(d, s);
+  this->send_json_(s);
+}
+
 void EspNowHome::audio_listen(bool on, uint16_t id) {
   if (on) {
     if (id == 0) id = this->ring_id_;
@@ -709,6 +722,16 @@ void EspNowHome::on_message_(const std::string &text) {
     this->ring_id_ = id;
     ESP_LOGI(TAG, "Suonano al campanello \"%s\"", name.c_str());
     this->ring_cb_.call(url, name);
+    return;
+  } else if (!strcmp(evt, "ring_end")) {   // ha risposto un'altra postazione
+    uint16_t id = d["id"] | 0;
+    if (id != this->ring_id_ || this->audio_active()) return;   // qui la chiamata è già presa
+    const EnhNode *n = this->node(id);
+    std::string name = n != nullptr ? n->name : std::string(d["name"] | "");
+    std::string by = d["da"] | "";
+    this->ring_id_ = 0;
+    ESP_LOGI(TAG, "Campanello \"%s\": ha risposto %s", name.c_str(), by.empty() ? "un'altra postazione" : by.c_str());
+    this->ring_end_cb_.call(name, by);
     return;
   } else if (!strcmp(evt, "dev_cmd")) {
     this->dev_command_(d["tag"] | 0, d["code"] | 0, d["ch"] | 0, d["val"] | 0);

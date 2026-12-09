@@ -82,7 +82,7 @@ HMI e console seriale restano in italiano.
 ### Pubblicazione (2026-12-01, scelta dell'utente)
 - **Licenza MIT** (LICENSE, copyright "orlandil", non il nome vero); PicoC resta BSD-3, lettere del logo da Space
   Grotesk (OFL): scritto nel README. Descrizione e topic di GitHub in inglese.
-- README: GIF dimostrativa (`docs/screenshot/demo.gif` / `demo.it.gif`, fatta con l'ESP rete simulata, che ora applica
+- README: GIF dimostrativa (`docs/screenshot/demo.gif` / `demo.it.gif`, fatta da tools/screenshot.py con l'ESP rete simulata (rifatta il 2026-12-09), che applica
   `set` e `thermo`), sezione "Perché non ESPHome + Home Assistant?", firmware già pronti, licenza.
 - Release con i `.bin` di ogni scheda: `<ambiente>.bin` per l'OTA, `<ambiente>-factory.bin` per il primo caricamento
   via USB a 0x0 (firmware.factory.bin di pioarduino; per l'ESP rete unito al littlefs della pagina a 0xc90000),
@@ -396,6 +396,15 @@ HMI e console seriale restano in italiano.
   (voci insieme, NLP quando parlano tutti e due) dal PC con il flag di Chrome; dal telefono serve l'HTTPS (Tailscale
   Serve: l'add-on di HA accetta per le sue `services` solo destinazioni `127.0.0.1`, servirebbe un inoltro dentro HA;
   messo da parte dall'utente il 2026-12-07).
+- **Chiamata presa in un posto solo** (2026-12-09, richiesto dall'utente: lo squillo arriva a tutti, chi interagisce
+  la tiene): WebSocket `ring_ack {id, da}` (valgono anche `listen`/`talk` on); l'ESP rete tiene l'ora dello squillo
+  per nodo (`ringAt`, 3 min) e alla prima risposta manda agli altri `{"evt":"ring_end","id","name","da"}` (da = nome
+  del pannello nel registro per i dispositivi WiFi, altrimenti quello mandato dalla pagina: iPhone/iPad/Android/PC).
+  Pagina: pointerdown dentro camDlg (non × né lo sfondo) = ack; ring_end chiude la finestra se non l'ha presa lei,
+  avviso "Ha risposto X". Pannello C++: il primo tocco sulla foto del campanello la prende (`reteRispondo`, finestra
+  allungata a 3 min), anche Rispondi; ring_end chiude la foto. Componente ESPHome: `ring_ack()`, trigger
+  `on_ring_end(name, by)`; espnow_home.yaml chiude la camera_page aperta dal campanello, la pallina riaggancia se sta
+  ancora suonando. Pagina provata con l'ESP rete simulata; **provato dall'utente il 2026-12-09 col campanello vero**: funziona; il pacchetto della pallina Xiaozhi compilato dall'utente lo stesso giorno.
 - Da fare: HTTPS con Tailscale Serve (anche foto e diretta delle telecamere arrivano in http: bloccate da una pagina
   in HTTPS), storico/automazioni/MQTT, capitolo del manuale.
 - Nota (2026-12-07): un link fallito con "bad_cast.o (.debug_frame) is too large" con lo swap quasi pieno; rilanciato
@@ -609,6 +618,17 @@ tutti i mesi 2026-2027 dei 3 file.
   dall'utente) impostazioni in una finestra come sull'ESP rete: tasto ⚙ → Generali / Regolazioni / Movimento (dai 700 px
   elenco a sinistra, sul telefono elenco → gruppo → ‹, anche il tasto indietro), riassunto sotto ogni nome
   (renderSum); sulla pagina restano diretta e archivio. Foto della zona e anteprima delle regolazioni solo quando si vedono.
+- **Cancellazione di registrazioni e log** (2026-12-09, chiesta dall'utente; compilata, pagina provata con una
+  telecamera simulata e il filtro del log sul PC, non ancora sulla telecamera): pagina della telecamera → ⚙ → Generali
+  → "Cancella i dati", periodo come nei browser (ultima ora = adesso − 1 h, oggi = da mezzanotte, ultima settimana =
+  adesso − 7 giorni, tutto) e due caselle (foto e raffiche, log), conferma con un secondo tocco.
+  `GET /api/cancella?periodo=ora|oggi|settimana|tutto&foto=&log=` (409 senza microSD, senza ora per i periodi
+  relativi, o se ce n'è già una); avanzamento in `/api/stato` → `cancella {attiva, file, fatta}`. La fa il task
+  dell'archivio (nessuna corsa con foto, raffiche e log), ~80 ms per giro, senza salvare foto intanto: coda di
+  cartelle delle ore (file HHMMSS dal limite in poi) e delle raffiche (intere, se iniziate dal limite in poi),
+  cartelle tolte quando restano vuote. Log: `/log.txt` e `/log-vecchio.txt` riscritti senza le righe dal limite in poi
+  (le righe "+Ns" seguono la prima riga datata dopo di loro; quelle in fondo si tolgono); "tutto" li cancella. Lo
+  storico eventi dell'ESP rete non si tocca.
 - **microSD controllata** (2026-12-05): sdMonta() = montaggio + prova di scrittura e rilettura di 512 byte; se non è
   pronta si riprova ogni 30 s (infilata dopo l'avvio). Causa in `/api/stato` sd.errore e sulla pagina: "nessuna
   scheda (o non risponde)" (card_init/0x107), "non formattata FAT32" (mount), "non scrive (rovinata o protetta)",
@@ -681,6 +701,28 @@ tutti i mesi 2026-2027 dei 3 file.
 - Trovato durante le prove (c'era già): togliere un dispositivo WiFi (relè dell'HMI, telecamera) richiedeva due
   "Rimuovi", perché wifiDevSendCmd azzerava l'id al CMD_UNPAIR e il dev_result veniva scartato. Ora l'id si azzera
   dopo la risposta.
+
+### Bot Telegram (2026-12-08, richiesto dall'utente per le notifiche fuori casa; provato il 2026-12-08 con il bot dell'utente: collegamento, comandi, prova)
+- `src/rete/telegram.*`, solo sull'ESP rete, **spento di serie**. È l'ESP rete che chiama api.telegram.org (HTTPS,
+  bundle dei certificati): non entra niente, nessuna porta, nessuna VPN. Task "telegram" (core 0, 10 KB) con **una
+  sola connessione persistente** (mbedTLS usa RAM interna): getMe → nome del bot, setMyCommands, poi un giro che manda
+  la coda (sendMessage JSON, sendPhoto multipart con `/foto.jpg?k=` della telecamera) e chiede getUpdates (attesa 2 s,
+  limit 3, solo "message"); code di copie in PSRAM da e verso loop(). Errori 401 (token sbagliato) / 409 (un altro
+  getUpdates sullo stesso token) mostrati nella pagina.
+- **Una connessione HTTPS alla volta** (`src/rete/tls_turno.*`, trovato il 2026-12-08: con Telegram collegato
+  restavano ~35 KB di RAM interna e i calendari iCloud fallivano con ESP_ERR_HTTP_CONNECT): meteo e calendari prendono
+  il turno (`tlsPrendi(30 s)` / `tlsLascia`), Telegram lo tiene finché la sua connessione è aperta e la chiude appena
+  `tlsQualcunoAspetta()`, poi la riapre (notifiche in ritardo di ~2 s al più). Un nuovo client HTTPS deve usarlo.
+- Impostazioni in NVS "tg" (on, token, notif, chats); il token non torna mai alla pagina (`hasToken`). Chat: max 4,
+  autorizzate solo con "Collega una chat" (finestra di 5 min) + `/start`; le altre ricevono un rifiuto.
+- Notifiche (bit TgNotifica, di serie 31 = campanello, avvisi, errori, batteria, avvio; poi offline/online, movimento,
+  porte): da scriviEvento di storico.cpp (funziona anche senza microSD) e da wifiDevRing di core.cpp (foto del
+  campanello, testo se la foto non arriva). Comandi da loop(): /stato, /accendi, /spegni (canale del relè "nome 2",
+  termostato auto/spento), /apri, /chiudi (motore), /foto, /aiuto; nomi esatti o parte unica.
+- WebSocket `telegram {on, token?, notif}`, `telegram_link`, `telegram_link_stop`, `telegram_forget {chat}`,
+  `telegram_test`; evento `telegram` {on, hasToken, notif, bot, errore, chats[{id,nome}], link, inviati, ricevuti,
+  persi} (anche nello snapshot). Pagina: Impostazioni → Collegamenti → Telegram (provata con l'ESP rete simulata,
+  it/en, senza errori JS). Manuale cap. 15.
 
 ### Quanti dispositivi (2026-12-02, richiesto dall'utente: il più possibile, per non toccare più il software)
 - **Per dispositivo** (2026-12-08, chiesto dall'utente: ogni integrazione configurata attivabile per dispositivo):
@@ -847,15 +889,21 @@ tutti i mesi 2026-2027 dei 3 file.
 - **Battito** (2026-11-28): l'ESP rete manda {"evt":"hb","up"} ogni 5 s; la pagina fa lampeggiare il pallino a ogni
   messaggio e, senza messaggi per 15 s, rifà il WebSocket. L'HMI ignora "hb".
 
-## Stato (2026-11-28)
+## Stato (2026-12-09)
 Fatto e provato su hardware: protocollo e radio, ESP rete (registro, abbinamento), pagina web, OTA di tutte le schede
-(anche dalla pagina), HMI su due pannelli, automazioni (C++ e dalla pagina), casa/NTP/alba-tramonto, telecamera S3
-(diretta, archivio, abbinamento), Alexa in locale, accesso remoto con Tailscale, contatto reed a batteria,
-nodo motore passo-passo (Super Mini, primo caricamento via USB su /dev/ttyACM0, taratura dalla pagina),
-relè ESP-01S (firmware dedicato ESP8266, OTA incluso), OTA a finestra verso i nodi, LED di stato.
-Prove fatte: stress 10000 comandi in 70 s senza perdite (latenza media 6,6 ms); OTA radio ~44 s, nodo C3 64 s (1 MB), ESP-01S 22 s (320 KB).
-Fatto ma non ancora provato con l'hardware vero: nodo sensori, PIR, nodo termostato, app sul telefono su Android (iPhone OK), movimento
-della telecamera, MQTT con un Home Assistant vero (provato con un broker di prova e gli schemi di HA), storico su microSD (2026-11-29), rete a maglia, MAC della radio conservato e copia dei dispositivi sulla microSD (2026-12-08).
+(anche dalla pagina), HMI su due pannelli ESPHome, automazioni (C++ e dalla pagina), casa/NTP/alba-tramonto,
+telecamera S3 (diretta, archivio, abbinamento), Alexa in locale, accesso remoto con Tailscale, contatto reed a batteria,
+nodo motore passo-passo (Super Mini, primo caricamento via USB su /dev/ttyACM0, taratura dalla pagina), relè ESP-01S
+(firmware dedicato ESP8266, OTA incluso; prova di commutazione oraria dal 2026-12-08: 47/47 OK dopo l'alimentazione
+separata), OTA a finestra verso i nodi, LED di stato, ventola, app sul telefono su iPhone, storico su microSD (grafici
+ed eventi riletti dal pannello C++), campanello (K2, ascolto, parla con l'AEC dal PC, chiamata presa da una sola
+postazione), pannello HMI C++ (dettaglio, abbinamento, impostazioni, grafici, eventi), meteo, calendari (i 3 calendari
+dell'utente), bot Telegram. Prove fatte: stress 10000 comandi in 70 s senza perdite (latenza media 6,6 ms); OTA radio
+~44 s, nodo C3 64 s (1 MB), ESP-01S 22 s (320 KB).
+Fatto ma non ancora provato con l'hardware vero: nodo sensori, PIR, nodo termostato, app sul telefono su Android,
+movimento della telecamera, MQTT con un Home Assistant vero (provato con un broker di prova e gli schemi di HA), rete a
+maglia, MAC della radio conservato e copia dei dispositivi sulla microSD (ripristino), audio del pannello C++, una
+conversazione vera col campanello dal telefono (serve HTTPS), cancellazione di registrazioni e log della telecamera (2026-12-09).
 
 ## Punti aperti
 **Da provare (l'utente, quando ha l'hardware)**

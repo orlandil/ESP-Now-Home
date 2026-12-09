@@ -677,6 +677,34 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     </form>
   </section>
   <section class="sect">
+    <h4>Telegram</h4>
+    <form id="tgForm" class="dlg" style="padding:0">
+      <label class="check"><input type="checkbox" id="tgOn"> Usa un bot Telegram (notifiche e comandi dal telefono, anche fuori casa)</label>
+      <div id="tgBody" class="dlg" style="padding:0">
+        <dl class="kv" id="tgInfo"></dl>
+        <label>Token del bot <input id="tgToken" type="password" autocomplete="off" placeholder="123456789:AA…"></label>
+        <p class="muted">Su Telegram scrivi a @BotFather, poi /newbot: scegli nome e nome utente del bot e ti dà il token.</p>
+        <p class="muted">Notifiche</p>
+        <label class="check"><input type="checkbox" data-tg="1"> Campanello (con la foto)</label>
+        <label class="check"><input type="checkbox" data-tg="2"> Avvisi delle automazioni</label>
+        <label class="check"><input type="checkbox" data-tg="4"> Errori (dispositivo che non risponde)</label>
+        <label class="check"><input type="checkbox" data-tg="8"> Batteria scarica</label>
+        <label class="check"><input type="checkbox" data-tg="16"> ESP rete riaccesa (per esempio dopo un'interruzione di corrente)</label>
+        <label class="check"><input type="checkbox" data-tg="32"> Dispositivi offline e di nuovo online</label>
+        <label class="check"><input type="checkbox" data-tg="64"> Movimento</label>
+        <label class="check"><input type="checkbox" data-tg="128"> Porte e finestre aperte / chiuse</label>
+      </div>
+      <button class="btn" type="submit">Salva</button>
+    </form>
+    <div id="tgChats" class="dlg" style="padding:0">
+      <p class="muted" id="tgChatInfo"></p>
+      <div class="list" id="tgList"></div>
+      <div class="row"><button class="btn" type="button" id="tgLink">Collega una chat</button>
+        <button class="btn hidden" type="button" id="tgStop">Basta così</button>
+        <button class="btn" type="button" id="tgTest">Manda una prova</button></div>
+    </div>
+  </section>
+  <section class="sect">
     <h4>Telecamere di altri sistemi</h4>
     <p class="muted">Anteprima e diretta di telecamere già in rete (per esempio ESPHome con esp32_camera_web_server). Le legge il browser, solo con la pagina aperta.</p>
     <div class="list" id="extList"></div>
@@ -791,6 +819,7 @@ const EN = {
   "Telecamera": "Camera", "Diretta": "Live", "Ferma diretta": "Stop live", "Archivio e impostazioni ›": "Archive and settings ›",
   "Diretta non disponibile: forse la sta già guardando qualcun altro": "Live view not available: maybe someone else is already watching",
   "Suonano al campanello: {0}": "Someone is at the door: {0}", "Suonano": "Doorbell",
+  "Ha risposto {0}": "{0} answered", "Ha risposto un altro dispositivo": "Another device answered",
   "Ascolta": "Listen", "In ascolto": "Listening", "Collegamento all'audio…": "Connecting to the audio…",
   "Il campanello non manda l'audio": "The doorbell is not sending audio",
   "Parla": "Talk", "Microfono aperto · tocca per chiudere": "Microphone on · tap to close",
@@ -800,7 +829,25 @@ const EN = {
   // impostazioni
   "Generali": "General", "Collegamenti": "Connections", "Sistema": "System", "Cambia rete": "Change network",
   "posizione non impostata": "location not set", "Alexa attiva": "Alexa on", "Alexa spenta": "Alexa off",
-  "MQTT spento": "MQTT off", "MQTT collegato": "MQTT connected", "MQTT non collegato": "MQTT not connected",
+  "MQTT spento": "MQTT off", "Telegram attivo": "Telegram on",
+  "Usa un bot Telegram (notifiche e comandi dal telefono, anche fuori casa)": "Use a Telegram bot (notifications and commands from the phone, also away from home)",
+  "Token del bot": "Bot token", "Su Telegram scrivi a @BotFather, poi /newbot: scegli nome e nome utente del bot e ti dà il token.":
+    "On Telegram write to @BotFather, then /newbot: choose the bot's name and username and it gives you the token.",
+  "Notifiche": "Notifications", "Campanello (con la foto)": "Doorbell (with the photo)", "Avvisi delle automazioni": "Automation warnings",
+  "Errori (dispositivo che non risponde)": "Errors (device not answering)", "Batteria scarica": "Low battery",
+  "ESP rete riaccesa (per esempio dopo un'interruzione di corrente)": "ESP rete restarted (for example after a power cut)",
+  "Dispositivi offline e di nuovo online": "Devices offline and back online",
+  "Porte e finestre aperte / chiuse": "Doors and windows opened / closed", "Collega una chat": "Link a chat", "Manda una prova": "Send a test",
+  "In attesa della chat… {0}": "Waiting for the chat… {0}", "bot @{0}": "bot @{0}", "Bot": "Bot", "non ancora verificato": "not checked yet",
+  "{0} mandati · {1} ricevuti": "{0} sent · {1} received", "{0} persi": "{0} lost",
+  "Adesso scrivi /start al bot @{0} dal telefono (o in un gruppo dove l'hai aggiunto): quella chat viene collegata.":
+    "Now write /start to the bot @{0} from the phone (or in a group where you added it): that chat gets linked.",
+  "Adesso scrivi /start al tuo bot dal telefono: quella chat viene collegata.": "Now write /start to your bot from the phone: that chat gets linked.",
+  "Chat collegate (solo queste ricevono le notifiche e possono dare comandi):": "Linked chats (only these get the notifications and can give commands):",
+  "Nessuna chat collegata: premi \"Collega una chat\".": "No chat linked: press \"Link a chat\".",
+  "Togli": "Remove", "token non valido": "invalid token", "Telegram non raggiungibile": "Telegram unreachable",
+  "risposta inattesa da Telegram": "unexpected answer from Telegram",
+  "il bot è usato anche da un altro programma (webhook o getUpdates)": "the bot is also used by another program (webhook or getUpdates)", "MQTT collegato": "MQTT connected", "MQTT non collegato": "MQTT not connected",
   "Ventola {0}": "Fan {0}", "microSD pronta": "microSD ready",
   "Lingua": "Language", "Lingua della pagina, su questo dispositivo": "Page language, on this device",
   "Tema": "Theme", "Colori della pagina, su questo dispositivo": "Page colours, on this device", "Automatico (come il dispositivo)": "Automatic (like the device)",
@@ -815,7 +862,7 @@ const EN = {
   "Utente": "User", "es. 192.168.1.5": "e.g. 192.168.1.5", "Prefisso degli argomenti": "Topic prefix",
   "Discovery di Home Assistant (i dispositivi compaiono da soli)": "Home Assistant discovery (devices show up by themselves)",
   "collegato": "connected", "Messaggi": "Messages", "{0} pubblicati · {1} comandi ricevuti": "{0} published · {1} commands received",
-  "(salvata)": "(saved)",
+  "(salvata)": "(saved)", "(salvato)": "(saved)",
   "broker non raggiungibile": "broker not reachable", "utente o password errati": "wrong user or password",
   "collegamento rifiutato dal broker": "connection refused by the broker", "collegamento perso": "connection lost",
   "Stati in {0}/<id>/state, comandi in {0}/<id>/set/… (manuale, capitolo MQTT). <id> = numero del dispositivo in Modifica.":
@@ -972,6 +1019,13 @@ const SRV = [
   [/^Coordinate non valide$/, "Invalid coordinates"],
   [/^Ventola: impostazioni salvate$/, "Fan: settings saved"],
   [/^MQTT: impostazioni salvate$/, "MQTT: settings saved"],
+  [/^Telegram: impostazioni salvate$/, "Telegram: settings saved"],
+  [/^Telegram: manca il token del bot.*/, "Telegram: the bot token is missing (@BotFather gives it)"],
+  [/^Telegram: il token non sembra giusto.*/, "Telegram: the token does not look right (number:letters)"],
+  [/^Telegram: chat "(.*)" collegata$/, 'Telegram: chat "$1" linked'],
+  [/^Telegram: chat tolta$/, "Telegram: chat removed"],
+  [/^Telegram: messaggio di prova in coda$/, "Telegram: test message queued"],
+  [/^Telegram ha risposto (\d+)$/, "Telegram answered $1"],
   [/^MQTT: manca l'indirizzo del broker$/, "MQTT: the broker address is missing"],
   [/^MQTT: porta non valida$/, "MQTT: invalid port"],
   [/^MQTT: prefisso non valido.*/, "MQTT: invalid prefix (letters, digits, _ - /)"],
@@ -1118,7 +1172,7 @@ function translateStatic() {
   });
 }
 
-const S = { nodes: new Map(), pair: {open:false,left:0,found:[]}, wifi: {}, ota: {}, casa: {}, meteo: {}, fan: {}, mqtt: {}, ext: [], cal: {}, script: {}, alexa: {}, sd: {}, defaultPin: false, connected: false, authed: false };
+const S = { nodes: new Map(), pair: {open:false,left:0,found:[]}, wifi: {}, ota: {}, casa: {}, meteo: {}, fan: {}, mqtt: {}, telegram: {}, ext: [], cal: {}, script: {}, alexa: {}, sd: {}, defaultPin: false, connected: false, authed: false };
 let ws, pairTimer, pairDeadline = 0, editId = 0, acceptN = -1, otaXhr = null;
 const pending = new Map();   // "id/ch" -> timeout
 
@@ -1197,7 +1251,7 @@ const handlers = {
   snapshot(m) {
     S.nodes.clear();
     m.nodes.forEach(n => { n._t = Date.now(); S.nodes.set(n.id, n); });
-    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.meteo = m.meteo || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.mqtt = m.mqtt || {}; S.ext = m.extcams || []; S.cal = m.calendario || {}; S.sd = m.sd || {}; S.info = !!m.info;
+    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.meteo = m.meteo || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.mqtt = m.mqtt || {}; S.telegram = m.telegram || {}; S.ext = m.extcams || []; S.cal = m.calendario || {}; S.sd = m.sd || {}; S.info = !!m.info;
     pairDeadline = Date.now() + S.pair.left * 1000;
     renderAll();
     // primo avvio senza WiFi: impostazioni subito aperte
@@ -1233,11 +1287,13 @@ const handlers = {
   extcams(m) { S.ext = m.extcams || []; renderRooms(); renderExt(); },
   calendario(m) { S.cal = m.calendario || {}; renderCal(); renderSum(); calInvia(); renderAgenda(); if ($("#meseDlg").open) renderMese(); },
   mqtt(m) { S.mqtt = m.mqtt || {}; renderMqtt(); },
+  telegram(m) { S.telegram = m.telegram || {}; tgDeadline = Date.now() + (S.telegram.link || 0) * 1000; renderTg(); renderSum(); },
   alexa(m) { S.alexa = m.alexa || {}; alexaDeadline = Date.now() + (S.alexa.link || 0) * 1000; renderAlexa(); },
   script(m) { S.script = m.script || {}; renderBanners(); if ($("#autoDlg").open) autoShowState(); },
   msg(m) { toast(tr(m.text), m.error); },
   // campanello: suoneria, vibrazione e finestra della sua telecamera in diretta
   ring(m) { doorbell(m.id, m.name); },
+  ring_end(m) { ringEnd(m.id, m.da); },
   // risposta a "info": solo le righe informative, i campi dei moduli non si toccano
   info(m) {
     S.wifi = m.wifi; S.casa = m.casa; S.fan = m.fan; S.mqtt = m.mqtt; S.sd = m.sd;
@@ -1793,13 +1849,13 @@ function renderSum() {
   put("rete", w.configured ? w.ssid : T("non configurata"), w.configured && (w.connected ? signal(w.rssi) : T("non collegato")));
   const nc = (S.cal.fonti || []).length;
   put("coll", T(S.alexa.on ? "Alexa attiva" : "Alexa spenta"), T(!q.on ? "MQTT spento" : q.connected ? "MQTT collegato" : "MQTT non collegato"),
-    nc && T(nc === 1 ? "1 calendario" : "{0} calendari", nc));
+    S.telegram?.on && T("Telegram attivo"), nc && T(nc === 1 ? "1 calendario" : "{0} calendari", nc));
   if (S.ota.active) put("sis", otaLine(S.ota));
   else put("sis", f.mode && T("Ventola {0}", T(FAN_MODE[f.mode] || f.mode)), T(S.sd.ok ? "microSD pronta" : "microSD non disponibile"));
 }
 function openSettings(g) {
   wifiEdit = false;
-  renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillMqtt(); renderExt(); renderCal(); fillOtaDevices(); renderOta(); renderSum();
+  renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillMqtt(); fillTg(); renderExt(); renderCal(); fillOtaDevices(); renderOta(); renderSum();
   $("#netList").innerHTML = "";
   $("#setDlg").showModal();
   setGo(g);
@@ -1939,6 +1995,64 @@ $("#mqttForm").onsubmit = e => {
   if ($("#mqttPass").value) c.pass = $("#mqttPass").value;
   send(c);
 };
+
+// ---------------- Telegram (telegram.h) ----------------
+let tgDeadline = 0, tgTimer = 0;
+function renderTg() {
+  const g = S.telegram || {};
+  if (g.on == null) return;
+  const err = g.errore ? T(g.errore) : "";
+  setHtml($("#tgInfo"), g.on ? `<dt>${T("Bot")}</dt><dd>${g.bot ? T("bot @{0}", esc(g.bot)) : err ? esc(err) : T("non ancora verificato")}${g.bot && err ? " · " + esc(err) : ""}</dd>
+    <dt>${T("Messaggi")}</dt><dd>${T("{0} mandati · {1} ricevuti", g.inviati || 0, g.ricevuti || 0)}${g.persi ? " · " + T("{0} persi", g.persi) : ""}</dd>` : "");
+  $("#tgToken").placeholder = g.hasToken ? T("(salvato)") : "123456789:AA…";
+  $("#tgChats").classList.toggle("hidden", !g.on || !g.hasToken);
+  const chats = g.chats || [];
+  $("#tgList").innerHTML = chats.map(c => `<div class="item"><span class="grow">${esc(c.nome)}</span>
+    <button class="btn" type="button" data-act="tg-forget" data-chat="${c.id}">${T("Togli")}</button></div>`).join("");
+  $("#tgTest").disabled = !chats.length;
+  clearInterval(tgTimer);
+  const tick = () => {
+    const left = Math.max(0, Math.round((tgDeadline - Date.now()) / 1000));
+    $("#tgLink").disabled = left > 0;
+    $("#tgStop").classList.toggle("hidden", !left);
+    $("#tgLink").textContent = left > 0 ? T("In attesa della chat… {0}", `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`) : T("Collega una chat");
+    $("#tgChatInfo").textContent = left > 0
+      ? (g.bot ? T("Adesso scrivi /start al bot @{0} dal telefono (o in un gruppo dove l'hai aggiunto): quella chat viene collegata.", g.bot)
+               : T("Adesso scrivi /start al tuo bot dal telefono: quella chat viene collegata."))
+      : T(chats.length ? "Chat collegate (solo queste ricevono le notifiche e possono dare comandi):" : "Nessuna chat collegata: premi \"Collega una chat\".");
+    if (!left) clearInterval(tgTimer);
+  };
+  tick();
+  if (tgDeadline > Date.now()) tgTimer = setInterval(tick, 1000);
+}
+function fillTg() {
+  const g = S.telegram || {};
+  $("#tgOn").checked = !!g.on; $("#tgToken").value = "";
+  document.querySelectorAll("[data-tg]").forEach(c => c.checked = !!((g.notif ?? 31) & +c.dataset.tg));
+  $("#tgBody").classList.toggle("hidden", !g.on);
+  renderTg();
+}
+$("#tgOn").onchange = () => {
+  const on = $("#tgOn").checked;
+  $("#tgBody").classList.toggle("hidden", !on);
+  $("#tgChats").classList.toggle("hidden", !on || !S.telegram?.on || !S.telegram?.hasToken);
+};
+$("#tgForm").onsubmit = e => {
+  e.preventDefault();
+  let notif = 0;
+  document.querySelectorAll("[data-tg]").forEach(c => { if (c.checked) notif |= +c.dataset.tg; });
+  const c = {cmd: "telegram", on: $("#tgOn").checked, notif};
+  if ($("#tgToken").value.trim()) c.token = $("#tgToken").value.trim();
+  send(c);
+  $("#tgToken").value = "";
+};
+$("#tgLink").onclick = () => send({cmd: "telegram_link"});
+$("#tgStop").onclick = () => send({cmd: "telegram_link_stop"});
+$("#tgTest").onclick = () => send({cmd: "telegram_test"});
+$("#tgList").addEventListener("click", e => {
+  const b = e.target.closest("[data-act=tg-forget]");
+  if (b) send({cmd: "telegram_forget", chat: Number(b.dataset.chat)});
+});
 
 // ---------------- Alexa ----------------
 let alexaDeadline = 0, alexaTimer = 0;
@@ -2235,7 +2349,30 @@ function chime() {
     o.start(t0 + d); o.stop(t0 + d + len + 0.05);
   }));
 }
+// chiamata in corso: il primo tocco nella finestra (diretta, audio, flash, immagine) la prende e le altre postazioni
+// la chiudono (ring_end dall'ESP rete). Chiudere la finestra con × non la prende: resta alle altre.
+let ringCall = 0;
+function ringAck() {
+  if (!ringCall || camId !== ringCall || !$("#camDlg").open) return;
+  const ua = navigator.userAgent;
+  const da = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : "PC";
+  send({cmd: "ring_ack", id: ringCall, da});
+  ringCall = 0;
+}
+$("#camDlg").addEventListener("pointerdown", e => {
+  if (e.target === $("#camDlg") || e.target.closest("[data-close]")) return;   // sfondo o × = solo chiudere
+  ringAck();
+}, true);
+function ringEnd(id, da) {
+  if (ringCall !== id) return;
+  ringCall = 0;
+  clearTimeout(ringTitleTimer);
+  document.title = T("Casa");
+  if ($("#camDlg").open && camId === id) $("#camDlg").close();
+  toast(da ? T("Ha risposto {0}", da) : T("Ha risposto un altro dispositivo"));
+}
 function doorbell(id, name) {
+  ringCall = id;
   chime();
   if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
   toast(T("Suonano al campanello: {0}", name));

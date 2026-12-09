@@ -17,7 +17,7 @@ account, niente server esterni, funziona anche senza internet.
 
 ## Perché non ESPHome + Home Assistant?
 
-ESPHome e Home Assistant sono ottimi, e i pannelli touch di questo progetto sono ESPHome. ESP-NOW Home fa una scelta
+ESPHome e Home Assistant sono ottimi, e anche i pannelli touch ESPHome possono far parte di questo progetto. ESP-NOW Home fa una scelta
 diversa: un sistema piccolo e autonomo in cui **la centrale è anch'essa un ESP32**.
 
 - **Nessun server da tenere acceso**: niente Raspberry Pi, Docker o database. Due ESP32 in una scatola su una mensola
@@ -32,6 +32,8 @@ diversa: un sistema piccolo e autonomo in cui **la centrale è anch'essa un ESP3
   telecamere con rilevamento del movimento confrontando le immagini.
 - **MQTT** (facoltativo) con la **discovery di Home Assistant**: i dispositivi compaiono da soli in Home Assistant,
   Node-RED o openHAB, con i loro nomi e stanze.
+- **Bot Telegram** (facoltativo): campanello con la foto, avvisi e batteria scarica sul telefono anche fuori casa, e
+  comandi come `/accendi cucina` o `/foto`, senza aprire porte né VPN.
 
 Se usi già Home Assistant puoi tenerlo: il sistema non ne ha bisogno, ma con MQTT i dispositivi ci compaiono da soli
 ([manuale, capitolo 15](docs/manual.it.md#mqtt-home-assistant-node-red-openhab)), e non lo intralcia (l'accesso da fuori, in
@@ -49,7 +51,7 @@ questo progetto, passa dal componente Tailscale di Home Assistant).
  │ (anche batteria) │                               │ WiFi · WebSocket
  └────────┬─────────┘                               │     ┌─────────────────────┐
           │                                         ├────▶│ pannello touch (HMI)│
-          │ ESP-NOW                                 │     │ ESPHome             │
+          │ ESP-NOW                                 │     │ firmware suo/ESPHome│
           │ (radio diretta, cifrata)                │     └─────────────────────┘
           ▼                                         │
  ┌──────────────────┐   UART (cavo)   ┌─────────────┴────┐  WiFi · Hue locale
@@ -80,6 +82,7 @@ e offre i comandi a pagina web, pannello e Alexa.
 | ESP rete ⇄ pagina web e HMI | **WiFi**, HTTP + **WebSocket** con messaggi JSON (stessi messaggi per pagina e pannello), accesso con PIN | Aggiornamenti istantanei su tutti gli schermi aperti, nessuna app da installare |
 | ESP rete ⇄ Alexa | **WiFi**, l'ESP rete si presenta come un bridge Philips Hue (SSDP + HTTP) | Comandi vocali senza skill e senza cloud del produttore; solo gli Echo autorizzati |
 | ESP rete ⇄ broker MQTT (facoltativo) | **WiFi**, MQTT 3.1.1 su TCP: stati in JSON, comandi semplici, discovery di Home Assistant | Home Assistant, Node-RED, openHAB… vedono e comandano i dispositivi; spento di serie |
+| ESP rete ⇄ Telegram (facoltativo) | **Internet**, HTTPS verso la Bot API di Telegram (è l'ESP rete che chiama, non entra niente) | Notifiche e comandi semplici sul telefono, anche fuori casa; spento di serie |
 | ESP rete ⇄ telecamere | **WiFi**, WebSocket per abbinamento e movimento, HTTP per foto, diretta (MJPEG) e archivio | Le immagini sono troppo pesanti per ESP-NOW |
 | Fuori casa | **Tailscale** (VPN) tramite Home Assistant come subnet router | Nessuna porta aperta sul router: gli ESP restano invisibili da internet |
 | Aggiornamenti | **OTA** dalla pagina o da PlatformIO: ESP rete diretta, radio via UART, nodi via ESP-NOW | Nessun cavo dopo il primo caricamento |
@@ -107,7 +110,7 @@ Dispositivi e nomi sono di esempio.
 | **Storico di un sensore** | **Storico eventi** |
 | <img src="docs/screenshot/pc-storico.png" alt="Grafici di un sensore"> | <img src="docs/screenshot/pc-eventi.png" alt="Storico eventi"> |
 
-Le schermate si rifanno con `python3 tools/screenshot.py . docs/screenshot` (ESP rete simulato, nessun dato reale).
+Le schermate e la GIF animata si rifanno con `python3 tools/screenshot.py . docs/screenshot` (ESP rete simulato, nessun dato reale).
 
 ## Le schede
 
@@ -127,6 +130,9 @@ Le schermate si rifanno con `python3 tools/screenshot.py . docs/screenshot` (ESP
   pagina, tema chiaro / scuro / automatico. La pagina si installa sul telefono come app.
 - **Telecamere** (ESP32-S3-CAM): diretta, foto periodiche su microSD, archivio, rilevamento del movimento confrontando
   le foto, raffiche. La pagina può mostrare anche telecamere di altri sistemi (es. ESPHome): anteprima e diretta.
+- **Campanello** (la stessa ESP32-S3-CAM sulla sua scheda audio ES8388): lo squillo arriva con la foto a tutte le
+  pagine, ai pannelli e alle chat Telegram; dalla pagina si ascolta e si parla (con la cancellazione dell'eco), e chi
+  risponde per primo tiene la chiamata mentre le altre postazioni si chiudono.
 - **HMI**: pannello touch Guition ESP32-S3-4848S040 con il suo firmware (`src/hmi/`, LVGL, senza Home Assistant):
   stanze e dispositivi, pagina di dettaglio per ogni dispositivo (nome, impostazioni, taratura, rimozione), aggiunta
   dei dispositivi, impostazioni come la pagina (Alexa e MQTT accesi/spenti, ventola, PIN), diretta delle telecamere,
@@ -150,7 +156,7 @@ Tutte le decisioni, i dettagli dei protocolli e lo stato delle fasi sono in [`CL
 
 ## Compilare
 PlatformIO + framework Arduino (core 3.x tramite pioarduino), un ambiente per scheda in `platformio.ini`
-(`radio`, `rete`, `nodo_rele`, `nodo_esp01s`, `nodo_sensori`, `nodo_motore`, `nodo_termostato`, `nodo_pir`, `nodo_contatto`, `camera_s3`, ...). Il sensore porta a
+(`radio`, `rete`, `nodo_rele`, `nodo_esp01s`, `nodo_sensori`, `nodo_motore`, `nodo_termostato`, `nodo_pir`, `nodo_contatto`, `camera_s3`, `campanello`, `hmi`, ...). Il sensore porta a
 batteria è un progetto a parte in `reed_batt/`.
 
 ```

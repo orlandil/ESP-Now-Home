@@ -567,6 +567,179 @@ static void logSuSd() {
   }
 }
 
+// ============================================================
+// Cancellazione a richiesta (cancellaAvvia, da /api/cancella)
+// ============================================================
+// Coda di cartelle: le ore (/AAAAMMGG/HH, file HHMMSS.jpg: si tolgono quelli da `canDa` in poi) e le raffiche
+// (/AAAAMMGG/EV/HHMMSS, tolte intere se iniziate da `canDa` in poi). Le cartelle si tolgono quando restano vuote.
+struct CanCartella { String dir; bool ev; time_t inizio; };
+static std::atomic<bool> canRichiesta{false};
+static time_t canDa = 0;
+static bool canFoto = false, canLog = false, canAttiva = false, canFatta = false;
+static uint32_t canFile = 0;
+static std::vector<CanCartella> canCoda;
+static std::vector<String> canGiorni, canNomi;
+static size_t canIdx = 0;
+static bool canAperta = false;
+
+bool cancellaAvvia(time_t da, bool foto, bool log) {
+  if (canAttiva || canRichiesta) return false;
+  canDa = da;
+  canFoto = foto;
+  canLog = log;
+  canRichiesta = true;  // la prende il task dell'archivio
+  return true;
+}
+
+void cancellaJson(JsonObject o) {
+  o["attiva"] = canAttiva || canRichiesta;
+  o["file"] = canFile;
+  o["fatta"] = canFatta;
+}
+
+// "20261209" + ora:min:sec → ora locale
+static time_t canOra(const String& g, int h, int m, int s) {
+  struct tm t = {};
+  t.tm_year = g.substring(0, 4).toInt() - 1900;
+  t.tm_mon = g.substring(4, 6).toInt() - 1;
+  t.tm_mday = g.substring(6, 8).toInt();
+  t.tm_hour = h;
+  t.tm_min = m;
+  t.tm_sec = s;
+  t.tm_isdst = -1;
+  return mktime(&t);
+}
+
+static void canInizia() {
+  canCoda.clear();
+  canGiorni.clear();
+  canNomi.clear();
+  canIdx = 0;
+  canAperta = false;
+  canFile = 0;
+  canAttiva = true;
+  if (!canFoto) return;
+  for (const String& g : elenca("/", 8, true)) {
+    if (canDa && canOra(g, 23, 59, 59) < canDa) continue;  // giorno tutto prima del limite
+    canGiorni.push_back(g);
+    for (const String& h : elenca("/" + g, 2, true)) {
+      time_t t = canOra(g, h.toInt(), 0, 0);
+      if (canDa && t + 3600 <= canDa) continue;
+      canCoda.push_back({"/" + g + "/" + h, false, t});
+    }
+    for (const String& e : elenca("/" + g + "/EV", 6, true)) {
+      time_t t = canOra(g, e.substring(0, 2).toInt(), e.substring(2, 4).toInt(), e.substring(4, 6).toInt());
+      if (canDa && t < canDa) continue;
+      canCoda.push_back({"/" + g + "/EV/" + e, true, t});
+    }
+  }
+}
+
+// Riscrive il log senza le righe scritte da canDa in poi. Le righe "+Ns" (prima dell'ora di rete) vanno con la
+// prima riga datata che le segue; quelle in fondo, ancora senza data, sono le più recenti e si tolgono.
+static void canFiltraLog(const char* path) {
+  if (!SD_MMC.exists(path)) return;
+  if (!canDa) {
+    SD_MMC.remove(path);
+    return;
+  }
+  String tmp = String(path) + ".tmp";
+  File in = SD_MMC.open(path);
+  File out = SD_MMC.open(tmp, FILE_WRITE);
+  if (!in || !out) {
+    if (in) in.close();
+    if (out) out.close();
+    return;
+  }
+  static char riga[256];
+  String attesa;          // righe "+Ns" in attesa della prossima data
+  bool tieni = true;      // decisione dell'ultima riga datata (vale per le righe spezzate che seguono)
+  while (in.available()) {
+    size_t n = in.readBytesUntil('\n', riga, sizeof(riga) - 1);
+    riga[n] = 0;
+    struct tm t = {};
+    if (n >= 19 && sscanf(riga, "%4d-%2d-%2d %2d:%2d:%2d", &t.tm_year, &t.tm_mon, &t.tm_mday, &t.tm_hour, &t.tm_min,
+                          &t.tm_sec) == 6) {
+      t.tm_year -= 1900;
+      t.tm_mon -= 1;
+      t.tm_isdst = -1;
+      tieni = mktime(&t) < canDa;
+      if (tieni && attesa.length()) out.print(attesa);
+      attesa = "";
+      if (tieni) out.printf("%s\n", riga);
+    } else if (riga[0] == '+' || attesa.length()) {
+      if (attesa.length() > 16384) {  // troppe righe senza data: decide l'ultima data vista
+        if (tieni) out.print(attesa);
+        attesa = "";
+      }
+      attesa += riga;
+      attesa += '\n';
+    } else if (tieni) {
+      out.printf("%s\n", riga);
+    }
+  }
+  in.close();
+  size_t dim = out.size();
+  out.close();
+  SD_MMC.remove(path);
+  if (dim) SD_MMC.rename(tmp, path);
+  else SD_MMC.remove(tmp);
+}
+
+static void canFine() {
+  for (const String& g : canGiorni) {
+    SD_MMC.rmdir("/" + g + "/EV");
+    SD_MMC.rmdir("/" + g);
+  }
+  if (canLog) {
+    canFiltraLog(LOG_SD_OLD);
+    canFiltraLog(LOG_SD);
+  }
+  canCoda.clear();
+  canGiorni.clear();
+  canNomi.clear();
+  canAttiva = false;
+  canFatta = true;
+  if (canFoto) ultima[0] = 0;
+  Log.printf("Archivio: cancellati %lu file%s\n", (unsigned long)canFile, canLog ? " e il log" : "");
+}
+
+// Un passo (al massimo ~80 ms) della cancellazione; true = ce n'è una in corso (il task non salva foto)
+static bool canPasso() {
+  if (canRichiesta) {
+    canInizia();
+    canRichiesta = false;
+  }
+  if (!canAttiva) return false;
+  uint32_t t0 = millis();
+  while (millis() - t0 < 80) {
+    if (canCoda.empty()) {
+      canFine();
+      return false;
+    }
+    CanCartella& c = canCoda.back();
+    if (!canAperta) {
+      canNomi = elenca(c.dir, c.ev ? 3 : 6, false);
+      canIdx = 0;
+      canAperta = true;
+      continue;
+    }
+    if (canIdx >= canNomi.size()) {
+      SD_MMC.rmdir(c.dir);  // solo se è rimasta vuota
+      canCoda.pop_back();
+      canAperta = false;
+      continue;
+    }
+    const String& f = canNomi[canIdx++];
+    if (!c.ev && canDa) {
+      time_t t = c.inizio + f.substring(2, 4).toInt() * 60 + f.substring(4, 6).toInt();
+      if (t < canDa) continue;
+    }
+    if (SD_MMC.remove(c.dir + "/" + f + ".jpg")) canFile++;
+  }
+  return true;
+}
+
 static void archivioTask(void*) {
   time_t lastSlot = 0;
   uint32_t lastPulizia = 0;
@@ -581,6 +754,7 @@ static void archivioTask(void*) {
       sdOk = sdMonta();
     }
     if (sdOk) logSuSd();
+    if (sdOk && canPasso()) continue;
     if (!sdOk || !oraValida()) continue;
     time_t now = time(nullptr);
     if (primaPulizia || millis() - lastPulizia > PULIZIA_MS) {

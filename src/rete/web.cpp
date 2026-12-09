@@ -12,8 +12,12 @@
 // {"evt":"wifi",...}, {"evt":"msg","error":true,"text":"..."}, {"evt":"hb","up":s} ogni 5 s (battito).
 // {"evt":"ring","id":7,"name":"Porta"}: hanno suonato al campanello 7 (telecamera con pulsante; HMI: apre la camera).
 // {"cmd":"ring","id":7}: prova, come se avessero premuto il pulsante del campanello 7.
+// {"cmd":"ring_ack","id":7,"da":"iPhone"}: qualcuno ha preso la chiamata (tocco sulla finestra, diretta, audio; anche
+// listen/talk on valgono come risposta). Agli altri client: {"evt":"ring_end","id":7,"name":"Porta","da":"iPhone"}
+// (da = nome del pannello se è un dispositivo WiFi, altrimenti quello mandato dalla pagina; "" = sconosciuto): chiudono
+// la finestra del campanello. Solo la prima risposta entro 3 minuti dallo squillo conta.
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
-// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}, mqtt_dev {"id","visible"}, route {"id","via"}, repeater {"id","on"} (rete a maglia),
+// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), telegram {"on","token","notif"} / telegram_link / telegram_link_stop / telegram_forget {"chat"} / telegram_test (telegram.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}, mqtt_dev {"id","visible"}, route {"id","via"}, repeater {"id","on"} (rete a maglia),
 // sd_ripristina (dispositivi dalla copia sulla microSD, poi riavvio)
 // (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Previsioni del tempo: {"evt":"meteo","meteo":{...}}
 // (anche nella fotografia iniziale, vedi meteoJson() in meteo.h). Calendari: {"evt":"calendario","calendario":{...}} (anche
@@ -85,6 +89,7 @@
 #include "ventola.h"
 #include "storico.h"
 #include "mqtt.h"
+#include "telegram.h"
 #include "camext.h"
 #include <SD.h>
 
@@ -365,6 +370,7 @@ static void sendSnapshot(uint32_t client) {
   alexaStatusJson(d["alexa"].to<JsonObject>());
   fanJson(d["fan"].to<JsonObject>());
   mqttJson(d["mqtt"].to<JsonObject>());
+  telegramJson(d["telegram"].to<JsonObject>());
   camextJson(d["extcams"].to<JsonArray>());
   storicoJson(d["sd"].to<JsonObject>());
   meteoJson(d["meteo"].to<JsonObject>());
@@ -436,6 +442,14 @@ void uiMqtt() {
   broadcast(d);
 }
 
+void uiTelegram() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "telegram";
+  telegramJson(d["telegram"].to<JsonObject>());
+  broadcast(d);
+}
+
 void uiSd() {
   if (!anyAuthed()) return;
   JsonDocument d;
@@ -483,7 +497,12 @@ void uiNodeChanged(int i) {
   broadcast(d);
 }
 
+// chiamata del campanello ancora senza risposta: millis dello squillo (0 = nessuna)
+static uint32_t ringAt[MAX_PEERS];
+static const uint32_t RING_ATTIVO_MS = 180000;
+
 void uiRing(int i) {
+  if (i >= 0 && i < MAX_PEERS) ringAt[i] = millis() | 1;
   if (!anyAuthed() || i < 0 || !nodes[i].id) return;
   JsonDocument d;
   d["evt"] = "ring";
@@ -847,6 +866,26 @@ static void audioRelay(uint32_t from, const uint8_t* d, size_t len) {
   audioScarti++;
 }
 
+// qualcuno ha preso la chiamata del campanello i: gli altri chiudono la finestra (ring_end)
+static void ringRisposto(uint32_t client, int i, const char* da) {
+  if (i < 0 || i >= MAX_PEERS || !ringAt[i]) return;
+  if (millis() - ringAt[i] > RING_ATTIVO_MS) { ringAt[i] = 0; return; }
+  ringAt[i] = 0;
+  String chi = da ? da : "";
+  int k = wdevByClient(client);
+  if (k >= 0) { int j = findById(wdev[k].id); if (j >= 0) chi = nodes[j].name; }
+  if (chi.length() > 32) chi = chi.substring(0, 32);
+  Serial.printf("[nodo %u %s] risposto da %s\n", nodes[i].id, nodes[i].name, chi.length() ? chi.c_str() : "?");
+  JsonDocument d;
+  d["evt"] = "ring_end";
+  d["id"] = nodes[i].id;
+  d["name"] = nodes[i].name;
+  d["da"] = chi;
+  String s;
+  serializeJson(d, s);
+  for (uint32_t a : authed) if (a && a != client) ws.text(a, s);
+}
+
 // {"cmd":"listen"|"talk","id","on"} dalla pagina
 static void audioCmd(uint32_t client, JsonDocument& d, bool talk) {
   int i = nodeFromJson(client, d);
@@ -854,6 +893,7 @@ static void audioCmd(uint32_t client, JsonDocument& d, bool talk) {
   int k = -1;
   for (int m = 0; m < MAX_WIFI_DEVS; m++) if (wdev[m].client && wdev[m].id == nodes[i].id) k = m;
   bool on = d["on"] | false;
+  if (on) ringRisposto(client, i, d["da"] | "");   // ascoltare o parlare = prendere la chiamata
   if (k < 0) { if (on) msgTo(client, true, "Campanello non collegato"); return; }
   if (talk) {
     if (on && wau[k].parla && wau[k].parla != client) { msgTo(client, true, "Sta già parlando qualcun altro"); return; }
@@ -1020,12 +1060,29 @@ static void handleCmd(uint32_t client, const char* text) {
                 d["pass"].is<const char*>() ? d["pass"].as<const char*>() : nullptr, d["prefix"] | "enh", d["disc"] | true, &err))
       msgTo(client, false, "MQTT: impostazioni salvate");
     else msgTo(client, true, err);
+  } else if (!strcmp(cmd, "telegram")) {     // {"on","token" (assente = resta),"notif"}
+    const char* err = "";
+    if (telegramSet(d["on"] | false, d["token"].is<const char*>() ? d["token"].as<const char*>() : nullptr,
+                    d["notif"] | (int)TN_PREDEFINITE, &err))
+      msgTo(client, false, "Telegram: impostazioni salvate");
+    else msgTo(client, true, err);
+  } else if (!strcmp(cmd, "telegram_link")) {
+    telegramLink();
+  } else if (!strcmp(cmd, "telegram_link_stop")) {
+    telegramLinkStop();
+  } else if (!strcmp(cmd, "telegram_forget")) {   // {"chat"}
+    if (telegramForget(d["chat"] | (int64_t)0)) msgTo(client, false, "Telegram: chat tolta");
+  } else if (!strcmp(cmd, "telegram_test")) {
+    telegramTest();
+    msgTo(client, false, "Telegram: messaggio di prova in coda");
   } else if (!strcmp(cmd, "extcam")) {
     const char* err = "";
     if (camextSet(d["id"] | 0, d["name"] | "", d["room"] | "", d["foto"] | "", d["live"] | "", &err)) msgTo(client, false, "Telecamera salvata");
     else msgTo(client, true, err);
   } else if (!strcmp(cmd, "listen") || !strcmp(cmd, "talk")) {   // audio del campanello {"id","on"}
     audioCmd(client, d, cmd[0] == 't');
+  } else if (!strcmp(cmd, "ring_ack")) {      // chiamata presa {"id","da"}
+    ringRisposto(client, nodeFromJson(client, d), d["da"] | "");
   } else if (!strcmp(cmd, "ring")) {          // prova del campanello {"id"}
     int i = nodeFromJson(client, d);
     if (i >= 0) wifiDevRing(i);

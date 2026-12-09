@@ -127,6 +127,11 @@ bool nomeValido(const String& s, int cifre);
 bool scriviFoto(const char* path, camera_fb_t* fb);  // con il LED IO2 acceso durante la scrittura
 String listaEventi(const String& g);                // JSON [{"ora":"143022","n":40}, ...] (dal più recente)
 String listaEvento(const String& g, const String& e);  // JSON ["000", "001", ...]
+// Cancellazione a richiesta (pagina → Impostazioni → Generali → Cancella): foto periodiche e raffiche del movimento
+// scattate da `da` in poi (0 = tutto) e/o le righe del log su microSD scritte da `da` in poi. La fa il task
+// dell'archivio a piccoli passi (intanto non salva foto); false = ce n'è già una in corso.
+bool cancellaAvvia(time_t da, bool foto, bool log);
+void cancellaJson(JsonObject o);   // per /api/stato: attiva, file cancellati, fatta (almeno una dall'avvio)
 
 // ---- movimento.cpp (chiamate dal task dell'archivio) ----
 void movimentoPasso();

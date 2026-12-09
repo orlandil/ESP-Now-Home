@@ -203,6 +203,7 @@ static String statoJson() {
   sd["totale"] = (uint32_t)(sdTotale() >> 20);
   sd["usata"] = (uint32_t)(sdUsata() >> 20);
   if (!sdPronta()) sd["errore"] = sdErrore();
+  cancellaJson(d["cancella"].to<JsonObject>());
   d["salvate"] = fotoSalvate();
   d["ultima"] = ultimaFoto();
   d["diretta"] = (bool)streaming;
@@ -288,6 +289,32 @@ static esp_err_t hConfig(httpd_req_t* r) {
     if (mov) enhMovimento(movInCorso());  // anche acceso/spento: l'ESP rete aggiorna la scheda
     configSave();
   }
+  return sendJson(r, statoJson());
+}
+
+// Cancellazione: /api/cancella?periodo=ora|oggi|settimana|tutto&foto=0|1&log=0|1 (come nei browser: ultima ora,
+// da mezzanotte, ultimi 7 giorni, tutto). Si fa in sottofondo: l'avanzamento è in /api/stato → cancella.
+static esp_err_t hCancella(httpd_req_t* r) {
+  if (!auth(r)) return ESP_OK;
+  if (!sdPronta()) return sendError(r, "409 Conflict", "microSD assente");
+  String p = query(r, "periodo");
+  bool foto = query(r, "foto") != "0", log = query(r, "log") != "0";
+  if (!foto && !log) return sendError(r, "400 Bad Request", "niente da cancellare");
+  time_t now = time(nullptr), da = 0;
+  if (p != "tutto") {
+    if (!oraValida()) return sendError(r, "409 Conflict", "ora non ancora sincronizzata");
+    if (p == "ora") da = now - 3600;
+    else if (p == "settimana") da = now - 7 * 86400;
+    else if (p == "oggi") {
+      struct tm t;
+      localtime_r(&now, &t);
+      t.tm_hour = t.tm_min = t.tm_sec = 0;
+      t.tm_isdst = -1;
+      da = mktime(&t);
+    } else return sendError(r, "400 Bad Request", "periodo non valido");
+  }
+  if (!cancellaAvvia(da, foto, log)) return sendError(r, "409 Conflict", "cancellazione già in corso");
+  Log.printf("Archivio: cancellazione richiesta (%s%s%s)\n", p.c_str(), foto ? ", foto" : "", log ? ", log" : "");
   return sendJson(r, statoJson());
 }
 
@@ -513,6 +540,7 @@ void httpBegin() {
     reg(web, "/api/stato", HTTP_GET, hStato);
     reg(web, "/api/config", HTTP_GET, hConfig);
     reg(web, "/api/giorni", HTTP_GET, hGiorni);
+    reg(web, "/api/cancella", HTTP_GET, hCancella);
     reg(web, "/api/ore", HTTP_GET, hOre);
     reg(web, "/api/foto", HTTP_GET, hListaFoto);
     reg(web, "/api/flash", HTTP_GET, hFlash);

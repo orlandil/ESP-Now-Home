@@ -22,7 +22,7 @@ speaks ESP-NOW).
 
 ## Why not ESPHome + Home Assistant?
 
-ESPHome and Home Assistant are excellent, and the touch panels of this project are ESPHome. ESP-NOW Home is a
+ESPHome and Home Assistant are excellent, and ESPHome touch panels can join this project too. ESP-NOW Home is a
 different trade-off: a small, self-contained system where **the hub is itself an ESP32**.
 
 - **No server to keep running**: no Raspberry Pi, no Docker, no database. Two ESP32 boards in a box on a shelf (with
@@ -37,6 +37,8 @@ different trade-off: a small, self-contained system where **the hub is itself an
   with motion detection by image comparison.
 - **MQTT** (optional) with **Home Assistant discovery**: the devices show up by themselves in Home Assistant,
   Node-RED or openHAB, with their names and rooms.
+- **Telegram bot** (optional): doorbell with the photo, warnings and low battery on the phone even away from home,
+  and commands such as `/accendi kitchen` or `/foto`, without opening ports or a VPN.
 
 If you already run Home Assistant you can keep it: the system does not need it, but with MQTT the devices appear in
 it by themselves ([manual, chapter 15](docs/manual.md#mqtt-home-assistant-node-red-openhab)), and it does not get in the way
@@ -54,7 +56,7 @@ it by themselves ([manual, chapter 15](docs/manual.md#mqtt-home-assistant-node-r
  │ (also battery)   │                               │ WiFi · WebSocket
  └────────┬─────────┘                               │     ┌─────────────────────┐
           │                                         ├────▶│ touch panel (HMI)   │
-          │ ESP-NOW                                 │     │ ESPHome             │
+          │ ESP-NOW                                 │     │ own firmware/ESPHome│
           │ (direct radio, encrypted)               │     └─────────────────────┘
           ▼                                         │
  ┌──────────────────┐  UART (cable)   ┌─────────────┴────┐  WiFi · local Hue
@@ -85,6 +87,7 @@ controls to the web page, the panel and Alexa.
 | ESP rete ⇄ web page and HMI | **WiFi**, HTTP + **WebSocket** with JSON messages (same messages for page and panel), PIN access | Instant updates on every open screen, no app to install |
 | ESP rete ⇄ Alexa | **WiFi**, the ESP rete presents itself as a Philips Hue bridge (SSDP + HTTP) | Voice control without skills or the manufacturer's cloud; only authorised Echo devices |
 | ESP rete ⇄ MQTT broker (optional) | **WiFi**, MQTT 3.1.1 over TCP: JSON states, simple commands, Home Assistant discovery | Home Assistant, Node-RED, openHAB… see and control the devices; off by default |
+| ESP rete ⇄ Telegram (optional) | **Internet**, HTTPS to the Telegram Bot API (the ESP rete calls out, nothing comes in) | Notifications and simple commands on the phone, also away from home; off by default |
 | ESP rete ⇄ cameras | **WiFi**, WebSocket for pairing and motion, HTTP for snapshots, live view (MJPEG) and archive | Images are too heavy for ESP-NOW |
 | Away from home | **Tailscale** (VPN) with Home Assistant as subnet router | No port open on the router: the ESPs stay invisible from the internet |
 | Updates | **OTA** from the page or from PlatformIO: ESP rete directly, radio over UART, nodes over ESP-NOW | No cable after the first upload |
@@ -112,7 +115,7 @@ names are examples; the screenshots show the Italian interface (English can be c
 | **History of a sensor** | **Event history** |
 | <img src="docs/screenshot/pc-storico.png" alt="Charts of a sensor"> | <img src="docs/screenshot/pc-eventi.png" alt="Event history"> |
 
-The screenshots are regenerated with `python3 tools/screenshot.py . docs/screenshot` (simulated ESP rete, no real
+The screenshots and the animated GIF are regenerated with `python3 tools/screenshot.py . docs/screenshot` (simulated ESP rete, no real
 data).
 
 ## The boards
@@ -133,6 +136,9 @@ data).
   light / dark / automatic theme. The page can be installed on a phone as an app.
 - **Cameras** (ESP32-S3-CAM): live view, periodic snapshots on microSD, archive, motion detection by comparing
   snapshots, bursts. Cameras of other systems (e.g. ESPHome) can be shown on the page too: preview and live view.
+- **Doorbell** (the same ESP32-S3-CAM on its ES8388 audio board): the ring reaches every page, panel and Telegram
+  chat with the photo; listen and talk from the page (with echo cancellation), and whoever answers first keeps the
+  call while the others close.
 - **HMI**: touch panel Guition ESP32-S3-4848S040 with its own firmware (`src/hmi/`, LVGL, no Home Assistant needed):
   rooms and devices, a detail page for every device (rename, settings, calibration, remove), adding devices, settings
   like the page (Alexa and MQTT on/off, fan, PIN), camera live view, weather, calendar, rest screen, the panel's
@@ -155,7 +161,7 @@ All design decisions, protocol details and the status of each phase are in [`CLA
 ## Building
 PlatformIO + Arduino framework (core 3.x through pioarduino), one environment per board in `platformio.ini`
 (`radio`, `rete`, `nodo_rele`, `nodo_esp01s`, `nodo_sensori`, `nodo_motore`, `nodo_termostato`, `nodo_pir`,
-`nodo_contatto`, `camera_s3`, ...). The battery door sensor is a separate project in `reed_batt/`.
+`nodo_contatto`, `camera_s3`, `campanello`, `hmi`, ...). The battery door sensor is a separate project in `reed_batt/`.
 
 ```
 pio run -e rete -t upload      # first upload, with the cable

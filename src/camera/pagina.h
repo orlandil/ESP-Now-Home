@@ -47,6 +47,8 @@ dialog::backdrop{background:rgba(0,0,0,.55)}.hidden{display:none!important}
 .rg label{flex-direction:row;align-items:center;justify-content:space-between;gap:8px;margin:6px 0}.rg label>span{flex:1}
 .rg label select{flex:0 0 46%}.rg label input[type=range]{flex:0 0 46%}.rg label b{flex:0 0 3.2em;text-align:right;color:var(--text);font-weight:600}
 .rg label.off{opacity:.45}.rg label.mio>span::after{content:" •";color:var(--accent)}details summary{cursor:pointer;color:var(--muted);font-size:14px;margin:12px 2px 4px}
+.sect h4{margin:0 0 10px;font-size:15px}label.chk{flex-direction:row;align-items:center;gap:10px;color:var(--text);margin:10px 2px 0}
+label.chk input{width:20px;height:20px;padding:0;accent-color:var(--accent)}button.rosso{background:#d9534f;border-color:#d9534f;color:#fff}
 </style></head><body><main>
 <header><h1>Telecamera</h1><button class="icon" id="setBtn" title="Impostazioni" aria-label="Impostazioni">⚙</button></header>
 <div class="card">
@@ -91,6 +93,15 @@ dialog::backdrop{background:rgba(0,0,0,.55)}.hidden{display:none!important}
   <label>Qualità<select id="cQua"><option value="8">alta (foto più pesanti)</option><option value="12">media</option><option value="20">bassa (più leggere)</option></select></label>
 </div>
   <p class="muted">Le modifiche valgono subito. <a href="/wifi" style="color:var(--accent)">Cambia WiFi</a></p><p class="muted" id="apInfo"></p>
+</section>
+<section class="sect">
+  <h4>Cancella i dati</h4>
+  <div class="grid"><label>Periodo<select id="dPer"><option value="ora">ultima ora</option><option value="oggi">oggi</option><option value="settimana">ultima settimana</option><option value="tutto">tutto</option></select></label></div>
+  <label class="chk"><input type="checkbox" id="dFoto" checked>Foto e raffiche del movimento</label>
+  <label class="chk"><input type="checkbox" id="dLog" checked>Log della telecamera</label>
+  <div class="row"><button id="dBtn">Cancella</button></div>
+  <p class="muted">Si cancellano dalla microSD della telecamera e non si possono recuperare.</p>
+  <p class="muted" id="dInfo"></p>
 </section></div>
 
 <div class="setgroup hidden" data-group="reg"><section class="sect">
@@ -165,14 +176,21 @@ const EN={"Telecamera":"Camera","Foto":"Photo","● Movimento":"● Motion","Dir
 "Riduzione della risoluzione (DCW)":"Downsize (DCW)","Barre colorate di prova":"Test colour bars","sì":"yes",
 "Sensore {0}":"Sensor {0}","Sensore {0} · regolazioni non disponibili con la camera spenta":"Sensor {0} · adjustments not available while the camera is off",
 "altro":"other","non avviato":"not started","regolazione sconosciuta":"unknown adjustment",
-"Movimento delle {0}: {1} foto":"Motion at {0}: {1} photos","{0} foto":"{0} photos"};
+"Movimento delle {0}: {1} foto":"Motion at {0}: {1} photos","{0} foto":"{0} photos",
+"Cancella i dati":"Delete data","Periodo":"Time range","ultima ora":"last hour","oggi":"today","ultima settimana":"last week",
+"tutto":"all time","Foto e raffiche del movimento":"Photos and motion bursts","Log della telecamera":"Camera log","Cancella":"Delete",
+"Si cancellano dalla microSD della telecamera e non si possono recuperare.":"They are deleted from the camera's microSD and cannot be recovered.",
+"Scegli cosa cancellare":"Choose what to delete","Tocca di nuovo per cancellare":"Tap again to delete",
+"Cancello… {0} file finora":"Deleting… {0} files so far","Fatto: {0} file cancellati":"Done: {0} files deleted",
+"niente da cancellare":"nothing to delete","periodo non valido":"invalid time range","cancellazione già in corso":"a deletion is already running",
+"Errore: {0}":"Error: {0}"};
 function T(s,...a){const r=LANG==="en"&&EN[s]||s;return a.length?r.replace(/\{(\d)\}/g,(_,k)=>a[k]):r;}
 const ORIG=new WeakMap();
 function traduci(){
   document.documentElement.lang=LANG; document.title=T("Telecamera"); $("#cLang").value=LANG;
   const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
   for(let n;(n=w.nextNode());){
-    if(n.parentElement.closest("script,style,#stato,#mInfo,#archInfo,#ore,#eventi,#giorno,#archT,#rg,#rSens,#setTitle,[data-sum]"))continue;
+    if(n.parentElement.closest("script,style,#stato,#mInfo,#archInfo,#ore,#eventi,#giorno,#archT,#rg,#rSens,#setTitle,#dInfo,[data-sum]"))continue;
     const o=ORIG.get(n)??n.nodeValue,k=o.trim(); if(!k||!EN[k])continue;
     ORIG.set(n,o); n.nodeValue=LANG==="en"?o.replace(k,()=>EN[k]):o;
   }
@@ -219,11 +237,32 @@ function stato(){
       if(![...el.options].some(o=>o.value==s.cfg[k])) el.add(new Option(String(s.cfg[k]),s.cfg[k]));
       el.value=s.cfg[k];
     }
-    ultimo=s; renderSum();
+    dMostra(s.cancella); ultimo=s; renderSum();
   }).catch(e=>{ $("#stato").textContent=T(e.message=="401"?"Chiave mancante o errata: apri la pagina con ?k=<chiave>":"Telecamera non raggiungibile"); });
 }
 for(const [id,k] of [["#cInt","intervallo"],["#cGio","giorni"],["#cRis","risoluzione"],["#cQua","qualita"]])
   $(id).onchange=()=>api(`/api/config?${k}=${$(id).value}`).then(stato);
+
+// ---- cancellazione (come nei browser: ultima ora, oggi, ultima settimana, tutto) ----
+let dConf=0,dSegui=false;
+function dReset(){ clearTimeout(dConf); dConf=0; $("#dBtn").textContent=T("Cancella"); $("#dBtn").classList.remove("rosso"); }
+function dMostra(c){
+  if(!c)return;
+  $("#dBtn").disabled=c.attiva;
+  if(c.attiva)$("#dInfo").textContent=T("Cancello… {0} file finora",c.file);
+  else if(dSegui){ dSegui=false; $("#dInfo").textContent=T("Fatto: {0} file cancellati",c.file); day=""; giorni(); }
+}
+function dPoll(){ api("/api/stato").then(s=>{ dMostra(s.cancella); if(s.cancella&&s.cancella.attiva)setTimeout(dPoll,1000); }).catch(()=>setTimeout(dPoll,2000)); }
+$("#dBtn").onclick=()=>{
+  const foto=$("#dFoto").checked,log=$("#dLog").checked;
+  if(!foto&&!log){ $("#dInfo").textContent=T("Scegli cosa cancellare"); return; }
+  if(!dConf){ dConf=setTimeout(dReset,5000); $("#dBtn").textContent=T("Tocca di nuovo per cancellare"); $("#dBtn").classList.add("rosso"); return; }
+  dReset(); $("#dInfo").textContent="";
+  fetch(q(`/api/cancella?periodo=${$("#dPer").value}&foto=${foto?1:0}&log=${log?1:0}`))
+    .then(async r=>{ if(!r.ok)throw new Error(await r.text()); return r.json(); })
+    .then(s=>{ dSegui=true; dMostra(s.cancella); if(s.cancella.attiva)setTimeout(dPoll,1000); })
+    .catch(e=>{ $("#dInfo").textContent=T("Errore: {0}",T(e.message)); });
+};
 
 // ---- regolazioni ----
 // [nome in /api/config?reg=, etichetta, scelte (null = cursore)]; quelle che il sensore non ha non arrivano in s.reg
