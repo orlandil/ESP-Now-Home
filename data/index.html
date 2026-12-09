@@ -254,6 +254,8 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 .charts{display:flex;flex-direction:column;gap:10px}
 .evnav{display:flex;align-items:center;gap:8px}.evnav b{flex:1;text-align:center}.evnav .btn{padding:8px 16px}
 .evlist{display:flex;flex-direction:column;gap:2px;max-height:min(56vh,520px);overflow:auto}
+.evact{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.evact .grow{flex:1}.evact select{width:auto}
+#evDel.armed{background:var(--bad);border-color:var(--bad);color:#fff}
 .evday{font-size:13px;font-weight:600;color:var(--muted);margin:10px 0 4px}.evday:first-child{margin-top:0}
 .ev{display:grid;grid-template-columns:4.6em auto 1fr;gap:2px 10px;align-items:baseline;padding:7px 10px;border-radius:10px;background:var(--bg);font-size:14px}
 .ev time{color:var(--muted);font-variant-numeric:tabular-nums}
@@ -471,7 +473,15 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
   </select></label>
   <div class="evlist" id="evList"></div>
   <p class="muted" id="evNote"></p>
-  <button class="btn" type="button" id="evCsv">Esporta CSV</button>
+  <div class="evact">
+    <button class="btn" type="button" id="evCsv">Esporta CSV</button>
+    <span class="grow"></span>
+    <select id="evPer" aria-label="Eventi da cancellare">
+      <option value="ora">Ultima ora</option><option value="oggi">Oggi</option>
+      <option value="settimana">Ultima settimana</option><option value="tutto">Da sempre</option>
+    </select>
+    <button class="btn" type="button" id="evDel">Cancella</button>
+  </div>
 </div></dialog>
 
 <!-- App sul telefono: in realtà un collegamento sulla schermata Home (PWA, data/manifest.json) -->
@@ -955,7 +965,10 @@ const EN = {
   "7 giorni": "7 days", "30 giorni": "30 days", "Anno": "Year", "Esporta CSV": "Export CSV",
   "Mese precedente": "Previous month", "Mese successivo": "Next month", "Mostra": "Show", "Tutti gli eventi": "All events",
   "Avvisi, errori e batterie": "Warnings, errors and batteries", "Avvii, online e offline": "Restarts, online and offline",
-  "Movimento e contatti": "Motion and contacts", "Storico (microSD)": "History (microSD)", "Temperatura": "Temperature",
+  "Movimento e contatti": "Motion and contacts", "Eventi da cancellare": "Events to delete", "Ultima ora": "Last hour",
+  "Ultima settimana": "Last week", "Da sempre": "All time", "Cancella": "Delete",
+  "Tocca di nuovo per cancellare": "Tap again to delete", "Cancello gli eventi…": "Deleting the events…",
+  "Eventi cancellati: {0}": "Events deleted: {0}", "Storico (microSD)": "History (microSD)", "Temperatura": "Temperature",
   "Umidità": "Humidity", "Avvio": "Restart", "Avviso": "Warning", "Errore": "Error", "eventi": "events",
   "microSD non disponibile": "microSD not available", "Non riesco a leggere lo storico": "Cannot read the history",
   "Nessun dato in questo periodo. Le misure si salvano ogni 5 minuti.": "No data in this period. Readings are saved every 5 minutes.",
@@ -1110,6 +1123,10 @@ const SRV = [
   [/^(.*) non risponde: riprova quando è online$/, "$1 is not answering: try again when it is online"],
   [/^Dispositivi ripristinati dalla microSD \((\d+), copia del (.*)\): mi riavvio$/, "Devices restored from the microSD ($1, copy of $2): restarting"],
   [/^Ripristino non riuscito: microSD non disponibile$/, "Restore failed: microSD not available"],
+  [/^microSD non disponibile$/, "microSD not available"],
+  [/^Cancellazione già in corso$/, "A deletion is already running"],
+  [/^ora non ancora sincronizzata$/, "time not synchronised yet"],
+  [/^periodo non valido$/, "invalid time range"],
   [/^Ripristino non riuscito: nessuna copia valida dei dispositivi sulla microSD$/, "Restore failed: no valid copy of the devices on the microSD"],
   [/^Ripristino non riuscito: copia dei dispositivi rovinata$/, "Restore failed: the copy of the devices is damaged"],
   [/^Ripristino non riuscito: memoria insufficiente$/, "Restore failed: not enough memory"],
@@ -1290,7 +1307,7 @@ const handlers = {
   telegram(m) { S.telegram = m.telegram || {}; tgDeadline = Date.now() + (S.telegram.link || 0) * 1000; renderTg(); renderSum(); },
   alexa(m) { S.alexa = m.alexa || {}; alexaDeadline = Date.now() + (S.alexa.link || 0) * 1000; renderAlexa(); },
   script(m) { S.script = m.script || {}; renderBanners(); if ($("#autoDlg").open) autoShowState(); },
-  msg(m) { toast(tr(m.text), m.error); },
+  msg(m) { if (m.error) evDelWait = -1; toast(tr(m.text), m.error); },
   // campanello: suoneria, vibrazione e finestra della sua telecamera in diretta
   ring(m) { doorbell(m.id, m.name); },
   ring_end(m) { ringEnd(m.id, m.da); },
@@ -1299,7 +1316,7 @@ const handlers = {
     S.wifi = m.wifi; S.casa = m.casa; S.fan = m.fan; S.mqtt = m.mqtt; S.sd = m.sd;
     renderWifi(); renderCasa(); renderFan(); renderMqtt(); renderSd();
   },
-  sd(m) { S.sd = m.sd || {}; renderSd(); renderRooms(); },
+  sd(m) { S.sd = m.sd || {}; renderSd(); renderRooms(); evDelStato(); },
   evento(m) {
     const e = m.e;
     if (!$("#evDlg").open || e.data.slice(0, 7) !== ym(evMonth)) return;
@@ -2933,6 +2950,29 @@ $("#evNext").onclick = () => { evMonth = new Date(evMonth.getFullYear(), evMonth
 $("#evFilter").onchange = renderEvents;
 $("#evCsv").onclick = () => { if (evText) download(`${T("eventi")}-${ym(evMonth)}.csv`, evText.replace(/\n/g, "\r\n")); };
 $("#evBtn").onclick = openEvents;
+// Cancellazione come nei browser (ultima ora, oggi, ultima settimana, da sempre): secondo tocco per confermare,
+// la fa l'ESP rete e l'esito arriva con l'evento "sd" (sd.cancella)
+let evDelArmed = 0, evDelWait = -1;   // evDelWait = cancellazioni finite quando è partita la nostra
+function evDelReset() { clearTimeout(evDelArmed); evDelArmed = 0; $("#evDel").textContent = T("Cancella"); $("#evDel").classList.remove("armed"); }
+$("#evDel").onclick = () => {
+  if (!evDelArmed) {
+    evDelArmed = setTimeout(evDelReset, 5000);
+    $("#evDel").textContent = T("Tocca di nuovo per cancellare"); $("#evDel").classList.add("armed");
+    return;
+  }
+  evDelReset();
+  evDelWait = (S.sd && S.sd.cancella && S.sd.cancella.fatte) || 0;
+  send({cmd: "storico_cancella", periodo: $("#evPer").value});
+};
+function evDelStato() {
+  const c = (S.sd && S.sd.cancella) || {};
+  $("#evDel").disabled = !!c.attiva;
+  if (c.attiva) { if ($("#evDlg").open) $("#evNote").textContent = T("Cancello gli eventi…"); return; }
+  if (evDelWait < 0 || (c.fatte || 0) <= evDelWait) return;
+  evDelWait = -1;
+  toast(T("Eventi cancellati: {0}", c.righe || 0));
+  if ($("#evDlg").open) loadEvents();
+}
 
 // ---------------- App sul telefono ----------------
 // Già aperta come app (dalla schermata Home): il pulsante non serve

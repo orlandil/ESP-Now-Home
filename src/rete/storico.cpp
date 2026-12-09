@@ -8,6 +8,7 @@
 #include <Preferences.h>
 #include <LittleFS.h>
 #include <rom/crc.h>
+#include <vector>
 #include "auto_script.h"
 
 #define DIR_BASE        "/storico"
@@ -41,7 +42,7 @@ static const char REG_MAGIC[8] = "ENHREG1";
 // ============================================================
 // Task di scrittura
 // ============================================================
-enum Op : uint8_t { OP_APPEND, OP_SCRIVI, OP_SCRIPT, OP_REGISTRO };
+enum Op : uint8_t { OP_APPEND, OP_SCRIVI, OP_SCRIPT, OP_REGISTRO, OP_CANCELLA };  // OP_CANCELLA: text = limite (time_t)
 struct Riga {               // in PSRAM; il task di scrittura la libera
   Op   op;
   bool intest;              // scrive l'intestazione anche se il file esiste già
@@ -70,6 +71,9 @@ static volatile bool copiaFallita = false;
 static char copiaReg[24] = "";           // data e ora della copia del registro sulla scheda ("" = nessuna)
 static uint8_t copiaRegNodi = 0;
 static volatile bool regFallita = false;
+static volatile bool canAttiva = false;  // cancellazione degli eventi in coda o in corso
+static volatile uint32_t canFatte = 0;  // cancellazioni finite dall'avvio (la pagina vede quando finisce la sua)
+static volatile uint32_t canRighe = 0;   // righe tolte dall'ultima
 
 static void dataTesto(char* out, size_t n, time_t t) {
   struct tm tm;
@@ -223,7 +227,62 @@ static bool scriviRegistro(const Riga* r) {
   return ok;
 }
 
+// Cancellazione degli eventi scritti da `da` in poi (0 = tutti): i file dei mesi interessati si riscrivono senza
+// quelle righe (le intestazioni restano), un file rimasto senza eventi si toglie.
+static bool cancellaEventi(time_t da) {
+  File dir = SD.open(DIR_BASE "/eventi");
+  if (!dir) return true;  // niente eventi
+  std::vector<String> nomi;
+  for (File f = dir.openNextFile(); f; f = dir.openNextFile())
+    if (!f.isDirectory() && strlen(f.name()) == 11 && !strcmp(f.name() + 7, ".csv")) nomi.push_back(f.name());
+  dir.close();
+  uint32_t tolte = 0;
+  bool ok = true;
+  static char riga[400];
+  for (const String& n : nomi) {
+    String path = String(DIR_BASE "/eventi/") + n, tmp = path + ".tmp";
+    if (da) {
+      struct tm t = {};
+      t.tm_year = n.substring(0, 4).toInt() - 1900;
+      t.tm_mon = n.substring(5, 7).toInt();  // il mese dopo (0-11 + 1): fine del mese del file
+      t.tm_mday = 1;
+      t.tm_isdst = -1;
+      if (mktime(&t) <= da) continue;        // mese tutto prima del limite
+    }
+    File in = SD.open(path);
+    if (!in) continue;
+    File out;
+    if (da && !(out = SD.open(tmp, FILE_WRITE))) { in.close(); ok = false; continue; }
+    uint32_t tenute = 0;
+    while (in.available()) {
+      size_t k = in.readBytesUntil('\n', riga, sizeof(riga) - 1);
+      riga[k] = 0;
+      struct tm t = {};
+      bool evento = k >= 19 && sscanf(riga, "%4d-%2d-%2d %2d:%2d:%2d", &t.tm_year, &t.tm_mon, &t.tm_mday, &t.tm_hour,
+                                      &t.tm_min, &t.tm_sec) == 6;
+      bool tieni = !evento;  // le intestazioni restano
+      if (evento && da) {
+        t.tm_year -= 1900;
+        t.tm_mon -= 1;
+        t.tm_isdst = -1;
+        tieni = mktime(&t) < da;
+      }
+      if (evento) (tieni ? tenute : tolte)++;
+      if (tieni && out) out.printf("%s\n", riga);
+    }
+    in.close();
+    if (out) out.close();
+    SD.remove(path);
+    if (tenute) SD.rename(tmp, path);
+    else if (out) SD.remove(tmp);
+  }
+  canRighe = tolte;
+  Serial.printf("Storico: cancellati %u eventi\n", (unsigned)tolte);
+  return ok;
+}
+
 static bool scrivi(const Riga* r) {
+  if (r->op == OP_CANCELLA) return cancellaEventi((time_t)strtoll(r->text, nullptr, 10));
   if (r->op == OP_SCRIPT) return scriviScript(r);
   if (r->op == OP_REGISTRO) return scriviRegistro(r);
   bool nuovo = !SD.exists(r->path);
@@ -279,6 +338,12 @@ static void taskScrittura(void*) {
           strlcpy(errore, "errore di scrittura (scheda tolta?)", sizeof(errore));
           provaAt = millis();
         }
+      }
+      if (r->op == OP_CANCELLA) {
+        canAttiva = false;
+        canFatte++;
+        calcolaDal();
+        infoNuove = true;   // la pagina riceve lo stato nuovo (evento "sd")
       }
       free(r->blob);
       free(r);
@@ -639,6 +704,30 @@ void storicoPoll() {
 
 bool storicoSdPronta() { return montata; }
 
+bool storicoCancellaEventi(const char* periodo, String& err) {
+  if (!montata) { err = "microSD non disponibile"; return false; }
+  if (canAttiva) { err = "Cancellazione già in corso"; return false; }
+  time_t now = time(nullptr), da = 0;
+  if (strcmp(periodo, "tutto")) {
+    if (!casaOraValida()) { err = "ora non ancora sincronizzata"; return false; }
+    if (!strcmp(periodo, "ora")) da = now - 3600;
+    else if (!strcmp(periodo, "settimana")) da = now - 7 * 86400;
+    else if (!strcmp(periodo, "oggi")) {
+      struct tm t;
+      localtime_r(&now, &t);
+      t.tm_hour = t.tm_min = t.tm_sec = 0;
+      t.tm_isdst = -1;
+      da = mktime(&t);
+    } else { err = "periodo non valido"; return false; }
+  }
+  char lim[24];
+  snprintf(lim, sizeof(lim), "%lld", (long long)da);
+  canAttiva = true;
+  infoNuove = true;
+  accoda(OP_CANCELLA, "", "", lim);
+  return true;
+}
+
 void storicoJson(JsonObject o) {
   o["ok"] = (bool)montata;
   if (montata) {
@@ -656,6 +745,10 @@ void storicoJson(JsonObject o) {
   }
   o["scritte"] = scritte;
   o["persi"] = persi;
+  JsonObject c = o["cancella"].to<JsonObject>();   // cancellazione degli eventi dalla pagina
+  c["attiva"] = (bool)canAttiva;
+  c["righe"] = (uint32_t)canRighe;
+  c["fatte"] = (uint32_t)canFatte;
 }
 
 void storicoPrint() {

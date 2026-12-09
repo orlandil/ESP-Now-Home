@@ -55,7 +55,8 @@ snapshot = dict(evt="snapshot", nodes=nodes, info=True,
   extcams=[dict(id=1, name="Telecamera giardino", room="Esterno", foto="http://192.168.1.52:8081/", live="http://192.168.1.52:8080/")],
   fan=dict(temp=48.3, on=False, mode="auto", onC=55, offC=47, pin=21),
   sd=dict(ok=True, tipo="SDHC/SDXC", schedaMb=31914, mb=31880, liberiMb=31402, dal="2026-06-02", dalMese="2026-05", scritte=148230, persi=0,
-          copiaScript=dt.datetime.fromtimestamp(NOW - 86400 * 2).strftime("%Y-%m-%d 18:42:05")))
+          copiaScript=dt.datetime.fromtimestamp(NOW - 86400 * 2).strftime("%Y-%m-%d 18:42:05"),
+          cancella=dict(attiva=False, righe=0, fatte=0)))
 pair_open = dict(evt="pair", pair=dict(open=True, left=47, found=[
   dict(n=0, mac="24:6F:28:1A:20:A4", type="sensori", channels=1, rssi=-57),
   dict(n=1, mac="24:6F:28:1A:21:C9", type="rele", channels=4, rssi=-64, via="Luci cucina")]))
@@ -198,6 +199,9 @@ def ws_handler(ws):
                 if k in c: t[k] = c[k]
             t["on"] = t["mode"] == "on" or (t["mode"] == "auto" and t["temp"] < t["set"])
             ws.send(json.dumps(dict(evt="node", node=n)))
+        elif c.get("cmd") == "storico_cancella":   # eventi dello storico: finta cancellazione, esito con l'evento "sd"
+            canc = snapshot["sd"]["cancella"]; canc.update(righe=3, fatte=canc["fatte"] + 1)
+            ws.send(json.dumps(dict(evt="sd", sd=snapshot["sd"])))
         elif c.get("cmd") in ("telegram", "telegram_link", "telegram_link_stop", "telegram_forget"):   # bot Telegram
             t = snapshot["telegram"]
             if c["cmd"] == "telegram": t.update(on=c["on"], notif=c.get("notif", t["notif"]), hasToken=t["hasToken"] or bool(c.get("token")))

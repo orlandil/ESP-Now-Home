@@ -697,7 +697,10 @@ relays or sensors counts as one.
   is the minimum–maximum range). **Esporta CSV** (export CSV) downloads the data shown. Only with the microSD
   (chapter 4).
 - **↺** at the top (only with the microSD): the **event history**, month by month, with a filter (warnings, online
-  and offline, motion and contacts) and the CSV export. New events appear while the window is open.
+  and offline, motion and contacts) and the CSV export. New events appear while the window is open. At the bottom,
+  as in web browsers, events can be deleted: choose *Ultima ora* (last hour), *Oggi* (today), *Ultima settimana* (last
+  week) or *Da sempre* (all time), **Cancella** (delete) and tap again to confirm. Only events are deleted; the
+  measurements stay.
 - **</>** at the top: the automations. **⚙**: settings, in four groups: **Generali** (General: language, theme,
   home, PIN, log out), **Rete** (Network: WiFi), **Collegamenti** (Connections: Alexa, MQTT, Telegram, calendars,
   cameras of other systems),

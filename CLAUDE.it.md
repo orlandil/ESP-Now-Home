@@ -627,8 +627,8 @@ tutti i mesi 2026-2027 dei 3 file.
   dell'archivio (nessuna corsa con foto, raffiche e log), ~80 ms per giro, senza salvare foto intanto: coda di
   cartelle delle ore (file HHMMSS dal limite in poi) e delle raffiche (intere, se iniziate dal limite in poi),
   cartelle tolte quando restano vuote. Log: `/log.txt` e `/log-vecchio.txt` riscritti senza le righe dal limite in poi
-  (le righe "+Ns" seguono la prima riga datata dopo di loro; quelle in fondo si tolgono); "tutto" li cancella. Lo
-  storico eventi dell'ESP rete non si tocca.
+  (le righe "+Ns" seguono la prima riga datata dopo di loro; quelle in fondo si tolgono); "tutto" li cancella. Gli
+  eventi dell'ESP rete hanno il loro pulsante (vedi "Storico su microSD").
 - **microSD controllata** (2026-12-05): sdMonta() = montaggio + prova di scrittura e rilettura di 512 byte; se non è
   pronta si riprova ogni 30 s (infilata dopo l'avvio). Causa in `/api/stato` sd.errore e sulla pagina: "nessuna
   scheda (o non risponde)" (card_init/0x107), "non formattata FAT32" (mount), "non scrive (rovinata o protetta)",
@@ -850,6 +850,15 @@ tutti i mesi 2026-2027 dei 3 file.
   dopo un offline da questo avvio: niente raffica a ogni riavvio), offline, movimento (PIR/telecamera, solo l'inizio),
   aperto/chiuso (contatti, solo i cambi, non il primo stato dopo l'avvio). Prima dell'NTP: fino a 16 tenuti in RAM
   con i millis e scritti con l'ora ricalcolata.
+- **Cancellazione degli eventi** (2026-12-09, chiesta dall'utente insieme a quella della telecamera; compilata, pagina
+  provata con l'ESP rete simulata, non ancora sulla scheda vera): finestra degli eventi (↺) → periodo (Ultima ora /
+  Oggi / Ultima settimana / Da sempre) + Cancella con un secondo tocco. WebSocket `storico_cancella {periodo}` →
+  storicoCancellaEventi() → OP_CANCELLA nel task della SD (nessuna corsa con gli eventi nuovi): i file dei mesi dal
+  limite in poi riscritti senza le righe di eventi dal limite in poi (le intestazioni restano), un file rimasto senza
+  eventi si toglie; "tutto" li toglie tutti. Esito in `sd.cancella {attiva, righe, fatte}` (fatte = contatore
+  dall'avvio: la pagina aspetta che cresca, una cancellazione veloce può finire prima del giro di 1 s). Errori con
+  msgTo (niente scheda, niente ora, già in corso). Le misure non si toccano; il pannello C++ non ha il pulsante (rilegge
+  il file quando apre la sua schermata degli eventi).
 - **Copia di sicurezza delle automazioni della pagina** (2026-11-30, scelta dell'utente: l'originale resta in
   LittleFS, così le automazioni girano anche senza scheda; spostare lo script sulla SD è stato scartato): ogni versione
   salvata viene copiata in `/storico/script/automazioni-AAAA-MM-GG_HH-MM-SS.c` (OP_SCRIPT nel task della SD, testo in
@@ -903,7 +912,7 @@ dell'utente), bot Telegram. Prove fatte: stress 10000 comandi in 70 s senza perd
 Fatto ma non ancora provato con l'hardware vero: nodo sensori, PIR, nodo termostato, app sul telefono su Android,
 movimento della telecamera, MQTT con un Home Assistant vero (provato con un broker di prova e gli schemi di HA), rete a
 maglia, MAC della radio conservato e copia dei dispositivi sulla microSD (ripristino), audio del pannello C++, una
-conversazione vera col campanello dal telefono (serve HTTPS), cancellazione di registrazioni e log della telecamera (2026-12-09).
+conversazione vera col campanello dal telefono (serve HTTPS), cancellazione di registrazioni e log della telecamera e degli eventi dell'ESP rete (2026-12-09).
 
 ## Punti aperti
 **Da provare (l'utente, quando ha l'hardware)**

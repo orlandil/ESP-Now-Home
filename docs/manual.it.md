@@ -689,7 +689,9 @@ telecamere). Un nodo con più relè o sensori vale uno.
   la fascia chiara è l'intervallo minimo–massimo). **Esporta CSV** scarica i dati mostrati. Solo con la microSD
   (capitolo 4).
 - **↺** in alto (solo con la microSD): lo **storico eventi**, mese per mese, con un filtro (avvisi, online e offline,
-  movimento e contatti) e l'esportazione CSV. Gli eventi nuovi compaiono con la finestra aperta.
+  movimento e contatti) e l'esportazione CSV. Gli eventi nuovi compaiono con la finestra aperta. In fondo, come nei
+  browser, gli eventi si possono cancellare: scegli *Ultima ora*, *Oggi*, *Ultima settimana* o *Da sempre*,
+  **Cancella** e un secondo tocco per confermare. Si cancellano solo gli eventi; le misure restano.
 - **</>** in alto: le automazioni. **⚙** : impostazioni, in quattro gruppi: **Generali** (lingua, tema,
   casa, PIN, esci), **Rete** (WiFi), **Collegamenti** (Alexa, MQTT, Telegram, calendari, telecamere di altri
   sistemi), **Sistema** (ventola, storico,

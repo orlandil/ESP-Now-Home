@@ -630,7 +630,7 @@ every month of 2026-2027 of the 3 files.
   per round, without saving photos meanwhile: queue of hour folders (files HHMMSS from the limit on) and burst folders
   (whole, if started from the limit on), folders removed when empty. Log: `/log.txt` and `/log-vecchio.txt` rewritten
   without the lines from the limit on ("+Ns" lines follow the next dated line; those at the end are dropped); "tutto"
-  removes them. The ESP rete's event history is not touched.
+  removes them. The ESP rete's events have their own button (see "History on microSD").
 - **microSD checked** (2026-12-05): sdMonta() = mount + a 512-byte write and read-back test; if it is not ready it
   is retried every 30 s (inserted after start-up). Cause in `/api/stato` sd.errore and on the page: "nessuna scheda
   (o non risponde)" (card_init/0x107), "non formattata FAT32" (mount), "non scrive (rovinata o protetta)", "errori di
@@ -842,6 +842,14 @@ every month of 2026-2027 of the 3 files.
   boot: no burst at every restart), offline, movimento (PIR/camera, start only), aperto/chiuso (contacts, changes
   only, not the first state after boot). Before NTP: up to 16 kept in RAM with millis and written with the
   back-computed time.
+- **Deleting events** (2026-12-09, requested by the user together with the camera's deletion; built, page tested with
+  the simulated ESP rete, not yet on the real card): events window (↺) → period (Ultima ora / Oggi / Ultima settimana
+  / Da sempre) + Cancella with a second tap. WebSocket `storico_cancella {periodo}` → storicoCancellaEventi() →
+  OP_CANCELLA in the SD task (no race with new events): month files from the limit on rewritten without the event
+  lines from the limit on (header lines stay), a file left without events removed; "tutto" removes them all. Result in
+  `sd.cancella {attiva, righe, fatte}` (fatte = count since start-up: the page waits for it to grow, a fast deletion
+  may finish before the 1 s poll). Errors with msgTo (no card, no time, already running). Measurements are not
+  touched; the C++ panel has no button (it re-reads the file when its events screen opens).
 - **Backup of the page automations** (2026-11-30, the user's choice: the original stays in LittleFS, so the
   automations run without the card too; moving the script to the SD was ruled out): every saved version is copied to
   `/storico/script/automazioni-AAAA-MM-GG_HH-MM-SS.c` (OP_SCRIPT in the SD task, text in PSRAM). Triggered after
@@ -892,7 +900,7 @@ in 70 s without losses (average latency 6.6 ms); OTA radio ~44 s, C3 node 64 s (
 Done but not yet tested on real hardware: sensors node, PIR, thermostat node, phone app on Android, camera motion
 detection, MQTT with a real Home Assistant (tested with a test broker and the HA schemas), mesh network, radio MAC kept
 and copy of the devices on the microSD (restore), audio of the C++ panel, a real two-way conversation with the doorbell
-from the phone (needs HTTPS), deleting camera recordings and log (2026-12-09).
+from the phone (needs HTTPS), deleting camera recordings and log and the ESP rete's events (2026-12-09).
 
 ## Open points
 **To be tested (by the user, when the hardware is available)**

@@ -18,7 +18,8 @@
 // la finestra del campanello. Solo la prima risposta entro 3 minuti dallo squillo conta.
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
 // ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), telegram {"on","token","notif"} / telegram_link / telegram_link_stop / telegram_forget {"chat"} / telegram_test (telegram.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}, mqtt_dev {"id","visible"}, route {"id","via"}, repeater {"id","on"} (rete a maglia),
-// sd_ripristina (dispositivi dalla copia sulla microSD, poi riavvio)
+// sd_ripristina (dispositivi dalla copia sulla microSD, poi riavvio), storico_cancella {"periodo":"ora|oggi|settimana|tutto"}
+// (eventi dello storico sulla microSD; l'esito arriva con l'evento "sd" → cancella)
 // (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Previsioni del tempo: {"evt":"meteo","meteo":{...}}
 // (anche nella fotografia iniziale, vedi meteoJson() in meteo.h). Calendari: {"evt":"calendario","calendario":{...}} (anche
 // nella fotografia iniziale, vedi calJson() in calendario.h); comandi {"cmd":"calendario","id","nome","colore","url"}
@@ -1034,6 +1035,9 @@ static void handleCmd(uint32_t client, const char* text) {
     String err;
     if (storicoRipristinaRegistro(err)) restartAt = millis() + 2000;
     else msgTo(client, true, ("Ripristino non riuscito: " + err).c_str());
+  } else if (!strcmp(cmd, "storico_cancella")) {  // eventi dello storico, come nei browser
+    String err;
+    if (!storicoCancellaEventi(d["periodo"] | "", err)) msgTo(client, true, err.c_str());
   } else if (!strcmp(cmd, "alexa_dev")) {
     int i = nodeFromJson(client, d);
     if (i >= 0) nodeSetAlexa(i, d["visible"] | true);

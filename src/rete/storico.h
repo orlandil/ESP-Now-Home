@@ -53,6 +53,10 @@ void storicoCopiaScript();
 void storicoCopiaRegistro();
 // Dalla pagina: rimette nel registro la copia della microSD (poi l'ESP rete va riavviato). false + err se non si può
 bool storicoRipristinaRegistro(String& err);
+// Dalla pagina, come nei browser: cancella gli eventi dell'ultima ora / di oggi / dell'ultima settimana / tutti
+// (periodo = "ora" | "oggi" | "settimana" | "tutto"). La fa il task della scheda; l'esito arriva con l'evento "sd"
+// (cancella {attiva, righe, fatte}). false + err se non si può. Le misure non si toccano.
+bool storicoCancellaEventi(const char* periodo, String& err);
 void storicoJson(JsonObject o);       // stato della microSD per la pagina
 bool storicoSdPronta();
 void storicoPrint();                  // per la console
