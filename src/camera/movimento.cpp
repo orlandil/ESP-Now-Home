@@ -7,7 +7,7 @@
 // o spenta) lo sfondo riparte da capo senza dare l'allarme.
 // Movimento = percentuale di celle cambiate (solo nella zona scelta) sopra la soglia per MOV_DI_FILA controlli.
 // Allora parte una raffica: foto in /AAAAMMGG/EV/HHMMSS/NNN.jpg (NNN = 000, 001, ...) finché il movimento continua e
-// per mcfg.durata secondi dopo l'ultimo (massimo MOV_MAX_S). L'ESP rete riceve movimento sì/no (enhMovimento).
+// per mcfg.durata secondi dopo l'ultimo (massimo MOV_RAFFICA_MAX_S). L'ESP rete riceve movimento sì/no (enhMovimento).
 // Sfondo: le celle ferme si aggiornano in fretta (1/8), quelle cambiate piano (1/64): un oggetto lasciato lì
 // entra nello sfondo in circa mezzo minuto.
 // Gira nel task dell'archivio (stesse foto, nessuna scrittura contemporanea sulla microSD).
@@ -23,7 +23,6 @@
 #define MOV_PERIODO_MS 500
 #define MOV_DI_FILA    2
 #define MOV_LUCE       35      // variazione media oltre la quale è un cambio di luce, non movimento
-#define MOV_MAX_S      300     // raffica al massimo 5 minuti
 #define MOV_FOTO_MAX   600
 
 MovConfig mcfg = {0, 6, 30, 2, {0, 0, 0}, MOV_ZONA_TUTTA};
@@ -214,7 +213,7 @@ void movimentoPasso() {
   } else if (inCorso) {
     uint32_t passo = 1000 / constrain(mcfg.fps, 1, 2);
     if (now - lastSave + 50 >= passo) salvaRaffica(fb);
-    if (now - lastMotion > (uint32_t)constrain(mcfg.durata, 5, 300) * 1000 || now - startedAt > MOV_MAX_S * 1000UL)
+    if (now - lastMotion > (uint32_t)constrain(mcfg.durata, 5, 300) * 1000 || now - startedAt > MOV_RAFFICA_MAX_S * 1000UL)
       finisci();
   }
   camRelease(fb);

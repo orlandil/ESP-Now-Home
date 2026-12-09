@@ -622,7 +622,7 @@ every month of 2026-2027 of the 3 files.
   on the phone list → group → ‹, the back key too), summary under each name (renderSum); the page keeps the live view
   and the archive. Zone photo and adjustments preview only while visible.
 - **Deleting recordings and log** (2026-12-09, requested by the user; built, page tested with a simulated camera and
-  the log filter on the PC, not yet on the camera): camera page → ⚙ → Generali → "Cancella i dati", browser-style
+  the log filter on the PC; "oggi" tested by the user on the Telecamera Sala on 2026-12-09: OK): camera page → ⚙ → Generali → "Cancella i dati", browser-style
   period (ultima ora = now − 1 h, oggi = since midnight, ultima settimana = now − 7 days, tutto) and two checkboxes
   (photos and bursts, log), confirmed with a second tap. `GET /api/cancella?periodo=ora|oggi|settimana|tutto&foto=&log=`
   (409 without microSD, without time for the relative periods, or while one is running); progress in `/api/stato` →
@@ -631,6 +631,14 @@ every month of 2026-2027 of the 3 files.
   (whole, if started from the limit on), folders removed when empty. Log: `/log.txt` and `/log-vecchio.txt` rewritten
   without the lines from the limit on ("+Ns" lines follow the next dated line; those at the end are dropped); "tutto"
   removes them. The ESP rete's events have their own button (see "History on microSD").
+- **Fast archive lists** (2026-12-09, requested by the user): Arduino's `openNextFile()` opens every file (fopen +
+  fstat) just to list it: ~7 ms per photo, the motion list of a day with ~7000 photos took ~50 s and the HTTP server
+  did not answer meanwhile (httpd_accept_conn errors). Now `elenca()`/`contaFoto()` use opendir/readdir on /sdcard
+  (d_type for folders): ~0.9 s. On top of that the counts of finished hours and finished bursts (start +
+  MOV_RAFFICA_MAX_S, in camera.h) older than 1 min are kept in RAM (last 4 days asked for, mutex with the archive
+  task, only with the time valid): ~0.05 s. Forgotten when the microSD is mounted, when a day is cleaned up and
+  during/at the end of a deletion (contiGen: a count started before is not stored). Measured on the Telecamera Sala:
+  same counts as before.
 - **microSD checked** (2026-12-05): sdMonta() = mount + a 512-byte write and read-back test; if it is not ready it
   is retried every 30 s (inserted after start-up). Cause in `/api/stato` sd.errore and on the page: "nessuna scheda
   (o non risponde)" (card_init/0x107), "non formattata FAT32" (mount), "non scrive (rovinata o protetta)", "errori di

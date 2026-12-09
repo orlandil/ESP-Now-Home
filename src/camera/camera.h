@@ -76,6 +76,8 @@ extern CamConfig cfg;
 #define MOV_ZC 8
 #define MOV_ZR 6
 #define MOV_ZONA_TUTTA ((1ULL << (MOV_ZC * MOV_ZR)) - 1)
+#define MOV_RAFFICA_MAX_S 300  // una raffica dura al massimo 5 minuti
+
 struct MovConfig {
   uint8_t  attivo;       // 1 = rileva il movimento
   uint8_t  sensibilita;  // 1 (poca) .. 10 (tanta)

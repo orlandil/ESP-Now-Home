@@ -5,6 +5,8 @@
 #include <vector>
 #include <algorithm>
 #include <atomic>
+#include <dirent.h>
+#include <string.h>
 
 #ifdef CAM_BOARD_S3
 // ESP32-S3-CAM N16R8 (schema Freenove ESP32-S3-WROOM CAM / ESP32-S3-EYE)
@@ -61,7 +63,10 @@ static uint8_t sdFallite = 0;            // scritture fallite di fila: a 3 si sm
 
 // Monta la microSD e prova a scriverci e rileggere. Se non riesce, sdErr dice perché (scritto nel log solo
 // quando cambia, così con la scheda assente il log non si riempie).
+static void contiDimentica();
+
 static bool sdMonta() {
+  contiDimentica();  // scheda forse cambiata
   const char* prima = sdErr;
   logSdCattura(true);
   bool ok = sdBegin();
@@ -421,24 +426,109 @@ bool nomeValido(const String& s, int cifre) {
   return true;
 }
 
+// Le cartelle si leggono con opendir/readdir: openNextFile() della libreria Arduino apre ogni file (fopen + fstat)
+// solo per elencarlo, e con migliaia di foto l'archivio diventava lentissimo (il server HTTP intanto non risponde).
+#define SD_MONTAGGIO "/sdcard"
+
+// Chiama f(nome, èCartella) per ogni voce di `dir` (percorso sulla microSD, es. "/20261126/EV")
+template <typename F>
+static void perVoci(const String& dir, F f) {
+  String p = dir == "/" ? String(SD_MONTAGGIO) : String(SD_MONTAGGIO) + dir;
+  DIR* d = opendir(p.c_str());
+  if (!d) return;
+  while (struct dirent* e = readdir(d)) f(e->d_name, e->d_type == DT_DIR);
+  closedir(d);
+}
+
+// Il nome `n` è fatto di `cifre` cifre (file: seguite da ".jpg")
+static bool voceValida(const char* n, int cifre, bool file) {
+  for (int i = 0; i < cifre; i++) if (n[i] < '0' || n[i] > '9') return false;
+  return file ? !strcmp(n + cifre, ".jpg") : n[cifre] == 0;
+}
+
 // nomi delle sottocartelle (o dei file, senza ".jpg") fatti di `cifre` cifre
 static std::vector<String> elenca(const String& dir, int cifre, bool cartelle) {
   std::vector<String> out;
-  File d = SD_MMC.open(dir);
-  if (!d || !d.isDirectory()) return out;
-  for (File e = d.openNextFile(); e; e = d.openNextFile()) {
-    String n = e.name();
-    int slash = n.lastIndexOf('/');
-    if (slash >= 0) n = n.substring(slash + 1);
-    if (cartelle != e.isDirectory()) continue;
-    if (!cartelle) {
-      if (!n.endsWith(".jpg")) continue;
-      n = n.substring(0, n.length() - 4);
-    }
-    if (nomeValido(n, cifre)) out.push_back(n);
-  }
+  perVoci(dir, [&](const char* n, bool cartella) {
+    if (cartella == cartelle && voceValida(n, cifre, !cartelle)) out.push_back(String(n).substring(0, cifre));
+  });
   std::sort(out.begin(), out.end());
   return out;
+}
+
+// quante foto (nomi di `cifre` cifre + ".jpg") ci sono in `dir`
+static uint16_t contaFoto(const String& dir, int cifre) {
+  uint16_t n = 0;
+  perVoci(dir, [&](const char* nome, bool cartella) {
+    if (!cartella && voceValida(nome, cifre, true) && n < 65535) n++;
+  });
+  return n;
+}
+
+// ------------------------------------------------------------
+// Conteggi delle foto ricordati: un'ora passata o una raffica finita non cambiano più, quindi l'elenco dell'archivio
+// non deve ricontarle ogni volta. Si ricordano gli ultimi CONTI_GIORNI giorni chiesti; tutto si dimentica quando la
+// microSD viene montata, a ogni cancellazione e durante una cancellazione dalla pagina (cartelle a metà).
+// Le richieste arrivano dal server HTTP, le cancellazioni dal task dell'archivio: mutex.
+// ------------------------------------------------------------
+#define CONTI_GIORNI 4
+struct Conti {
+  String giorno;
+  std::vector<std::pair<uint32_t, uint16_t>> v;  // chiave: ora HH, oppure 1000000 + HHMMSS per le raffiche
+  uint32_t uso;
+};
+static Conti conti[CONTI_GIORNI];
+static uint32_t contiUso = 0;
+static uint32_t contiGen = 0;  // cresce a ogni contiDimentica(): un conteggio iniziato prima non si ricorda
+static SemaphoreHandle_t contiMutex = nullptr;
+static volatile bool canAttiva = false;  // cancellazione dalla pagina in corso (più sotto)
+
+static void contiDimentica() {
+  if (!contiMutex) return;
+  xSemaphoreTake(contiMutex, portMAX_DELAY);
+  contiGen++;
+  for (Conti& c : conti) {
+    c.giorno = "";
+    c.v.clear();
+  }
+  xSemaphoreGive(contiMutex);
+}
+
+static time_t canOra(const String& g, int h, int m, int s);
+
+// Numero di foto della cartella (ora o raffica) del giorno g. Ricordato solo se la cartella non può più cambiare:
+// l'ora è finita (raffica: è passato il massimo di una raffica) da almeno un minuto.
+static uint16_t contaRicordata(const String& g, uint32_t chiave, const String& dir, int cifre, time_t fine) {
+  bool fissa = !canAttiva && oraValida() && fine + 60 < time(nullptr);
+  if (!fissa || !contiMutex) return contaFoto(dir, cifre);
+  xSemaphoreTake(contiMutex, portMAX_DELAY);
+  for (Conti& c : conti)
+    if (c.giorno == g)
+      for (auto& p : c.v)
+        if (p.first == chiave) {
+          c.uso = ++contiUso;
+          uint16_t n = p.second;
+          xSemaphoreGive(contiMutex);
+          return n;
+        }
+  uint32_t gen = contiGen;
+  xSemaphoreGive(contiMutex);
+  uint16_t n = contaFoto(dir, cifre);  // fuori dal mutex: la microSD può metterci un po'
+  xSemaphoreTake(contiMutex, portMAX_DELAY);
+  if (!canAttiva && gen == contiGen) {
+    Conti* c = nullptr;
+    for (Conti& x : conti) if (x.giorno == g) c = &x;
+    if (!c) {  // giorno nuovo: prende il posto di quello usato meno di recente
+      c = &conti[0];
+      for (Conti& x : conti) if (x.uso < c->uso) c = &x;
+      c->giorno = g;
+      c->v.clear();
+    }
+    c->uso = ++contiUso;
+    c->v.push_back({chiave, n});
+  }
+  xSemaphoreGive(contiMutex);
+  return n;
 }
 
 static void cancellaGiorno(const String& g) {
@@ -455,6 +545,7 @@ static void cancellaGiorno(const String& g) {
   }
   SD_MMC.rmdir(base + "/EV");
   SD_MMC.rmdir(base);
+  contiDimentica();
   Log.printf("Archivio: cancellato il giorno %s\n", g.c_str());
 }
 
@@ -575,7 +666,7 @@ static void logSuSd() {
 struct CanCartella { String dir; bool ev; time_t inizio; };
 static std::atomic<bool> canRichiesta{false};
 static time_t canDa = 0;
-static bool canFoto = false, canLog = false, canAttiva = false, canFatta = false;
+static bool canFoto = false, canLog = false, canFatta = false;
 static uint32_t canFile = 0;
 static std::vector<CanCartella> canCoda;
 static std::vector<String> canGiorni, canNomi;
@@ -618,6 +709,7 @@ static void canInizia() {
   canAperta = false;
   canFile = 0;
   canAttiva = true;
+  contiDimentica();
   if (!canFoto) return;
   for (const String& g : elenca("/", 8, true)) {
     if (canDa && canOra(g, 23, 59, 59) < canDa) continue;  // giorno tutto prima del limite
@@ -700,6 +792,7 @@ static void canFine() {
   canNomi.clear();
   canAttiva = false;
   canFatta = true;
+  contiDimentica();
   if (canFoto) ultima[0] = 0;
   Log.printf("Archivio: cancellati %lu file%s\n", (unsigned long)canFile, canLog ? " e il log" : "");
 }
@@ -771,6 +864,7 @@ static void archivioTask(void*) {
 }
 
 void archivioBegin() {
+  contiMutex = xSemaphoreCreateMutex();
   sdOk = sdMonta();
   if (FLASH_LED >= 0) pinMode(FLASH_LED, OUTPUT);
   flashSet(false);
@@ -794,7 +888,8 @@ String listaOre(const String& g) {
   String out = "[";
   for (const String& h : elenca("/" + g, 2, true)) {
     if (out.length() > 1) out += ',';
-    out += "{\"ora\":\"" + h + "\",\"n\":" + String((unsigned)elenca("/" + g + "/" + h, 6, false).size()) + "}";
+    uint16_t n = contaRicordata(g, h.toInt(), "/" + g + "/" + h, 6, canOra(g, h.toInt(), 0, 0) + 3600);
+    out += "{\"ora\":\"" + h + "\",\"n\":" + String((unsigned)n) + "}";
   }
   return out + "]";
 }
@@ -813,7 +908,10 @@ String listaEventi(const String& g) {
   String out = "[";
   for (int k = (int)e.size() - 1; k >= 0; k--) {
     if (out.length() > 1) out += ',';
-    out += "{\"ora\":\"" + e[k] + "\",\"n\":" + String((unsigned)elenca("/" + g + "/EV/" + e[k], 3, false).size()) + "}";
+    const String& x = e[k];
+    time_t inizio = canOra(g, x.substring(0, 2).toInt(), x.substring(2, 4).toInt(), x.substring(4, 6).toInt());
+    uint16_t n = contaRicordata(g, 1000000 + x.toInt(), "/" + g + "/EV/" + x, 3, inizio + MOV_RAFFICA_MAX_S);
+    out += "{\"ora\":\"" + x + "\",\"n\":" + String((unsigned)n) + "}";
   }
   return out + "]";
 }

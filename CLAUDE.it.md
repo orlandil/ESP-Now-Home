@@ -619,7 +619,7 @@ tutti i mesi 2026-2027 dei 3 file.
   elenco a sinistra, sul telefono elenco → gruppo → ‹, anche il tasto indietro), riassunto sotto ogni nome
   (renderSum); sulla pagina restano diretta e archivio. Foto della zona e anteprima delle regolazioni solo quando si vedono.
 - **Cancellazione di registrazioni e log** (2026-12-09, chiesta dall'utente; compilata, pagina provata con una
-  telecamera simulata e il filtro del log sul PC, non ancora sulla telecamera): pagina della telecamera → ⚙ → Generali
+  telecamera simulata e il filtro del log sul PC; "oggi" provato dall'utente sulla Telecamera Sala il 2026-12-09: OK): pagina della telecamera → ⚙ → Generali
   → "Cancella i dati", periodo come nei browser (ultima ora = adesso − 1 h, oggi = da mezzanotte, ultima settimana =
   adesso − 7 giorni, tutto) e due caselle (foto e raffiche, log), conferma con un secondo tocco.
   `GET /api/cancella?periodo=ora|oggi|settimana|tutto&foto=&log=` (409 senza microSD, senza ora per i periodi
@@ -629,6 +629,14 @@ tutti i mesi 2026-2027 dei 3 file.
   cartelle tolte quando restano vuote. Log: `/log.txt` e `/log-vecchio.txt` riscritti senza le righe dal limite in poi
   (le righe "+Ns" seguono la prima riga datata dopo di loro; quelle in fondo si tolgono); "tutto" li cancella. Gli
   eventi dell'ESP rete hanno il loro pulsante (vedi "Storico su microSD").
+- **Elenchi dell'archivio veloci** (2026-12-09, chiesto dall'utente): `openNextFile()` di Arduino apre ogni file
+  (fopen + fstat) solo per elencarlo: ~7 ms a foto, i movimenti di un giorno con ~7000 foto chiedevano ~50 s e il
+  server HTTP intanto non rispondeva (errori httpd_accept_conn). Ora `elenca()`/`contaFoto()` usano opendir/readdir
+  su /sdcard (d_type per le cartelle): ~0,9 s. In più i conteggi delle ore finite e delle raffiche finite
+  (inizio + MOV_RAFFICA_MAX_S, in camera.h) da almeno 1 min si ricordano in RAM (ultimi 4 giorni chiesti, mutex con
+  il task dell'archivio, solo con l'ora valida): ~0,05 s. Dimenticati al montaggio della microSD, alla pulizia di un
+  giorno e durante/alla fine di una cancellazione (contiGen: un conteggio iniziato prima non si salva). Misurato sulla
+  Telecamera Sala: conteggi identici a prima.
 - **microSD controllata** (2026-12-05): sdMonta() = montaggio + prova di scrittura e rilettura di 512 byte; se non è
   pronta si riprova ogni 30 s (infilata dopo l'avvio). Causa in `/api/stato` sd.errore e sulla pagina: "nessuna
   scheda (o non risponde)" (card_init/0x107), "non formattata FAT32" (mount), "non scrive (rovinata o protetta)",
