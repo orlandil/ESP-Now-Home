@@ -114,6 +114,7 @@ void setup() {
   Serial.println(FW_ID);
   schermoBegin();
   reteBegin();
+  schermoRuota(imp.rotazione);   // orientamento delle impostazioni (letto da reteBegin), prima del primo disegno
   fotoBegin();
   uiBegin();
   httpBegin();

@@ -820,7 +820,7 @@ integrations (MQTT broker, calendars, cameras of other systems) stay on the page
   the events of today not yet ended (or of tomorrow). The touch stays active: one touch anywhere wakes it, and that
   touch presses nothing on the home.
 - **Settings** (cog), in groups like the page, each with a summary under its name:
-  **Schermo** (brightness, rest brightness and delay, temperatures of the rest screen) ·
+  **Schermo** (brightness, rest brightness and delay, orientation 0°/90°/180°/270° of screen and touch together: the new one must be confirmed with the button in the middle within 12 s, otherwise it goes back; temperatures of the rest screen; order of rooms and devices) ·
   **Generali** (home position read-only; **change the ESP rete PIN**: current PIN, new PIN twice: it changes for the page
   and every panel) · **Rete** (the panel's WiFi; address of the ESP rete and the PIN the panel uses to enter: here the
   panel *learns* the PIN, it does not change it) · **Collegamenti** (Alexa and MQTT on/off with the PIN, "Collega un

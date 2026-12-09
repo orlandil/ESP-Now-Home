@@ -811,7 +811,7 @@ automazioni e la configurazione delle integrazioni (broker MQTT, calendari, tele
   sinistra, gli eventi di oggi non ancora finiti (o di domani). Il tocco resta attivo: un tocco in qualsiasi punto lo
   sveglia, e quel tocco non preme niente nella home.
 - **Impostazioni** (ingranaggio), a gruppi come la pagina, ognuno con un riassunto sotto il nome:
-  **Schermo** (luminosità, luminosità e tempo del riposo, temperature del riposo) ·
+  **Schermo** (luminosità, luminosità e tempo del riposo, orientamento 0°/90°/180°/270° di schermo e tocco insieme: il nuovo va confermato con il pulsante al centro entro 12 s, altrimenti torna com'era; temperature del riposo; ordine di stanze e dispositivi) ·
   **Generali** (posizione della casa in sola lettura; **cambio del PIN dell'ESP rete**: PIN attuale, nuovo due volte:
   cambia per la pagina e per tutti i pannelli) · **Rete** (WiFi del pannello; indirizzo dell'ESP rete e PIN con cui il
   pannello entra: qui il pannello *impara* il PIN, non lo cambia) · **Collegamenti** (Alexa e MQTT accesi/spenti col

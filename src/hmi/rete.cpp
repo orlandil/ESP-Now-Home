@@ -1,4 +1,5 @@
 #include "rete.h"
+#include "schermo.h"
 #include "audio.h"
 #include "sensore.h"
 #include <WiFi.h>
@@ -88,6 +89,7 @@ static void impCarica() {
   imp.luce = prefs.getInt("luce", 100);
   imp.luceRiposo = prefs.getInt("luceRip", 30);
   imp.riposoS = prefs.getInt("riposo", 30);
+  imp.rotazione = prefs.getInt("rotaz", SCHERMO_180 ? 180 : 0);
   imp.esterno = prefs.getUShort("esterno", 0);
   imp.interno = prefs.getUShort("interno", 0xFFFF);  // di serie il sensore del pannello (ID_PANNELLO)
 }
@@ -100,6 +102,7 @@ void impSalva() {
   if (prefs.getInt("luce", 100) != imp.luce) prefs.putInt("luce", imp.luce);
   if (prefs.getInt("luceRip", 30) != imp.luceRiposo) prefs.putInt("luceRip", imp.luceRiposo);
   if (prefs.getInt("riposo", 30) != imp.riposoS) prefs.putInt("riposo", imp.riposoS);
+  if (prefs.getInt("rotaz", SCHERMO_180 ? 180 : 0) != imp.rotazione) prefs.putInt("rotaz", imp.rotazione);
   if (prefs.getUShort("esterno", 0) != imp.esterno) prefs.putUShort("esterno", imp.esterno);
   if (prefs.getUShort("interno", 0xFFFF) != imp.interno) prefs.putUShort("interno", imp.interno);
 }

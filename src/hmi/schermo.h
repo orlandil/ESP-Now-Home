@@ -8,7 +8,7 @@
 #define SCHERMO_L 480
 #define SCHERMO_A 480
 #ifndef SCHERMO_180
-#define SCHERMO_180 1   // immagine e tocco girati di 180° (pannello montato capovolto)
+#define SCHERMO_180 1   // orientamento di serie: 180° (pannello montato capovolto); si cambia dalle impostazioni
 #endif
 
 void schermoBegin();        // schermo, tocco, LVGL (la retroilluminazione resta spenta fino al primo disegno)
@@ -18,6 +18,7 @@ uint32_t schermoInattivo(); // ms dall'ultimo tocco
 void schermoSpegni();       // retroilluminazione spenta subito (scrittura dell'OTA)
 void schermoRiallinea();    // rimette in passo lo schermo dopo una scrittura in flash
 void schermoSveglia();      // conta come un tocco (campanello, avvisi)
+void schermoRuota(int gradi);  // 0, 90, 180, 270 in senso orario: immagine e tocco insieme, ridisegna tutto
 
 // caratteri: testo (Nunito SemiBold) e icone (Material Design Icons), una grandezza in pixel per volta
 const lv_font_t* testo(int px);

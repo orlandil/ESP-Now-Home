@@ -442,8 +442,12 @@ console stay in Italian.
   up first in riferimenti/backup-hmi/, restorable with esptool write-flash 0): starts, GT911 at 0x5D. First start =
   WiFi screen, then PIN (it connects like a browser, it is not paired as a node). LV_USE_LOG 0: tiny_ttf logs
   "cache not allocated" for every glyph missing from a font before the fallback (harmless, but it floods the serial).
-  Panel mounted upside down: `SCHERMO_180` → esp_lcd_panel_mirror(true, true) for the image and
-  x/y = 479 − x/y for the touch (checked by the user). WiFi: disconnect reason on the serial and on screen, a running
+  Orientation (2026-12-09, requested by the user: screen and touch
+  together) from Settings → Schermo, 0/90/180/270° clockwise, NVS "hmi"/"rotaz" (default 180 = `SCHERMO_180`, panel
+  mounted upside down): `schermoRuota()` = esp_lcd swap_xy + mirror in the copy to the frame buffer (90 = swap + X,
+  180 = X + Y, 270 = swap + Y; at 90/270 the copy goes pixel by pixel) and the inverse transform in `tocco()`; screen
+  invalidated. The new one is on trial: box in the middle "Tieni questo orientamento", no tap within 12 s = back to
+  the previous one. 180° checked by the user; 90/270 uploaded, to be tried. WiFi: disconnect reason on the serial and on screen, a running
   scan stopped before WiFi.begin(). Connected to WiFi and to the ESP rete on 2026-12-08.
   **LVGL memory in PSRAM** (`src/hmi/lv_mem_psram.c`, LV_STDLIB_CUSTOM): with the CLIB malloc LVGL filled the internal
   RAM while scrolling the settings, WiFi dropped and mDNS's ESP_LOG aborted in lock_init (malloc failed). Now ~128 KB

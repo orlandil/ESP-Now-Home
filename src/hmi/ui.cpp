@@ -866,7 +866,7 @@ static void pollFoto() {
 // ============================================================
 // Impostazioni
 // ============================================================
-static lv_obj_t *iTastiera, *iHost, *iPin, *iWifi, *iInfo, *iLuce, *iLuceRip, *iRiposo, *iInt, *iEst;
+static lv_obj_t *iTastiera, *iHost, *iPin, *iWifi, *iInfo, *iLuce, *iLuceRip, *iRiposo, *iRot, *iInt, *iEst;
 static std::vector<uint16_t> idTemp;  // nodi con la temperatura, nell'ordine dei menu
 
 static void apriWifi(lv_event_t*);
@@ -894,11 +894,59 @@ static void salvaRete(lv_event_t*) {
   mostraAvviso("Salvato: mi collego all'ESP rete", false);
 }
 
+// Nuovo orientamento in prova, come la risoluzione dei monitor: un riquadro al centro (il centro resta il centro
+// in ogni verso, anche se il tocco non tornasse) chiede di tenerlo; senza risposta entro 12 s si torna a prima.
+static lv_obj_t* rotBox;
+static lv_timer_t* rotTimer;
+static int rotPrima, rotSec;
+static void rotChiudi() {
+  if (rotTimer) { lv_timer_delete(rotTimer); rotTimer = nullptr; }
+  if (rotBox) { lv_obj_delete(rotBox); rotBox = nullptr; }
+}
+static void rotTieni(lv_event_t*) {
+  rotChiudi();
+  impSalva();
+}
+static void rotScade(lv_timer_t*) {
+  if (--rotSec > 0) {
+    lv_label_set_text_fmt(lv_obj_get_child(rotBox, 1), "Torna com'era tra %d s", rotSec);
+    return;
+  }
+  rotChiudi();
+  imp.rotazione = rotPrima;
+  schermoRuota(rotPrima);
+  lv_dropdown_set_selected(iRot, rotPrima / 90);
+  impSalva();
+}
+static void rotProva(int rot) {
+  if (!rotBox) rotPrima = imp.rotazione;
+  rotChiudi();
+  imp.rotazione = rot;
+  schermoRuota(rot);
+  rotSec = 12;
+  rotBox = scheda(lv_layer_top(), C_SCHEDA);
+  lv_obj_set_size(rotBox, 320, 220);
+  lv_obj_center(rotBox);
+  lv_obj_set_flex_flow(rotBox, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(rotBox, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_border_width(rotBox, 2, 0);
+  lv_obj_set_style_border_color(rotBox, lv_color_hex(C_PETROLIO), 0);
+  lv_obj_t* b = bottone(rotBox, "Tieni questo orientamento", rotTieni, nullptr, 22);
+  lv_obj_set_size(b, 280, 110);
+  lv_label_set_long_mode(lv_obj_get_child(b, 0), LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(lv_obj_get_child(b, 0), 250);
+  lv_obj_set_style_text_align(lv_obj_get_child(b, 0), LV_TEXT_ALIGN_CENTER, 0);
+  etichetta(rotBox, "Torna com'era tra 12 s", 18, C_TENUE);
+  rotTimer = lv_timer_create(rotScade, 1000, nullptr);
+}
+
 static void salvaSchermo(lv_event_t*) {
   static const int RIP[] = {0, 15, 30, 60, 120, 300};
   imp.luce = lv_slider_get_value(iLuce);
   imp.luceRiposo = lv_slider_get_value(iLuceRip);
   imp.riposoS = RIP[lv_dropdown_get_selected(iRiposo)];
+  int rot = lv_dropdown_get_selected(iRot) * 90;
+  if (rot != imp.rotazione) rotProva(rot);
   uint32_t a = lv_dropdown_get_selected(iInt), b = lv_dropdown_get_selected(iEst);
   imp.interno = a && a <= idTemp.size() ? idTemp[a - 1] : 0;
   imp.esterno = b && b <= idTemp.size() ? idTemp[b - 1] : 0;
@@ -920,6 +968,7 @@ static void riempiImp() {
   lv_slider_set_value(iLuceRip, imp.luceRiposo, LV_ANIM_OFF);
   static const int RIP[] = {0, 15, 30, 60, 120, 300};
   for (int i = 0; i < 6; i++) if (RIP[i] == imp.riposoS) lv_dropdown_set_selected(iRiposo, i);
+  lv_dropdown_set_selected(iRot, imp.rotazione / 90);
   // sensori con la temperatura per la schermata di riposo
   idTemp.clear();
   String opz = "Nessuno";
@@ -971,7 +1020,7 @@ static void aggiornaSommari() {
   static const int RIPS[] = {0, 15, 30, 60, 120, 300};
   const char* rip = "30 s";
   for (int i = 0; i < 6; i++) if (RIPS[i] == imp.riposoS) rip = RIP[i];
-  snprintf(b, sizeof(b), "Luminosit\xC3\xA0 %d %% \xC2\xB7 riposo dopo %s", imp.luce, rip);
+  snprintf(b, sizeof(b), "Luminosit\xC3\xA0 %d %% \xC2\xB7 riposo dopo %s \xC2\xB7 %d\xC2\xB0", imp.luce, rip, imp.rotazione);
   lv_label_set_text(iSom[G_SCHERMO], b);
   const char* casa = sistema("casa")["label"] | "";
   lv_label_set_text(iSom[G_GENERALI], *casa ? (String("Casa: ") + casa + " \xC2\xB7 PIN").c_str() : "Casa \xC2\xB7 PIN");
@@ -1117,6 +1166,7 @@ static void creaImp() {
   iLuce = cursore(s, "Luminosit\xC3\xA0", 10);
   iLuceRip = cursore(s, "Luminosit\xC3\xA0 a riposo (0 = spento)", 0);
   iRiposo = menu(s, "Schermata di riposo dopo", "Mai\n15 secondi\n30 secondi\n1 minuto\n2 minuti\n5 minuti");
+  iRot = menu(s, "Orientamento (schermo e tocco)", "0\xC2\xB0\n90\xC2\xB0 (girato a destra)\n180\xC2\xB0 (capovolto)\n270\xC2\xB0 (girato a sinistra)");
   s = sezione(iGr[G_SCHERMO], "Schermata di riposo");
   iInt = menu(s, "Temperatura di casa", "Nessuno");
   iEst = menu(s, "Temperatura esterna", "Nessuno");

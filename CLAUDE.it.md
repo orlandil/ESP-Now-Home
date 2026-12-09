@@ -436,8 +436,12 @@ HMI e console seriale restano in italiano.
   /dev/ttyUSB0; prima copia della flash ESPHome in riferimenti/backup-hmi/, si rimette con esptool write-flash 0):
   parte, GT911 a 0x5D. Primo avvio = schermata WiFi, poi PIN (si collega come un browser, non si abbina come un nodo).
   LV_USE_LOG 0: tiny_ttf scrive "cache not allocated" per ogni carattere che manca in un font prima del ripiego
-  (innocuo, ma riempie la seriale). Pannello montato capovolto: `SCHERMO_180` →
-  esp_lcd_panel_mirror(true, true) per l'immagine e x/y = 479 − x/y per il tocco (verificato dall'utente). WiFi:
+  (innocuo, ma riempie la seriale). Orientamento (2026-12-09, richiesto dall'utente: schermo e tocco
+  insieme) da Impostazioni → Schermo, 0/90/180/270° orari, NVS "hmi"/"rotaz" (di serie 180 = `SCHERMO_180`, pannello
+  montato capovolto): `schermoRuota()` = esp_lcd swap_xy + mirror nella copia verso il frame buffer (90 = swap + X,
+  180 = X + Y, 270 = swap + Y; a 90/270 copia pixel per pixel) e in `tocco()` la trasformazione inversa; schermata
+  invalidata. Il nuovo verso è in prova: riquadro al centro "Tieni questo orientamento", senza tocco in 12 s torna a
+  prima. 180° verificato dall'utente; 90/270 caricati, da provare. WiFi:
   motivo dello scollegamento su seriale e schermo, ricerca in corso fermata prima di WiFi.begin(). Collegato al WiFi e
   all'ESP rete il 2026-12-08. **Memoria di LVGL in PSRAM** (`src/hmi/lv_mem_psram.c`, LV_STDLIB_CUSTOM): con la malloc
   CLIB LVGL riempiva la RAM interna scorrendo le impostazioni, il WiFi cadeva e l'ESP_LOG dell'mDNS faceva abort in

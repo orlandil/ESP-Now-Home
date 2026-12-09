@@ -106,6 +106,22 @@ static void disegna(lv_display_t* d, const lv_area_t* a, uint8_t* px) {
   lv_display_flush_ready(d);
 }
 
+// Orientamento: lo fa il driver RGB nella copia dal buffer di LVGL al frame buffer (esp_lcd swap_xy + mirror;
+// lo schermo è quadrato, la risoluzione per LVGL non cambia). 90° = swap + specchio X: il punto (x, y) finisce
+// in colonna 479 - y, riga x (giro orario); 270° = swap + specchio Y. A 90°/270° la copia va pixel per pixel:
+// un po' più lenta, ma solo sulle parti che cambiano.
+static int rotazione = SCHERMO_180 ? 180 : 0;
+
+void schermoRuota(int gradi) {
+  if (gradi != 90 && gradi != 180 && gradi != 270) gradi = 0;
+  rotazione = gradi;
+  if (!pannello) return;
+  esp_lcd_panel_swap_xy(pannello, gradi == 90 || gradi == 270);
+  esp_lcd_panel_mirror(pannello, gradi == 90 || gradi == 180, gradi == 180 || gradi == 270);
+  if (disp) lv_obj_invalidate(lv_display_get_screen_active(disp));   // tutto da ridisegnare nel nuovo verso
+  if (disp) lv_obj_invalidate(lv_display_get_layer_top(disp));
+}
+
 static bool gtLeggi(uint16_t reg, uint8_t* buf, size_t n) {
   Wire.beginTransmission(gtAddr);
   Wire.write(reg >> 8);
@@ -137,8 +153,13 @@ static void tocco(lv_indev_t*, lv_indev_data_t* data) {
     gtScrivi(0x814E, 0);
   }
   int16_t px = constrain(x, 0, SCHERMO_L - 1), py = constrain(y, 0, SCHERMO_A - 1);
-  data->point.x = SCHERMO_180 ? SCHERMO_L - 1 - px : px;  // il tocco gira con l'immagine
-  data->point.y = SCHERMO_180 ? SCHERMO_A - 1 - py : py;
+  // il tocco gira con l'immagine: il contrario di quello che fa la copia verso il frame buffer (schermoRuota)
+  switch (rotazione) {
+    case 90:  data->point.x = py;                 data->point.y = SCHERMO_L - 1 - px; break;
+    case 180: data->point.x = SCHERMO_L - 1 - px; data->point.y = SCHERMO_A - 1 - py; break;
+    case 270: data->point.x = SCHERMO_A - 1 - py; data->point.y = px;                 break;
+    default:  data->point.x = px;                 data->point.y = py;                 break;
+  }
   data->state = giu ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
@@ -203,8 +224,9 @@ void schermoBegin() {
   if (e != ESP_OK) Serial.printf("Schermo: errore %s\n", esp_err_to_name(e));
   esp_lcd_panel_reset(pannello);
   esp_lcd_panel_init(pannello);
-  // pannello montato capovolto: l'immagine si gira di 180° nella copia verso il frame buffer, il tocco in tocco()
-  if (SCHERMO_180) esp_lcd_panel_mirror(pannello, true, true);
+  // orientamento di serie (poi quello delle impostazioni, da setup()): l'immagine gira nella copia verso il frame
+  // buffer, il tocco in tocco()
+  schermoRuota(rotazione);
 
   // tocco GT911: l'indirizzo dipende da come si è avviato (0x5D o 0x14)
   Wire.begin(PIN_T_SDA, PIN_T_SCL, 400000);
