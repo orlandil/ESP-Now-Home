@@ -17,7 +17,7 @@
 // (da = nome del pannello se è un dispositivo WiFi, altrimenti quello mandato dalla pagina; "" = sconosciuto): chiudono
 // la finestra del campanello. Solo la prima risposta entro 3 minuti dallo squillo conta.
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
-// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), telegram {"on","token","notif"} / telegram_link / telegram_link_stop / telegram_forget {"chat"} / telegram_test (telegram.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}, mqtt_dev {"id","visible"}, route {"id","via"}, repeater {"id","on"} (rete a maglia),
+// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), telegram {"on","token","notif"} / telegram_link / telegram_link_stop / telegram_forget {"chat"} / telegram_test (telegram.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), ha {"on","host","port","token"} / ha_elenco / ha_aggiungi {"entity","name","room","to"} / ha_togli {"entity"} (ha.h), ordine {"disp","stanze"} (ordine.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}, mqtt_dev {"id","visible"}, route {"id","via"}, repeater {"id","on"} (rete a maglia),
 // sd_ripristina (dispositivi dalla copia sulla microSD, poi riavvio), storico_cancella {"periodo":"ora|oggi|settimana|tutto"}
 // (eventi dello storico sulla microSD; l'esito arriva con l'evento "sd" → cancella)
 // (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Previsioni del tempo: {"evt":"meteo","meteo":{...}}
@@ -41,6 +41,8 @@
 //   -> {"cmd":"dev_state","meas":[{"k":1,"c":1,"v":2190},..]}       sensori (NODE_SENSORS, es. AHT10 del pannello HMI):
 //      k = MeasKind, c = SensorChip, v = valore nell'unità di MeasKind (protocol.h)
 //   -> {"cmd":"dev_hb","rssi":-60}                                  ogni 60 s (offline dopo 3 mancati)
+//   -> {"cmd":"dev_hb","rssi":-60,"sd":{"ok":true,"totale":MB,"usata":MB,"tipo","giorni","dal":"AAAAMMGG","logKb"}}
+//                                                                   telecamera: con la microSD (o "errore")
 //   <- {"evt":"dev_audio","listen":true,"talk":false}               campanello: qualcuno ascolta / parla
 //
 // Audio del campanello (passa da qui: una pagina in HTTPS non può collegarsi a http://campanello). Frame binari
@@ -92,6 +94,8 @@
 #include "mqtt.h"
 #include "telegram.h"
 #include "camext.h"
+#include "ha.h"
+#include "ordine.h"
 #include <SD.h>
 
 #define MAX_SESSIONS     16       // token ricordati (dispositivi che restano collegati)
@@ -223,7 +227,7 @@ static void nodeJson(JsonObject o, int i) {
     JsonArray on = o["on"].to<JsonArray>();
     for (int c = 0; c < rt[i].relay.channels; c++) on.add((bool)((rt[i].relay.mask >> c) & 1));
     static const char* po[] = {"off", "on", "ultimo"};
-    o["powerOn"] = rt[i].relay.powerOn <= 2 ? po[rt[i].relay.powerOn] : "?";
+    if (!nodeFromHa(i)) o["powerOn"] = rt[i].relay.powerOn <= 2 ? po[rt[i].relay.powerOn] : "?";
   }
   if (rt[i].hasTH) {
     o["temp"] = rt[i].temp_c100 / 100.0;
@@ -289,7 +293,8 @@ static void nodeJson(JsonObject o, int i) {
   if (nodeOnBattery(i)) o["battery"] = true;
   if (nodes[i].caps & CAP_ESP8266) o["esp8266"] = true;
   if (n.type == NODE_RELAY || n.type == NODE_MOTOR || n.type == NODE_THERMO) o["alexa"] = !(n.opts & OPT_NO_ALEXA);
-  o["mqtt"] = !(n.opts & OPT_NO_MQTT);
+  if (!nodeFromHa(i)) o["mqtt"] = !(n.opts & OPT_NO_MQTT);   // quelli di Home Assistant su MQTT mai
+  haNodoJson(i, o);
   if (!nodeOnWifi(i)) {   // rete a maglia e qualità del collegamento
     JsonObject m = o["mesh"].to<JsonObject>();
     m["via"] = rt[i].via;                         // da dove passa adesso: id del ripetitore, 0 = diretto
@@ -305,6 +310,18 @@ static void nodeJson(JsonObject o, int i) {
     o["wifi"] = true;
     if (rt[i].ip) o["ip"] = IPAddress(rt[i].ip).toString();
     if (n.type == NODE_CAMERA) o["camKey"] = keyHex(n.key);  // solo a chi è entrato con il PIN
+    if (rt[i].sdStato) {   // telecamera: microSD (dal dev_hb)
+      JsonObject sd = o["sd"].to<JsonObject>();
+      sd["ok"] = rt[i].sdStato == 1;
+      if (rt[i].sdStato == 1) {
+        sd["mb"] = rt[i].sdMb;
+        sd["usata"] = rt[i].sdUsataMb;
+        sd["giorni"] = rt[i].sdGiorni;
+        if (rt[i].sdDal) sd["dal"] = rt[i].sdDal;
+        sd["logKb"] = rt[i].sdLogKb;
+        if (rt[i].sdTipo[0]) sd["tipo"] = (const char*)rt[i].sdTipo;
+      } else sd["errore"] = (const char*)rt[i].sdErr;
+    }
   }
   if (rt[i].batt_mV) {
     o["batt"] = rt[i].batt_mV;
@@ -373,6 +390,8 @@ static void sendSnapshot(uint32_t client) {
   mqttJson(d["mqtt"].to<JsonObject>());
   telegramJson(d["telegram"].to<JsonObject>());
   camextJson(d["extcams"].to<JsonArray>());
+  haJson(d["ha"].to<JsonObject>());
+  ordineJson(d["ordine"].to<JsonObject>());
   storicoJson(d["sd"].to<JsonObject>());
   meteoJson(d["meteo"].to<JsonObject>());
   calJson(d["calendario"].to<JsonObject>());
@@ -440,6 +459,24 @@ void uiMqtt() {
   JsonDocument d;
   d["evt"] = "mqtt";
   mqttJson(d["mqtt"].to<JsonObject>());
+  broadcast(d);
+}
+
+void uiHa() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "ha";
+  haJson(d["ha"].to<JsonObject>());
+  broadcast(d);
+}
+
+void uiHaElenco(uint32_t client, JsonDocument& d) { sendTo(client, d); }
+
+void uiOrdine() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "ordine";
+  ordineJson(d["ordine"].to<JsonObject>());
   broadcast(d);
 }
 
@@ -801,6 +838,18 @@ static void handleDevCmd(uint32_t client, const char* cmd, JsonDocument& d) {
     wifiDevResult(i, d["tag"] | 0, d["result"] | ACK_OK);
     if (findById(wdev[k].id) < 0) wdev[k].id = 0;   // era la risposta a CMD_UNPAIR: rimosso
   } else if (!strcmp(cmd, "dev_hb")) {
+    JsonObjectConst sd = d["sd"];
+    if (!sd.isNull()) {   // telecamera: stato della microSD
+      NodeRt& r = rt[i];
+      r.sdStato = (sd["ok"] | false) ? 1 : 2;
+      r.sdMb = sd["totale"] | 0;
+      r.sdUsataMb = sd["usata"] | 0;
+      r.sdGiorni = sd["giorni"] | 0;
+      r.sdDal = atol(sd["dal"] | "0");
+      r.sdLogKb = sd["logKb"] | 0;
+      strlcpy(r.sdTipo, sd["tipo"] | "", sizeof(r.sdTipo));
+      strlcpy(r.sdErr, sd["errore"] | "", sizeof(r.sdErr));
+    }
     wifiDevAlive(i, d["rssi"] | 0);
   }
 }
@@ -1043,7 +1092,7 @@ static void handleCmd(uint32_t client, const char* text) {
     if (i >= 0) nodeSetAlexa(i, d["visible"] | true);
   } else if (!strcmp(cmd, "mqtt_dev")) {      // {"id", "visible"}: dispositivo pubblicato o no su MQTT
     int i = nodeFromJson(client, d);
-    if (i >= 0) nodeSetMqtt(i, d["visible"] | true);
+    if (i >= 0 && !nodeFromHa(i)) nodeSetMqtt(i, d["visible"] | true);
   } else if (!strcmp(cmd, "route")) {         // {"id", "via"}: strada del nodo (0 = automatica, -1 = diretta, id)
     int i = nodeFromJson(client, d);
     int via = d["via"] | 0;
@@ -1090,6 +1139,23 @@ static void handleCmd(uint32_t client, const char* text) {
   } else if (!strcmp(cmd, "ring")) {          // prova del campanello {"id"}
     int i = nodeFromJson(client, d);
     if (i >= 0) wifiDevRing(i);
+  } else if (!strcmp(cmd, "ha")) {            // {"on","host","port","token" (assente = resta)}
+    const char* err = nullptr;
+    if (haSet(d["on"] | false, d["host"] | "", d["port"] | 8123,
+              d["token"].is<const char*>() ? d["token"].as<const char*>() : nullptr, &err))
+      msgTo(client, false, "Home Assistant: impostazioni salvate");
+    else msgTo(client, true, err);
+  } else if (!strcmp(cmd, "ordine")) {        // {"disp":[id..],"stanze":[nome..]} (anche uno solo)
+    ordineSet(d["disp"], d["stanze"]);
+  } else if (!strcmp(cmd, "ha_elenco")) {
+    haElenco(client);
+  } else if (!strcmp(cmd, "ha_aggiungi")) {   // {"entity","name","room","to"}
+    String err;
+    if (haAggiungi(d["entity"] | "", d["name"] | "", d["room"] | "", d["to"] | 0, err)) msgTo(client, false, "Aggiunto");
+    else msgTo(client, true, err.c_str());
+  } else if (!strcmp(cmd, "ha_togli")) {      // {"entity"}
+    String err;
+    if (!haTogli(d["entity"] | "", err)) msgTo(client, true, err.c_str());
   } else if (!strcmp(cmd, "extcam_del")) {
     if (camextDel(d["id"] | 0)) msgTo(client, false, "Telecamera tolta");
     else msgTo(client, true, "Telecamera non trovata");

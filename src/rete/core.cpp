@@ -8,6 +8,7 @@
 #include "uart_link.h"
 #include "ota.h"
 #include "storico.h"
+#include "ha.h"
 
 #define TAG_SILENT        0     // comandi interni: esito segnalato solo se fallisce
 #define STRESS_TIMEOUT_MS 2000
@@ -199,7 +200,7 @@ static void sendPeerSync() {
 static bool sendCmd(int i, uint8_t code, uint8_t ch, uint8_t val, uint16_t tag) {
   if (nodeOnWifi(i)) {
     CmdPayload p = {code, ch, val};
-    if (!wifiDevSendCmd(nodes[i].id, tag, p)) {
+    if (!(nodeFromHa(i) ? haComando(i, tag, p) : wifiDevSendCmd(nodes[i].id, tag, p))) {
       UResult r = {nodes[i].id, tag, RES_NO_ACK, 0, 1, 0, 0};  // non collegato: come un nodo che non risponde
       onResult(r);
     }
@@ -1068,16 +1069,56 @@ void wifiDevAlive(int i, int8_t rssi) {
   uiNodeChanged(i);
 }
 
+void wifiDevTouch(int i) { touch(i, rt[i].rssi); }
+
+void wifiDevBinary(int i, bool active) {
+  touch(i, rt[i].rssi);
+  BinaryState s = {active, 0};
+  if (sensorState(i, (const uint8_t*)&s, sizeof(s))) uiNodeChanged(i);
+}
+
 void wifiDevResult(int i, uint16_t tag, uint8_t ackResult) {
   UResult r = {nodes[i].id, tag, RES_OK, ackResult, 1, rt[i].rssi, 0};
   onResult(r);
 }
 
-void wifiDevGone(int i) {
+void wifiDevNoAck(int i, uint16_t tag) {
+  UResult r = {nodes[i].id, tag, RES_NO_ACK, 0, 1, 0, 0};
+  onResult(r);
+}
+
+int nodeAddVirtual(uint8_t type, uint8_t channels, uint8_t caps, uint8_t opts, const char* name, const char* room) {
+  uint16_t id = freeId();
+  int i = -1;
+  for (int s = 0; s < MAX_PEERS; s++) if (!nodes[s].id) { i = s; break; }
+  if (i < 0 || !id) return -1;
+  memset(&nodes[i], 0, sizeof(Node));
+  memset(&rt[i], 0, sizeof(NodeRt));
+  nodes[i].id = id;
+  do {   // MAC "amministrato localmente" (02:48 = 'H'), diverso da quelli già nel registro: cartella dello storico
+    esp_fill_random(nodes[i].mac, 6);
+    nodes[i].mac[0] = 0x02;
+    nodes[i].mac[1] = 0x48;
+  } while (findByMac(nodes[i].mac) != i);
+  esp_fill_random(nodes[i].key, KEY_LEN);
+  nodes[i].type = type;
+  nodes[i].channels = channels;
+  nodes[i].caps = caps;
+  nodes[i].opts = opts;
+  nodes[i].confirmed = 1;
+  copyText(nodes[i].name, NAME_LEN, name);
+  copyText(nodes[i].room, ROOM_LEN, room);
+  saveNodes();
+  Serial.printf("[nodo %u %s] aggiunto (%s)\n", id, nodes[i].name, nodeTypeName(type));
+  uiNodeChanged(i);
+  return i;
+}
+
+void wifiDevGone(int i, bool evento) {
   if (!rt[i].online) return;
   rt[i].online = false;
-  rt[i].wentOffline = true;
-  storicoEvento(EV_OFFLINE, i);
+  rt[i].wentOffline = evento;
+  if (evento) storicoEvento(EV_OFFLINE, i);
   Serial.printf("[nodo %u %s] OFFLINE (WebSocket chiuso)\n", nodes[i].id, nodes[i].name);
   uiNodeChanged(i);
 }

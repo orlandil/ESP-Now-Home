@@ -629,6 +629,18 @@ tutti i mesi 2026-2027 dei 3 file.
   cartelle tolte quando restano vuote. Log: `/log.txt` e `/log-vecchio.txt` riscritti senza le righe dal limite in poi
   (le righe "+Ns" seguono la prima riga datata dopo di loro; quelle in fondo si tolgono); "tutto" li cancella. Gli
   eventi dell'ESP rete hanno il loro pulsante (vedi "Storico su microSD").
+- **Stato della microSD** (2026-12-09, chiesto dall'utente: come lo Storico dell'ESP rete): pagina della telecamera
+  → ⚙ → Generali → sezione "microSD" (tipo, % piena con barra, rossa dal 90 %, usati/liberi, giorni in archivio e da
+  quando, KB di log, la regola del 10 %) e "microSD piena al N %" nel riassunto di Generali. `/api/stato` → `sd` +
+  `tipo, giorni, dal, logKb, minLibero` (`sdInfoJson()` in foto.cpp, readdir della radice + stat dei log). **Anche
+  nelle info del dispositivo** (richiesta dell'utente: raggiungibile ovunque): lo stesso oggetto `sd` in ogni
+  `dev_hb` (60 s, il primo 3 s dopo il collegamento) → NodeRt sdStato/sdMb/sdUsataMb/sdGiorni/sdDal/sdLogKb/sdTipo/
+  sdErr → nodeJson `sd {ok, mb, usata, giorni, dal, logKb, tipo | errore}` → riga "microSD" in Modifica della pagina
+  (`sdTesto`) e nel dettaglio del pannello C++ (`Nodo.sd`). Provato con telecamera/ESP rete simulati (it/en) e sulla
+  Telecamera Sala attraverso l'ESP rete.
+- **Monitor seriale delle telecamere** (2026-12-09): dopo un caricamento via USB il terminale mostrava solo NUL anche
+  ricollegando il cavo, finché non si premeva RST (probabilmente DTR/RTS impostati all'apertura del monitor tengono la scheda in
+  reset; da confermare). `monitor_dtr = 0` / `monitor_rts = 0` negli ambienti camera, camera_s3, campanello, camera_test.
 - **Elenchi dell'archivio veloci** (2026-12-09, chiesto dall'utente): `openNextFile()` di Arduino apre ogni file
   (fopen + fstat) solo per elencarlo: ~7 ms a foto, i movimenti di un giorno con ~7000 foto chiedevano ~50 s e il
   server HTTP intanto non rispondeva (errori httpd_accept_conn). Ora `elenca()`/`contaFoto()` usano opendir/readdir
@@ -731,6 +743,59 @@ tutti i mesi 2026-2027 dei 3 file.
   `telegram_test`; evento `telegram` {on, hasToken, notif, bot, errore, chats[{id,nome}], link, inviati, ricevuti,
   persi} (anche nello snapshot). Pagina: Impostazioni → Collegamenti → Telegram (provata con l'ESP rete simulata,
   it/en, senza errori JS). Manuale cap. 15.
+
+### Dispositivi di Home Assistant in ESP-NOW Home (2026-12-09, chiesto dall'utente: il contrario di MQTT; provato dall'utente lo stesso giorno con 2 interruttori veri)
+- `src/rete/ha.*`, solo sull'ESP rete, **spento di serie**. Scelta dell'utente: l'**API WebSocket** di Home Assistant
+  (`ws://<host>:8123/api/websocket`, token a lunga durata), niente broker. Task "ha" (core 0, 8 KB) con socket lwIP
+  bloccante (SO_RCVTIMEO 100 ms), client RFC 6455 minimo, `auth` → `subscribe_entities` con `entity_ids` (solo quelle
+  scelte; eventi compressi a/c/r) → `call_service` (turn_on/turn_off/toggle del dominio dell'entità), `ping` di HA
+  ogni 30 s, 75 s di silenzio = ricollegamento, nuovo tentativo ogni 10 s, token rifiutato: 60 s. Code di copie in
+  PSRAM da/verso loop() come Telegram; JSON letto con un allocatore ArduinoJson in PSRAM. Host: IP, `.local`
+  (MDNS.queryHost) o nome DNS.
+- **Elenco delle entità** per la pagina: `get_states` (un messaggio grande, fino a 3 MB in PSRAM; funziona con l'HA
+  dell'utente) letto con un filtro ArduinoJson (entity_id, state, friendly_name, unità, device_class), tenute
+  solo quelle utilizzabili (max 2000, `Voce` in PSRAM), mandato solo al client che lo chiede (`ha_elenco`). La
+  risposta si riconosce dal prefisso `{"id":N,` prima di leggerla.
+- **Dispositivi = nodi del registro** con `caps = CAP_WIFI | CAP_HA` (0x10, protocol.h), MAC locale casuale 02:48:xx
+  (cartella dello storico), confermati subito (`nodeAddVirtual()` in core.cpp), opts OPT_NO_ALEXA | OPT_NO_MQTT (su
+  MQTT mai: pagina e pannello nascondono l'interruttore, mqtt_dev rifiutato; Alexa si può accendere). Così pagina,
+  pannello, automazioni per nome, storico e Telegram funzionano senza modifiche. Corrispondenze (NVS "ha" chiave
+  "ent", blob di `EntSalvata` {nodo, NodeType, MeasKind, unità, entity_id ≤ 79}, max 48) oltre a on/host/port/token
+  (il token non torna mai alla pagina: hasToken). switch/light/input_boolean/fan → NODE_RELAY a 1 canale (RelayState
+  con wifiDevState); binary_sensor motion/occupancy/presence/moving/vibration → NODE_PIR, gli altri → NODE_CONTACT
+  (`wifiDevBinary`); sensor di temperatura (°F convertiti)/umidità/pressione (hPa, mbar, kPa, Pa, inHg, mmHg)/
+  illuminance/carbon_dioxide → NODE_SENSORS con CHIP_HA ("Home Assistant"); più entità sensore possono stare nello
+  stesso nodo (`to`), una seconda temperatura diventa M_TEMP2.
+- core.cpp: sendCmd → `haComando()` per CAP_HA; CMD_GET/CMD_UNPAIR/non previsti con risposta locale da haPoll
+  (`rispostaLocale`, non rientrante dentro sendCmd); esito di call_service → wifiDevResult, 10 s senza risposta →
+  `wifiDevNoAck`, errore di HA → notify "X: Home Assistant dice ...". Online finché l'entità è disponibile (touch ogni
+  60 s); HA non raggiungibile → tutti i nodi HA offline con `wifiDevGone(i, false)` (nessun evento nello storico per
+  dispositivo) + un solo avviso. haPoll toglie le corrispondenze dei nodi non più nel registro (Rimuovi, ripristino).
+- WebSocket `ha {on, host, port, token?}`, `ha_elenco`, `ha_aggiungi {entity, name, room, to}`, `ha_togli {entity}`;
+  evento `ha` {on, host, port, hasToken, stato spento/collego/collegato/errore, errore, versione, entita, max} (anche
+  nello snapshot); JSON del nodo `ha: [entity_id]`, senza `powerOn`/`mqtt`.
+- Pagina: Impostazioni → Collegamenti → Home Assistant (modulo, entità in uso con Togli, finestra "Aggiungi da Home
+  Assistant" con ricerca, al massimo 60 righe mostrate, "Insieme a" per i sensori); card "Online · Home Assistant",
+  Modifica senza blackout/MQTT, info con le entità. Pannello C++: `Nodo.entitaHa`, dettaglio senza
+  accensione/MQTT, riga "Entità" (caricato il 2026-12-09). tools/screenshot.py lo simula (ha spento nello snapshot,
+  ha_elenco/ha_aggiungi/ha_togli).
+- Provato: pagina con l'ESP rete simulato (it/en, nessun errore); l'HA finto sul PC non era raggiungibile (ufw sul PC,
+  niente sudo); poi l'utente ha configurato il suo HA (2026.12.1) e aggiunto 2 interruttori: collegato, stati online.
+  Manuale cap. 15.
+
+### Ordine di stanze e dispositivi (2026-12-09, chiesto dall'utente: erano in ordine alfabetico, sembravano a caso)
+- `src/rete/ordine.*`: NVS "ordine": `disp` (id int16 in ordine: > 0 registro, < 0 telecamere di altri sistemi) e
+  `stanze` (nomi separati da "\n", max 32). WebSocket `ordine {disp?, stanze?}` (mandati separati: i comandi sono al
+  massimo 400 byte), evento `ordine` (anche nello snapshot). Non nell'elenco = dopo, in ordine alfabetico; "senza
+  stanza" ultima.
+- Pagina: pulsante ⇅ nel titolo di ogni stanza → `#ordDlg` con ▲ ▼ (dispositivi di quella stanza; "Ordine delle
+  stanze" passa alle stanze); ogni spostamento manda l'ordine di tutti i dispositivi (stanze nel loro ordine, questa
+  con quello nuovo). `cmpDisp` / `cmpStanze` in renderRooms. Pannello C++: `ordineDisp()` / `ordineStanza()` in
+  rete.cpp, usati da costruisciLista; si cambia anche dal pannello (`src/hmi/ordine.cpp`, Impostazioni → Schermo →
+  Riordina: stanze con ▲ ▼, tocco = i suoi dispositivi; stesso comando `ordine`, mostrato subito con `ordineLocale`;
+  le telecamere di altri sistemi, che il pannello non conosce, restano dopo il dispositivo che le precedeva). Pannelli ESPHome: slot scelti a
+  mano, invariati.
+- Provato con l'ESP rete simulato (it/en); caricato su ESP rete e pannello C++ il 2026-12-09.
 
 ### Quanti dispositivi (2026-12-02, richiesto dall'utente: il più possibile, per non toccare più il software)
 - **Per dispositivo** (2026-12-08, chiesto dall'utente: ogni integrazione configurata attivabile per dispositivo):
@@ -915,7 +980,7 @@ nodo motore passo-passo (Super Mini, primo caricamento via USB su /dev/ttyACM0, 
 separata), OTA a finestra verso i nodi, LED di stato, ventola, app sul telefono su iPhone, storico su microSD (grafici
 ed eventi riletti dal pannello C++), campanello (K2, ascolto, parla con l'AEC dal PC, chiamata presa da una sola
 postazione), pannello HMI C++ (dettaglio, abbinamento, impostazioni, grafici, eventi), meteo, calendari (i 3 calendari
-dell'utente), bot Telegram. Prove fatte: stress 10000 comandi in 70 s senza perdite (latenza media 6,6 ms); OTA radio
+dell'utente), bot Telegram, dispositivi di Home Assistant (2 interruttori). Prove fatte: stress 10000 comandi in 70 s senza perdite (latenza media 6,6 ms); OTA radio
 ~44 s, nodo C3 64 s (1 MB), ESP-01S 22 s (320 KB).
 Fatto ma non ancora provato con l'hardware vero: nodo sensori, PIR, nodo termostato, app sul telefono su Android,
 movimento della telecamera, MQTT con un Home Assistant vero (provato con un broker di prova e gli schemi di HA), rete a

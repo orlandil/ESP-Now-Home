@@ -61,6 +61,11 @@ void sistemaStato(lv_obj_t* c);         // stato dell'ESP rete e della microSD
 void sistemaApri();                     // all'apertura delle impostazioni
 void sistemaPoll(bool aperte);          // ogni giro di loop()
 
+// ---- ordine di stanze e dispositivi (ordine.cpp) ----
+void ordineApri();           // dalle impostazioni (gruppo Schermo)
+void ordinePoll();
+void impRiapri(int gruppo);  // torna alle impostazioni sul gruppo (ui.cpp)
+
 // ---- scheda di dettaglio di un dispositivo (dettaglio.cpp) ----
 void dettaglioApri(uint16_t id);
 void dettaglioChiudi();      // torna alla home se era aperta

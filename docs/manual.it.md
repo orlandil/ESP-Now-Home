@@ -20,7 +20,7 @@ Come montare, collegare e usare il sistema. Per i dettagli tecnici (protocolli, 
 12. [La pagina web e l'app sul telefono](#12-la-pagina-web-e-lapp-sul-telefono)
 13. [Il pannello HMI](#13-il-pannello-hmi)
 14. [Automazioni](#14-automazioni)
-15. [Alexa, MQTT e Telegram](#15-alexa-mqtt-e-telegram)
+15. [Alexa, MQTT, Telegram e Home Assistant](#15-alexa-mqtt-telegram-e-home-assistant)
 16. [Accesso da fuori casa](#16-accesso-da-fuori-casa)
 17. [Aggiornare il firmware senza cavo](#17-aggiornare-il-firmware-senza-cavo)
 18. [Sicurezza](#18-sicurezza)
@@ -589,6 +589,11 @@ due), luminosità, contrasto, colori, nitidezza, effetti, bilanciamento del bian
 mano) e alcune correzioni avanzate; con un'anteprima accanto. Quali ci sono dipende dal sensore (OV3660, OV2640...).
 Valgono subito e restano dopo un riavvio; **Valori predefiniti** torna a quelli del sensore.
 
+**Stato della microSD**, nelle informazioni della telecamera (pagina web: ⋯ → *Modifica*; pannello HMI: pressione
+lunga sulla telecamera) e nella pagina della telecamera (⚙ → **Generali** → *microSD*): tipo di scheda, quanto è piena
+(barra e %), spazio usato e libero, quanti giorni di foto ci sono nell'archivio e da quando, dimensione del log. Sotto
+il 10 % libero la telecamera cancella da sola i giorni più vecchi (lì la barra diventa rossa). La telecamera lo manda all'ESP rete ogni minuto.
+
 **Cancellare le registrazioni** (pagina della telecamera → ⚙ → **Generali** → *Cancella i dati*), come nei browser:
 scegli il **periodo** (*ultima ora*, *oggi*, *ultima settimana*, *tutto*) e cosa cancellare (**foto e raffiche del
 movimento**, **log della telecamera**), poi **Cancella** e un secondo tocco per confermare. I file si tolgono dalla
@@ -663,6 +668,10 @@ telecamere). Un nodo con più relè o sensori vale uno.
 ## 12. La pagina web e l'app sul telefono
 
 - Indirizzo: **`http://esp-now-home.local`** oppure l'IP dell'ESP rete. Si entra con il PIN; il browser lo ricorda.
+- **Ordine**: il pulsante **⇅** accanto al nome di una stanza sposta i suoi dispositivi con ▲ ▼; da lì **Ordine delle
+  stanze** sposta le stanze. L'ordine lo tiene l'ESP rete, quindi il pannello HMI con il suo firmware mostra lo
+  stesso, e dal pannello si cambia in *Impostazioni → Schermo → Riordina* (frecce = stanze, tocco su una stanza = i
+  suoi dispositivi); quello che non hai ordinato resta in ordine alfabetico, in fondo ("Senza stanza" sempre ultima).
 - In alto, il **tempo**: adesso e i prossimi 3 giorni (massima, minima, probabilità di pioggia dal 30 %). Le previsioni
   vengono da [Open-Meteo](https://open-meteo.com) (gratis, senza account), scaricate dall'ESP rete ogni ora per la
   posizione scelta in *Impostazioni → Generali → Casa*: senza posizione la striscia non compare. Dalla console:
@@ -693,7 +702,7 @@ telecamere). Un nodo con più relè o sensori vale uno.
   browser, gli eventi si possono cancellare: scegli *Ultima ora*, *Oggi*, *Ultima settimana* o *Da sempre*,
   **Cancella** e un secondo tocco per confermare. Si cancellano solo gli eventi; le misure restano.
 - **</>** in alto: le automazioni. **⚙** : impostazioni, in quattro gruppi: **Generali** (lingua, tema,
-  casa, PIN, esci), **Rete** (WiFi), **Collegamenti** (Alexa, MQTT, Telegram, calendari, telecamere di altri
+  casa, PIN, esci), **Rete** (WiFi), **Collegamenti** (Alexa, MQTT, Telegram, Home Assistant, calendari, telecamere di altri
   sistemi), **Sistema** (ventola, storico,
   aggiornamento del firmware). Per cambiare WiFi: *Rete → Cambia rete*.
   Con le impostazioni aperte i dati (temperatura, ventola, segnale, ora...) si aggiornano ogni 5 secondi.
@@ -869,7 +878,7 @@ if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
 L'elenco completo è nell'**aiuto** dell'editor. Un errore mostra la riga; se un'automazione blocca la scheda per
 tre volte di fila, le automazioni si disattivano da sole (avviso sulla pagina) finché non le correggi.
 
-## 15. Alexa, MQTT e Telegram
+## 15. Alexa, MQTT, Telegram e Home Assistant
 
 ### Alexa
 
@@ -940,6 +949,34 @@ Comandi nella chat (il nome può essere anche solo una parte, per esempio `cucin
 
 Una notifica parte entro ~2 s. Senza internet la casa funziona lo stesso; le notifiche di quel momento vanno perse.
 
+### I dispositivi di Home Assistant in ESP-NOW Home
+
+Il contrario di MQTT: luci, interruttori e sensori che stanno già in Home Assistant (Zigbee, Tuya, Shelly…)
+compaiono sulla pagina, sui pannelli, nelle automazioni, nello storico e nei comandi di Telegram come i dispositivi
+ESP-NOW. Facoltativo e **spento di serie**. Niente broker: l'ESP rete si collega all'API WebSocket di Home Assistant
+(`ws://<indirizzo>:8123/api/websocket`) e segue solo le entità scelte.
+1. In Home Assistant: il tuo **profilo → Sicurezza → Token di accesso a lunga durata → Crea token**, e copialo (Home
+   Assistant lo mostra una volta sola).
+2. **Impostazioni → Collegamenti → Home Assistant**: spunta **Usa i dispositivi di Home Assistant**, scrivi
+   **Indirizzo** (`homeassistant.local` o l'IP) e **Porta** (8123), incolla il **token** → **Salva**. La riga
+   **Stato** dice **collegato** con la versione di Home Assistant, oppure perché no.
+3. **Aggiungi da Home Assistant**: l'elenco delle entità utilizzabili, con la ricerca. Scegline una, dalle un nome e
+   una stanza → **Aggiungi**. Un sensore può unirsi a un dispositivo sensori di Home Assistant già aggiunto
+   (**Dispositivo → Insieme a …**): così temperatura e umidità della stessa stanza fanno una sola card.
+
+| Entità di Home Assistant | Diventa |
+|---|---|
+| `switch`, `light`, `input_boolean`, `fan` | relè a un canale (accendi, spegni, commuta) |
+| `binary_sensor` movimento / occupazione / presenza / in movimento / vibrazione | sensore di movimento |
+| gli altri `binary_sensor` (porta, finestra, garage…) | contatto porta/finestra (on = aperto) |
+| `sensor` di temperatura (°C o °F), umidità, pressione, luce (lx), CO2 | dispositivo sensori (una seconda temperatura diventa la "sonda") |
+
+Al massimo 48 entità. **Togli** nell'elenco smette di usare un'entità (il dispositivo se ne va con la sua ultima
+entità); **Rimuovi** in **Modifica** toglie tutto il dispositivo. Questi dispositivi non vanno mai su MQTT (sarebbero
+doppi in Home Assistant) e su Alexa solo se spunti **Visibile su Alexa**. Se Home Assistant è spento o non risponde
+risultano offline (un solo avviso, non un evento per dispositivo) e tornano da soli; i dispositivi ESP-NOW non ne
+risentono. WebSocket semplice senza TLS, dentro la rete di casa.
+
 ## 16. Accesso da fuori casa
 
 Nessuna porta aperta sul router: si usa una **VPN**. La strada consigliata è **Tailscale** installato su un
@@ -985,6 +1022,7 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 | Aggiornamento del firmware (OTA) | richiede il PIN; l'ESP rete rifiuta un firmware del tipo sbagliato e ne controlla l'MD5 prima di attivarlo |
 | MQTT | spento di serie; la password del broker resta nell'ESP rete e non viene mai rimandata alla pagina |
 | Telegram | spento di serie; il token del bot resta nell'ESP rete e non viene mai rimandato alla pagina; ricevono le notifiche e danno comandi solo le chat collegate nella finestra di 5 minuti di **Collega una chat**. I messaggi passano dai server di Telegram |
+| Dispositivi di Home Assistant | spento di serie; il token di accesso resta nell'ESP rete e non viene mai rimandato alla pagina. Dà pieno accesso a Home Assistant: l'ESP rete lo usa solo per leggere le entità scelte e accenderle e spegnerle. Se perdi l'ESP rete, revocalo in Home Assistant |
 | Da fuori casa | nessuna porta aperta sul router: solo attraverso una VPN (Tailscale, capitolo 16), che è cifrata |
 
 **Limiti noti**

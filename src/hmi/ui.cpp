@@ -322,13 +322,18 @@ static void aggiornaTessera(Tessera& t) {
 }
 
 static void costruisciLista() {
-  // elenco ordinato per stanza e nome; i relè a più canali hanno una scheda per canale
+  // elenco per stanza, nell'ordine scelto sulla pagina (il resto in ordine alfabetico; "senza stanza" in fondo);
+  // i relè a più canali hanno una scheda per canale
   std::vector<const Nodo*> v;
   for (auto& n : nodi()) v.push_back(&n);
   std::sort(v.begin(), v.end(), [](const Nodo* a, const Nodo* b) {
     if (a->stanza.empty() != b->stanza.empty()) return b->stanza.empty();
-    if (a->stanza != b->stanza) return a->stanza < b->stanza;
-    return a->nome < b->nome;
+    if (a->stanza != b->stanza) {
+      int oa = ordineStanza(a->stanza), ob = ordineStanza(b->stanza);
+      return oa != ob ? oa < ob : a->stanza < b->stanza;
+    }
+    int oa = ordineDisp(a->id), ob = ordineDisp(b->id);
+    return oa != ob ? oa < ob : a->nome < b->nome;
   });
   std::string f;
   for (auto n : v) f += std::to_string(n->id) + "|" + n->nome + "|" + n->stanza + "|" + std::to_string(n->tipo) + "|" + std::to_string(n->canali) + "\n";
@@ -1024,6 +1029,11 @@ static void apriImp(lv_event_t*) {
   iRiapri = -1;
 }
 
+void impRiapri(int gruppo) {
+  iRiapri = gruppo;
+  apriImp(nullptr);
+}
+
 lv_obj_t* sezione(lv_obj_t* p, const char* titolo) {
   lv_obj_t* s = scheda(p);
   lv_obj_set_size(s, lv_pct(100), LV_SIZE_CONTENT);
@@ -1110,6 +1120,11 @@ static void creaImp() {
   s = sezione(iGr[G_SCHERMO], "Schermata di riposo");
   iInt = menu(s, "Temperatura di casa", "Nessuno");
   iEst = menu(s, "Temperatura esterna", "Nessuno");
+  s = sezione(iGr[G_SCHERMO], "Ordine di stanze e dispositivi");
+  lv_obj_t* no = etichetta(s, "Lo stesso ordine della pagina: vale per tutti.", 16, C_TENUE);
+  lv_obj_set_width(no, lv_pct(100));
+  lv_label_set_long_mode(no, LV_LABEL_LONG_WRAP);
+  bottone(s, "Riordina", [](lv_event_t*) { tastieraFine(nullptr); ordineApri(); });
 
   // Generali
   sistemaCasa(iGr[G_GENERALI]);
@@ -1369,6 +1384,7 @@ void uiPoll() {
   abbinaPoll();
   storicoPoll();
   sistemaPoll(lv_screen_active() == scrImp);
+  ordinePoll();
   if (avviso && avvisoFino && (int32_t)(millis() - avvisoFino) > 0) { lv_obj_add_flag(avviso, LV_OBJ_FLAG_HIDDEN); avvisoFino = 0; }
   pollFoto();
   pollWifi();

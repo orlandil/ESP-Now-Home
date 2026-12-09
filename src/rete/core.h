@@ -67,6 +67,11 @@ struct NodeRt {
   uint16_t   via;        // rete a maglia: id del ripetitore da cui passa adesso (0 = diretto; dalla radio, U_LINK)
   uint16_t   fw;         // FW_VERSION dall'heartbeat o dall'HELLO (0 = non ancora visto da questo avvio)
   uint16_t   linkOk, linkTot;   // messaggi arrivati / da arrivare nei due versi (gli ultimi ~64)
+  // telecamere: microSD dal dev_hb (sdStato 0 = non nota, 1 = pronta, 2 = non pronta con sdErr)
+  uint8_t    sdStato;
+  uint32_t   sdMb, sdUsataMb, sdDal, sdLogKb;   // sdDal = primo giorno dell'archivio AAAAMMGG (0 = vuoto)
+  uint16_t   sdGiorni;
+  char       sdTipo[12], sdErr[40];
 };
 
 struct Candidate { uint8_t mac[6]; HelloPayload hello; int8_t rssi; int known; /* indice nel registro o -1 */
@@ -87,6 +92,7 @@ const char* nodeStatus(int i);          // "online", "offline", "attesa", "mai"
 float nodeMeasure(int i, uint8_t kind);
 inline bool nodeOnBattery(int i) { return nodes[i].caps & CAP_BATTERY; }
 inline bool nodeOnWifi(int i) { return nodes[i].caps & CAP_WIFI; }
+inline bool nodeFromHa(int i) { return nodes[i].caps & CAP_HA; }   // entità di Home Assistant (ha.h)
 
 // Comandi (false + messaggio sulla seriale/interfaccia se non partono)
 bool nodeSet(int i, uint8_t ch, bool on);
@@ -157,8 +163,14 @@ void wifiDevSensors(int i, const SensorsState& s);   // NODE_SENSORS via WiFi
 void wifiDevMotion(int i, int motion);  // telecamera: 1 movimento, 0 fermo, -1 rilevamento spento
 bool wifiDevRing(int i);                // campanello (telecamera con pulsante): false se ignorato (troppo vicino al precedente)
 void wifiDevAlive(int i, int8_t rssi);
+void wifiDevTouch(int i);               // segno di vita, senza mandare il dispositivo all'interfaccia
+void wifiDevBinary(int i, bool active); // PIR (movimento) / contatto (aperto) via WiFi
 void wifiDevResult(int i, uint16_t tag, uint8_t ackResult);
-void wifiDevGone(int i);
+void wifiDevNoAck(int i, uint16_t tag); // comando senza risposta (come un nodo radio che non risponde)
+void wifiDevGone(int i, bool evento = true);   // offline; evento = false: niente evento nello storico
+// Dispositivo senza abbinamento (entità di Home Assistant): posto nel registro, id, MAC locale casuale.
+// Indice nel registro, -1 = registro pieno
+int  nodeAddVirtual(uint8_t type, uint8_t channels, uint8_t caps, uint8_t opts, const char* name, const char* room);
 // Implementate in web.cpp:
 bool wifiDevSendCmd(uint16_t id, uint16_t tag, const CmdPayload& c);  // false = dispositivo non collegato
 void wifiDevPaired(const uint8_t mac[6], uint16_t id);

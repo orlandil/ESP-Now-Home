@@ -24,7 +24,7 @@ brackets: with the page in English you will see the text in brackets.
 12. [The web page and the phone app](#12-the-web-page-and-the-phone-app)
 13. [The HMI panel](#13-the-hmi-panel)
 14. [Automations](#14-automations)
-15. [Alexa, MQTT and Telegram](#15-alexa-mqtt-and-telegram)
+15. [Alexa, MQTT, Telegram and Home Assistant](#15-alexa-mqtt-telegram-and-home-assistant)
 16. [Access from outside the home](#16-access-from-outside-the-home)
 17. [Updating the firmware over the air](#17-updating-the-firmware-over-the-air)
 18. [Security](#18-security)
@@ -597,6 +597,11 @@ both), brightness, contrast, colours, sharpness, effects, white balance, exposur
 few advanced corrections, with a preview next to them. Which ones are there depends on the sensor (OV3660, OV2640...).
 They apply at once and survive a restart; **Default values** goes back to the sensor's own.
 
+**microSD status**, in the camera's information (web page: ⋯ → *Modifica*; HMI panel: long press on the camera) and
+on the camera page (⚙ → **General** → *microSD*): card type, how full it is (bar and %), used and
+free space, how many days of photos are in the archive and since when, size of the log. When less than 10 % is
+free the camera deletes the oldest days by itself (the bar turns red there). The camera sends it to the ESP rete every minute.
+
 **Deleting recordings** (camera page → ⚙ → **General** → *Delete data*), as in web browsers: choose the **time range**
 (*last hour*, *today*, *last week*, *all time*) and what to delete (**photos and motion bursts**, **camera log**), then
 **Delete** and tap again to confirm. Files are removed from the camera's microSD and cannot be recovered; with many
@@ -672,6 +677,11 @@ relays or sensors counts as one.
 
 - Address: **`http://esp-now-home.local`** or the IP of the ESP rete. You log in with the PIN; the browser
   remembers it.
+- **Order**: the **⇅** button next to a room's name moves its devices with ▲ ▼; from there, **Ordine delle stanze**
+  (order of the rooms) moves the rooms. The ESP rete keeps the order, so the HMI panel with its own firmware shows
+  the same one, and on the panel you change it in *Impostazioni → Schermo → Riordina* (arrows = rooms, tap a room =
+  its devices); what you have not ordered stays in alphabetical order, at the end ("Senza stanza", no room, always
+  last).
 - At the top, the **weather**: now and the next 3 days (high, low, chance of rain from 30 %). The forecast comes
   from [Open-Meteo](https://open-meteo.com) (free, no account), downloaded by the ESP rete every hour for the location
   chosen in *Settings → General → Home*: without a location the strip does not show. From the console: `meteo`
@@ -702,7 +712,7 @@ relays or sensors counts as one.
   week) or *Da sempre* (all time), **Cancella** (delete) and tap again to confirm. Only events are deleted; the
   measurements stay.
 - **</>** at the top: the automations. **⚙**: settings, in four groups: **Generali** (General: language, theme,
-  home, PIN, log out), **Rete** (Network: WiFi), **Collegamenti** (Connections: Alexa, MQTT, Telegram, calendars,
+  home, PIN, log out), **Rete** (Network: WiFi), **Collegamenti** (Connections: Alexa, MQTT, Telegram, Home Assistant, calendars,
   cameras of other systems),
   **Sistema** (System: fan, history, firmware update). To change WiFi: *Rete → Cambia rete* (Network → Change network).
   While the settings are open, their data (temperature, fan, signal, time...) is refreshed every 5 seconds.
@@ -878,7 +888,7 @@ if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
 The full list is in the editor's **aiuto** (help). An error shows the line; if an automation crashes the board three
 times in a row, the automations disable themselves (warning on the page) until you fix them.
 
-## 15. Alexa, MQTT and Telegram
+## 15. Alexa, MQTT, Telegram and Home Assistant
 
 ### Alexa
 
@@ -950,6 +960,35 @@ Commands in the chat (the name can be just a part of it, e.g. `kitchen`):
 
 A notification leaves within ~2 s. Without internet the home keeps working; the notifications of that time are lost.
 
+### Home Assistant devices in ESP-NOW Home
+
+The opposite of MQTT: lights, switches and sensors that already live in Home Assistant (Zigbee, Tuya, Shelly…)
+appear on the page, on the panels, in the automations, in the history and in the Telegram commands like the ESP-NOW
+devices. Optional and **off by default**. No broker: the ESP rete connects to Home Assistant's WebSocket API
+(`ws://<address>:8123/api/websocket`) and follows only the entities you chose.
+1. In Home Assistant: your **profile → Security → Long-lived access tokens → Create token**, and copy it (Home
+   Assistant shows it only once).
+2. **Impostazioni → Collegamenti → Home Assistant**: tick **Usa i dispositivi di Home Assistant** (use the Home
+   Assistant devices), write **Indirizzo** (address: `homeassistant.local` or the IP) and **Porta** (port, 8123),
+   paste the **token** → **Salva** (save). The **Stato** (status) line says **collegato** (connected) with the Home
+   Assistant version, or why it is not.
+3. **Aggiungi da Home Assistant** (add from Home Assistant): the list of usable entities, with a search box. Choose
+   one, give it a name and a room → **Aggiungi** (add). A sensor can join an existing Home Assistant sensor device
+   (**Dispositivo → Insieme a …**), so temperature and humidity of the same room make one card.
+
+| Home Assistant entity | Becomes |
+|---|---|
+| `switch`, `light`, `input_boolean`, `fan` | relay with one channel (on, off, toggle) |
+| `binary_sensor` motion / occupancy / presence / moving / vibration | motion sensor |
+| other `binary_sensor` (door, window, garage…) | door contact (on = open) |
+| `sensor` temperature (°C or °F), humidity, pressure, light (lx), CO2 | sensors device (a second temperature becomes the "probe") |
+
+At most 48 entities. **Togli** (remove) in the list stops using an entity (the device goes away with its last
+entity); **Rimuovi** (remove) in **Modifica** removes the whole device. These devices never go on MQTT (they would be
+doubled in Home Assistant) and not on Alexa unless you tick **Visibile su Alexa**. If Home Assistant is off or
+unreachable they show as offline (one notice, not one event per device) and come back by themselves; the ESP-NOW
+devices are not affected. Plain WebSocket without TLS, inside the home network.
+
 ## 16. Access from outside the home
 
 No port open on the router: a **VPN** is used. The recommended way is **Tailscale** installed on an always-on
@@ -995,6 +1034,7 @@ The system works only inside the home: there is no cloud and no account, and not
 | Alexa | off by default; when it is on, it answers only the Echo devices linked during the 5-minute **Collega un Echo** window (the others get an error) |
 | MQTT | off by default; the broker's password stays in the ESP rete and is never sent back to the page |
 | Telegram | off by default; the bot token stays in the ESP rete and is never sent back to the page; only the chats linked during the 5-minute **Collega una chat** window receive notifications and can give commands. Messages go through Telegram's servers |
+| Home Assistant devices | off by default; the access token stays in the ESP rete and is never sent back to the page. It gives full access to Home Assistant: the ESP rete uses it only to read the chosen entities and switch them on and off. Revoke it in Home Assistant if the ESP rete is lost |
 | Firmware update (OTA) | requires the PIN; the ESP rete refuses a firmware of the wrong kind and checks its MD5 before activating it |
 | From outside the home | no port open on the router: only through a VPN (Tailscale, chapter 16), which is encrypted |
 

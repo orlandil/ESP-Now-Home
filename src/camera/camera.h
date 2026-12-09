@@ -119,6 +119,7 @@ bool sdPronta();
 const char* sdErrore();            // perché la microSD non è pronta ("" se lo è)
 uint64_t sdTotale();
 uint64_t sdUsata();
+void sdInfoJson(JsonObject o);     // per /api/stato: tipo, giorni in archivio, dal, log (KB)
 void archivioBegin();              // task delle foto periodiche
 uint32_t fotoSalvate();            // dall'avvio
 String ultimaFoto();               // percorso dell'ultima foto salvata

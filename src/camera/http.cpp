@@ -203,6 +203,7 @@ static String statoJson() {
   sd["totale"] = (uint32_t)(sdTotale() >> 20);
   sd["usata"] = (uint32_t)(sdUsata() >> 20);
   if (!sdPronta()) sd["errore"] = sdErrore();
+  sdInfoJson(sd);
   cancellaJson(d["cancella"].to<JsonObject>());
   d["salvate"] = fotoSalvate();
   d["ultima"] = ultimaFoto();

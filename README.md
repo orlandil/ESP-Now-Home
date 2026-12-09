@@ -39,6 +39,9 @@ different trade-off: a small, self-contained system where **the hub is itself an
   Node-RED or openHAB, with their names and rooms.
 - **Telegram bot** (optional): doorbell with the photo, warnings and low battery on the phone even away from home,
   and commands such as `/accendi kitchen` or `/foto`, without opening ports or a VPN.
+- **Home Assistant devices** (optional): lights, switches and sensors already in Home Assistant (Zigbee, Tuya,
+  Shelly…) show up on the page and the panels and can be used in the automations, through Home Assistant's WebSocket
+  API (no broker).
 
 If you already run Home Assistant you can keep it: the system does not need it, but with MQTT the devices appear in
 it by themselves ([manual, chapter 15](docs/manual.md#mqtt-home-assistant-node-red-openhab)), and it does not get in the way
@@ -87,6 +90,7 @@ controls to the web page, the panel and Alexa.
 | ESP rete ⇄ web page and HMI | **WiFi**, HTTP + **WebSocket** with JSON messages (same messages for page and panel), PIN access | Instant updates on every open screen, no app to install |
 | ESP rete ⇄ Alexa | **WiFi**, the ESP rete presents itself as a Philips Hue bridge (SSDP + HTTP) | Voice control without skills or the manufacturer's cloud; only authorised Echo devices |
 | ESP rete ⇄ MQTT broker (optional) | **WiFi**, MQTT 3.1.1 over TCP: JSON states, simple commands, Home Assistant discovery | Home Assistant, Node-RED, openHAB… see and control the devices; off by default |
+| ESP rete ⇄ Home Assistant (optional) | **WiFi**, Home Assistant's WebSocket API with a long-lived token: only the chosen entities, `call_service` for the commands | Devices of other brands already in Home Assistant used like the ESP-NOW ones; off by default |
 | ESP rete ⇄ Telegram (optional) | **Internet**, HTTPS to the Telegram Bot API (the ESP rete calls out, nothing comes in) | Notifications and simple commands on the phone, also away from home; off by default |
 | ESP rete ⇄ cameras | **WiFi**, WebSocket for pairing and motion, HTTP for snapshots, live view (MJPEG) and archive | Images are too heavy for ESP-NOW |
 | Away from home | **Tailscale** (VPN) with Home Assistant as subnet router | No port open on the router: the ESPs stay invisible from the internet |

@@ -95,6 +95,12 @@ label.chk input{width:20px;height:20px;padding:0;accent-color:var(--accent)}butt
   <p class="muted">Le modifiche valgono subito. <a href="/wifi" style="color:var(--accent)">Cambia WiFi</a></p><p class="muted" id="apInfo"></p>
 </section>
 <section class="sect">
+  <h4>microSD</h4>
+  <p id="sdRiga" style="margin:4px 2px"></p>
+  <div class="meter" id="sdBar"><i id="sdLiv"></i></div>
+  <p class="muted" id="sdDett"></p>
+</section>
+<section class="sect">
   <h4>Cancella i dati</h4>
   <div class="grid"><label>Periodo<select id="dPer"><option value="ora">ultima ora</option><option value="oggi">oggi</option><option value="settimana">ultima settimana</option><option value="tutto">tutto</option></select></label></div>
   <label class="chk"><input type="checkbox" id="dFoto" checked>Foto e raffiche del movimento</label>
@@ -149,7 +155,12 @@ const EN={"Telecamera":"Camera","Foto":"Photo","● Movimento":"● Motion","Dir
 "Watched area: tap the squares to leave them out or put them back (for example a window with trees or a curtain).","Tutta":"All",
 "Diretta non disponibile (forse la sta già guardando qualcun altro)":"Live view not available (maybe someone else is already watching)",
 "ora non ancora sincronizzata":"time not synchronised yet","microSD assente":"no microSD",
-"nessuna scheda (o non risponde)":"no card (or not answering)","non formattata FAT32":"not formatted as FAT32",
+"nessuna scheda (o non risponde)":"no card (or not answering)",
+"Non pronta: {0}":"Not ready: {0}","{0} · piena al {1} % ({2} di {3}, liberi {4})":"{0} · {1} % full ({2} of {3}, {4} free)",
+"archivio: {0} giorni, dal {1}":"archive: {0} days, since {1}","archivio: 1 giorno, dal {1}":"archive: 1 day, since {1}",
+"archivio vuoto":"archive empty","log {0} KB":"log {0} KB",
+"sotto il {0} % libero si cancellano i giorni più vecchi":"below {0} % free the oldest days are deleted",
+"microSD piena al {0} %":"microSD {0} % full","senza microSD":"no microSD","non formattata FAT32":"not formatted as FAT32",
 "non scrive (rovinata o protetta)":"cannot write (damaged or protected)","errori di scrittura":"write errors",
 "non montata":"not mounted","non ancora controllata":"not checked yet","CAMERA NON AVVIATA · ":"CAMERA NOT STARTED · ",
 "PSRAM assente: massimo 640×480 · ":"no PSRAM: 640×480 at most · ","{0} foto salvate dall'avvio":"{0} photos saved since start-up",
@@ -237,11 +248,28 @@ function stato(){
       if(![...el.options].some(o=>o.value==s.cfg[k])) el.add(new Option(String(s.cfg[k]),s.cfg[k]));
       el.value=s.cfg[k];
     }
-    dMostra(s.cancella); ultimo=s; renderSum();
+    sdStato(s.sd); dMostra(s.cancella); ultimo=s; renderSum();
   }).catch(e=>{ $("#stato").textContent=T(e.message=="401"?"Chiave mancante o errata: apri la pagina con ?k=<chiave>":"Telecamera non raggiungibile"); });
 }
 for(const [id,k] of [["#cInt","intervallo"],["#cGio","giorni"],["#cRis","risoluzione"],["#cQua","qualita"]])
   $(id).onchange=()=>api(`/api/config?${k}=${$(id).value}`).then(stato);
+
+// ---- stato della microSD (come Impostazioni → Sistema → Storico dell'ESP rete) ----
+const fmtMb=mb=>mb>=1024?`${(mb/1024).toFixed(1).replace(".",LANG==="en"?".":",")} GB`:`${mb} MB`;
+function sdPct(sd){ return sd&&sd.ok&&sd.totale?Math.round(sd.usata*100/sd.totale):null; }
+function sdStato(sd){
+  const p=sdPct(sd);
+  $("#sdBar").style.display=p==null?"none":"";
+  if(p==null){ $("#sdRiga").textContent=sd&&sd.errore?T("Non pronta: {0}",T(sd.errore)):T("microSD assente"); $("#sdDett").textContent=""; return; }
+  $("#sdLiv").style.width=p+"%"; $("#sdLiv").style.background=p>=100-(sd.minLibero||10)?"#d9534f":"";
+  $("#sdRiga").textContent=T("{0} · piena al {1} % ({2} di {3}, liberi {4})",sd.tipo||"microSD",p,fmtMb(sd.usata),fmtMb(sd.totale),fmtMb(sd.totale-sd.usata));
+  const d=[];
+  if(sd.giorni)d.push(T(sd.giorni>1?"archivio: {0} giorni, dal {1}":"archivio: 1 giorno, dal {1}",sd.giorni,fmtDay(sd.dal)));
+  else d.push(T("archivio vuoto"));
+  if(sd.logKb!=null)d.push(T("log {0} KB",sd.logKb));
+  d.push(T("sotto il {0} % libero si cancellano i giorni più vecchi",sd.minLibero||10));
+  $("#sdDett").textContent=d.join(" · ");
+}
 
 // ---- cancellazione (come nei browser: ultima ora, oggi, ultima settimana, tutto) ----
 let dConf=0,dSegui=false;
@@ -389,7 +417,7 @@ function renderSum(){
   const s=ultimo; if(!s)return;
   const put=(g,...t)=>$(`[data-sum=${g}]`).textContent=t.filter(Boolean).join(" · ");
   const txt=id=>{ const o=$(id).selectedOptions[0]; return o?o.text:""; };
-  put("gen",LANG==="en"?"English":"Italiano",s.cfg.intervallo?T("una foto ogni {0}",txt("#cInt")):T("nessuna foto salvata in automatico"),txt("#cRis"));
+  put("gen",LANG==="en"?"English":"Italiano",s.cfg.intervallo?T("una foto ogni {0}",txt("#cInt")):T("nessuna foto salvata in automatico"),txt("#cRis"),sdPct(s.sd)!=null?T("microSD piena al {0} %",sdPct(s.sd)):T("senza microSD"));
   const r=s.reg||{},n=Object.values(r).filter(v=>Array.isArray(v)&&v[3]).length;
   put("reg",r.ribaltata&&T("ribaltata"),r.specchiata&&T("specchiata"),!r.ribaltata&&!r.specchiata&&T("orientamento normale"),
     n?T(n>1?"{0} regolazioni cambiate":"1 regolazione cambiata",n):T("valori del sensore"));

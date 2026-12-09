@@ -24,6 +24,8 @@
 #include "telegram.h"
 #include "tls_turno.h"
 #include "camext.h"
+#include "ha.h"
+#include "ordine.h"
 
 // L'interprete delle automazioni della pagina (PicoC) è ricorsivo: lo stack di loop() passa da 8 a 32 KB
 SET_LOOP_TASK_STACK_SIZE(32 * 1024);
@@ -52,10 +54,12 @@ void setup() {
   casaBegin();
   meteoBegin();
   camextBegin();
+  ordineBegin();
   storicoBegin();  // l'evento "avvio" aspetta l'ora; la scheda la monta il suo task
   webBegin();   // prima: accende il WiFi, che serve anche come fonte di entropia per le chiavi
   coreBegin();
   mqttBegin();
+  haBegin();         // dopo coreBegin (registro) e webBegin (WiFi)
   telegramBegin();   // dopo webBegin: serve il MAC del WiFi; si collega quando c'è il WiFi
   scriptBegin();    // dopo webBegin (LittleFS)
   calBegin();       // dopo webBegin (LittleFS)
@@ -74,6 +78,7 @@ void loop() {
   alexaPoll();
   mqttPoll();
   telegramPoll();
+  haPoll();
   fanPoll();
   storicoPoll();
   ledPoll();

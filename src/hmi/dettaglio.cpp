@@ -372,7 +372,7 @@ static void taraturaClic(lv_event_t*) { chiediPin("PIN per la taratura del motor
 // ============================================================
 static std::string firmaDi(const Nodo& n) {
   std::string f = std::to_string(n.id) + "|" + std::to_string(n.tipo) + "|" + std::to_string(n.canali) + "|" +
-                  std::to_string(n.haAlexa && alexaAttiva) + std::to_string(mqttAttivo) + "|" + std::to_string(n.haRele) + "|" + std::to_string(n.haTermo) + "|";
+                  std::to_string(n.haAlexa && alexaAttiva) + std::to_string(mqttAttivo) + "|" + std::to_string(n.haRele) + "|" + std::to_string(n.haTermo) + "|" + n.entitaHa + "|";
   for (auto& m : n.misure) f += m.chiave + ",";
   if (n.haTermo)  // il menu dei sensori dipende dai nodi con la temperatura
     for (auto& x : nodi()) if (!isnan(x.temp) || x.misure.size()) f += std::to_string(x.id) + x.nome + ",";
@@ -488,14 +488,14 @@ static void impostazioni(const Nodo& n) {
   lv_obj_set_style_pad_row(s, 4, 0);
   voce(s, "Nome", n.nome.c_str(), nomeClic);
   voce(s, "Stanza", n.stanza.empty() ? "--" : n.stanza.c_str(), stanzaClic);
-  if (n.tipo == NODE_RELAY) {
+  if (n.tipo == NODE_RELAY && n.entitaHa.empty()) {   // Home Assistant: non c'è
     etichetta(s, "Dopo un'interruzione di corrente", 16, C_TENUE);
     static const char* const NOMI[] = {"Com'era", "Spento", "Acceso"};
     scelta(s, NOMI, 3, wPw, pwClic, 48);
   }
   // integrazioni accese sull'ESP rete: il dispositivo ci compare o no
   if (n.haAlexa && alexaAttiva) wAlexa = interruttore(s, "Visibile su Alexa", alexaClic);
-  if (mqttAttivo) wMqtt = interruttore(s, "Visibile su MQTT", mqttClic);
+  if (mqttAttivo && n.entitaHa.empty()) wMqtt = interruttore(s, "Visibile su MQTT", mqttClic);
   if (n.haTermo) {
     sorgenti.clear();
     std::string opz = "Nessuno";
@@ -540,9 +540,12 @@ static void aggiornaInfo(const Nodo& n) {
   kv(wInfo, "Tipo", tipoNome(n));
   String st = n.online ? "Online" : "Offline";
   if (n.rssi) st += " (" + String(n.rssi) + " dBm)";
-  if (n.wifi) st += n.ip.empty() ? " \xC2\xB7 WiFi" : " \xC2\xB7 WiFi " + String(n.ip.c_str());
+  if (!n.entitaHa.empty()) st += " \xC2\xB7 Home Assistant";
+  else if (n.wifi) st += n.ip.empty() ? " \xC2\xB7 WiFi" : " \xC2\xB7 WiFi " + String(n.ip.c_str());
   kv(wInfo, "Stato", st);
+  if (!n.entitaHa.empty()) kv(wInfo, "Entit\xC3\xA0", n.entitaHa.c_str());
   if (!n.sensori.empty()) kv(wInfo, "Sensori", n.sensori.c_str());
+  if (!n.sd.empty()) kv(wInfo, "microSD", n.sd.c_str());
   if (n.batt) {
     char b[32];
     snprintf(b, sizeof(b), "%.2f V%s", n.batt / 1000.0f, n.battBassa ? " (scarica)" : "");

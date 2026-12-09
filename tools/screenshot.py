@@ -19,7 +19,8 @@ nodes = [
   dict(id=5, name="Finestra cucina", room="Cucina", type="contatto", typeId=4, channels=1, status="online", rssi=-66, ago=210, active=False, since=5400, battery=True, batt=3810, lowBatt=False),
   dict(id=6, name="Porta ingresso", room="Ingresso", type="contatto", typeId=4, channels=1, status="online", rssi=-55, ago=30, active=True, since=42, battery=True, batt=3700, lowBatt=False),
   dict(id=7, name="Movimento corridoio", room="Ingresso", type="PIR", typeId=3, channels=1, status="online", rssi=-63, ago=15, active=True, since=4),
-  dict(id=8, name="Telecamera ingresso", room="Ingresso", type="telecamera", typeId=5, channels=0, status="online", rssi=-50, ago=20, wifi=True, ip="192.168.1.51", camKey="0123456789abcdef0123456789abcdef", active=False, since=600),
+  dict(id=8, name="Telecamera ingresso", room="Ingresso", type="telecamera", typeId=5, channels=0, status="online", rssi=-50, ago=20, wifi=True, ip="192.168.1.51", camKey="0123456789abcdef0123456789abcdef", active=False, since=600,
+       sd=dict(ok=True, mb=30436, usata=884, giorni=5, dal=20261205, logKb=99, tipo="SDHC/SDXC")),
   dict(id=9, name="Meteo giardino", room="Esterno", type="sensori", typeId=6, channels=1, status="online", rssi=-74, ago=160, temp=7.8, hum=81,
        meas=dict(temp=7.8, hum=81, press=1015.9, lux=1240, temp2=11.6), sensors=["SHT4x", "BMP280", "BH1750", "DS18B20"], battery=True, batt=3350, lowBatt=True),
   dict(id=10, name="Luci giardino", room="Esterno", type="rele", typeId=1, channels=1, status="online", rssi=-70, ago=25, on=[False], powerOn="spento", alexa=True),
@@ -52,11 +53,18 @@ snapshot = dict(evt="snapshot", nodes=nodes, info=True,
   script=dict(attivo=True, salvato=True),
   alexa=dict(on=True, echos=["192.168.1.60"]),
   telegram=dict(on=True, hasToken=True, notif=31, bot="casa_esempio_bot", errore="", chats=[dict(id=123456789, nome="Mario")], link=0, inviati=42, ricevuti=7, persi=0),
+  ha=dict(on=False, host="homeassistant.local", port=8123, hasToken=False, stato="spento", entita=0, max=48),
   extcams=[dict(id=1, name="Telecamera giardino", room="Esterno", foto="http://192.168.1.52:8081/", live="http://192.168.1.52:8080/")],
   fan=dict(temp=48.3, on=False, mode="auto", onC=55, offC=47, pin=21),
   sd=dict(ok=True, tipo="SDHC/SDXC", schedaMb=31914, mb=31880, liberiMb=31402, dal="2026-06-02", dalMese="2026-05", scritte=148230, persi=0,
           copiaScript=dt.datetime.fromtimestamp(NOW - 86400 * 2).strftime("%Y-%m-%d 18:42:05"),
           cancella=dict(attiva=False, righe=0, fatte=0)))
+# entità di un Home Assistant finto (Impostazioni -> Collegamenti -> Home Assistant -> Aggiungi)
+ha_voci = [dict(e="light.portico", n="Luce portico", s="off", t="rele"), dict(e="switch.presa_tv", n="Presa TV", s="on", t="rele"),
+           dict(e="binary_sensor.porta_garage", n="Porta garage", s="off", t="contatto"),
+           dict(e="binary_sensor.movimento_scale", n="Movimento scale", s="off", t="pir"),
+           dict(e="sensor.camera_temperatura", n="Camera temperatura", s="19.6", u="°C", t="sensori", k="temp"),
+           dict(e="sensor.camera_umidita", n="Camera umidità", s="52", u="%", t="sensori", k="hum")]
 pair_open = dict(evt="pair", pair=dict(open=True, left=47, found=[
   dict(n=0, mac="24:6F:28:1A:20:A4", type="sensori", channels=1, rssi=-57),
   dict(n=1, mac="24:6F:28:1A:21:C9", type="rele", channels=4, rssi=-64, via="Luci cucina")]))
@@ -202,6 +210,36 @@ def ws_handler(ws):
         elif c.get("cmd") == "storico_cancella":   # eventi dello storico: finta cancellazione, esito con l'evento "sd"
             canc = snapshot["sd"]["cancella"]; canc.update(righe=3, fatte=canc["fatte"] + 1)
             ws.send(json.dumps(dict(evt="sd", sd=snapshot["sd"])))
+        elif c.get("cmd") == "ordine":   # ordine di stanze e dispositivi
+            o = snapshot.setdefault("ordine", dict(disp=[], stanze=[]))
+            for k in ("disp", "stanze"):
+                if k in c: o[k] = c[k]
+            ws.send(json.dumps(dict(evt="ordine", ordine=o)))
+        elif c.get("cmd") == "ha":       # Home Assistant: con il token si "collega" subito
+            h = snapshot["ha"]; h.update(on=c["on"], host=c["host"], port=c["port"], hasToken=h["hasToken"] or bool(c.get("token")))
+            h.update(stato="collegato" if h["on"] and h["hasToken"] else "spento", versione="2026.12.1")
+            ws.send(json.dumps(dict(evt="ha", ha=h)))
+        elif c.get("cmd") == "ha_elenco":
+            ws.send(json.dumps(dict(evt="ha_elenco", ok=True, voci=ha_voci)))
+        elif c.get("cmd") == "ha_aggiungi":
+            v = next(x for x in ha_voci if x["e"] == c["entity"])
+            if c.get("to"):
+                n = next(x for x in nodes if x["id"] == c["to"]); n["ha"].append(v["e"]); n["meas"][v["k"]] = float(v["s"])
+            else:
+                tid = dict(rele=1, pir=3, contatto=4, sensori=6)[v["t"]]
+                n = dict(id=max(x["id"] for x in nodes) + 1, name=c["name"] or v["n"], room=c["room"], type=dict(rele="rele", pir="PIR", contatto="contatto", sensori="sensori")[v["t"]],
+                         typeId=tid, channels=1 if tid == 1 else 0, status="online", ago=1, wifi=True, ha=[v["e"]], mac="02:48:00:00:00:%02X" % len(nodes))
+                if tid == 1: n.update(on=[v["s"] == "on"], alexa=False)
+                elif tid == 6: n.update(meas={v["k"]: float(v["s"])}, sensors=["Home Assistant"])
+                else: n.update(active=v["s"] == "on", since=60)
+                nodes.append(n)
+            snapshot["ha"]["entita"] += 1
+            ws.send(json.dumps(dict(evt="node", node=n))); ws.send(json.dumps(dict(evt="msg", error=False, text="Aggiunto")))
+            ws.send(json.dumps(dict(evt="ha", ha=snapshot["ha"])))
+        elif c.get("cmd") == "ha_togli":
+            n = next(x for x in nodes if c["entity"] in x.get("ha", [])); n["ha"].remove(c["entity"])
+            if n["ha"]: ws.send(json.dumps(dict(evt="node", node=n)))
+            else: nodes.remove(n); ws.send(json.dumps(dict(evt="removed", id=n["id"])))
         elif c.get("cmd") in ("telegram", "telegram_link", "telegram_link_stop", "telegram_forget"):   # bot Telegram
             t = snapshot["telegram"]
             if c["cmd"] == "telegram": t.update(on=c["on"], notif=c.get("notif", t["notif"]), hasToken=t["hasToken"] or bool(c.get("token")))

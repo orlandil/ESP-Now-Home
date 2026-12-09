@@ -104,6 +104,10 @@ main{padding:0 16px 32px;max-width:960px;margin:0 auto}
 
 /* ---- stanze e dispositivi ---- */
 h2{font-size:15px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:20px 4px 8px}
+h2.room{display:flex;align-items:center;gap:6px}
+.ordbtn{border:0;background:none;color:var(--muted);font:inherit;font-size:16px;line-height:1;padding:4px 8px;border-radius:8px;cursor:pointer;opacity:.7}
+.ordbtn:hover{opacity:1;background:var(--card)}
+#ordList .item button{min-width:44px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
 /* schede più larghe quando c'è spazio (con 160 px restavano strette e lasciavano un vuoto prima della colonna) */
 @media (min-width:1180px){.grid{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}}
@@ -133,7 +137,13 @@ h2{font-size:15px;font-weight:600;color:var(--muted);text-transform:uppercase;le
 .motor{margin-top:auto;display:flex;flex-direction:column;gap:8px}
 .mtop{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .mstate{font-size:13px;color:var(--muted)}
-.mslider{width:100%;accent-color:var(--accent);margin:0}
+.mslider{-webkit-appearance:none;appearance:none;width:100%;height:24px;margin:0;background:none;cursor:pointer;--p:0}
+/* disegnato a mano: il pallino arriva ai bordi e il riempimento finisce al suo centro (0 % e 100 % come si vedono) */
+.mslider::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accent) calc(11px + (100% - 22px) * var(--p)),var(--line) 0)}
+.mslider::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accent) calc(11px + (100% - 22px) * var(--p)),var(--line) 0)}
+.mslider::-webkit-slider-thumb{-webkit-appearance:none;box-sizing:border-box;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:var(--accent);border:3px solid var(--card);box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.mslider::-moz-range-thumb{box-sizing:border-box;width:22px;height:22px;border-radius:50%;background:var(--accent);border:3px solid var(--card);box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.mslider:disabled{cursor:default;opacity:.5}
 .mbtns{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .mbtns .btn{padding:8px 0}
 .mstate.hot{color:var(--accent);font-weight:600}
@@ -416,6 +426,34 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
   <button class="btn primary" type="submit">Salva</button>
   <button class="btn danger" type="button" id="extDel">Togli telecamera</button>
 </form></dialog>
+
+<!-- Entità di Home Assistant (ha.h): aggiungi -->
+<dialog id="haDlg"><div class="dlg">
+  <h3><span>Aggiungi da Home Assistant</span> <button type="button" data-close aria-label="Chiudi">×</button></h3>
+  <div id="haPick" class="dlg" style="padding:0">
+    <input id="haCerca" type="search" autocomplete="off" placeholder="Cerca (nome o entità)">
+    <p class="muted" id="haPickInfo"></p>
+    <div class="list" id="haVoci"></div>
+  </div>
+  <form id="haAddForm" class="dlg hidden" style="padding:0">
+    <p id="haScelta"></p>
+    <label id="haToWrap">Dispositivo <select id="haTo"></select></label>
+    <div id="haNuovo" class="dlg" style="padding:0">
+      <label>Nome <input id="haName" maxlength="23"></label>
+      <label>Stanza <input id="haRoom" maxlength="15" list="roomList" placeholder="es. Sala"></label>
+    </div>
+    <div class="row"><button class="btn" type="button" id="haIndietro">‹ Indietro</button>
+      <button class="btn primary" type="submit">Aggiungi</button></div>
+  </form>
+</div></dialog>
+
+<!-- Ordine di stanze e dispositivi (ordine.h) -->
+<dialog id="ordDlg"><div class="dlg">
+  <h3><span id="ordTitle">Ordine</span> <button type="button" data-close aria-label="Chiudi">×</button></h3>
+  <p class="muted" id="ordInfo"></p>
+  <div class="list" id="ordList"></div>
+  <button class="btn" type="button" id="ordAltro">Ordine delle stanze</button>
+</div></dialog>
 
 <!-- Calendario per gli HMI (calendario.h): aggiungi / modifica -->
 <dialog id="calDlg"><form class="dlg" id="calForm">
@@ -715,6 +753,27 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     </div>
   </section>
   <section class="sect">
+    <h4>Home Assistant</h4>
+    <form id="haForm" class="dlg" style="padding:0">
+      <label class="check"><input type="checkbox" id="haOn"> Usa i dispositivi di Home Assistant (luci, interruttori, sensori)</label>
+      <div id="haBody" class="dlg" style="padding:0">
+        <dl class="kv" id="haInfo"></dl>
+        <div class="row">
+          <label>Indirizzo <input id="haHost" autocomplete="off" placeholder="homeassistant.local"></label>
+          <label>Porta <input id="haPort" type="number" inputmode="numeric" min="1" max="65535"></label>
+        </div>
+        <label>Token di accesso <input id="haToken" type="password" autocomplete="off" placeholder="eyJ…"></label>
+        <p class="muted">In Home Assistant: il tuo profilo → Sicurezza → Token di accesso a lunga durata → Crea token. Resta solo nell'ESP rete.</p>
+      </div>
+      <button class="btn" type="submit">Salva</button>
+    </form>
+    <div id="haEnt" class="dlg" style="padding:0">
+      <p class="muted" id="haEntInfo"></p>
+      <div class="list" id="haList"></div>
+      <button class="btn" type="button" id="haAdd">Aggiungi da Home Assistant</button>
+    </div>
+  </section>
+  <section class="sect">
     <h4>Telecamere di altri sistemi</h4>
     <p class="muted">Anteprima e diretta di telecamere già in rete (per esempio ESPHome con esp32_camera_web_server). Le legge il browser, solo con la pagina aperta.</p>
     <div class="list" id="extList"></div>
@@ -787,6 +846,32 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 // espressioni regolari; un messaggio che non riconosce (es. un avviso() scritto dall'utente) resta com'è.
 let LANG = localStorage.getItem("lang") || (/^it\b/i.test(navigator.language || "it") ? "it" : "en");
 const EN = {
+  "Ordine delle stanze": "Order of the rooms", "Ordine in {0}": "Order in {0}", "Cambia l'ordine": "Change the order",
+  "Con ▲ ▼ sposti i dispositivi: lo stesso ordine vale per la pagina e per i pannelli.": "Move the devices with ▲ ▼: the same order applies to the page and the panels.",
+  "Con ▲ ▼ sposti le stanze: lo stesso ordine vale per la pagina e per i pannelli.": "Move the rooms with ▲ ▼: the same order applies to the page and the panels.",
+  "Ordine dei dispositivi": "Order of the devices", "Su": "Up", "Giù": "Down",
+  "Usa i dispositivi di Home Assistant (luci, interruttori, sensori)": "Use Home Assistant devices (lights, switches, sensors)",
+  "Indirizzo": "Address", "Token di accesso": "Access token",
+  "In Home Assistant: il tuo profilo → Sicurezza → Token di accesso a lunga durata → Crea token. Resta solo nell'ESP rete.":
+    "In Home Assistant: your profile → Security → Long-lived access tokens → Create token. It stays only in the ESP rete.",
+  "Aggiungi da Home Assistant": "Add from Home Assistant", "Cerca (nome o entità)": "Search (name or entity)",
+  "‹ Indietro": "‹ Back", "Dispositivo": "Device", "Nuovo dispositivo": "New device",
+  "Carico le entità di Home Assistant…": "Loading the Home Assistant entities…",
+  "{0} entità utilizzabili": "{0} usable entities", "{0} entità utilizzabili, ne mostro {1}: scrivi per cercare": "{0} usable entities, showing {1}: type to search",
+  "Nessuna entità trovata": "No entity found", "Elenco non disponibile: {0}": "List not available: {0}",
+  "Entità in uso ({0} di {1}):": "Entities in use ({0} of {1}):", "Nessuna entità aggiunta.": "No entity added.",
+  "Interruttore": "Switch", "Movimento": "Motion", "Contatto": "Contact", "Sensore": "Sensor",
+  "Insieme a {0}": "Together with {0}", "Home Assistant collegato": "Home Assistant connected",
+  "Home Assistant non collegato": "Home Assistant not connected", "Online · Home Assistant": "Online · Home Assistant", "mi collego…": "connecting…", "versione {0}": "version {0}",
+  "spento": "off", "collegato": "connected",
+  "indirizzo di Home Assistant non trovato": "Home Assistant address not found", "memoria esaurita": "out of memory",
+  "Home Assistant non raggiungibile": "Home Assistant unreachable",
+  "Home Assistant ha rifiutato il collegamento (indirizzo o porta giusti?)": "Home Assistant refused the connection (right address and port?)",
+  "nessuna risposta da Home Assistant": "no answer from Home Assistant", "token rifiutato da Home Assistant": "token refused by Home Assistant",
+  "nessuna risposta all'accesso": "no answer to the login", "Home Assistant non risponde": "Home Assistant does not answer",
+  "chiuso da Home Assistant": "closed by Home Assistant", "errore di ricezione": "receive error", "frame non valido": "invalid frame",
+  "messaggio troppo grande": "message too big", "invio non riuscito": "send failed", "collegamento interrotto": "connection lost",
+  "nessuna risposta": "no answer", "coda piena": "queue full", "risposta non valida": "invalid answer", "rifiutato": "refused",
   // intestazione, accesso, finestre
   "Casa": "Home", "App sul telefono": "Phone app",
   "rete “{0}” (si accende se manca il WiFi)": "network “{0}” (turns on when the WiFi is missing)", "password": "password",
@@ -924,7 +1009,12 @@ const EN = {
   // modifica
   "Tipo": "Type", "Stato": "Status", "Posizione": "Position", "{0} % (passo {1} di {2})": "{0} % (step {1} of {2})",
   " · verso invertito": " · direction reversed", "chiuso": "closed", "aperto": "open", "premuto": "pressed", "libero": "free",
-  " (non in uso)": " (not in use)", "Picco di rumore": "Noise peak", "Batteria": "Battery", " (scarica)": " (low)",
+  " (non in uso)": " (not in use)", "Picco di rumore": "Noise peak",
+  "Non pronta: {0}": "Not ready: {0}", "{0} · piena al {1} % ({2} di {3}, liberi {4})": "{0} · {1} % full ({2} of {3}, {4} free)",
+  "archivio: {0} giorni, dal {1}": "archive: {0} days, since {1}", "archivio: 1 giorno, dal {1}": "archive: 1 day, since {1}",
+  "archivio vuoto": "archive empty", "log {0} KB": "log {0} KB", "nessuna scheda (o non risponde)": "no card (or not answering)",
+  "non formattata FAT32": "not formatted as FAT32", "non montata": "not mounted", "non scrive (rovinata o protetta)":
+  "cannot write (damaged or write-protected)", "errori di scrittura": "write errors", "non ancora controllata": "not checked yet", "Batteria": "Battery", " (scarica)": " (low)",
   // WiFi, casa, ventola, Alexa
   "non configurata": "not set up", "collegato ({0})": "connected ({0})", "non collegato": "not connected", "Indirizzo": "Address",
   "MAC radio": "Radio MAC", "Accesa da": "Up for", "{0} g ": "{0} d ", "ultimo riavvio": "last restart", "Configurazione": "Setup",
@@ -995,6 +1085,17 @@ function T(s, ...a) {
 }
 // Messaggi dell'ESP rete (web.cpp, core.cpp, ota.cpp, auto_*.cpp, alexa.cpp, platform_enh.c)
 const SRV = [
+  [/^Home Assistant: impostazioni salvate$/, "Home Assistant: settings saved"],
+  [/^Scrivi l'indirizzo di Home Assistant$/, "Write the Home Assistant address"],
+  [/^Manca il token di accesso$/, "The access token is missing"],
+  [/^Aggiunto$/, "Added"], [/^Entità non valida$/, "Invalid entity"], [/^Entità già aggiunta$/, "Entity already added"],
+  [/^Troppe entità di Home Assistant \(massimo (\d+)\)$/, "Too many Home Assistant entities (at most $1)"],
+  [/^Entità non trovata: aggiorna l'elenco$/, "Entity not found: reload the list"], [/^Entità non trovata$/, "Entity not found"],
+  [/^Dispositivo non valido$/, "Invalid device"], [/^(.*) ha già questa misura$/, "$1 already has this measurement"],
+  [/^Home Assistant collegato$/, "Home Assistant connected"],
+  [/^Home Assistant scollegato: (.*)$/, (_, p) => "Home Assistant disconnected: " + T(p)],
+  [/^(.*): Home Assistant dice "(.*)"$/, '$1: Home Assistant says "$2"'],
+  [/^iscrizione rifiutata: (.*)$/, "subscription refused: $1"],
   [/^Calendario salvato$/, "Calendar saved"],
   [/^Calendario tolto$/, "Calendar removed"],
   [/^Comando troppo lungo$/, "Command too long"],
@@ -1169,7 +1270,7 @@ function tr(s) {
   return s;
 }
 // testi fissi dell'HTML: si ricorda l'originale italiano di ogni testo e attributo, così si torna indietro
-const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#banners,#meteo,#agenda,#meseGriglia,#meseEventi,#meseLeg,#toasts,#pairBody,#casaProv,#charts,#evList,#sdInfo,#extList,#calList,#setTitle,[data-sum]";
+const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#banners,#meteo,#agenda,#meseGriglia,#meseEventi,#meseLeg,#toasts,#pairBody,#casaProv,#charts,#evList,#sdInfo,#extList,#calList,#ordList,#ordTitle,#ordInfo,#haList,#haVoci,#haScelta,#haPickInfo,#haEntInfo,#haInfo,#setTitle,[data-sum]";
 function translateStatic() {
   document.documentElement.lang = LANG;
   document.title = T("Casa");
@@ -1189,7 +1290,7 @@ function translateStatic() {
   });
 }
 
-const S = { nodes: new Map(), pair: {open:false,left:0,found:[]}, wifi: {}, ota: {}, casa: {}, meteo: {}, fan: {}, mqtt: {}, telegram: {}, ext: [], cal: {}, script: {}, alexa: {}, sd: {}, defaultPin: false, connected: false, authed: false };
+const S = { nodes: new Map(), pair: {open:false,left:0,found:[]}, wifi: {}, ota: {}, casa: {}, meteo: {}, fan: {}, mqtt: {}, telegram: {}, ha: {}, ordine: {}, ext: [], cal: {}, script: {}, alexa: {}, sd: {}, defaultPin: false, connected: false, authed: false };
 let ws, pairTimer, pairDeadline = 0, editId = 0, acceptN = -1, otaXhr = null;
 const pending = new Map();   // "id/ch" -> timeout
 
@@ -1268,7 +1369,7 @@ const handlers = {
   snapshot(m) {
     S.nodes.clear();
     m.nodes.forEach(n => { n._t = Date.now(); S.nodes.set(n.id, n); });
-    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.meteo = m.meteo || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.mqtt = m.mqtt || {}; S.telegram = m.telegram || {}; S.ext = m.extcams || []; S.cal = m.calendario || {}; S.sd = m.sd || {}; S.info = !!m.info;
+    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.meteo = m.meteo || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.mqtt = m.mqtt || {}; S.telegram = m.telegram || {}; S.ha = m.ha || {}; S.ordine = m.ordine || {}; S.ext = m.extcams || []; S.cal = m.calendario || {}; S.sd = m.sd || {}; S.info = !!m.info;
     pairDeadline = Date.now() + S.pair.left * 1000;
     renderAll();
     // primo avvio senza WiFi: impostazioni subito aperte
@@ -1283,11 +1384,13 @@ const handlers = {
     if (tp && n.thermo?.set === tp.v) { clearTimeout(tp.timer); thSetPend.delete(n.id); }
     renderRooms();
     if (editId === n.id && $("#editDlg").open) fillEditInfo(n);
+    if (n.ha) renderHa();
   },
   removed(m) {
     S.nodes.delete(m.id);
     if (editId === m.id) $("#editDlg").close();
     renderRooms();
+    renderHa();
   },
   pair(m) {
     S.pair = m.pair;
@@ -1304,6 +1407,9 @@ const handlers = {
   extcams(m) { S.ext = m.extcams || []; renderRooms(); renderExt(); },
   calendario(m) { S.cal = m.calendario || {}; renderCal(); renderSum(); calInvia(); renderAgenda(); if ($("#meseDlg").open) renderMese(); },
   mqtt(m) { S.mqtt = m.mqtt || {}; renderMqtt(); },
+  ha(m) { S.ha = m.ha || {}; renderHa(); renderSum(); },
+  ordine(m) { S.ordine = m.ordine || {}; renderRooms(); if ($("#ordDlg").open) renderOrd(); },
+  ha_elenco(m) { haElencoArrivato(m); },
   telegram(m) { S.telegram = m.telegram || {}; tgDeadline = Date.now() + (S.telegram.link || 0) * 1000; renderTg(); renderSum(); },
   alexa(m) { S.alexa = m.alexa || {}; alexaDeadline = Date.now() + (S.alexa.link || 0) * 1000; renderAlexa(); },
   script(m) { S.script = m.script || {}; renderBanners(); if ($("#autoDlg").open) autoShowState(); },
@@ -1465,7 +1571,8 @@ function signal(rssi) {
 
 function statusText(n) {
   switch (n.status) {
-    case "online": return [T(n.battery ? "A batteria · {0}" : n.wifi ? "Online · WiFi {0}" : "Online · {0}", signal(n.rssi)), false];
+    case "online": if (n.ha) return [T("Online · Home Assistant"), false];
+      return [T(n.battery ? "A batteria · {0}" : n.wifi ? "Online · WiFi {0}" : "Online · {0}", signal(n.rssi)), false];
     case "offline": return [T("Non raggiungibile"), true];
     case "attesa": return [T("In attesa di conferma…"), false];
     default: return [T("Non ancora sentito"), true];
@@ -1484,7 +1591,7 @@ function renderRooms() {
     if (!rooms.has(r)) rooms.set(r, []);
     rooms.get(r).push({...c, id: -c.id, ext: true});
   }
-  const names = [...rooms.keys()].sort((a, b) => (a === "") - (b === "") || a.localeCompare(b, "it"));
+  const names = [...rooms.keys()].sort(cmpStanze);
   $("#roomList").innerHTML = names.filter(Boolean).map(r => `<option value="${esc(r)}">`).join("");
 
   if (!S.nodes.size && !S.ext.length) {
@@ -1495,14 +1602,68 @@ function renderRooms() {
   // le foto già caricate si riusano: ridisegnare la pagina non deve chiederne di nuove alle telecamere
   const oldImg = new Map([...document.querySelectorAll("img[data-cam]")].map(i => [i.dataset.cam + " " + i.dataset.u, i]));
   $("#rooms").innerHTML = names.map(r => {
-    const list = rooms.get(r).sort((a, b) => a.name.localeCompare(b.name, "it"));
-    return `<h2>${esc(r || T("Senza stanza"))}</h2><div class="grid">${list.map(n => n.ext ? extCard(n) : card(n)).join("")}</div>`;
+    const list = rooms.get(r).sort(cmpDisp);
+    return `<h2 class="room"><span>${esc(r || T("Senza stanza"))}</span><button class="ordbtn" type="button" data-act="ordina" data-room="${esc(r)}" title="${T("Cambia l'ordine")}" aria-label="${T("Cambia l'ordine")}">⇅</button></h2><div class="grid">${list.map(n => n.ext ? extCard(n) : card(n)).join("")}</div>`;
   }).join("");
   document.querySelectorAll("img[data-cam]").forEach(i => {
     const o = oldImg.get(i.dataset.cam + " " + i.dataset.u);
     if (o) i.replaceWith(o); else i.src = camUrl(camNode(+i.dataset.cam), "/foto.jpg", Date.now());
   });
 }
+
+// ---------------- Ordine scelto dall'utente (ordine.h) ----------------
+// quello che non è nell'elenco va in fondo, in ordine alfabetico; "Senza stanza" sempre ultima
+function posIn(list, v) { const i = (list || []).indexOf(v); return i < 0 ? 1e9 : i; }
+function cmpDisp(a, b) { return posIn(S.ordine.disp, a.id) - posIn(S.ordine.disp, b.id) || a.name.localeCompare(b.name, "it"); }
+function cmpStanze(a, b) { return (a === "") - (b === "") || posIn(S.ordine.stanze, a) - posIn(S.ordine.stanze, b) || a.localeCompare(b, "it"); }
+function tuttiDisp() {   // dispositivi e telecamere di altri sistemi, come sulla pagina
+  return [...S.nodes.values()].map(n => ({id: n.id, name: n.name, room: n.room || ""}))
+    .concat(S.ext.map(c => ({id: -c.id, name: c.name, room: c.room || ""})));
+}
+let ordRoom = null;   // stanza di cui si ordinano i dispositivi; null = ordine delle stanze
+function openOrd(room) { ordRoom = room; renderOrd(); $("#ordDlg").showModal(); }
+function renderOrd() {
+  const stanze = ordRoom === null;
+  $("#ordTitle").textContent = stanze ? T("Ordine delle stanze") : T("Ordine in {0}", ordRoom || T("Senza stanza"));
+  $("#ordInfo").textContent = T(stanze ? "Con ▲ ▼ sposti le stanze: lo stesso ordine vale per la pagina e per i pannelli."
+                                       : "Con ▲ ▼ sposti i dispositivi: lo stesso ordine vale per la pagina e per i pannelli.");
+  $("#ordAltro").textContent = T(stanze ? "Ordine dei dispositivi" : "Ordine delle stanze");
+  const voci = ordVoci();
+  $("#ordList").innerHTML = voci.map((v, i) => `<div class="item"><span class="grow">${esc(v.nome)}</span>
+    <button class="btn" type="button" data-su="${i}" ${i ? "" : "disabled"} aria-label="${T("Su")}">▲</button>
+    <button class="btn" type="button" data-giu="${i}" ${i < voci.length - 1 ? "" : "disabled"} aria-label="${T("Giù")}">▼</button></div>`).join("");
+}
+let ordUltima = null;   // ultima stanza aperta, per tornarci dall'ordine delle stanze
+function ordVoci() {
+  if (ordRoom === null) {
+    const r = [...new Set(tuttiDisp().map(d => d.room))].filter(Boolean).sort(cmpStanze);
+    return r.map(x => ({key: x, nome: x}));
+  }
+  return tuttiDisp().filter(d => d.room === ordRoom).sort(cmpDisp).map(d => ({key: d.id, nome: d.name}));
+}
+$("#ordList").addEventListener("click", e => {
+  const b = e.target.closest("[data-su],[data-giu]");
+  if (!b) return;
+  const voci = ordVoci().map(v => v.key);
+  const i = +(b.dataset.su ?? b.dataset.giu), j = b.dataset.su != null ? i - 1 : i + 1;
+  if (j < 0 || j >= voci.length) return;
+  [voci[i], voci[j]] = [voci[j], voci[i]];
+  if (ordRoom === null) {
+    S.ordine = {...S.ordine, stanze: voci};
+    send({cmd: "ordine", stanze: voci});
+  } else {   // ordine di tutti: le stanze nel loro ordine, questa con il nuovo
+    const stanze = [...new Set(tuttiDisp().map(d => d.room))].sort(cmpStanze);
+    const tutti = stanze.flatMap(r => r === ordRoom ? voci : tuttiDisp().filter(d => d.room === r).sort(cmpDisp).map(d => d.id));
+    S.ordine = {...S.ordine, disp: tutti};
+    send({cmd: "ordine", disp: tutti});
+  }
+  renderOrd(); renderRooms();
+});
+$("#ordAltro").onclick = () => {
+  if (ordRoom !== null) { ordUltima = ordRoom; ordRoom = null; }
+  else { ordRoom = ordUltima ?? ""; }
+  renderOrd();
+};
 
 function extCard(n) {
   const bad = extBad.has(n.id);
@@ -1544,7 +1705,7 @@ function card(n) {
       const dis = usable ? "" : "disabled";
       body = `${note}<div class="motor">
         <div class="mtop"><span class="big">${n.pos}<small>%</small></span><span class="mstate">${st}</span></div>
-        <input type="range" class="mslider" min="0" max="100" step="1" value="${n.moving ? n.target : n.pos}" data-id="${n.id}" aria-label="${T("Posizione di {0}", esc(n.name))}" ${dis}>
+        <input type="range" class="mslider" min="0" max="100" step="1" value="${n.moving ? n.target : n.pos}" style="--p:${(n.moving ? n.target : n.pos) / 100}" data-id="${n.id}" aria-label="${T("Posizione di {0}", esc(n.name))}" ${dis}>
         <div class="mbtns">
           <button class="btn" data-act="mmove" data-id="${n.id}" data-pct="0" ${dis} aria-label="${T("Chiudi")}">▼</button>
           <button class="btn" data-act="mstop" data-id="${n.id}" ${dis} aria-label="${T("Ferma")}">■</button>
@@ -1750,9 +1911,9 @@ function openEdit(id) {
   $("#editTitle").textContent = n.name;
   $("#editName").value = n.name;
   $("#editRoom").value = n.room;
-  $("#editPowerWrap").classList.toggle("hidden", n.typeId !== 1);
+  $("#editPowerWrap").classList.toggle("hidden", n.typeId !== 1 || !!n.ha);
   $("#editAlexaWrap").classList.toggle("hidden", ![1, 7, 8].includes(n.typeId) || !S.alexa.on);
-  $("#editMqttWrap").classList.toggle("hidden", !S.mqtt?.on);
+  $("#editMqttWrap").classList.toggle("hidden", !S.mqtt?.on || !!n.ha);   // Home Assistant: su MQTT mai
   // rete a maglia: strada (solo nodi radio) e ripetitore (solo nodi a corrente con il firmware nuovo)
   const mesh = n.mesh;
   $("#editRouteWrap").classList.toggle("hidden", !mesh);
@@ -1793,6 +1954,16 @@ function openEdit(id) {
   $("#removeBtn").textContent = T("Rimuovi dispositivo");
   $("#editDlg").showModal();
 }
+// microSD di una telecamera (dal suo heartbeat): tipo, quanto è piena, archivio, log
+function sdTesto(sd) {
+  if (!sd.ok) return esc(T("Non pronta: {0}", T(sd.errore || "non montata")));
+  const mb = v => v >= 1024 ? (v / 1024).toFixed(1).replace(".", LANG === "en" ? "." : ",") + " GB" : v + " MB";
+  const p = sd.mb ? Math.round(sd.usata * 100 / sd.mb) : 0, d = String(sd.dal || "");
+  return esc(T("{0} · piena al {1} % ({2} di {3}, liberi {4})", sd.tipo || "microSD", p, mb(sd.usata), mb(sd.mb), mb(sd.mb - sd.usata))) +
+    "<br>" + esc([sd.giorni ? T(sd.giorni > 1 ? "archivio: {0} giorni, dal {1}" : "archivio: 1 giorno, dal {1}", sd.giorni,
+      `${d.slice(6, 8)}/${d.slice(4, 6)}/${d.slice(0, 4)}`) : T("archivio vuoto"), sd.logKb != null ? T("log {0} KB", sd.logKb) : ""]
+      .filter(Boolean).join(" · "));
+}
 function fillEditInfo(n) {
   if (n.typeId === 8) fillThermoInfo(n);
   if (n.typeId === 7) {
@@ -1805,6 +1976,8 @@ function fillEditInfo(n) {
     ${n.mesh ? `<dt>${T("Collegamento radio")}</dt><dd>${n.mesh.via ? esc(T("tramite {0}", n.mesh.viaName || "?")) : T("diretto")}${n.mesh.link != null ? " · " + T("{0} % dei messaggi arrivati", n.mesh.link) : ""}</dd>` : ""}
     ${n.typeId === 7 && n.pos != null ? `<dt>${T("Posizione")}</dt><dd>${T("{0} % (passo {1} di {2})", n.pos, n.steps, n.travel)}${n.reversed ? T(" · verso invertito") : ""}</dd>
       <dt>Switch</dt><dd>${T("chiuso")} ${sw(n.atClosed)} · ${T("aperto")} ${sw(n.atOpen)}${n.ends ? "" : T(" (non in uso)")}</dd>` : ""}
+    ${n.ha ? `<dt>Home Assistant</dt><dd>${n.ha.map(esc).join("<br>")}</dd>` : ""}
+    ${n.sd ? `<dt>microSD</dt><dd>${sdTesto(n.sd)}</dd>` : ""}
     ${n.sensors?.length ? `<dt>${T("Sensori")}</dt><dd>${esc(n.sensors.join(", "))}</dd>` : ""}
     ${n.meas?.soundPeak != null ? `<dt>${T("Picco di rumore")}</dt><dd>${Math.round(n.meas.soundPeak)} / 100</dd>` : ""}
     ${n.batt ? `<dt>${T("Batteria")}</dt><dd>${(n.batt / 1000).toFixed(2)} V${n.lowBatt ? T(" (scarica)") : ""}</dd>` : ""}
@@ -1816,11 +1989,11 @@ $("#editForm").onsubmit = e => {
   e.preventDefault();
   send({cmd:"edit", id: editId, name: $("#editName").value.trim(), room: $("#editRoom").value.trim()});
   const pw = $("#editPower").value;
-  if (S.nodes.get(editId)?.typeId === 1 && pw !== $("#editPower").dataset.orig) send({cmd:"blackout", id: editId, mode: pw});
+  if (S.nodes.get(editId)?.typeId === 1 && !S.nodes.get(editId)?.ha && pw !== $("#editPower").dataset.orig) send({cmd:"blackout", id: editId, mode: pw});
   const ax = $("#editAlexa").checked ? "1" : "0";
   if ([1, 7, 8].includes(S.nodes.get(editId)?.typeId) && ax !== $("#editAlexa").dataset.orig) send({cmd:"alexa_dev", id: editId, visible: ax === "1"});
   const mq = $("#editMqtt").checked ? "1" : "0";
-  if (S.mqtt?.on && mq !== $("#editMqtt").dataset.orig) send({cmd:"mqtt_dev", id: editId, visible: mq === "1"});
+  if (S.mqtt?.on && !S.nodes.get(editId)?.ha && mq !== $("#editMqtt").dataset.orig) send({cmd:"mqtt_dev", id: editId, visible: mq === "1"});
   const mesh = S.nodes.get(editId)?.mesh;
   if (mesh && $("#editRoute").value !== $("#editRoute").dataset.orig) send({cmd: "route", id: editId, via: +$("#editRoute").value});
   const rep = $("#editRep").checked ? "1" : "0";
@@ -1866,13 +2039,13 @@ function renderSum() {
   put("rete", w.configured ? w.ssid : T("non configurata"), w.configured && (w.connected ? signal(w.rssi) : T("non collegato")));
   const nc = (S.cal.fonti || []).length;
   put("coll", T(S.alexa.on ? "Alexa attiva" : "Alexa spenta"), T(!q.on ? "MQTT spento" : q.connected ? "MQTT collegato" : "MQTT non collegato"),
-    S.telegram?.on && T("Telegram attivo"), nc && T(nc === 1 ? "1 calendario" : "{0} calendari", nc));
+    S.telegram?.on && T("Telegram attivo"), S.ha?.on && T(S.ha.stato === "collegato" ? "Home Assistant collegato" : "Home Assistant non collegato"), nc && T(nc === 1 ? "1 calendario" : "{0} calendari", nc));
   if (S.ota.active) put("sis", otaLine(S.ota));
   else put("sis", f.mode && T("Ventola {0}", T(FAN_MODE[f.mode] || f.mode)), T(S.sd.ok ? "microSD pronta" : "microSD non disponibile"));
 }
 function openSettings(g) {
   wifiEdit = false;
-  renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillMqtt(); fillTg(); renderExt(); renderCal(); fillOtaDevices(); renderOta(); renderSum();
+  renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillMqtt(); fillTg(); fillHa(); renderExt(); renderCal(); fillOtaDevices(); renderOta(); renderSum();
   $("#netList").innerHTML = "";
   $("#setDlg").showModal();
   setGo(g);
@@ -2070,6 +2243,99 @@ $("#tgList").addEventListener("click", e => {
   const b = e.target.closest("[data-act=tg-forget]");
   if (b) send({cmd: "telegram_forget", chat: Number(b.dataset.chat)});
 });
+
+// ---------------- Home Assistant (ha.h) ----------------
+let haVoci = null, haSel = null;
+const HA_TIPO = {rele: "Interruttore", pir: "Movimento", contatto: "Contatto", sensori: "Sensore"};
+function haUsate() {   // entità in uso -> dispositivo
+  const u = new Map();
+  for (const n of S.nodes.values()) for (const e of n.ha || []) u.set(e, n);
+  return u;
+}
+function renderHa() {
+  const h = S.ha || {};
+  if (h.on == null) return;
+  const st = h.stato === "collegato" ? T("collegato") + (h.versione ? " · " + T("versione {0}", h.versione) : "")
+    : h.stato === "spento" ? T("spento") : h.errore ? T(h.errore) : T("mi collego…");
+  setHtml($("#haInfo"), h.on ? `<dt>${T("Stato")}</dt><dd>${esc(st)}</dd>` : "");
+  $("#haToken").placeholder = h.hasToken ? T("(salvato)") : "eyJ…";
+  $("#haEnt").classList.toggle("hidden", !h.on);
+  const u = [...haUsate()].sort((a, b) => a[1].name.localeCompare(b[1].name) || a[0].localeCompare(b[0]));
+  $("#haEntInfo").textContent = u.length ? T("Entità in uso ({0} di {1}):", u.length, h.max || 48) : T("Nessuna entità aggiunta.");
+  $("#haList").innerHTML = u.map(([e, n]) => `<div class="item"><span class="grow">${esc(n.name)}<small>${esc(e)}</small></span>
+    <button class="btn" type="button" data-act="ha-togli" data-e="${esc(e)}">${T("Togli")}</button></div>`).join("");
+  $("#haAdd").disabled = h.stato !== "collegato";
+}
+function fillHa() {
+  const h = S.ha || {};
+  $("#haOn").checked = !!h.on; $("#haToken").value = "";
+  $("#haHost").value = h.host || "homeassistant.local"; $("#haPort").value = h.port || 8123;
+  $("#haBody").classList.toggle("hidden", !h.on);
+  renderHa();
+}
+$("#haOn").onchange = () => $("#haBody").classList.toggle("hidden", !$("#haOn").checked);
+$("#haForm").onsubmit = e => {
+  e.preventDefault();
+  const c = {cmd: "ha", on: $("#haOn").checked, host: $("#haHost").value.trim(), port: parseInt($("#haPort").value) || 8123};
+  if ($("#haToken").value.trim()) c.token = $("#haToken").value.trim();
+  send(c);
+  $("#haToken").value = "";
+};
+$("#haList").addEventListener("click", e => {
+  const b = e.target.closest("[data-act=ha-togli]");
+  if (!b) return;
+  if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = T("Tocca di nuovo per togliere"); return; }
+  send({cmd: "ha_togli", entity: b.dataset.e});
+});
+$("#haAdd").onclick = () => {
+  haVoci = null; haSel = null;
+  $("#haCerca").value = "";
+  $("#haVoci").innerHTML = "";
+  $("#haPickInfo").textContent = T("Carico le entità di Home Assistant…");
+  $("#haPick").classList.remove("hidden"); $("#haAddForm").classList.add("hidden");
+  $("#haDlg").showModal();
+  send({cmd: "ha_elenco"});
+};
+function haElencoArrivato(m) {
+  if (!$("#haDlg").open) return;
+  if (!m.ok) { $("#haPickInfo").textContent = T("Elenco non disponibile: {0}", T(m.errore || "?")); return; }
+  haVoci = (m.voci || []).sort((a, b) => a.n.localeCompare(b.n));
+  renderHaVoci();
+}
+function renderHaVoci() {
+  if (!haVoci) return;
+  const q = $("#haCerca").value.trim().toLowerCase(), usate = haUsate();
+  const tutte = haVoci.filter(v => !usate.has(v.e) && (!q || v.n.toLowerCase().includes(q) || v.e.includes(q)));
+  const MAX = 60, vis = tutte.slice(0, MAX);
+  $("#haPickInfo").textContent = !tutte.length ? T("Nessuna entità trovata")
+    : tutte.length > MAX ? T("{0} entità utilizzabili, ne mostro {1}: scrivi per cercare", tutte.length, MAX) : T("{0} entità utilizzabili", tutte.length);
+  $("#haVoci").innerHTML = vis.map(v => `<button class="item" type="button" data-e="${esc(v.e)}"><span class="grow">${esc(v.n)}
+    <small>${esc(v.e)} · ${esc(T(HA_TIPO[v.t] || v.t))} · ${esc(v.s)}${v.u ? " " + esc(v.u) : ""}</small></span><span>+</span></button>`).join("");
+}
+$("#haCerca").oninput = renderHaVoci;
+$("#haVoci").addEventListener("click", e => {
+  const b = e.target.closest("[data-e]");
+  const v = b && haVoci?.find(x => x.e === b.dataset.e);
+  if (!v) return;
+  haSel = v;
+  $("#haScelta").innerHTML = `<b>${esc(v.n)}</b><br><small class="muted">${esc(v.e)} · ${esc(T(HA_TIPO[v.t] || v.t))}</small>`;
+  const gruppi = v.t === "sensori" ? [...S.nodes.values()].filter(n => n.ha && n.typeId === 6).sort((a, b) => a.name.localeCompare(b.name)) : [];
+  $("#haToWrap").classList.toggle("hidden", !gruppi.length);
+  $("#haTo").innerHTML = `<option value="0">${T("Nuovo dispositivo")}</option>` +
+    gruppi.map(n => `<option value="${n.id}">${esc(T("Insieme a {0}", n.name))}</option>`).join("");
+  $("#haTo").value = "0";
+  $("#haNuovo").classList.remove("hidden");
+  $("#haName").value = v.n.slice(0, 23); $("#haRoom").value = "";
+  $("#haPick").classList.add("hidden"); $("#haAddForm").classList.remove("hidden");
+});
+$("#haTo").onchange = () => $("#haNuovo").classList.toggle("hidden", $("#haTo").value !== "0");
+$("#haIndietro").onclick = () => { $("#haAddForm").classList.add("hidden"); $("#haPick").classList.remove("hidden"); };
+$("#haAddForm").onsubmit = e => {
+  e.preventDefault();
+  if (!haSel) return;
+  send({cmd: "ha_aggiungi", entity: haSel.e, name: $("#haName").value.trim(), room: $("#haRoom").value.trim(), to: +$("#haTo").value});
+  $("#haDlg").close();
+};
 
 // ---------------- Alexa ----------------
 let alexaDeadline = 0, alexaTimer = 0;
@@ -3063,6 +3329,7 @@ document.addEventListener("click", e => {
     case "edit": openEdit(id); break;
     case "cam": openCam(id); break;
     case "extadd": openExt(0); break;
+    case "ordina": ordUltima = el.dataset.room; openOrd(el.dataset.room); break;
     case "extedit": openExt(id); break;
     case "caladd": openCal(0); break;
     case "calmese": if (matchMedia("(min-width:860px)").matches) break; meseSel = 0; renderMese(); $("#meseDlg").showModal(); break;
@@ -3081,7 +3348,10 @@ document.addEventListener("click", e => {
     case "net": $("#wifiSsid").value = el.dataset.ssid; $("#wifiPass").focus(); break;
   }
 });
-// cursore del motore: comando al rilascio
+// cursore del motore: il riempimento segue il dito, il comando parte al rilascio
+document.addEventListener("input", e => {
+  if (e.target.classList.contains("mslider")) e.target.style.setProperty("--p", e.target.value / 100);
+});
 document.addEventListener("change", e => {
   if (e.target.classList.contains("mslider")) send({cmd: "move", id: +e.target.dataset.id, pct: +e.target.value});
 });

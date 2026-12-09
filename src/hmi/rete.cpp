@@ -258,6 +258,32 @@ static void leggiNodo(JsonObjectConst o, Nodo& n) {
   n.camKey = o["camKey"] | "";
   n.mac = o["mac"] | "";
   n.powerOn = o["powerOn"] | "";
+  n.sd.clear();
+  if (o["sd"].is<JsonObjectConst>()) {   // telecamera: microSD (dal suo heartbeat all'ESP rete)
+    JsonObjectConst s = o["sd"];
+    char b[160];
+    if (!(s["ok"] | false)) snprintf(b, sizeof(b), "non pronta: %s", (const char*)(s["errore"] | "non montata"));
+    else {
+      uint32_t mb = s["mb"] | 0, us = s["usata"] | 0;
+      auto dim = [](uint32_t v) {
+        char t[16];
+        if (v >= 1024) snprintf(t, sizeof(t), "%.1f GB", v / 1024.0f);
+        else snprintf(t, sizeof(t), "%u MB", (unsigned)v);
+        for (char* c = t; *c; c++) if (*c == '.') *c = ',';
+        return std::string(t);
+      };
+      int p = mb ? (int)((uint64_t)us * 100 / mb) : 0;
+      const char* tipo = s["tipo"] | "";
+      int n0 = snprintf(b, sizeof(b), "%s%spiena al %d %% (%s di %s)", tipo, *tipo ? " \xC2\xB7 " : "", p, dim(us).c_str(), dim(mb).c_str());
+      uint32_t g = s["giorni"] | 0, dal = s["dal"] | 0;
+      if (g && dal && n0 > 0 && n0 < (int)sizeof(b))
+        snprintf(b + n0, sizeof(b) - n0, "\n%u %s, dal %02u/%02u/%04u", (unsigned)g, g > 1 ? "giorni" : "giorno",
+                 (unsigned)(dal % 100), (unsigned)(dal / 100 % 100), (unsigned)(dal / 10000));
+    }
+    n.sd = b;
+  }
+  n.entitaHa.clear();
+  for (JsonVariantConst v : o["ha"].as<JsonArrayConst>()) n.entitaHa += (n.entitaHa.empty() ? "" : ", ") + std::string(v | "");
   n.rssi = o["rssi"] | 0;
   n.haAlexa = o["alexa"].is<bool>();
   n.alexa = o["alexa"] | true;
@@ -294,6 +320,31 @@ static void leggiNodo(JsonObjectConst o, Nodo& n) {
 }
 
 static uint32_t coloreHex(const char* s) { return s[0] == '#' ? strtoul(s + 1, nullptr, 16) : 0x44739e; }
+
+// ordine di stanze e dispositivi scelto sulla pagina
+static std::vector<int> ordDisp;
+static std::vector<std::string> ordStanze;
+static void leggiOrdine(JsonObjectConst o) {
+  ordDisp.clear();
+  ordStanze.clear();
+  for (JsonVariantConst v : o["disp"].as<JsonArrayConst>()) ordDisp.push_back(v | 0);
+  for (JsonVariantConst v : o["stanze"].as<JsonArrayConst>()) ordStanze.push_back(v | "");
+}
+int ordineDisp(uint16_t id) {
+  auto it = std::find(ordDisp.begin(), ordDisp.end(), (int)id);
+  return it == ordDisp.end() ? 1 << 20 : it - ordDisp.begin();
+}
+const std::vector<int>& ordineDispLista() { return ordDisp; }
+const std::vector<std::string>& ordineStanzeLista() { return ordStanze; }
+void ordineLocale(const std::vector<int>* disp, const std::vector<std::string>* stanze) {
+  if (disp) ordDisp = *disp;
+  if (stanze) ordStanze = *stanze;
+  verNodi++;
+}
+int ordineStanza(const std::string& stanza) {
+  auto it = std::find(ordStanze.begin(), ordStanze.end(), stanza);
+  return it == ordStanze.end() ? 1 << 20 : it - ordStanze.begin();
+}
 
 static void leggiMeteo(JsonObjectConst m) {
   met = Meteo();
@@ -425,6 +476,7 @@ static void messaggio(const std::string& testo) {
   }
   if (!strcmp(evt, "snapshot")) {
     prendiSistema(d);
+    leggiOrdine(d["ordine"]);
     lista.clear();
     for (JsonObjectConst o : d["nodes"].as<JsonArrayConst>()) { Nodo n; leggiNodo(o, n); lista.push_back(n); }
     verNodi++;
@@ -462,6 +514,9 @@ static void messaggio(const std::string& testo) {
   } else if (!strcmp(evt, "alexa")) {
     prendiSistema(d);
     alexaAttiva = d["alexa"]["on"] | false;
+    verNodi++;
+  } else if (!strcmp(evt, "ordine")) {
+    leggiOrdine(d["ordine"]);
     verNodi++;
   } else if (!strcmp(evt, "meteo")) {
     leggiMeteo(d["meteo"]);

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <atomic>
 #include <dirent.h>
+#include <sys/stat.h>
 #include <string.h>
 
 #ifdef CAM_BOARD_S3
@@ -874,6 +875,22 @@ void archivioBegin() {
 // ============================================================
 // Elenchi per la pagina
 // ============================================================
+// stato della microSD per le impostazioni della pagina (oltre a ok/totale/usata/errore)
+void sdInfoJson(JsonObject o) {
+  if (!sdOk) return;
+  uint8_t t = SD_MMC.cardType();
+  o["tipo"] = t == CARD_SDHC ? "SDHC/SDXC" : t == CARD_SD ? "SD" : t == CARD_MMC ? "MMC" : "";
+  std::vector<String> g = elenca("/", 8, true);
+  o["giorni"] = (uint32_t)g.size();
+  if (!g.empty()) o["dal"] = g.front();
+  uint32_t log = 0;
+  struct stat st;
+  if (!stat(SD_MONTAGGIO LOG_SD, &st)) log += st.st_size;
+  if (!stat(SD_MONTAGGIO LOG_SD_OLD, &st)) log += st.st_size;
+  o["logKb"] = (log + 1023) / 1024;
+  o["minLibero"] = (int)(SD_MIN_LIBERO * 100);
+}
+
 String listaGiorni() {
   std::vector<String> g = elenca("/", 8, true);
   String out = "[";

@@ -33,6 +33,8 @@ struct Nodo {
   std::string ip, camKey;          // dispositivi WiFi / telecamere
   // per la scheda di dettaglio
   std::string mac, powerOn, sensori;  // powerOn: "ultimo" "off" "on"; sensori: "AHT20, BMP280"
+  std::string sd;                  // telecamera: stato della microSD già scritto ("" = non noto)
+  std::string entitaHa;            // dispositivo di Home Assistant: le sue entità ("" = non lo è)
   int rssi = 0;                    // dBm, 0 = non noto
   bool haAlexa = false, alexa = true, mqtt = true, esp8266 = false;   // alexa/mqtt: visibile su quell'integrazione
   uint16_t termoSrc = 0;           // termostato: nodo del sensore (0 = nessuno)
@@ -84,6 +86,12 @@ const char* reteStatoTesto();
 extern bool alexaAttiva, mqttAttivo;  // integrazioni accese sull'ESP rete
 extern uint32_t verNodi, verMeteo, verCal, verStato, verMsg, verSuono, verRisposto;
 const std::vector<Nodo>& nodi();
+// ordine scelto sulla pagina (ordine.h dell'ESP rete): posizione nell'elenco, valore grande = non scelto
+int ordineDisp(uint16_t id);
+int ordineStanza(const std::string& stanza);
+const std::vector<int>& ordineDispLista();               // com'è sull'ESP rete (id < 0 = telecamere di altri sistemi)
+const std::vector<std::string>& ordineStanzeLista();
+void ordineLocale(const std::vector<int>* disp, const std::vector<std::string>* stanze);  // mostrato subito, prima dell'evento
 const Nodo* nodo(uint16_t id);
 const Meteo& meteo();
 const Calendari& calendari();

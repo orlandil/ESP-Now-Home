@@ -34,6 +34,9 @@ diversa: un sistema piccolo e autonomo in cui **la centrale è anch'essa un ESP3
   Node-RED o openHAB, con i loro nomi e stanze.
 - **Bot Telegram** (facoltativo): campanello con la foto, avvisi e batteria scarica sul telefono anche fuori casa, e
   comandi come `/accendi cucina` o `/foto`, senza aprire porte né VPN.
+- **Dispositivi di Home Assistant** (facoltativo): luci, interruttori e sensori che stanno già in Home Assistant
+  (Zigbee, Tuya, Shelly…) compaiono sulla pagina e sui pannelli e si usano nelle automazioni, con l'API WebSocket di
+  Home Assistant (niente broker).
 
 Se usi già Home Assistant puoi tenerlo: il sistema non ne ha bisogno, ma con MQTT i dispositivi ci compaiono da soli
 ([manuale, capitolo 15](docs/manual.it.md#mqtt-home-assistant-node-red-openhab)), e non lo intralcia (l'accesso da fuori, in
@@ -82,6 +85,7 @@ e offre i comandi a pagina web, pannello e Alexa.
 | ESP rete ⇄ pagina web e HMI | **WiFi**, HTTP + **WebSocket** con messaggi JSON (stessi messaggi per pagina e pannello), accesso con PIN | Aggiornamenti istantanei su tutti gli schermi aperti, nessuna app da installare |
 | ESP rete ⇄ Alexa | **WiFi**, l'ESP rete si presenta come un bridge Philips Hue (SSDP + HTTP) | Comandi vocali senza skill e senza cloud del produttore; solo gli Echo autorizzati |
 | ESP rete ⇄ broker MQTT (facoltativo) | **WiFi**, MQTT 3.1.1 su TCP: stati in JSON, comandi semplici, discovery di Home Assistant | Home Assistant, Node-RED, openHAB… vedono e comandano i dispositivi; spento di serie |
+| ESP rete ⇄ Home Assistant (facoltativo) | **WiFi**, API WebSocket di Home Assistant con un token a lunga durata: solo le entità scelte, `call_service` per i comandi | Dispositivi di altre marche già in Home Assistant usati come quelli ESP-NOW; spento di serie |
 | ESP rete ⇄ Telegram (facoltativo) | **Internet**, HTTPS verso la Bot API di Telegram (è l'ESP rete che chiama, non entra niente) | Notifiche e comandi semplici sul telefono, anche fuori casa; spento di serie |
 | ESP rete ⇄ telecamere | **WiFi**, WebSocket per abbinamento e movimento, HTTP per foto, diretta (MJPEG) e archivio | Le immagini sono troppo pesanti per ESP-NOW |
 | Fuori casa | **Tailscale** (VPN) tramite Home Assistant come subnet router | Nessuna porta aperta sul router: gli ESP restano invisibili da internet |

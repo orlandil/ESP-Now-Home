@@ -631,6 +631,17 @@ every month of 2026-2027 of the 3 files.
   (whole, if started from the limit on), folders removed when empty. Log: `/log.txt` and `/log-vecchio.txt` rewritten
   without the lines from the limit on ("+Ns" lines follow the next dated line; those at the end are dropped); "tutto"
   removes them. The ESP rete's events have their own button (see "History on microSD").
+- **microSD status** (2026-12-09, requested by the user: like the ESP rete's Storico): camera page → ⚙ → Generali →
+  section "microSD" (type, % full with a bar, red from 90 %, used/free, archive days and since when, log KB, the 10 %
+  cleanup rule) and "microSD piena al N %" in the Generali summary. `/api/stato` → `sd` + `tipo, giorni, dal, logKb,
+  minLibero` (`sdInfoJson()` in foto.cpp, readdir of the root + stat of the logs). **Also in the device info**
+  (the user's request: reachable everywhere): the same `sd` object in every `dev_hb` (60 s, the first 3 s after
+  connecting) → NodeRt sdStato/sdMb/sdUsataMb/sdGiorni/sdDal/sdLogKb/sdTipo/sdErr → nodeJson `sd {ok, mb, usata,
+  giorni, dal, logKb, tipo | errore}` → page "microSD" row in Modifica (`sdTesto`), C++ panel row in the detail
+  (`Nodo.sd`). Tested with a simulated camera/ESP rete (it/en) and on the Telecamera Sala via the ESP rete.
+- **Cameras' serial monitor** (2026-12-09): after a USB upload the terminal showed only NULs, even after replugging,
+  until RST was pressed (probably DTR/RTS set when the monitor opens keep the board in reset; to be confirmed). `monitor_dtr = 0` /
+  `monitor_rts = 0` in the camera, camera_s3, campanello, camera_test environments.
 - **Fast archive lists** (2026-12-09, requested by the user): Arduino's `openNextFile()` opens every file (fopen +
   fstat) just to list it: ~7 ms per photo, the motion list of a day with ~7000 photos took ~50 s and the HTTP server
   did not answer meanwhile (httpd_accept_conn errors). Now `elenca()`/`contaFoto()` use opendir/readdir on /sdcard
@@ -734,6 +745,53 @@ every month of 2026-2027 of the 3 files.
   `telegram_test`; event `telegram` {on, hasToken, notif, bot, errore, chats[{id,nome}], link, inviati, ricevuti,
   persi} (also in the snapshot). Page: Settings → Connections → Telegram (tested with the simulated ESP rete, it/en,
   no JS errors). Manual ch. 15.
+
+### Home Assistant devices in ESP-NOW Home (2026-12-09, requested by the user: the opposite of MQTT; tested by the user the same day with 2 real switches)
+- `src/rete/ha.*`, only on the ESP rete, **off by default**. The user's choice: Home Assistant's **WebSocket API**
+  (`ws://<host>:8123/api/websocket`, long-lived token), no broker. Task "ha" (core 0, 8 KB) with a blocking lwIP socket
+  (SO_RCVTIMEO 100 ms), minimal RFC 6455 client, `auth` → `subscribe_entities` with `entity_ids` (only the chosen
+  ones; compressed events a/c/r) → `call_service` (turn_on/turn_off/toggle of the entity's domain), HA `ping` every
+  30 s, 75 s of silence = reconnect, retry every 10 s, rejected token: 60 s. Queues of PSRAM copies to/from loop()
+  like Telegram; JSON parsed with a PSRAM ArduinoJson allocator. Host: IP, `.local` (MDNS.queryHost) or DNS name.
+- **Entity list** for the page: `get_states` (one big message, up to 3 MB in PSRAM; worked with the user's HA) read with an ArduinoJson filter (entity_id, state, friendly_name, unit, device_class), only usable ones
+  kept (max 2000, `Voce` in PSRAM), sent only to the requesting client (`ha_elenco`). The response is recognised by its
+  `{"id":N,` prefix before parsing.
+- **Devices = registry nodes** with `caps = CAP_WIFI | CAP_HA` (0x10, protocol.h), random local MAC 02:48:xx (history
+  folder), confirmed at once (`nodeAddVirtual()` in core.cpp), opts OPT_NO_ALEXA | OPT_NO_MQTT (never on MQTT: the
+  page and the panel hide the switch, mqtt_dev refused; Alexa can be turned on). So page, panel, automations by name,
+  history, Telegram work unchanged. Mapping (NVS "ha" key "ent", blob of `EntSalvata` {node, NodeType, MeasKind,
+  unit, entity_id ≤ 79}, max 48) besides on/host/port/token (token never back to the page: hasToken).
+  switch/light/input_boolean/fan → NODE_RELAY 1 channel (RelayState through wifiDevState); binary_sensor
+  motion/occupancy/presence/moving/vibration → NODE_PIR, others → NODE_CONTACT (`wifiDevBinary`); sensor
+  temperature (°F converted)/humidity/pressure (hPa, mbar, kPa, Pa, inHg, mmHg)/illuminance/carbon_dioxide →
+  NODE_SENSORS with CHIP_HA ("Home Assistant"); several sensor entities can share a node (`to`), a second temperature
+  becomes M_TEMP2.
+- core.cpp: sendCmd → `haComando()` for CAP_HA; CMD_GET/CMD_UNPAIR/unsupported answered locally from haPoll
+  (`rispostaLocale`, not re-entrant inside sendCmd); call_service result → wifiDevResult, 10 s without answer →
+  `wifiDevNoAck`, HA error → notify "X: Home Assistant dice ...". Online while the entity is available (touch every
+  60 s); HA unreachable → every HA node offline with `wifiDevGone(i, false)` (no history event per device) + one
+  notify. haPoll drops mappings of nodes no longer in the registry (Rimuovi, restore).
+- WebSocket `ha {on, host, port, token?}`, `ha_elenco`, `ha_aggiungi {entity, name, room, to}`, `ha_togli {entity}`;
+  event `ha` {on, host, port, hasToken, stato spento/collego/collegato/errore, errore, versione, entita, max} (also in
+  the snapshot); node JSON `ha: [entity_ids]`, no `powerOn`/`mqtt` for them.
+- Page: Settings → Connections → Home Assistant (form, entities in use with Togli, "Aggiungi da Home Assistant" dialog
+  with search, max 60 rows shown, "Insieme a" for sensors); card "Online · Home Assistant", Modifica without
+  blackout/MQTT, info with the entities. C++ panel: `Nodo.entitaHa`, detail without power-on/MQTT, "Entità" row
+  (uploaded on 2026-12-09). tools/screenshot.py simulates it (ha off in the snapshot, ha_elenco/ha_aggiungi/ha_togli).
+- Tested: page with the simulated ESP rete (it/en, no errors); the PC's fake HA was unreachable (ufw on the PC,
+  no sudo); then the user configured their HA (2026.12.1) and added 2 switches: connected, states online. Manual ch. 15.
+
+### Order of rooms and devices (2026-12-09, requested by the user: they were in alphabetical order, felt random)
+- `src/rete/ordine.*`: NVS "ordine": `disp` (int16 ids in order: > 0 registry, < 0 cameras of other systems) and
+  `stanze` (names separated by "\n", max 32). WebSocket `ordine {disp?, stanze?}` (sent separately: commands are
+  400 bytes at most), event `ordine` (also in the snapshot). Not in the list = after, alphabetical; "no room" last.
+- Page: ⇅ button in each room heading → `#ordDlg` with ▲ ▼ (devices of that room; "Ordine delle stanze" switches to
+  the rooms); every move sends the whole device order (rooms in their order, this room with the new one).
+  `cmpDisp` / `cmpStanze` in renderRooms. C++ panel: `ordineDisp()` / `ordineStanza()` in rete.cpp, used by
+  costruisciLista; also edited from the panel (`src/hmi/ordine.cpp`, Settings → Schermo → Riordina: rooms
+  with ▲ ▼, tap = its devices; same `ordine` command, shown at once with `ordineLocale`; cameras of other systems,
+  unknown to the panel, stay after the device that preceded them). ESPHome panels: slots chosen by hand, unchanged.
+- Tested with the simulated ESP rete (it/en); uploaded to the ESP rete and the C++ panel on 2026-12-09.
 
 ### How many devices (2026-12-02, requested by the user: as many as reasonable, so the software is not touched again)
 - **60 devices** (`MAX_PEERS`; was 20), **8 WiFi devices** connected together (`MAX_WIFI_DEVS`; was 4), **12 WebSockets**
@@ -903,7 +961,7 @@ Mini, first upload over USB on /dev/ttyACM0, calibration from the page), ESP-01S
 included; hourly switching test since 2026-12-08: 47/47 OK after the separate power supply), windowed OTA to the nodes,
 status LED, fan, phone app on iPhone, history on microSD (charts and events read back by the C++ panel), doorbell (K2,
 listening, talking with the AEC from the PC, call taken in one place), C++ HMI panel (detail, pairing, settings,
-charts, events), weather, calendars (the user's 3 calendars), Telegram bot. Tests done: stress test of 10000 commands
+charts, events), weather, calendars (the user's 3 calendars), Telegram bot, Home Assistant devices (2 switches). Tests done: stress test of 10000 commands
 in 70 s without losses (average latency 6.6 ms); OTA radio ~44 s, C3 node 64 s (1 MB), ESP-01S 22 s (320 KB).
 Done but not yet tested on real hardware: sensors node, PIR, thermostat node, phone app on Android, camera motion
 detection, MQTT with a real Home Assistant (tested with a test broker and the HA schemas), mesh network, radio MAC kept

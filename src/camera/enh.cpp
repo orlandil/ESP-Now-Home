@@ -4,7 +4,7 @@
 // chiave ricevuta all'abbinamento (vuota se nuova). Finché non è abbinata lo ripete ogni 5 s, così compare tra i
 // dispositivi trovati quando qualcuno apre "Aggiungi dispositivo". All'abbinamento l'ESP rete risponde dev_status
 // con la chiave: la telecamera la salva e da lì serve per foto, diretta e archivio (?k=...).
-// Abbinata: dev_hb ogni 60 s (segno di vita), risponde ai dev_cmd (CMD_UNPAIR: dimentica la chiave).
+// Abbinata: dev_hb ogni 60 s (segno di vita, con lo stato della microSD; il primo 3 s dopo il collegamento), risponde ai dev_cmd (CMD_UNPAIR: dimentica la chiave).
 // Movimento: {"cmd":"dev_state","motion":1|0} a ogni cambio e al collegamento (-1 = rilevamento spento).
 // Campanello: {"cmd":"dev_state","ring":1} quando premono il pulsante (se scollegata, appena si ricollega entro 30 s).
 // Audio del campanello (dev_audio, frame binari: vedi in testa a web.cpp): con qualcuno in ascolto manda il microfono
@@ -240,7 +240,7 @@ static void enhTask(void*) {
     collegata = true;
     Log.println("Collegata all'ESP rete");
     lastRx = millis();
-    uint32_t lastHello = 0, lastHb = millis(), lastPing = millis();
+    uint32_t lastHello = 0, lastHb = millis() - HB_MS + 3000, lastPing = millis();
     hello();
     lastHello = millis();
     while (cli.connected() && wifiCollegato()) {
@@ -288,6 +288,12 @@ static void enhTask(void*) {
         JsonDocument d;
         d["cmd"] = "dev_hb";
         d["rssi"] = WiFi.RSSI();
+        JsonObject sd = d["sd"].to<JsonObject>();   // stato della microSD: l'ESP rete lo mostra nelle info del dispositivo
+        sd["ok"] = sdPronta();
+        sd["totale"] = (uint32_t)(sdTotale() >> 20);
+        sd["usata"] = (uint32_t)(sdUsata() >> 20);
+        if (!sdPronta()) sd["errore"] = sdErrore();
+        sdInfoJson(sd);
         sendJson(d);
       }
       if (now - lastPing > PING_MS) { lastPing = now; sendFrame(0x9, "", 0); }
