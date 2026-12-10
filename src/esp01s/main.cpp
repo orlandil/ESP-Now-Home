@@ -1,6 +1,11 @@
-// ESP-NOW Home — firmware dedicato ai moduli relè per ESP-01S (ESP8266, 1 MB di flash).
-// Si comporta come un nodo relè (NODE_TYPE 1) a un canale: stessi messaggi, stessa cifratura, stessa pagina.
-// Ha un firmware a sé perché l'ESP8266 ha ESP-NOW, cifratura e memoria diverse dall'ESP32 (vedi esp8266.h).
+// ESP-NOW Home — firmware dedicato all'ESP-01S (ESP8266, 1 MB di flash), in due versioni:
+//   NODE_TYPE 1 (nodo_esp01s): modulo relè, si comporta come un nodo relè a un canale.
+//   NODE_TYPE 6 (nodo_esp01s_sensori): nodo "sensori" come quello del C3 (src/sensori): riconosce da solo i sensori
+//     su GPIO0/GPIO2 (I2C in tutti e due i versi, oppure DS18B20 / DHT; vedi src/sensori/rileva.h), lettura ogni
+//     10 s, invio quando una misura cambia abbastanza e comunque ogni 5 min. Il LED blu (GPIO2) non si usa: è un
+//     pin dei sensori.
+// Stessi messaggi, stessa cifratura, stessa pagina degli ESP32. Ha un firmware a sé perché l'ESP8266 ha ESP-NOW,
+// cifratura e memoria diverse dall'ESP32 (vedi esp8266.h).
 //
 // Collegamenti del modulo "ESP-01S Relay" (modificabili con build_flags):
 //   RELAY_PIN     GPIO del relè                                 (predefinito 0)
@@ -17,6 +22,19 @@
 #include "esp8266.h"
 #include "maglia.h"
 #include <ESP8266WiFi.h>
+
+#ifndef NODE_TYPE
+#define NODE_TYPE 1
+#endif
+#if NODE_TYPE != 1 && NODE_TYPE != 6
+#error "src/esp01s: NODE_TYPE 1 (rele') o 6 (sensori)"
+#endif
+#define SENSORI (NODE_TYPE == 6)
+#if SENSORI
+#include "rileva.h"
+#define READ_EVERY_MS 10000
+#define LED_PIN -1          // GPIO2 è un pin dei sensori
+#endif
 
 #ifndef RELAY_PIN
 #define RELAY_PIN 0
@@ -36,8 +54,8 @@
 #define QUICK_BOOT_MS   5000   // acceso meno di così = accensione "rapida" (3 di fila = reset abbinamento)
 #define QUICK_BOOTS     3
 
-static const char FW_ID[] = ENH_FW_ID("nodo8266", 1, 0);
-static const HelloPayload helloInfo = {NODE_RELAY, 1, (uint8_t)(CAP_ESP8266 | (BUTTON_PIN >= 0 ? CAP_BUTTON : 0)),
+static const char FW_ID[] = ENH_FW_ID("nodo8266", NODE_TYPE, 0);
+static const HelloPayload helloInfo = {NODE_TYPE, 1, (uint8_t)(CAP_ESP8266 | (BUTTON_PIN >= 0 && !SENSORI ? CAP_BUTTON : 0)),
                                        FW_VERSION};
 
 // ---------------- Stato salvato (LittleFS) ----------------
@@ -75,6 +93,53 @@ static uint32_t nextSeq() {
   return seqCur;
 }
 
+#if SENSORI
+// ---------------- Sensori ----------------
+static Measure cur[MAX_MEASURES];
+static uint8_t curN = 0;
+static uint32_t lastRead = 0;
+static struct { bool valid; int32_t val[M_COUNT]; uint16_t kinds; uint32_t at; } sent;   // ultimo STATE inviato
+
+static void leggi() {
+  curN = sensorsRead(cur);
+  lastRead = millis();
+}
+
+// come shouldSend() di src/sensori/main.cpp: 0,3 °C, 2 %, 0,5 hPa, 10 % di luce, 50 ppm, e comunque ogni 5 min
+static bool daInviare() {
+  if (!curN) return false;
+  if (!sent.valid || millis() - sent.at >= SENSOR_REPORT_MS) return true;
+  uint16_t kinds = 0;
+  for (int k = 0; k < curN; k++) {
+    const Measure& m = cur[k];
+    kinds |= 1 << m.kind;
+    int32_t old = sent.val[m.kind], d = abs(m.value - old);
+    switch (m.kind) {
+      case M_TEMP: case M_TEMP2: if (d >= 30) return true; break;
+      case M_HUM: if (d >= 200) return true; break;
+      case M_PRESS: if (d >= 50) return true; break;
+      case M_LUX: if (d >= max((int32_t)50, abs(old) / 10)) return true; break;
+      case M_CO2: if (d >= 50) return true; break;
+      case M_GAS: if (d >= max((int32_t)1000, abs(old) / 10)) return true; break;
+    }
+  }
+  return kinds != sent.kinds;
+}
+
+static void printState() {
+  if (!curN) { Serial.println("nessuna misura"); return; }
+  static const char* unit[] = {"", "°C", "%", "hPa", "lux", "ppm", "% rumore", "% picco", "kΩ gas", "°C sonda"};
+  for (int k = 0; k < curN; k++)
+    Serial.printf("%s%.1f %s (%s)", k ? "  " : "", measValue(cur[k].kind, cur[k].value), unit[cur[k].kind], chipName(cur[k].chip));
+  Serial.println();
+}
+
+static uint8_t execCmd(const CmdPayload& c) {
+  if (c.code == CMD_GET) { sent.valid = false; return ACK_OK; }   // STATE subito
+  return ACK_ERR_CMD;
+}
+static void persistRelay() {}
+#else
 // ---------------- Relè ----------------
 static void applyRelay() { digitalWrite(RELAY_PIN, relayOn ? RELAY_ACTIVE : !RELAY_ACTIVE); }
 
@@ -117,6 +182,7 @@ static uint8_t execCmd(const CmdPayload& c) {
   }
   return ACK_ERR_CMD;
 }
+#endif
 
 // ---------------- Invio ----------------
 // ACK per la strada da cui è arrivato il messaggio (src = radio o ripetitore)
@@ -127,10 +193,24 @@ static void sendAck(const uint8_t src[6], uint32_t seq, uint8_t result) {
 }
 
 static void sendState() {
-  RelayState s = {1, (uint8_t)(relayOn ? 1 : 0), powerOn};
   stateDirty = false;
   tx.seq = nextSeq();
+#if SENSORI
+  if (!curN) return;
+  SensorsState s;
+  s.batt_mV = 0;
+  s.count = curN;
+  memcpy(s.m, cur, curN * sizeof(Measure));
+  tx.len = protoBuild(tx.buf, MSG_STATE, pairing.id, tx.seq, &s, SENSORS_STATE_LEN(curN), pairing.key, DIR_FROM_NODE);
+  // ricordato subito; se nessuno conferma si rimanda (vedi loop)
+  sent.valid = true;
+  sent.at = millis();
+  sent.kinds = 0;
+  for (int k = 0; k < curN; k++) { sent.val[cur[k].kind] = cur[k].value; sent.kinds |= 1 << cur[k].kind; }
+#else
+  RelayState s = {1, (uint8_t)(relayOn ? 1 : 0), powerOn};
   tx.len = protoBuild(tx.buf, MSG_STATE, pairing.id, tx.seq, &s, sizeof(s), pairing.key, DIR_FROM_NODE);
+#endif
   if (!tx.len) return;
   tx.busy = true;
   tx.attempts = 1;
@@ -241,7 +321,7 @@ static void handlePacket(RxPacket& p) {
 
 // ---------------- Tasto facoltativo, LED, console ----------------
 static void serviceButton() {
-#if BUTTON_PIN >= 0
+#if BUTTON_PIN >= 0 && !SENSORI
   static bool pressed = false, longDone = false;
   static uint32_t since = 0;
   bool now = digitalRead(BUTTON_PIN) == LOW;
@@ -277,13 +357,21 @@ static void readSerial() {
       Serial.printf("rete a maglia: parlo alla radio %s%s; ripetitore %s, messaggi inoltrati %u\n",
                     maglia.via ? "tramite " : "direttamente", maglia.via ? macStr(maglia.rip) : "",
                     maglia.ripetitore ? "acceso" : "spento", maglia.inoltrati);
+#if SENSORI
+      sensorsPrintFound();
+      leggi();
+#endif
       printState();
     } else if (!strcmp(line, "reset")) unpair();
+#if SENSORI
+    else Serial.println("comandi: stato, reset");
+#else
     else if (!strcmp(line, "on") || !strcmp(line, "off") || !strcmp(line, "toggle")) {
       setRelay(!strcmp(line, "toggle") ? !relayOn : !strcmp(line, "on"));
       persistRelay();
       printState();
     } else Serial.println("comandi: stato, reset, on, off, toggle");
+#endif
   }
 }
 
@@ -291,20 +379,24 @@ static void readSerial() {
 // GPIO0 è alto all'accensione (se no l'ESP8266 parte in modalità di caricamento): sulla basetta alto = relè spento.
 // preinit() gira prima di tutto il resto (prima dell'avvio del sistema e di setup()): fissa subito il pin su
 // "spento", poi setup() rimette il relè com'era.
+#if !SENSORI
 extern "C" void preinit() {
   digitalWrite(RELAY_PIN, !RELAY_ACTIVE);
   pinMode(RELAY_PIN, OUTPUT);
 }
+#endif
 
 void setup() {
-  // prima di tutto il relè allo stato giusto, anche senza radio
   storeBegin();
+#if !SENSORI
+  // prima di tutto il relè allo stato giusto, anche senza radio
   storeRead("poweron", &powerOn, 1);
   uint8_t saved = 0;
   storeRead("rele", &saved, 1);
   relayOn = powerOn == POWER_ON_ON ? true : powerOn == POWER_ON_OFF ? false : saved;
   pinMode(RELAY_PIN, OUTPUT);
   applyRelay();
+#endif
 #if LED_PIN >= 0
   pinMode(LED_PIN, OUTPUT);
   digitalWrite(LED_PIN, HIGH);
@@ -314,10 +406,16 @@ void setup() {
 #else
   Serial.begin(115200);
 #endif
-#if BUTTON_PIN >= 0
+#if BUTTON_PIN >= 0 && !SENSORI
   pinMode(BUTTON_PIN, INPUT_PULLUP);
 #endif
+#if SENSORI
+  Serial.printf("\nESP-NOW Home: nodo sensori ESP-01S\n%s\n", FW_ID);
+  sensorsBegin(false, true);
+  leggi();
+#else
   Serial.printf("\nESP-NOW Home: nodo rele' ESP-01S\n%s\n", FW_ID);
+#endif
 
   storeRead("seqres", &seqReserved, sizeof(seqReserved));
   seqCur = seqReserved;  // si riparte dal blocco successivo: mai un numero già usato
@@ -377,8 +475,16 @@ void loop() {
         tx.busy = false;
         stateDirty = true;
         stateRetryAt = millis() + STATE_RETRY_MS;
+#if SENSORI
+        sent.valid = false;   // non confermato: si rimanda appena si può
+#endif
       }
     }
+#if SENSORI
+    // niente letture durante un aggiornamento (alcune bloccano per qualche centinaio di ms)
+    if (!otaRxBusy() && !tx.busy && millis() - lastRead >= (curN ? READ_EVERY_MS : 2000)) leggi();
+    if (!tx.busy && daInviare()) stateDirty = true;
+#endif
     if (!tx.busy && stateDirty && (int32_t)(millis() - stateRetryAt) >= 0) sendState();
     if (!tx.busy && millis() - lastHeartbeat >= HEARTBEAT_MS) {
       sendHeartbeat();

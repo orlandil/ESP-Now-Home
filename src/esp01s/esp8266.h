@@ -31,3 +31,4 @@ void storeRemove(const char* name);
 // ---- OTA (come lib/protocol/ota_rx.h) ----
 uint8_t otaRxHandle(const uint8_t* pkt, size_t len);
 void otaRxPoll();
+bool otaRxBusy();                       // aggiornamento in corso

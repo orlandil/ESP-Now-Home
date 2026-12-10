@@ -256,6 +256,8 @@ uint8_t otaRxHandle(const uint8_t* pkt, size_t len) {
   return ACK_ERR_ARG;
 }
 
+bool otaRxBusy() { return otaState == OTA_RUNNING; }
+
 void otaRxPoll() {
   if (otaState == OTA_RUNNING && millis() - otaLast > OTA_IDLE_MS) otaAbort("nessun dato da 30 s");
   if (otaState == OTA_DONE && millis() - otaLast > 1000) {

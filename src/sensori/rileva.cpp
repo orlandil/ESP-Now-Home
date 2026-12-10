@@ -10,12 +10,18 @@
 #include <DHT.h>
 
 // ---------------- Sensori trovati (in memoria RTC: dopo un deep sleep non si cercano di nuovo) ----------------
+#ifdef ESP8266
+#define RTC_DATA_ATTR      // ESP-01S: sempre acceso, i sensori si cercano a ogni avvio
+#endif
 struct Found { uint8_t chip; uint8_t addr; };
 #define MAX_FOUND 12
 #define FOUND_MAGIC 0x53454E53
 RTC_DATA_ATTR static struct { uint32_t magic; uint8_t n; Found f[MAX_FOUND]; } det;
 
 static bool onBattery = false;
+// pin in uso (sull'ESP-01S si scoprono all'avvio: vedi rileva.h)
+static uint8_t sdaPin = SDA_PIN, sclPin = SCL_PIN, dataPin = DATA_PIN;
+static bool i2cAttivo = true;
 static Adafruit_BMP280 bmp(&Wire);
 static Adafruit_BME280 bme;
 static Adafruit_BME680 bme680(&Wire);
@@ -156,6 +162,7 @@ static bool scdRead(uint8_t a, Vals& r) {
   return true;
 }
 
+#if HAS_MIC
 // ---------------- Microfono MAX4466 ----------------
 static uint32_t micSum = 0, micBlocks = 0, micPeak = 0;   // livelli in % × 10
 static uint16_t micBlock(uint16_t samples) {
@@ -186,14 +193,31 @@ static bool micDetect() {
   lo /= 16; hi /= 16;
   return lo > 900 && hi < 2400 && hi - lo < 300;     // fermo a metà: c'è un'uscita attiva
 }
+#endif
 
 // ---------------- Riconoscimento ----------------
 static void add(uint8_t chip, uint8_t addr) {
   if (det.n < MAX_FOUND) det.f[det.n++] = {chip, addr};
 }
 
+static void detectI2c();
+static void detectFilo();
+
 static void detect() {
   det.n = 0;
+  if (i2cAttivo) detectI2c();
+  detectFilo();
+#if HAS_MIC
+  if (micDetect()) add(CHIP_MAX4466, 0);
+#endif
+#ifdef MICS_PIN
+  if (onBattery) Serial.println("MiCS-5524 impostato ma ignorato: a batteria il riscaldatore consumerebbe troppo");
+  else add(CHIP_MICS5524, 0);                     // non si riconosce da solo: c'è perché è stato compilato con MICS_PIN
+#endif
+  det.magic = FOUND_MAGIC;
+}
+
+static void detectI2c() {
   if (i2cPresent(0x38)) {                          // AHT10 / AHT20: l'AHT20 aggiunge un CRC giusto
     ahtInit(0x38);
     uint8_t d[7];
@@ -232,23 +256,32 @@ static void detect() {
       else add(CHIP_SCD4X, 0x62);
     }
   }
-  // un filo su DATA_PIN: prima il DS18B20, altrimenti il DHT
+}
+
+// un filo su dataPin: prima il DS18B20, altrimenti il DHT. true = trovato
+static bool filoSu(uint8_t pin) {
+  dataPin = pin;
+  ow.begin(pin);
   ds.begin();
-  if (ds.getDeviceCount() > 0) add(CHIP_DS18B20, 0);
-  else {
-    for (uint8_t t : {DHT22, DHT11}) {
-      DHT d(DATA_PIN, t);
-      d.begin();
-      delay(2100);                                 // il DHT vuole 2 s tra una lettura e l'altra
-      if (!isnan(d.readTemperature(false, true)) && !isnan(d.readHumidity())) { add(t == DHT22 ? CHIP_DHT22 : CHIP_DHT11, t); break; }
-    }
+  if (ds.getDeviceCount() > 0) { add(CHIP_DS18B20, 0); return true; }
+  for (uint8_t t : {DHT22, DHT11}) {
+    DHT d(pin, t);
+    d.begin();
+    delay(2100);                                   // il DHT vuole 2 s tra una lettura e l'altra
+    if (!isnan(d.readTemperature(false, true)) && !isnan(d.readHumidity())) { add(t == DHT22 ? CHIP_DHT22 : CHIP_DHT11, t); return true; }
   }
-  if (micDetect()) add(CHIP_MAX4466, 0);
-#ifdef MICS_PIN
-  if (onBattery) Serial.println("MiCS-5524 impostato ma ignorato: a batteria il riscaldatore consumerebbe troppo");
-  else add(CHIP_MICS5524, 0);                     // non si riconosce da solo: c'è perché è stato compilato con MICS_PIN
+  return false;
+}
+
+static void detectFilo() {
+#ifdef ESP8266
+  if (det.n) return;                               // I2C trovato: GPIO0 e GPIO2 sono già presi
+  for (uint8_t pin : {(uint8_t)DATA_PIN, (uint8_t)(DATA_PIN == 2 ? 0 : 2)})
+    if (filoSu(pin)) return;
+  dataPin = DATA_PIN;
+#else
+  filoSu(DATA_PIN);
 #endif
-  det.magic = FOUND_MAGIC;
 }
 
 // Prepara i chip che hanno bisogno di una configurazione (a ogni avvio, anche dopo un deep sleep)
@@ -283,10 +316,12 @@ static void setupChips() {
       case CHIP_SCD4X: ok = i2cCmd16(0x62, 0x21B1); break;   // misura periodica (ogni 5 s)
       case CHIP_DS18B20: ds.begin(); ds.setResolution(11); ds.setWaitForConversion(true); break;
       case CHIP_DHT22: case CHIP_DHT11:
-        dht = new DHT(DATA_PIN, f.chip == CHIP_DHT22 ? DHT22 : DHT11);
+        dht = new DHT(dataPin, f.chip == CHIP_DHT22 ? DHT22 : DHT11);
         dht->begin();
         break;
+#if HAS_MIC
       case CHIP_MAX4466: pinMode(MIC_PIN, INPUT); analogSetPinAttenuation(MIC_PIN, ADC_11db); break;
+#endif
 #ifdef MICS_PIN
       case CHIP_MICS5524: pinMode(MICS_PIN, INPUT); analogSetPinAttenuation(MICS_PIN, ADC_11db); break;
 #endif
@@ -295,11 +330,35 @@ static void setupChips() {
   }
 }
 
+// c'è qualcuno sull'I2C? (indirizzi dei sensori riconosciuti)
+static bool i2cQualcuno() {
+  for (uint8_t a : {0x38, 0x44, 0x45, 0x40, 0x76, 0x77, 0x23, 0x5C, 0x62})
+    if (i2cPresent(a)) return true;
+  return false;
+}
+
+static void i2cAvvia(uint8_t sda, uint8_t scl) {
+  sdaPin = sda;
+  sclPin = scl;
+  Wire.begin(sda, scl);
+  Wire.setClock(100000);
+#ifdef ESP8266
+  Wire.setClockStretchLimit(150000);               // µs: l'SCD4x e gli HTU allungano il clock
+#else
+  Wire.setTimeOut(50);
+#endif
+}
+
 void sensorsBegin(bool battery, bool cold) {
   onBattery = battery;
-  Wire.begin(SDA_PIN, SCL_PIN);
-  Wire.setClock(100000);
-  Wire.setTimeOut(50);
+  i2cAvvia(SDA_PIN, SCL_PIN);
+#ifdef ESP8266
+  // modulo già cablato: si prova anche con SDA e SCL scambiati; se nessuno risponde i pin restano per il filo
+  if (!i2cQualcuno()) {
+    i2cAvvia(SCL_PIN, SDA_PIN);
+    if (!i2cQualcuno()) i2cAttivo = false;
+  }
+#endif
   if (cold || det.magic != FOUND_MAGIC) {
     Serial.println("Cerco i sensori...");
     detect();
@@ -312,18 +371,28 @@ uint8_t sensorsCount() { return det.n; }
 
 void sensorsPrintFound() {
   if (!det.n) {
+#ifdef ESP8266
+    Serial.println("Nessun sensore trovato: controlla i collegamenti (I2C su GPIO0/GPIO2 in un verso o nell'altro, "
+                   "DS18B20 o DHT su GPIO2 o GPIO0)");
+#else
     Serial.println("Nessun sensore trovato: controlla i collegamenti (I2C su GPIO" ENH_STR(SDA_PIN) "/" ENH_STR(SCL_PIN)
                    ", sonda su GPIO" ENH_STR(DATA_PIN) ", microfono su GPIO" ENH_STR(MIC_PIN) ")");
+#endif
 #ifdef MICS_PIN
   Serial.println("MiCS-5524 su GPIO" ENH_STR(MICS_PIN) ": prima misura 3 minuti dopo l'accensione");
 #endif
     return;
   }
   Serial.print("Sensori:");
+  bool filo = false;
   for (int k = 0; k < det.n; k++) {
-    Serial.printf(" %s", chipName(det.f[k].chip));
-    if (det.f[k].addr && det.f[k].chip != CHIP_DHT22 && det.f[k].chip != CHIP_DHT11) Serial.printf("(0x%02X)", det.f[k].addr);
+    uint8_t ch = det.f[k].chip;
+    Serial.printf(" %s", chipName(ch));
+    if (det.f[k].addr && ch != CHIP_DHT22 && ch != CHIP_DHT11) Serial.printf("(0x%02X)", det.f[k].addr);
+    filo |= ch == CHIP_DS18B20 || ch == CHIP_DHT22 || ch == CHIP_DHT11;
   }
+  if (det.n > (filo ? 1 : 0)) Serial.printf("  I2C: SDA GPIO%u, SCL GPIO%u", sdaPin, sclPin);
+  if (filo) Serial.printf("  filo: GPIO%u", dataPin);
   Serial.println();
 }
 
@@ -386,6 +455,7 @@ uint8_t sensorsRead(Measure* out) {
         break;
       }
 #endif
+#if HAS_MIC
       case CHIP_MAX4466:
         if (onBattery) micSample(200);
         if (micBlocks) {
@@ -394,6 +464,7 @@ uint8_t sensorsRead(Measure* out) {
           micSum = micBlocks = micPeak = 0;
         }
         break;
+#endif
     }
   }
 
@@ -418,6 +489,7 @@ uint8_t sensorsRead(Measure* out) {
 }
 
 void sensorsTick() {
+#if HAS_MIC
   static uint32_t last = 0;
   if (onBattery || millis() - last < 20) return;
   last = millis();
@@ -428,5 +500,6 @@ void sensorsTick() {
       if (l > micPeak) micPeak = l;
       return;
     }
+#endif
 }
 #endif
