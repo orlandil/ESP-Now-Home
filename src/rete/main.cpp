@@ -26,6 +26,7 @@
 #include "camext.h"
 #include "ha.h"
 #include "ordine.h"
+#include "memoria.h"
 
 // L'interprete delle automazioni della pagina (PicoC) è ricorsivo: lo stack di loop() passa da 8 a 32 KB
 SET_LOOP_TASK_STACK_SIZE(32 * 1024);
@@ -41,6 +42,7 @@ static const char FW_ID[] = ENH_FW_ID("rete", 0, 0);
 #define BOARD_LED_PIN 2
 
 void setup() {
+  coreMemoria();   // stato dei nodi in PSRAM: prima di qualunque modulo che lo legga
   rgbLedWrite(BOARD_RGB_PIN, 0, 0, 0);
   pinMode(BOARD_LED_PIN, OUTPUT);
   digitalWrite(BOARD_LED_PIN, LOW);
@@ -83,5 +85,6 @@ void loop() {
   storicoPoll();
   ledPoll();
   consolePoll();
+  memoriaPoll();
   delay(1);
 }

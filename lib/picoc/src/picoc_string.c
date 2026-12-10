@@ -219,7 +219,9 @@ struct LibraryFunction StringFunctions[] =
     {StringStrtok,  "char *strtok(char *,char *);"},
     {StringStrxfrm, "int strxfrm(char *,char *,int);"},
 #ifndef WIN32
+#ifndef ENH_HOST  /* ESP rete: senza free() ogni strdup() è memoria persa (10 volte al secondo in automazioni()) */
 	{StringStrdup,  "char *strdup(char *);"},
+#endif
     {StringStrtok_r,"char *strtok_r(char *,char *,char **);"},
 #endif
     {NULL,          NULL }

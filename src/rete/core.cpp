@@ -14,7 +14,7 @@
 #define STRESS_TIMEOUT_MS 2000
 
 Node nodes[MAX_PEERS];
-NodeRt rt[MAX_PEERS];
+NodeRt* rt = nullptr;   // MAX_PEERS elementi (~12 KB) in PSRAM: la RAM interna serve a WiFi, TCP e task (coreMemoria)
 Candidate cands[MAX_CANDS];
 int nCands = 0;
 bool coreVerbose = false;
@@ -33,6 +33,7 @@ bool radioAlive() {
 
 static struct {
   bool active;
+  bool pausa;        // invio fallito (coda piena): il prossimo dopo 50 ms
   int idx;
   uint16_t tag;
   uint32_t total, sent, ok, fail, retx;
@@ -646,7 +647,9 @@ static void stressNext() {
   stress.tag = newTag();
   stress.t0us = micros();
   stress.sentAt = millis();
-  if (!sendCmd(stress.idx, CMD_TOGGLE, 0, 0, stress.tag)) { stress.fail++; stressNext(); }
+  // coda verso la radio piena: conta come fallito e riprova al prossimo giro di checkStress (non ricorsivo: con
+  // migliaia di comandi la ricorsione consumava tutto lo stack)
+  if (!sendCmd(stress.idx, CMD_TOGGLE, 0, 0, stress.tag)) { stress.fail++; stress.pausa = true; }
 }
 
 bool stressStart(int i, uint32_t n) {
@@ -682,6 +685,10 @@ static void stressResult(const UResult& r) {
 }
 
 static void checkStress() {
+  if (stress.active && stress.pausa) {
+    if (millis() - stress.sentAt > 50) { stress.pausa = false; stressNext(); }
+    return;
+  }
   // risultato mai arrivato (pacchetto UART perso): conta come fallito e prosegue
   if (stress.active && millis() - stress.sentAt > STRESS_TIMEOUT_MS) {
     stress.fail++;
@@ -1135,7 +1142,15 @@ void radioPrintStats() {
 }
 
 // ============================================================
+void coreMemoria() {
+  if (rt) return;
+  rt = (NodeRt*)heap_caps_calloc(MAX_PEERS, sizeof(NodeRt), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!rt) rt = (NodeRt*)calloc(MAX_PEERS, sizeof(NodeRt));
+  if (!rt) { Serial.println("ERRORE: memoria per lo stato dei nodi esaurita"); abort(); }
+}
+
 void coreBegin() {
+  coreMemoria();
   prefs.begin("rete", false);
   loadNodes();
   radioMacKnown = prefs.getBytesLength("radiomac") == 6 && prefs.getBytes("radiomac", radioMacSaved, 6) == 6;

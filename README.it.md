@@ -160,7 +160,7 @@ Tutte le decisioni, i dettagli dei protocolli e lo stato delle fasi sono in [`CL
 
 ## Compilare
 PlatformIO + framework Arduino (core 3.x tramite pioarduino), un ambiente per scheda in `platformio.ini`
-(`radio`, `rete`, `nodo_rele`, `nodo_esp01s`, `nodo_sensori`, `nodo_motore`, `nodo_termostato`, `nodo_pir`, `nodo_contatto`, `camera_s3`, `citofono`, `hmi`, ...). Il sensore porta a
+(`radio`, `rete`, `nodo_rele`, `nodo_esp01s`, `nodo_esp01s_sensori`, `nodo_sensori`, `nodo_motore`, `nodo_termostato`, `nodo_pir`, `nodo_contatto`, `camera_s3`, `citofono`, `hmi`, ...). Il sensore porta a
 batteria è un progetto a parte in `reed_batt/`.
 
 ```
@@ -182,4 +182,5 @@ Lingua del progetto: italiano. La pagina web si può vedere anche in inglese (�
 [MIT](LICENSE): puoi usarlo, modificarlo e costruirci sopra, anche per scopi commerciali, mantenendo l'avviso di
 copyright. Le parti di altri mantengono la loro licenza: l'interprete PicoC in `lib/picoc` è BSD-3-Clause ([la sua
 licenza](lib/picoc/src/LICENSE)), le librerie scaricate da PlatformIO (ArduinoJson, ESPAsyncWebServer, Adafruit, ...)
-hanno le loro, e le lettere del logo sono disegnate dal font Space Grotesk (SIL Open Font License).
+hanno le loro, e le lettere del logo sono disegnate dal font Space Grotesk (SIL Open Font License); il pannello C++
+contiene i font Nunito e Noto Emoji (SIL Open Font License, `src/hmi/OFL*.txt`) e le Material Design Icons (Apache 2.0).

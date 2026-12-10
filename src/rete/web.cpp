@@ -96,12 +96,18 @@
 #include "camext.h"
 #include "ha.h"
 #include "ordine.h"
+#include "memoria.h"
 #include <SD.h>
 
 #define MAX_SESSIONS     16       // token ricordati (dispositivi che restano collegati)
 #define MAX_WS_CLIENTS   12       // lwIP regge 16 collegamenti TCP in tutto: 4 restano a HTTP e MQTT
 #define WS_QUEUE_LEN     16
 #define WS_MSG_MAX       400
+#define WS_CODA_MAX      12       // messaggi in coda per un client: oltre, il client non riceve più (schermo spento,
+                                  // rete lenta) e si chiude: si ricollega da solo e riceve la fotografia completa.
+                                  // Ogni messaggio piccolo sta nella RAM interna: senza limite un client fermo ne
+                                  // tratteneva fino a 32 (~20 KB), e con l'audio del citofono fino a 32 KB
+#define AUDIO_CODA_MAX   6        // frame audio in coda per chi ascolta (~0,2 s): oltre si perdono
 #define WS_DISCONNECT    0xFFFF
 #define STA_FALLBACK_MS  30000    // senza WiFi per 30 s -> rete di configurazione
 #define AP_RETRY_MS      120000   // con la rete di configurazione accesa, riprova il WiFi di casa
@@ -183,10 +189,25 @@ static bool validToken(const char* t) {
 // ============================================================
 // JSON
 // ============================================================
+static uint32_t lentiChiusi = 0;   // client chiusi perché non ricevevano (diagnostica: info)
+
+// Manda un testo a un client, se non ha già troppi messaggi in coda (vedi WS_CODA_MAX)
+static void inviaTesto(uint32_t client, const String& s) {
+  AsyncWebSocketClient* c = ws.client(client);
+  if (!c || c->status() != WS_CONNECTED) return;   // già in chiusura
+  if (c->queueLen() >= WS_CODA_MAX) {
+    lentiChiusi++;
+    Serial.printf("WebSocket: client %u non riceve (%u messaggi in coda): chiuso\n", (unsigned)client, (unsigned)c->queueLen());
+    c->close();
+    return;
+  }
+  c->text(s);
+}
+
 static void sendTo(uint32_t client, JsonDocument& d) {
   String s;
   serializeJson(d, s);
-  ws.text(client, s);
+  inviaTesto(client, s);
 }
 
 static void broadcast(JsonDocument& d) {
@@ -194,7 +215,7 @@ static void broadcast(JsonDocument& d) {
   for (uint32_t a : authed) {
     if (!a) continue;
     if (!s.length()) serializeJson(d, s);
-    ws.text(a, s);
+    inviaTesto(a, s);
   }
 }
 
@@ -369,8 +390,7 @@ static void wifiJson(JsonObject o) {
                               "watchdog interrupt", "watchdog task", "watchdog", "deep sleep", "calo di tensione", "SDIO"};
   int r = esp_reset_reason();
   o["reset"] = r >= 0 && r < (int)(sizeof(why) / sizeof(*why)) ? why[r] : "altro";
-  o["heap"] = ESP.getFreeHeap();
-  o["heapMax"] = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);   // blocco interno più grande
+  memoriaJson(o);
 }
 
 static void sendSnapshot(uint32_t client) {
@@ -904,12 +924,12 @@ static void audioRelay(uint32_t from, const uint8_t* d, size_t len) {
       for (uint32_t a : wau[k].asc) {
         AsyncWebSocketClient* c = a ? ws.client(a) : nullptr;
         if (!a) continue;
-        if (c && !c->queueIsFull() && c->binary(d, len)) audioOut++;
+        if (c && c->queueLen() < AUDIO_CODA_MAX && c->binary(d, len)) audioOut++;
         else audioPersi++;
       }
     } else if (d[0] == AUDIO_VOCE && from && from == wau[k].parla) {
       AsyncWebSocketClient* c = ws.client(wdev[k].client);
-      if (c && !c->queueIsFull() && c->binary(d, len)) audioOut++;
+      if (c && c->queueLen() < AUDIO_CODA_MAX && c->binary(d, len)) audioOut++;
       else audioPersi++;
     } else audioScarti++;
     return;
@@ -934,7 +954,7 @@ static void ringRisposto(uint32_t client, int i, const char* da) {
   d["da"] = chi;
   String s;
   serializeJson(d, s);
-  for (uint32_t a : authed) if (a && a != client) ws.text(a, s);
+  for (uint32_t a : authed) if (a && a != client) inviaTesto(a, s);
 }
 
 // {"cmd":"listen"|"talk","id","on"} dalla pagina
@@ -1441,7 +1461,7 @@ static void onAutoBody(AsyncWebServerRequest* req, uint8_t* data, size_t len, si
   if (index == 0) {
     if (!httpAuth(req)) return;  // _tempObject vuoto: risposta 401
     if (total > SCRIPT_MAX) return;
-    AutoBody* b = (AutoBody*)malloc(sizeof(AutoBody) + total + 1);
+    AutoBody* b = (AutoBody*)ps_malloc(sizeof(AutoBody) + total + 1);   // fuori dalla RAM interna
     if (!b) return;
     b->code = 200;
     b->len = total;

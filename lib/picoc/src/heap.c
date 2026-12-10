@@ -122,6 +122,21 @@ int HeapPopStackFrame(Picoc *pc)
 
 /* allocate some dynamically allocated memory. memory is cleared.
     can return NULL if out of memory */
+#if defined(ENH_HOST) && defined(ESP_PLATFORM)
+/* ESP rete: nella PSRAM. Sono tanti pezzi piccoli (nomi, variabili, token di ogni giro di automazioni()): con
+ * calloc() finivano nella RAM interna, che serve a WiFi e TCP, e la frammentavano 10 volte al secondo */
+#include <esp_heap_caps.h>
+void *HeapAllocMem(Picoc *pc, int Size)
+{
+    void *p = heap_caps_calloc(Size, 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    return p ? p : calloc(Size, 1);
+}
+
+void HeapFreeMem(Picoc *pc, void *Mem)
+{
+    heap_caps_free(Mem);
+}
+#else
 void *HeapAllocMem(Picoc *pc, int Size)
 {
     return calloc(Size, 1);
@@ -132,4 +147,5 @@ void HeapFreeMem(Picoc *pc, void *Mem)
 {
     free(Mem);
 }
+#endif
 

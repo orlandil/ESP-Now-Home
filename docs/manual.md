@@ -62,6 +62,7 @@ Everything works without internet too.
 | ESP radio | classic ESP32 (DevKit / WROOM) | |
 | Nodes | ESP32-C3 (Super Mini for sensors, DevKitM-1 for relays) | |
 | Cheap relays | "ESP-01S Relay" module (ESP8266) | dedicated firmware, single-channel relay only |
+| Cheap sensors | ESP-01S (ESP8266) with an I2C sensor, DS18B20 or DHT | dedicated firmware, sensors detected by themselves |
 | Camera | ESP32-S3-CAM N16R8 with OV3660/OV2640 and microSD | |
 | Doorbell (optional) | the same ESP32-S3-CAM on its ES8388 audio expansion board (K2 button, speaker, microphone) | |
 | Touch panel (optional) | Guition ESP32-S3-4848S040 (480 × 480) | own firmware or ESPHome (chapter 13) |
@@ -79,6 +80,7 @@ You need [PlatformIO](https://platformio.org/) (in VS Code). Each board has its 
 | ESP radio | `radio` |
 | Relay node | `nodo_rele` |
 | ESP-01S relay | `nodo_esp01s` |
+| ESP-01S sensors | `nodo_esp01s_sensori` |
 | Sensors node | `nodo_sensori` (USB powered) · `nodo_sensori_batt` (battery) |
 | Motor node | `nodo_motore` |
 | Thermostat | `nodo_termostato` |
@@ -335,6 +337,36 @@ environment `nodo_esp01s`. On the page they appear as a normal single-channel re
 - Some old boards for the "ESP-01" (not S) drive the relay through a microcontroller with serial commands: this
   firmware does not work with those.
 - Mains power only: the ESP-01S cannot sleep on battery.
+
+### Sensors on an ESP-01S (ESP8266)
+
+An ESP-01S with a sensor (for example thermometers made earlier with ESPHome) becomes a **sensors node** like the
+one in chapter 6: environment `nodo_esp01s_sensori`. At power-on it looks for what is connected by itself.
+
+```
+   ESP-01S                     I2C sensor (AHT10/20, SHT3x/4x, HTU21D, BMP/BME280, BME680, BH1750, SCD40/41)
+  ┌──────────────┐            ┌──────────────┐
+  │ 3V3 ─────────┼────────────┤ VCC          │
+  │ GND ─────────┼────────────┤ GND          │
+  │ GPIO0 ───────┼────────────┤ SDA or SCL   │   the order does not matter: the firmware tries both
+  │ GPIO2 ───────┼────────────┤ SCL or SDA   │
+  └──────────────┘            └──────────────┘
+   or a single wire: DS18B20 or DHT22/DHT11 on GPIO2 (or GPIO0), with 4.7 kΩ to 3.3 V
+```
+
+- It detects the same sensors as the C3 node, except the MAX4466 microphone and the MiCS-5524: on the ESP-01S the
+  analog input does not reach the pins. Several I2C sensors can share the bus.
+- With an I2C sensor connected both pins are taken: no DS18B20/DHT as well.
+- GPIO0 and GPIO2 must be high at power-on, otherwise the ESP-01S does not start: the pull-up resistors of the
+  modules (fitted on almost all of them) are enough.
+- The blue LED is not used (GPIO2 is a sensor pin). To see whether it is paired, look at the page or the serial.
+- First upload with the USB adapter, as for the relay: `pio run -e nodo_esp01s_sensori -t upload`; then
+  `pio run -e nodo_esp01s_sensori -t ota` or from the page. An ESP-01S that runs ESPHome today can be tried without
+  the cable through ESPHome's OTA (`esphome upload <its .yaml file> --file .pio/build/nodo_esp01s_sensori/firmware.bin`);
+  if that fails, with the adapter.
+- Forgetting the pairing: 3 quick power-ons in a row, like the relay. It reads every 10 s and sends like the C3
+  node (0.3 °C, 2 %, ... and in any case every 5 min); it is also a repeater of the mesh network.
+- The ESP-01S warms the sensor a little if it sits on the module: better keep it a few centimetres away, on wires.
 
 ## 6. Sensors node (detects its sensors by itself)
 
@@ -1006,7 +1038,7 @@ from outside.
   pio run -e rete -t otafs            # web page (then reload it in the browser)
   pio run -e radio -t ota             # ESP radio
   pio run -e nodo_sensori -t ota      # a node (if there is more than one: --upload-port <id or name>)
-  pio run -e nodo_esp01s -t ota       # ESP-01S relay
+  pio run -e nodo_esp01s -t ota       # ESP-01S relay (sensors: -e nodo_esp01s_sensori)
   pio run -e camera_s3 -t ota         # camera (doorbell: -e citofono)
   pio run -e hmi -t ota --upload-port <panel IP>   # HMI panel with its own firmware
   ```
@@ -1077,6 +1109,7 @@ The system works only inside the home: there is no cloud and no account, and not
 | **ESP-01S relay** (ESP8266) | GPIO0 | relay (on the base board) |
 | | GPIO2 | blue LED: blinks when not paired |
 | | GPIO3 (optional) | button with `-DBUTTON_PIN=3` |
+| **ESP-01S sensors** (ESP8266) | GPIO0 / GPIO2 | I2C (SDA and SCL either way round) or DS18B20 / DHT |
 | **Sensors node** (C3 Super Mini) | GPIO6 / GPIO7 | I2C SDA / SCL |
 | | GPIO10 | DS18B20 or DHT (with 4.7 kΩ to 3.3 V) |
 | | GPIO1 | MAX4466 |
@@ -1113,3 +1146,5 @@ The system works only inside the home: there is no cloud and no account, and not
 | After a restart the S3 does not come back (garbage on the serial) | remove and restore power |
 | Forgotten PIN | connect the ESP rete to the PC, serial monitor: `pin 5678` sets a new PIN |
 | The status LED breathes red | the radio does not answer: check the UART wires and the radio's power |
+| The events show "memoria interna quasi esaurita" (internal memory almost full) or "stack del task ... quasi esaurito" (task stack almost full) | the ESP rete worked at its limit (it is logged once per power-on). ⚙ → Rete → WiFi (Settings → Network → WiFi), row **Memory**, shows the internal RAM free now and the lowest since power-on; on the serial console `memoria` also lists the tasks' stack. If it happens often, report it with these lines |
+| The phone disconnects after a while with the screen off | intended: a client that stops receiving (more than 12 messages queued) is closed so it does not fill the memory; when you go back to the page it reconnects by itself |

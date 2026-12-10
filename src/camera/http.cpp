@@ -426,7 +426,9 @@ static esp_err_t hFlash(httpd_req_t* r) {
 // Prova di un pin libero (per trovare il LED del flash di una scheda): /api/pin?n=48&v=1
 static esp_err_t hPin(httpd_req_t* r) {
   if (!auth(r)) return ESP_OK;
-#ifdef CAM_BOARD_S3
+#if defined(CITOFONO)
+  static const int liberi[] = {45, 48};   // 1, 2, 3, 14, 21, 41, 42, 46, 47: audio (ES8388, I2S, amplificatore) e pulsante K2
+#elif defined(CAM_BOARD_S3)
   static const int liberi[] = {1, 2, 3, 14, 21, 41, 42, 45, 46, 47, 48};  // niente camera, microSD, PSRAM, USB, UART
 #else
   static const int liberi[] = {4, 12, 13, 33};

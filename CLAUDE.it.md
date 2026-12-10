@@ -119,7 +119,7 @@ HMI e console seriale restano in italiano.
 - Limiti noti: il PAIR_OK porta la chiave in chiaro (mitigato dalla finestra di 60 s; in futuro ECDH).
 - Anti-replay anche dopo un riavvio della radio (2026-11-30, provato: relè OK dopo un riavvio della radio): la radio
   salva il seq di ogni STATE nuovo in NVS "rxseq" (chiave "n<id>", record {crc32 della chiave, seq}, scritto dal
-  loop()) e lo riprende al U_PEER_SET; un nodo riabbinato (chiave nuova) riparte da 0; U_PEER_SYNC toglie il record.
+  loop(), dal 2026-12-10 al massimo una volta al minuto per nodo) e lo riprende al U_PEER_SET; un nodo riabbinato (chiave nuova) riparte da 0; U_PEER_SYNC toglie il record.
   Gli HEARTBEAT non si salvano (ripeterne uno fa solo sembrare online il nodo). Sicuro perché il contatore di ogni
   nodo sta in flash a blocchi (non torna mai indietro).
 
@@ -256,6 +256,18 @@ HMI e console seriale restano in italiano.
   abbinamento e comandi cifrati OK (BearSSL ⇄ PSA compatibili), OTA in 34 s OK (22 s con la finestra). Relè **attivo basso** (con HIGH
   andava al contrario e sfarfallava all'avvio: GPIO0 alto al boot = relè spento, il firmware lo accendeva).
   preinit() fissa il pin su "spento" prima di tutto, setup() lo rimette com'era.
+
+- **Variante sensori** (2026-12-10, richiesta dell'utente: rifare i termometri ESPHome "Termometro Camera_206"
+  e "Temperatura Esterna_205", ESP-01S con AHT20/AHT10 su GPIO0/2 cablati in versi opposti): ambiente
+  `nodo_esp01s_sensori` = src/esp01s con NODE_TYPE 6 + `src/sensori/rileva.cpp` (portato: `#ifdef ESP8266`).
+  I2C su GPIO0/2 provato in tutti e due i versi (`i2cQualcuno()` sugli indirizzi noti); senza I2C DS18B20/DHT su
+  GPIO2 poi GPIO0 (`filoSu()`, `ow.begin(pin)`); niente MAX4466/MiCS (`HAS_MIC 0`, ADC non sui piedini); LED e
+  relè non usati (niente preinit su GPIO0). Lettura ogni 10 s, invio come il C3 (`daInviare()` = shouldSend),
+  SensorsState, CMD_GET = STATE subito, ripetitore, OTA (`otaRxBusy()` aggiunto: niente letture durante l'OTA).
+  Carta d'identità "nodo8266" tipo 6: l'ESP rete e tools/ota.py non cambiano. `chipName/measValue/measKey/
+  nodeTypeName` spostati in `lib/protocol/protocol_nomi.cpp` (incluso da src/esp01s/nomi.cpp). 349 KB su 958 KB.
+  Compila; **da provare** (primo caricamento con l'adattatore USB, oppure da provare con l'OTA di ESPHome: `esphome upload <yaml> --file firmware.bin`).
+  Correzione della temperatura per dispositivo (ESPHome: −1,09 / −0,98 °C) non fatta.
 
 ### Aggiornamento del firmware senza cavo (OTA)
 - Da PlatformIO (`tools/ota.py`, custom target): `pio run -e <ambiente> -t ota`, pagina `pio run -e rete -t otafs`.
@@ -469,7 +481,7 @@ HMI e console seriale restano in italiano.
   serie del riposo (ID_PANNELLO 0xFFFF); anche in GET / (temp, hum). **Il pannello è un dispositivo WiFi**: dev_hello
   tipo NODE_SENSORS (si abbina da Aggiungi della pagina, riconosciuto dal MAC, accesso col PIN), `dev_state
   {"meas":[{k,c,v}]}` → `wifiDevSensors()` (stessa strada dello STATE ESP-NOW: pagina, storico, automazioni, MQTT),
-  a 0,3 °C / 2 % / 5 min, dev_hb 60 s. Riposo: logo-scuro in basso a destra. Riga del riposo (2026-12-10, richiesta dall'utente: mancava l'umidità esterna, simboli poco chiari): `MDI_HOME_THERMOMETER` dentro / `MDI_SUN_THERMOMETER` fuori (aggiunte a hmi_font.py; rigenerato con MDI 7.4.47 da jsdelivr e il Nunito di riferimenti/, fonttools in un venv), ognuna con l'umidità `MDI_WATER_PERCENT` se c'è, 28 px perché stiano in 480 px; i menu delle impostazioni dicono "Dentro casa" / "Fuori" (tools/hmi_logo.py → logo_data.h, 200 px).
+  a 0,3 °C / 2 % / 5 min, dev_hb 60 s. Riposo: logo-scuro in basso a destra. Riga del riposo (2026-12-10, richiesta dall'utente: mancava l'umidità esterna, simboli poco chiari): `MDI_HOME_THERMOMETER` dentro / `MDI_SUN_THERMOMETER` fuori (aggiunte a hmi_font.py; rigenerato con MDI 7.4.47 da jsdelivr e il Nunito di riferimenti/, fonttools in un venv), ognuna con l'umidità `MDI_WATER_PERCENT` se c'è, 28 px perché stiano in 480 px; i menu delle impostazioni dicono "Dentro casa" / "Fuori" (tools/hmi_logo.py → logo_data.h, 200 px). **Emoji** (2026-12-10, richiesta dall'utente: il 🎂 dei compleanni era un quadratino): `tools/hmi_emoji.py` → `src/hmi/emoji_data.h` = Noto Emoji in bianco e nero (OFL, src/hmi/OFL-NotoEmoji.txt, grossezza 500, tutte le 1472 emoji, ~770 KB di flash), catena testo → icone MDI → emoji → Montserrat; FE0E/FE0F, ZWJ e tonalità della pelle larghi zero. Caricato sui due pannelli C++ lo stesso giorno.
   **Audio del citofono** (`audio.*`, 2026-12-08): "Rispondi" (anche senza microfono: solo ascolto; scelta dell'utente) → "Riaggancia" sulla foto aperta dal
   citofono, ascolto + voce insieme (niente walkie-talkie: AEC di esp-sr come il citofono, ECO_RITARDO_MS 91 da
   misurare sul pannello). I2S 32 bit stereo 16 kHz, NS4168 BCLK 1 / LRCLK 2 / DOUT 40 (piedini del forum, da
@@ -554,8 +566,9 @@ tutti i mesi 2026-2027 dei 3 file.
   scatto del relè → calo di tensione → 3 riavvii rapidi → abbinamento cancellato dal reset delle accensioni rapide).
   L'utente gli ha dato un alimentatore suo; un'**automazione temporanea della pagina** lo accende e spegne ogni ora e
   scrive "Prova 01-S n.N acceso/spento: OK|FALLITO" come avviso nello storico della microSD (lo script di prima
-  conteneva solo gli esempi). Da controllare il 2026-12-09/10, poi rimettere lo script. Proposta se fallisce ancora:
-  dopo un riavvio rapido il relè parte spento.
+  conteneva solo gli esempi). **Finita il 2026-12-10** (richiesta dell'utente): 91 OK e 3 FALLITO, tutti l'8/12 nella prima ora mentre si
+  riavviava l'ESP rete; poi nessun errore. Rimesso lo script degli esempi. Se tornasse il problema: dopo un riavvio
+  rapido il relè parte spento.
 - **Trappola di ArduinoJson 7.4** (trovata il 2026-12-08): `j["x"] = s.campo` con `campo` un `char[N]` raggiunto da un
   riferimento `const` viene preso come letterale: si tiene solo il puntatore (e lunghezza N−1). Con dati locali o
   condivisi tra task → spazzatura nel JSON (i 3 giorni del meteo rendevano la fotografia UTF-8 non valida). Usare
@@ -988,13 +1001,38 @@ tutti i mesi 2026-2027 dei 3 file.
 - **Battito** (2026-11-28): l'ESP rete manda {"evt":"hb","up"} ogni 5 s; la pagina fa lampeggiare il pallino a ogni
   messaggio e, senza messaggi per 15 s, rifà il WebSocket. L'HMI ignora "hb".
 
+### Revisione di robustezza (2026-12-10, richiesta dall'utente: RAM, spazio, bug con l'uso intenso)
+- Rivisti ESP rete (web, core, task, PicoC), radio, ricezione dei nodi, OTA, telecamere e pannello C++. Nessuna
+  lunghezza dalla rete senza controllo; i tempi usano differenze di `millis()` (sicure dopo 49 giorni).
+- **Contropressione del WebSocket** (web.cpp `inviaTesto`): un client con ≥ `WS_CODA_MAX` 12 messaggi in coda
+  (telefono addormentato, rete lenta) si chiude invece di trattenerne fino a 32 (~20 KB di RAM interna) ciascuno; si
+  ricollega e riceve la fotografia. Provato con un client che smette di leggere: chiuso, RAM interna stabile. Audio
+  del citofono: al massimo `AUDIO_CODA_MAX` 6 frame in coda per chi ascolta (prima fino a 32 KB).
+- **RAM interna**: `rt[]` (stato in tempo reale dei nodi, ~12 KB) nella PSRAM (`NodeRt* rt`, `coreMemoria()` per
+  prima in setup(): la PSRAM non è pronta per i costruttori globali); allocazioni piccole di PicoC (`HeapAllocMem`) e
+  testo dello script attivo nella PSRAM (erano calloc nella RAM interna 10 volte al secondo); corpo di `/auto` con
+  ps_malloc. RAM statica 105 → 93 KB, interna libera 52 → ~65 KB. Tolta strdup() dallo string.h degli script (senza
+  free() era sempre memoria persa).
+- **Controllo** (`src/rete/memoria.*`): info `wifi` con heap, heapMin (la più bassa dall'accensione), heapMax, psram,
+  stack {gli 8 task più stretti: byte} (IDLE esclusi); riga "Memoria" in Impostazioni → Rete → WiFi; console
+  `memoria`; un evento nello storico per accensione se la RAM interna scende sotto 16 KB o lo stack di un task sotto
+  512 byte. Misurato sotto carico (calendari + elenco entità di HA): il task "calendario" aveva 1,1 KB liberi su 8 KB
+  → ora 10 KB.
+- **Usura della NVS della radio**: il seq anti-replay di ogni nodo si salva al massimo una volta al minuto
+  (`SEQ_SAVE_MS`), non a ogni STATE (un motore in movimento ne mandava uno ogni 2 s: migliaia di scritture all'ora).
+  Dopo un riavvio della radio si potrebbero ripetere gli STATE dell'ultimo minuto (solo stati vecchi, nessun comando).
+- La prova di stress (console `stress`) non è più ricorsiva con la coda della radio piena. Citofono: `/api/pin`
+  permette solo 45/48 (gli altri pin "liberi" sono audio e K2).
+- Noti e accettati: `ws.client()` di AsyncTCP restituisce un puntatore che la libreria può liberare nel frattempo
+  (corsa della libreria, rara); un download di `/storico/file` mentre il task della SD rimonta la scheda può fallire.
+
 ## Stato (2026-12-09)
 Fatto e provato su hardware: protocollo e radio, ESP rete (registro, abbinamento), pagina web, OTA di tutte le schede
 (anche dalla pagina), HMI su due pannelli ESPHome, automazioni (C++ e dalla pagina), casa/NTP/alba-tramonto,
 telecamera S3 (diretta, archivio, abbinamento), Alexa in locale, accesso remoto con Tailscale, contatto reed a batteria,
 nodo motore passo-passo (Super Mini, primo caricamento via USB su /dev/ttyACM0, taratura dalla pagina), relè ESP-01S
-(firmware dedicato ESP8266, OTA incluso; prova di commutazione oraria dal 2026-12-08: 47/47 OK dopo l'alimentazione
-separata), OTA a finestra verso i nodi, LED di stato, ventola, app sul telefono su iPhone, storico su microSD (grafici
+(firmware dedicato ESP8266, OTA incluso; prova di commutazione oraria 8-10/12: 91 OK, i 3 errori solo nella prima ora durante i riavvii, con
+l'alimentazione separata), OTA a finestra verso i nodi, LED di stato, ventola, app sul telefono su iPhone, storico su microSD (grafici
 ed eventi riletti dal pannello C++), citofono (K2, ascolto, parla con l'AEC dal PC, chiamata presa da una sola
 postazione), pannello HMI C++ (dettaglio, abbinamento, impostazioni, grafici, eventi), meteo, calendari (i 3 calendari
 dell'utente), bot Telegram, dispositivi di Home Assistant (2 interruttori). Prove fatte: stress 10000 comandi in 70 s senza perdite (latenza media 6,6 ms); OTA radio

@@ -55,6 +55,7 @@ struct Peer {
   uint8_t  wakeTries;
   uint32_t lastRxSeq;    // anti-replay / duplicati per i messaggi del nodo
   bool     seqDirty;     // seq dell'ultimo STATE da salvare in NVS (lo fa il loop, non la ricezione)
+  uint32_t seqSavedAt;   // millis dell'ultimo salvataggio (0 = mai): al massimo uno ogni SEQ_SAVE_MS
   bool     seqFresh;     // primo messaggio dopo U_PEER_SET: i buchi nei seq non sono messaggi persi
   uint8_t  via1;         // strada imparata: indice del ripetitore in peers[] + 1, 0 = diretta
   uint16_t forcedVia;    // strada scelta dall'utente (UPeerSet.via)
@@ -106,11 +107,18 @@ static uint32_t loadSeq(uint16_t id, const uint8_t* key) {
   return r.seq;
 }
 
+// Salvataggio dell'ultimo seq di ogni nodo (anti-replay dopo un riavvio della radio). Al massimo uno al minuto per
+// nodo: a ogni STATE erano migliaia di scritture all'ora (un motore in movimento ne manda uno ogni 2 s) e la flash
+// della NVS si consumava in pochi anni. Il prezzo: dopo un riavvio della radio si potrebbero ripetere gli STATE
+// dell'ultimo minuto (solo stati vecchi mostrati per poco, nessun comando); il nodo poi manda il suo seq vero.
+#define SEQ_SAVE_MS 60000
 static void saveSeqs() {
   for (int i = 0; i < MAX_PEERS; i++) {
     Peer& p = peers[i];
     if (!p.id || !p.seqDirty) continue;
+    if (p.seqSavedAt && millis() - p.seqSavedAt < SEQ_SAVE_MS) continue;
     p.seqDirty = false;
+    p.seqSavedAt = millis() | 1;
     char k[8];
     seqKey(k, p.id);
     SeqRec r = {keyTag(p.key), p.lastRxSeq};

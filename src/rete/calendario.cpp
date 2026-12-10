@@ -770,7 +770,8 @@ void calBegin() {
   mtx = xSemaphoreCreateMutex();
   prefs.begin("cal", false);
   carica();
-  xTaskCreatePinnedToCore(calTask, "calendario", 8192, nullptr, 1, &task, 0);
+  // 10 KB: con 8 KB, misurati il 2026-12-10, restavano 1,1 KB liberi al minimo (HTTPS + lettura degli .ics)
+  xTaskCreatePinnedToCore(calTask, "calendario", 10240, nullptr, 1, &task, 0);
 }
 
 void calAggiorna() {

@@ -9,6 +9,7 @@
 #include "calendario.h"
 #include "mqtt.h"
 #include "storico.h"
+#include "memoria.h"
 
 static void cmdHelp() {
   Serial.println(
@@ -33,6 +34,7 @@ static void cmdHelp() {
       "  ota [annulla]                 stato dell'aggiornamento del firmware / lo interrompe\n"
       "  casa                          ora, posizione, alba e tramonto, stato delle automazioni\n"
       "  storico                       stato della microSD dello storico\n"
+      "  memoria                       RAM interna, PSRAM e stack dei task\n"
       "  mqtt                          stato del collegamento MQTT\n"
       "  meteo [aggiorna]              previsioni del tempo (Open-Meteo)\n"
       "  calendario [aggiorna]         calendari per gli HMI\n"
@@ -138,6 +140,7 @@ static void handleLine(char* line) {
     else Serial.println("PIN cambiato");
   }
   else if (!strcmp(cmd, "storico")) storicoPrint();
+  else if (!strcmp(cmd, "memoria")) memoriaStampa();
   else if (!strcmp(cmd, "calendario")) {
     if (a1 && !strcmp(a1, "aggiorna")) { calAggiorna(); Serial.println("Calendario: rileggo le fonti"); }
     else calPrint();

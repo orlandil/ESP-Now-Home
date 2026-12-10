@@ -26,6 +26,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#ifdef ESP_PLATFORM
+#include <esp_heap_caps.h>
+#endif
 
 #define SCRIPT_HEAP     (192 * 1024)   /* heap + stack dell'interprete (in PSRAM) */
 #define LOAD_BUDGET     200000L        /* istruzioni per caricare lo script (inizializzazioni globali) */
@@ -483,7 +486,14 @@ int enh_script_load(const char *src, char *err, int errLen, int *riga)
     setErr(tmp, sizeof(tmp));
     Picoc *pc = newInstance();
     if (!pc) { snprintf(err, errLen, "memoria insufficiente"); return 0; }
-    activeSrc = strdup(src);  /* PicoC tiene i riferimenti al testo: resta in memoria finché lo script è attivo */
+    /* PicoC tiene i riferimenti al testo: resta in memoria finché lo script è attivo (ESP rete: nella PSRAM) */
+#ifdef ESP_PLATFORM
+    activeSrc = (char *)heap_caps_malloc(strlen(src) + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!activeSrc) activeSrc = (char *)malloc(strlen(src) + 1);
+    if (activeSrc) strcpy(activeSrc, src);
+#else
+    activeSrc = strdup(src);
+#endif
     enh_script_reset_events();
     if (!activeSrc || !loadInto(pc, activeSrc, err, errLen, riga)) {
         freeInstance(pc);

@@ -122,7 +122,7 @@ console stay in Italian.
   registry moved to the ESP rete and the radio receives the keys over UART.
 - Known limits: PAIR_OK carries the key in clear (mitigated by the 60 s window; ECDH in the future).
 - Anti-replay across radio restarts (2026-11-30, tested: relay OK after a radio restart): the radio saves the seq of
-  every new STATE in NVS "rxseq" (key "n<id>", record {crc32 of the key, seq}, written from loop()) and reloads it at
+  every new STATE in NVS "rxseq" (key "n<id>", record {crc32 of the key, seq}, written from loop(), at most once a minute per node since 2026-12-10) and reloads it at
   U_PEER_SET; a re-paired node (new key) starts from 0; U_PEER_SYNC removes the record. HEARTBEATs are not saved
   (replaying one only marks the node online). Safe because every node's counter is in flash blocks (never goes back).
 
@@ -261,6 +261,18 @@ console stay in Italian.
   OK (BearSSL ⇄ PSA compatible), OTA in 34 s OK (22 s with the window). Relay **active low** (with HIGH it worked
   backwards and flickered at boot: GPIO0 high at boot = relay off, the firmware switched it on). preinit() sets the
   pin to "off" before anything else, setup() restores the previous state.
+
+- **Sensors variant** (2026-12-10, requested by the user: redo the ESPHome thermometers "Termometro Camera_206" and
+  "Temperatura Esterna_205", ESP-01S with AHT20/AHT10 on GPIO0/2 wired in opposite ways): environment
+  `nodo_esp01s_sensori` = src/esp01s with NODE_TYPE 6 + `src/sensori/rileva.cpp` (ported: `#ifdef ESP8266`). I2C
+  on GPIO0/2 tried both ways round (`i2cQualcuno()` on the known addresses); without I2C DS18B20/DHT on GPIO2 then
+  GPIO0 (`filoSu()`, `ow.begin(pin)`); no MAX4466/MiCS (`HAS_MIC 0`, the ADC is not on the pins); LED and relay
+  unused (no preinit on GPIO0). Reads every 10 s, sends like the C3 (`daInviare()` = shouldSend), SensorsState,
+  CMD_GET = STATE at once, repeater, OTA (`otaRxBusy()` added: no readings during an OTA). Identity card "nodo8266"
+  type 6: the ESP rete and tools/ota.py are unchanged. `chipName/measValue/measKey/nodeTypeName` moved to
+  `lib/protocol/protocol_nomi.cpp` (included by src/esp01s/nomi.cpp). 349 KB out of 958 KB. Builds; **to be
+  tested** (first upload with the USB adapter, or to be tried through ESPHome's OTA: `esphome upload <yaml> --file firmware.bin`). Per-device
+  temperature correction (ESPHome: −1.09 / −0.98 °C) not done.
 
 ### Over-the-air firmware update (OTA)
 - From PlatformIO (`tools/ota.py`, custom target): `pio run -e <environment> -t ota`, page `pio run -e rete -t otafs`.
@@ -474,7 +486,7 @@ console stay in Italian.
   of the rest screen (ID_PANNELLO 0xFFFF); also in GET / (temp, hum). **The panel is a WiFi device**: dev_hello type
   NODE_SENSORS (paired from the page's Aggiungi, recognised by MAC, access with the PIN), `dev_state {"meas":[{k,c,v}]}`
   → `wifiDevSensors()` (same path as the ESP-NOW STATE: page, history, automations, MQTT), every 0.3 °C / 2 % / 5 min,
-  dev_hb 60 s. Rest screen line (2026-12-10, requested by the user: outdoor humidity missing, icons unclear): `MDI_HOME_THERMOMETER` inside / `MDI_SUN_THERMOMETER` outside (added to hmi_font.py; regenerated with MDI 7.4.47 from jsdelivr and the Nunito of riferimenti/, fonttools in a venv), each with `MDI_WATER_PERCENT` humidity when present, 28 px so both fit in 480 px; the settings menus read "Dentro casa" / "Fuori". Rest screen: logo-scuro bottom right (tools/hmi_logo.py → logo_data.h, 200 px ARGB8888).
+  dev_hb 60 s. Rest screen line (2026-12-10, requested by the user: outdoor humidity missing, icons unclear): `MDI_HOME_THERMOMETER` inside / `MDI_SUN_THERMOMETER` outside (added to hmi_font.py; regenerated with MDI 7.4.47 from jsdelivr and the Nunito of riferimenti/, fonttools in a venv), each with `MDI_WATER_PERCENT` humidity when present, 28 px so both fit in 480 px; the settings menus read "Dentro casa" / "Fuori". Rest screen: logo-scuro bottom right (tools/hmi_logo.py → logo_data.h, 200 px ARGB8888). **Emoji** (2026-12-10, requested by the user: the 🎂 of the birthdays was a box): `tools/hmi_emoji.py` → `src/hmi/emoji_data.h` = Noto Emoji black and white (OFL, src/hmi/OFL-NotoEmoji.txt, weight 500, all 1472 emoji, ~770 KB of flash), chain text → MDI icons → emoji → Montserrat; FE0E/FE0F, ZWJ and skin tones zero-width. Uploaded to both C++ panels the same day.
   **Doorbell audio** (`audio.*`, 2026-12-08): "Rispondi" (also without a microphone: listening only; the user's choice) → "Riaggancia" on the photo opened by the ring,
   listen + talk together (no walkie-talkie: esp-sr AEC like the doorbell, block from aec_get_chunksize, ECO_RITARDO_MS
   91 to be measured on the panel). I2S 32-bit stereo 16 kHz, NS4168 BCLK 1 / LRCLK 2 / DOUT 40 (forum pins, to be
@@ -554,7 +566,9 @@ every month of 2026-2027 of the 3 files.
   switching → brownout → 3 quick restarts → pairing erased by the quick-boot reset). The user gave it its own power
   supply; a **temporary page automation** switches it on and off every hour and logs "Prova 01-S n.N acceso/spento:
   OK|FALLITO" as avviso events in the SD history (the original script was only the examples). To be checked on
-  2026-12-09/10, then the script restored. Proposed if it fails again: after a quick restart the relay starts off.
+  2026-12-09/10, then the script restored. **Ended on 2026-12-10** (the user's request): 91 OK and 3 FALLITO, all on
+  12/08 in the first hour while the ESP rete was restarting; no errors afterwards. Example script restored. If the
+  problem comes back: after a quick restart the relay starts off.
 - **ArduinoJson 7.4 pitfall** (found on 2026-12-08): `j["x"] = s.field` with `field` a `char[N]` reached through a
   `const` reference is taken as a literal: only the pointer is kept (and length N−1). With local data or data shared
   between tasks → garbage in the JSON (the weather's 3 days made the snapshot invalid UTF-8). Use
@@ -970,12 +984,35 @@ every month of 2026-2027 of the 3 files.
 - **Heartbeat** (2026-11-28): the ESP rete sends {"evt":"hb","up"} every 5 s; the page blinks the dot at every
   message and, with no messages for 15 s, reopens the WebSocket. The HMI ignores "hb".
 
+### Robustness review (2026-12-10, requested by the user: RAM, space, bugs under heavy use)
+- Reviewed the ESP rete (web, core, tasks, PicoC), the radio, the node receive path, OTA, cameras and the C++ panel.
+  No unchecked lengths from the network were found; times use `millis()` differences (safe after 49 days).
+- **WebSocket back-pressure** (web.cpp `inviaTesto`): a client with ≥ `WS_CODA_MAX` 12 queued messages (phone
+  asleep, slow link) is closed instead of keeping up to 32 messages (~20 KB of internal RAM) each; it reconnects and
+  gets the snapshot. Tested with a client that stops reading: closed, internal RAM stable. Doorbell audio: at most
+  `AUDIO_CODA_MAX` 6 frames queued per listener (was up to 32 KB).
+- **Internal RAM**: `rt[]` (node runtime state, ~12 KB) moved to PSRAM (`NodeRt* rt`, `coreMemoria()` first in
+  setup(): PSRAM is not ready for global constructors); PicoC's small allocations (`HeapAllocMem`) and the active script
+  text in PSRAM (they were calloc'ed in internal RAM 10 times a second); `/auto` body with ps_malloc. Static RAM
+  105 → 93 KB, free internal 52 → ~65 KB. strdup() removed from the scripts' string.h (no free(): it always leaked).
+- **Monitoring** (`src/rete/memoria.*`): info `wifi` has heap, heapMin (lowest since power-on), heapMax, psram, stack
+  {8 tightest tasks: bytes} (IDLE excluded); page row "Memoria" in Settings → Network → WiFi; console `memoria`; one
+  history event per power-on if the internal RAM falls below 16 KB or a task's stack below 512 bytes. Measured under
+  load (calendars + HA entity list): the "calendario" task had 1.1 KB of 8 KB left → now 10 KB.
+- **Radio NVS wear**: the anti-replay seq of each node is saved at most once a minute (`SEQ_SAVE_MS`), not at every
+  STATE (a moving motor sent one every 2 s: thousands of flash writes per hour). After a radio restart the STATEs of
+  the last minute could be replayed (old states only, no commands).
+- Stress test (console `stress`) no longer recurses when the radio queue is full. Doorbell: `/api/pin` only allows
+  45/48 (the other "free" pins are audio and K2).
+- Known and accepted: AsyncTCP's `ws.client()` returns a pointer that the library may free meanwhile (library-level
+  race, rare); `/storico/file` downloads while the SD task remounts the card could fail.
+
 ## Status (2026-12-09)
 Done and tested on hardware: protocol and radio, ESP rete (registry, pairing), web page, OTA of every board (also from
 the page), HMI on two ESPHome panels, automations (C++ and from the page), home/NTP/sunrise-sunset, S3 camera (live
 view, archive, pairing), local Alexa, remote access with Tailscale, battery reed contact, stepper motor node (Super
 Mini, first upload over USB on /dev/ttyACM0, calibration from the page), ESP-01S relay (dedicated ESP8266 firmware, OTA
-included; hourly switching test since 2026-12-08: 47/47 OK after the separate power supply), windowed OTA to the nodes,
+included; hourly switching test 12/08-10: 91 OK, the 3 errors only in the first hour during restarts, with the separate power supply), windowed OTA to the nodes,
 status LED, fan, phone app on iPhone, history on microSD (charts and events read back by the C++ panel), doorbell (K2,
 listening, talking with the AEC from the PC, call taken in one place), C++ HMI panel (detail, pairing, settings,
 charts, events), weather, calendars (the user's 3 calendars), Telegram bot, Home Assistant devices (2 switches). Tests done: stress test of 10000 commands

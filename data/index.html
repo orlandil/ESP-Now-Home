@@ -1017,7 +1017,8 @@ const EN = {
   "cannot write (damaged or write-protected)", "errori di scrittura": "write errors", "non ancora controllata": "not checked yet", "Batteria": "Battery", " (scarica)": " (low)",
   // WiFi, casa, ventola, Alexa
   "non configurata": "not set up", "collegato ({0})": "connected ({0})", "non collegato": "not connected", "Indirizzo": "Address",
-  "MAC radio": "Radio MAC", "Accesa da": "Up for", "{0} g ": "{0} d ", "ultimo riavvio": "last restart", "Configurazione": "Setup",
+  "MAC radio": "Radio MAC", "Accesa da": "Up for", "Memoria": "Memory",
+  "RAM interna {0} KB liberi (minimo {1} KB, blocco più grande {2} KB)": "Internal RAM {0} KB free (lowest {1} KB, largest block {2} KB)", "{0} g ": "{0} d ", "ultimo riavvio": "last restart", "Configurazione": "Setup",
   "rete “{0}” attiva": "network “{0}” on", " · aperta": " · open", "Nessuna rete trovata.": "No networks found.",
   "Collegamento con la casa perso: ricarica la pagina": "Connection to the house lost: reload the page",
   "Invio… poi collegati al WiFi di casa e apri http://{0}": "Sending… then connect to the home WiFi and open http://{0}",
@@ -1085,6 +1086,8 @@ function T(s, ...a) {
 }
 // Messaggi dell'ESP rete (web.cpp, core.cpp, ota.cpp, auto_*.cpp, alexa.cpp, platform_enh.c)
 const SRV = [
+  [/^memoria interna quasi esaurita: (\d+) KB liberi al minimo \(ora (\d+) KB\)$/, "internal memory almost full: $1 KB free at the lowest (now $2 KB)"],
+  [/^stack del task (.*) quasi esaurito: (\d+) byte liberi$/, "stack of task $1 almost full: $2 bytes free"],
   [/^Home Assistant: impostazioni salvate$/, "Home Assistant: settings saved"],
   [/^Scrivi l'indirizzo di Home Assistant$/, "Write the Home Assistant address"],
   [/^Manca il token di accesso$/, "The access token is missing"],
@@ -2075,6 +2078,10 @@ function renderWifi() {
   if (w.uptime != null) {
     const u = w.uptime, gg = Math.floor(u / 86400), hh = Math.floor(u % 86400 / 3600), mm = Math.floor(u % 3600 / 60);
     more += `<dt>${T("Accesa da")}</dt><dd>${gg ? T("{0} g ", gg) : ""}${hh} h ${mm} min · ${T("ultimo riavvio")}: ${esc(tr(w.reset))}</dd>`;
+  }
+  if (w.heap != null && w.heapMin != null) {   // diagnostica: la RAM interna serve a WiFi, TCP e task
+    const kb = v => Math.round(v / 1024);
+    more += `<dt>${T("Memoria")}</dt><dd>${T("RAM interna {0} KB liberi (minimo {1} KB, blocco più grande {2} KB)", kb(w.heap), kb(w.heapMin), kb(w.heapMax))}</dd>`;
   }
   if (w.apPass) rows += `<dt>${T("Configurazione")}</dt><dd>${T(w.ap ? "rete “{0}” attiva" : "rete “{0}” (si accende se manca il WiFi)", esc(w.apSsid))}
     · ${T("password")} <code style="white-space:nowrap">${esc(w.apPass)}</code><br><span class="muted" style="font-size:13px">${T("Scrivila su un'etichetta sulla scatola: serve se il WiFi di casa cambia o non risponde.")}</span></dd>`;

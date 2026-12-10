@@ -11,4 +11,6 @@ Changes for ESP-NOW Home (all inside `#ifdef ENH_HOST`):
 - parse.c: `PicocStepBudget`, a limit on instructions per run ("troppe istruzioni in un giro (ciclo infinito?)",
   i.e. "too many instructions in one run (infinite loop?)").
 - cstdlib/*.c copied as src/picoc_*.c (includes fixed). stdio is used only to print errors.
+- picoc_string.c: no strdup() (scripts have no free(): every call would leak memory).
+- heap.c: on the ESP rete the small allocations go to PSRAM (`heap_caps_calloc`), not to the internal RAM.
 - Platform layer: src/platform_enh.c.

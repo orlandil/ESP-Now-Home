@@ -78,7 +78,8 @@ struct Candidate { uint8_t mac[6]; HelloPayload hello; int8_t rssi; int known; /
                    uint16_t via; /* sentito tramite il ripetitore con questo id (0 = diretto) */ };
 
 extern Node nodes[MAX_PEERS];
-extern NodeRt rt[MAX_PEERS];
+extern NodeRt* rt;   // MAX_PEERS elementi, in PSRAM (coreMemoria(), prima di tutto il resto in setup())
+void coreMemoria();
 extern Candidate cands[MAX_CANDS];
 extern int nCands;
 extern bool coreVerbose;
