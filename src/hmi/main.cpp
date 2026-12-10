@@ -1,7 +1,7 @@
 // ESP-NOW Home — firmware "hmi": pannello Guition ESP32-S3-4848S040 senza Home Assistant.
 //
 // Mostra e comanda i dispositivi dell'ESP rete, il meteo e i calendari che l'ESP rete scarica (meteo.h,
-// calendario.h), le telecamere e il campanello. Impostazioni dal pannello stesso (WiFi, indirizzo e PIN
+// calendario.h), le telecamere e il citofono. Impostazioni dal pannello stesso (WiFi, indirizzo e PIN
 // dell'ESP rete, luminosità), salvate nella NVS "hmi" solo quando cambiano.
 //
 // HTTP sulla porta 80:

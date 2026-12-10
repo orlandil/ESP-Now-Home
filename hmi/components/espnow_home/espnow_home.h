@@ -11,12 +11,12 @@
 //   - state_of(id): "on" / "off" / "unavailable" per i relè, testo pronto ("21.4 °C", "Aperto") per i sensori
 //   - toggle(id)
 // Abbinamento dal display: pair_start(), pair_options(), pair_accept().
-// Campanello: on_ring(url, name) quando suonano (evento "ring" dell'ESP rete).
-// Audio del campanello (opzionale, pages/espnow_home_audio.yaml): audio_listen() fa sentire il microfono del
-// campanello sull'altoparlante del pannello, audio_talk() manda il microfono del pannello al campanello.
-// Frame binari del WebSocket: [tipo, id basso, id alto, PCM 16 bit LE mono 16 kHz], 2 = dal campanello,
-// 1 = verso il campanello. Il pannello non cancella l'eco: mentre si parla l'altoparlante tace (a turno);
-// il campanello invece la cancella, quindi chi è alla porta può parlare sopra.
+// Citofono: on_ring(url, name) quando suonano (evento "ring" dell'ESP rete).
+// Audio del citofono (opzionale, pages/espnow_home_audio.yaml): audio_listen() fa sentire il microfono del
+// citofono sull'altoparlante del pannello, audio_talk() manda il microfono del pannello al citofono.
+// Frame binari del WebSocket: [tipo, id basso, id alto, PCM 16 bit LE mono 16 kHz], 2 = dal citofono,
+// 1 = verso il citofono. Il pannello non cancella l'eco: mentre si parla l'altoparlante tace (a turno);
+// il citofono invece la cancella, quindi chi è alla porta può parlare sopra.
 // Relè del pannello (opzionale): dispositivo WiFi di ESP-NOW Home (comandi "dev_*" del WebSocket).
 #pragma once
 
@@ -123,15 +123,15 @@ class EspNowHome : public Component {
   // relè del pannello
   uint16_t relay_id() const { return this->dev_id_; }
 
-  // ---- campanello ----
-  uint16_t ring_id() const { return this->ring_id_; }  // ultimo campanello che ha suonato (0 = nessuno)
+  // ---- citofono ----
+  uint16_t ring_id() const { return this->ring_id_; }  // ultimo citofono che ha suonato (0 = nessuno)
   // chiamata presa da questo pannello: le altre postazioni chiudono la loro finestra (anche audio_listen/audio_talk
   // la prendono). id 0 = l'ultimo che ha suonato
   void ring_ack(uint16_t id = 0);
   // Audio: senza microfono/altoparlante configurati le funzioni non fanno nulla (has_*() = false).
   bool has_speaker() const;
   bool has_microphone() const;
-  // id = campanello (0 = l'ultimo che ha suonato)
+  // id = citofono (0 = l'ultimo che ha suonato)
   void audio_listen(bool on, uint16_t id = 0);
   void audio_talk(bool on, uint16_t id = 0);
   bool audio_listening() const { return this->listen_id_ != 0; }
@@ -140,9 +140,9 @@ class EspNowHome : public Component {
   void audio_stop() { this->audio_talk(false); this->audio_listen(false); }
 
   void add_on_change_callback(std::function<void()> &&cb) { this->change_cb_.add(std::move(cb)); }
-  // campanello: (indirizzo della foto, "" se la telecamera non è raggiungibile; nome del dispositivo)
+  // citofono: (indirizzo della foto, "" se la telecamera non è raggiungibile; nome del dispositivo)
   void add_on_ring_callback(std::function<void(std::string, std::string)> &&cb) { this->ring_cb_.add(std::move(cb)); }
-  // ha risposto un'altra postazione: (nome del campanello, chi ha risposto, "" se non si sa)
+  // ha risposto un'altra postazione: (nome del citofono, chi ha risposto, "" se non si sa)
   void add_on_ring_end_callback(std::function<void(std::string, std::string)> &&cb) { this->ring_end_cb_.add(std::move(cb)); }
 
  protected:

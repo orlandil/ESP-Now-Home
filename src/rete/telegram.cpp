@@ -510,7 +510,7 @@ void telegramEvento(const char* tipo, uint16_t id, const char* nome, const char*
 }
 
 void telegramRing(int i) {
-  if (!attivo || !nChat || !(notif & TN_CAMPANELLO) || i < 0) return;
+  if (!attivo || !nChat || !(notif & TN_CITOFONO) || i < 0) return;
   accoda(0, (String("🔔 Suonano alla porta · ") + nodes[i].name).c_str(), fotoDi(i).c_str());
 }
 

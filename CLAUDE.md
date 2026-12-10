@@ -323,10 +323,10 @@ console stay in Italian.
   background without APNs).
 - For now the doorbell is a **camera** (NODE_CAMERA) that also sends `{"cmd":"dev_state","ring":1}`. ESP rete:
   `wifiDevRing()` (presses within 5 s count as one), event `{"evt":"ring","id","name"}` to page and HMI; test without
-  hardware with the WebSocket command `{"cmd":"ring","id"}` (PIN needed) or `campanello <id>` from the console.
+  hardware with the WebSocket command `{"cmd":"ring","id"}` (PIN needed) or `citofono <id>` from the console.
 - HMI: the component's `on_ring(url, name)` trigger; the package (scripts `enh_ring`, `enh_wake`) wakes the screen
   with the brightness of the time of day and opens `camera_page` with `cam_open` (idx 99 → main page on closing;
-  without IP/key: the page with "Telecamera del campanello non raggiungibile"). Var `enh_ring` (default true).
+  without IP/key: the page with "Telecamera del citofono non raggiungibile"). Var `enh_ring` (default true).
   Needs telecamere.yaml and backlight_time.yaml (already in both panels). No chime: the Guition has no speaker.
   **Tested by the user on 2026-12-05 on both panels** (recompiled from HA, test with `{"cmd":"ring","id":5}`): works.
 - HMI live-view timeout (2026-12-07, requested by the user: it stayed open too long): interval in the package,
@@ -358,12 +358,19 @@ console stay in Italian.
   speakers the id is required), draw_display / start_wake_word / tap_action become dispatchers (the originals with
   the `_assistente` suffix), long press and screen_wake respect the call, enh_ring_page page in the display. Lists
   merge with `!extend` (media_player files), pages do not.
-- **`campanello` firmware** (2026-12-07, the user's choice: inside esp-now-home; the ESPHome project stays
-  suspended, untouched): environment `campanello` = `src/camera/` + `src/campanello/campanello.cpp`, -DCAMPANELLO.
-  Role "campanello" (identity card and OTA check: camera and doorbell do not swap firmware), mDNS
-  esp-now-home-campanello, configuration network "ESP-NOW-Home-Campanello"; tools/ota.py treats it like the camera
+- **Renamed from "campanello" to "citofono"** (2026-12-10, requested by the user: in Italian "campanello" is
+  ambiguous local jargon; in English it stays "doorbell"): folder `src/citofono/`, environment `citofono`,
+  -DCITOFONO, citofono* functions, role "citofono", mDNS esp-now-home-citofono, configuration network
+  "ESP-NOW-Home-Citofono", TN_CITOFONO (same bit), console command `citofono <id>`, texts and docs. The OTA check
+  also accepts the old "ENHFW1|campanello|" mark (a string kept in the .bin: the old firmware accepts the new one;
+  rolling back works). External names stay: the device "Campanello_Smart" in the registry,
+  `../Campanello_Smart_13_ESPHome`, Campanello_Test_Kit. Uploaded to the doorbell (id 8) and the ESP rete the same day.
+- **`citofono` firmware** (2026-12-07, the user's choice: inside esp-now-home; the ESPHome project stays
+  suspended, untouched): environment `citofono` = `src/camera/` + `src/citofono/citofono.cpp`, -DCITOFONO.
+  Role "citofono" (identity card and OTA check: camera and doorbell do not swap firmware), mDNS
+  esp-now-home-citofono, configuration network "ESP-NOW-Home-Citofono"; tools/ota.py treats it like the camera
   (with several paired cameras: --upload-port <name>). No IO2 LED (GPIO2 = amplifier, low already in
-  campanelloPreinit(), before anything else). ES8388 codec over **software I2C** on 14/47 (the camera driver uses the
+  citofonoPreinit(), before anything else). ES8388 codec over **software I2C** on 14/47 (the camera driver uses the
   old I2C driver, Wire the new one: together they can stop the start-up), Campanello_Test_Kit's sequence with ADC
   +24 dB and input 2 (0x0A = 0x50); I2S with ESP_I2S 16 kHz 16-bit stereo, MCLK 1 BCLK 3 LRCK 42 DOUT 46 DIN 41.
   K2 (GPIO21, 30 ms debounce) → enhSuonato() (dev_state ring, sent within 30 s if disconnected) + "ding-dong" (E-C
@@ -385,7 +392,7 @@ console stay in Italian.
   persi, scartati). Fixed while testing: after a restart without closing the connection (OTA) the ESP rete kept two
   WiFi slots with the same id and the audio went to the stale one: at dev_hello the old slot with the same MAC is
   closed and freed.
-- **Doorbell audio engine** (`campanello.cpp`): one task writes the speaker and reads the microphone in blocks, in
+- **Doorbell audio engine** (`citofono.cpp`): one task writes the speaker and reads the microphone in blocks, in
   lockstep (chime precomputed in PSRAM, voice from a 0.5 s stream buffer with 0.1 s reserve, max 0.3 s, gain 2;
   amplifier on while something plays + 150 ms). **Echo cancellation = esp-sr AEC** (already linked in the Arduino
   libs): `aec_create_from_config` with **caps = MALLOC_CAP_SPIRAM**, AEC_MODE_FD_LOW_COST, filter 4, NLP aggressive,
@@ -619,7 +626,7 @@ every month of 2026-2027 of the 3 files.
   brightness/contrast ±3, saturation ±4, AE level ±5, gain 0-64, sharpness and noise yes, gain ceiling no; OV2640 ±2,
   gain 0-30, gain ceiling 2×-128×). Manual exposure/gain applied only with the automatic mode off. API
   `/api/config?reg=<name>&v=<value>`, `reg=predefinite` (regMask = 0 + camera restarted), `specchiata=`;
-  `/api/stato` → `reg` {name: [current value from s->status, min, max, chosen]}. Built (camera, camera_s3, campanello)
+  `/api/stato` → `reg` {name: [current value from s->status, min, max, chosen]}. Built (camera, camera_s3, citofono)
   and page tested with a simulated camera; to be tested on the real camera.
   Uploaded to the Telecamera Sala on 2026-12-07 (old settings converted: OK). Then (same day, requested by the user)
   settings in a window as on the ESP rete: ⚙ button → Generali / Regolazioni / Movimento (from 700 px list on the left,
@@ -645,7 +652,7 @@ every month of 2026-2027 of the 3 files.
   (`Nodo.sd`). Tested with a simulated camera/ESP rete (it/en) and on the Telecamera Sala via the ESP rete.
 - **Cameras' serial monitor** (2026-12-09): after a USB upload the terminal showed only NULs, even after replugging,
   until RST was pressed (probably DTR/RTS set when the monitor opens keep the board in reset; to be confirmed). `monitor_dtr = 0` /
-  `monitor_rts = 0` in the camera, camera_s3, campanello, camera_test environments.
+  `monitor_rts = 0` in the camera, camera_s3, citofono, camera_test environments.
 - **Fast archive lists** (2026-12-09, requested by the user): Arduino's `openNextFile()` opens every file (fopen +
   fstat) just to list it: ~7 ms per photo, the motion list of a day with ~7000 photos took ~50 s and the HTTP server
   did not answer meanwhile (httpd_accept_conn errors). Now `elenca()`/`contaFoto()` use opendir/readdir on /sdcard

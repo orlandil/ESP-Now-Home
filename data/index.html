@@ -733,7 +733,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
         <label>Token del bot <input id="tgToken" type="password" autocomplete="off" placeholder="123456789:AA…"></label>
         <p class="muted">Su Telegram scrivi a @BotFather, poi /newbot: scegli nome e nome utente del bot e ti dà il token.</p>
         <p class="muted">Notifiche</p>
-        <label class="check"><input type="checkbox" data-tg="1"> Campanello (con la foto)</label>
+        <label class="check"><input type="checkbox" data-tg="1"> Citofono (con la foto)</label>
         <label class="check"><input type="checkbox" data-tg="2"> Avvisi delle automazioni</label>
         <label class="check"><input type="checkbox" data-tg="4"> Errori (dispositivo che non risponde)</label>
         <label class="check"><input type="checkbox" data-tg="8"> Batteria scarica</label>
@@ -913,12 +913,12 @@ const EN = {
   "Non raggiungibile": "Not reachable", "Altro sistema": "Other system", "Collegamento alla diretta…": "Connecting to the live view…",
   "Telecamera": "Camera", "Diretta": "Live", "Ferma diretta": "Stop live", "Archivio e impostazioni ›": "Archive and settings ›",
   "Diretta non disponibile: forse la sta già guardando qualcun altro": "Live view not available: maybe someone else is already watching",
-  "Suonano al campanello: {0}": "Someone is at the door: {0}", "Suonano": "Doorbell",
+  "Suonano al citofono: {0}": "Someone is at the door: {0}", "Suonano": "Doorbell",
   "Ha risposto {0}": "{0} answered", "Ha risposto un altro dispositivo": "Another device answered",
   "Ascolta": "Listen", "In ascolto": "Listening", "Collegamento all'audio…": "Connecting to the audio…",
-  "Il campanello non manda l'audio": "The doorbell is not sending audio",
+  "Il citofono non manda l'audio": "The doorbell is not sending audio",
   "Parla": "Talk", "Microfono aperto · tocca per chiudere": "Microphone on · tap to close",
-  "Per parlare la pagina va aperta in HTTPS (vedi il manuale, capitolo del campanello)": "To talk, the page must be opened over HTTPS (see the manual, doorbell chapter)",
+  "Per parlare la pagina va aperta in HTTPS (vedi il manuale, capitolo del citofono)": "To talk, the page must be opened over HTTPS (see the manual, doorbell chapter)",
   "Microfono non disponibile: permesso negato?": "Microphone not available: permission denied?",
   "Verifica": "Check", "Salva e attiva": "Save and run", "Annulla modifiche": "Discard changes",
   // impostazioni
@@ -928,7 +928,7 @@ const EN = {
   "Usa un bot Telegram (notifiche e comandi dal telefono, anche fuori casa)": "Use a Telegram bot (notifications and commands from the phone, also away from home)",
   "Token del bot": "Bot token", "Su Telegram scrivi a @BotFather, poi /newbot: scegli nome e nome utente del bot e ti dà il token.":
     "On Telegram write to @BotFather, then /newbot: choose the bot's name and username and it gives you the token.",
-  "Notifiche": "Notifications", "Campanello (con la foto)": "Doorbell (with the photo)", "Avvisi delle automazioni": "Automation warnings",
+  "Notifiche": "Notifications", "Citofono (con la foto)": "Doorbell (with the photo)", "Avvisi delle automazioni": "Automation warnings",
   "Errori (dispositivo che non risponde)": "Errors (device not answering)", "Batteria scarica": "Low battery",
   "ESP rete riaccesa (per esempio dopo un'interruzione di corrente)": "ESP rete restarted (for example after a power cut)",
   "Dispositivi offline e di nuovo online": "Devices offline and back online",
@@ -1123,7 +1123,7 @@ const SRV = [
   [/^Ricerca delle reti fallita$/, "Network scan failed"],
   [/^Dispositivo sconosciuto$/, "Unknown device"],
   [/^Troppi dispositivi WiFi collegati$/, "Too many WiFi devices connected"],
-  [/^Campanello non collegato$/, "Doorbell not connected"],
+  [/^Citofono non collegato$/, "Doorbell not connected"],
   [/^Sta già parlando qualcun altro$/, "Someone else is already talking"],
   [/^Troppe persone in ascolto$/, "Too many people listening"],
   [/^Scegli una rete$/, "Choose a network"],
@@ -1324,7 +1324,7 @@ function connect() {
   ws.onmessage = e => {
     lastMsgAt = Date.now();
     beat();
-    if (typeof e.data !== "string") { audioFrame(e.data); return; }   // audio del campanello
+    if (typeof e.data !== "string") { audioFrame(e.data); return; }   // audio del citofono
     let m; try { m = JSON.parse(e.data); } catch { return; }
     (handlers[m.evt] || (()=>{}))(m);
     if ($("#setDlg").open) renderSum();
@@ -1423,7 +1423,7 @@ const handlers = {
   alexa(m) { S.alexa = m.alexa || {}; alexaDeadline = Date.now() + (S.alexa.link || 0) * 1000; renderAlexa(); },
   script(m) { S.script = m.script || {}; renderBanners(); if ($("#autoDlg").open) autoShowState(); },
   msg(m) { if (m.error) evDelWait = -1; toast(tr(m.text), m.error); },
-  // campanello: suoneria, vibrazione e finestra della sua telecamera in diretta
+  // citofono: suoneria, vibrazione e finestra della sua telecamera in diretta
   ring(m) { doorbell(m.id, m.name); },
   ring_end(m) { ringEnd(m.id, m.da); },
   // risposta a "info": solo le righe informative, i campi dei moduli non si toccano
@@ -2475,19 +2475,19 @@ function openCam(id) {
   $("#camTalk").classList.toggle("hidden", !camHasAudio.has(id));
   $("#camDlg").showModal();  // prima di setCamLive: camSnap() chiede la foto solo con la finestra aperta
   setCamLive(false);
-  if (!n.foto && !camHasAudio.has(id))   // campanello? lo dice /api/stato ("audio")
+  if (!n.foto && !camHasAudio.has(id))   // citofono? lo dice /api/stato ("audio")
     fetch(camUrl(n, "/api/stato")).then(r => r.json()).then(j => {
       if (!j.audio) return;
       camHasAudio.add(id);
       if (camId === id && $("#camDlg").open) { $("#camAudio").classList.remove("hidden"); $("#camTalk").classList.remove("hidden"); }
     }).catch(() => {});
 }
-// ---------------- Audio del campanello ----------------
+// ---------------- Audio del citofono ----------------
 // Passa dal WebSocket dell'ESP rete (protocollo in testa a src/rete/web.cpp), così funziona anche con la pagina in
 // HTTPS: frame binari [tipo, id basso, id alto, PCM 16 bit LE mono 16 kHz], 2 = microfono, 1 = voce.
-// Ascolta: il microfono del campanello suona qui con ~0,15 s di riserva. Parla (un tocco apre il microfono, un altro
-// lo chiude): la voce va all'altoparlante del campanello mentre si continua a sentire (bidirezionale). L'eco la
-// togliono il browser (cancellazione d'eco di getUserMedia) e il campanello (AEC di esp-sr).
+// Ascolta: il microfono del citofono suona qui con ~0,15 s di riserva. Parla (un tocco apre il microfono, un altro
+// lo chiude): la voce va all'altoparlante del citofono mentre si continua a sentire (bidirezionale). L'eco la
+// togliono il browser (cancellazione d'eco di getUserMedia) e il citofono (AEC di esp-sr).
 const camHasAudio = new Set();
 let lis = null;          // ascolto in corso: {id, hp, g, lim, next, timer}
 let talk = null;         // microfono del telefono: {stream, src, lp, proc, pos, out, n}
@@ -2508,17 +2508,17 @@ function setListen(on) {
   const hp = actx.createBiquadFilter();   // toglie la continua e il ronzio
   hp.type = "highpass"; hp.frequency.value = 120;
   const g = actx.createGain(); g.gain.value = 4;
-  const lim = actx.createDynamicsCompressor();   // limitatore: una voce forte vicino al campanello non distorce
+  const lim = actx.createDynamicsCompressor();   // limitatore: una voce forte vicino al citofono non distorce
   lim.threshold.value = -18; lim.knee.value = 6; lim.ratio.value = 8; lim.attack.value = 0.003; lim.release.value = 0.2;
   hp.connect(g).connect(lim).connect(actx.destination);
   lis = {id: camId, hp, g, lim, next: 0, last: 0};
   send({cmd:"listen", id: camId, on: true});
   $("#camNote").textContent = T("Collegamento all'audio…");
   const l = lis;
-  const check = () => {   // niente audio per 3 s (e non sto parlando): il campanello non risponde
+  const check = () => {   // niente audio per 3 s (e non sto parlando): il citofono non risponde
     if (lis !== l) return;
     if (!talking && Date.now() - l.last > 3000) {
-      setListen(false); $("#camNote").textContent = T("Il campanello non manda l'audio"); return;
+      setListen(false); $("#camNote").textContent = T("Il citofono non manda l'audio"); return;
     }
     l.timer = setTimeout(check, 1000);
   };
@@ -2542,8 +2542,8 @@ function audioFrame(buf) {   // frame binario dall'ESP rete
 async function micOpen() {
   if (talk) return true;
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-    $("#camNote").textContent = T("Per parlare la pagina va aperta in HTTPS (vedi il manuale, capitolo del campanello)");
-    toast(T("Per parlare la pagina va aperta in HTTPS (vedi il manuale, capitolo del campanello)"), true);
+    $("#camNote").textContent = T("Per parlare la pagina va aperta in HTTPS (vedi il manuale, capitolo del citofono)");
+    toast(T("Per parlare la pagina va aperta in HTTPS (vedi il manuale, capitolo del citofono)"), true);
     return false;
   }
   let stream;
@@ -2614,7 +2614,7 @@ function audioStopAll() {
   talkStop();
   setListen(false); micClose();
 }
-// ---------------- Campanello ----------------
+// ---------------- Citofono ----------------
 // Suoneria con Web Audio: i browser la lasciano suonare solo dopo un tocco sulla pagina, quindi il contesto audio
 // si crea/riattiva a ogni tocco (con il PIN appena scritto basta quello; con l'accesso automatico serve un tocco).
 let actx = null, ringTitleTimer = 0;
@@ -2630,7 +2630,7 @@ function chime() {
   if (!actx) return;
   if (actx.state === "suspended") actx.resume();
   const t0 = actx.currentTime + 0.05;
-  // "din-don" come quello del campanello: mi e do con due armoniche, che si spengono
+  // "din-don" come quello del citofono: mi e do con due armoniche, che si spengono
   [[659.3, 0, 1.0], [523.3, 0.45, 1.8]].forEach(([f, d, len]) => [[1, 0.25], [2, 0.08], [3, 0.04]].forEach(([h, a]) => {
     const o = actx.createOscillator(), g = actx.createGain();
     o.frequency.value = f * h;
@@ -2667,7 +2667,7 @@ function doorbell(id, name) {
   ringCall = id;
   chime();
   if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
-  toast(T("Suonano al campanello: {0}", name));
+  toast(T("Suonano al citofono: {0}", name));
   // titolo della scheda del browser per 30 s, se la pagina è dietro ad altre
   clearTimeout(ringTitleTimer);
   document.title = "🔔 " + T("Suonano") + " · " + name;

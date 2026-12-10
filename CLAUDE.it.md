@@ -308,22 +308,22 @@ HMI e console seriale restano in italiano.
   **Non in /tmp** (2026-12-07): /tmp è un tmpfs da 3,6 GB in RAM, due build ESPHome lì l'hanno riempito ("Quota disco
   superata") e causavano i crash del compilatore; compilare in `~/.cache/enh-prove/` con `IDF_PY_BUILD_JOBS=4`.
 
-### Campanello (2026-12-05, richiesto dall'utente; prima parte: HMI)
+### Citofono (2026-12-05, richiesto dall'utente; prima parte: HMI)
 - Il videocitofono di `../Campanello_Smart_13_ESPHome` (S3-CAM N16R8 sull'espansione audio ES8388, funziona con
   ESPHome + VoIP Stack di HA) va portato in questo progetto con firmware in C++. Decisioni dell'utente: il microfono
   del telefono passerà da **Tailscale Serve** (HTTPS valido, il browser lo richiede); avvisi su **pagina/app aperta e
   pannelli HMI**; ntfy (notifiche ad app chiusa) e app nativa messi da parte (iPhone: niente background senza APNs).
-- Per ora il campanello è una **telecamera** (NODE_CAMERA) che manda anche `{"cmd":"dev_state","ring":1}`. ESP rete:
+- Per ora il citofono è una **telecamera** (NODE_CAMERA) che manda anche `{"cmd":"dev_state","ring":1}`. ESP rete:
   `wifiDevRing()` (più pressioni entro 5 s = una), evento `{"evt":"ring","id","name"}` a pagina e HMI; prova senza
-  hardware con il comando WebSocket `{"cmd":"ring","id"}` (serve il PIN) o `campanello <id>` dalla console.
+  hardware con il comando WebSocket `{"cmd":"ring","id"}` (serve il PIN) o `citofono <id>` dalla console.
 - HMI: trigger `on_ring(url, name)` del componente; il pacchetto (script `enh_ring`, `enh_wake`) riaccende lo schermo
   con la luminosità della fascia oraria e apre `camera_page` con `cam_open` (idx 99 → alla chiusura pagina principale;
-  senza IP/chiave: pagina con "Telecamera del campanello non raggiungibile"). Var `enh_ring` (default true).
+  senza IP/chiave: pagina con "Telecamera del citofono non raggiungibile"). Var `enh_ring` (default true).
   Richiede telecamere.yaml e backlight_time.yaml (già in entrambi i pannelli). Niente suoneria: il Guition non ha
   altoparlante. **Provato dall'utente il 2026-12-05 su entrambi i pannelli** (ricompilati da HA, prova con
   `{"cmd":"ring","id":5}`): funziona.
 - HMI, timeout della diretta (2026-12-07, richiesto dall'utente: restava aperta troppo): interval nel pacchetto,
-  `enh_ring_timeout` (60 s, diretta aperta dal campanello) / `enh_cam_timeout` (120 s, dagli slot), il conto riparte
+  `enh_ring_timeout` (60 s, diretta aperta dal citofono) / `enh_cam_timeout` (120 s, dagli slot), il conto riparte
   mentre c'è audio; il cam_timeout di 5 min di telecamere.yaml resta come limite massimo.
 - **HMI con audio** (2026-12-07, richiesto dall'utente: predisposto, hardware non ancora montato): pacchetto
   facoltativo `hmi/pages/espnow_home_audio.yaml` (collegamenti nei commenti) + opzioni `speaker`/`microphone` del
@@ -331,7 +331,7 @@ HMI e console seriale restano in italiano.
   **a turno** (l'HMI non ha AEC: mentre si parla l'altoparlante è fermo, riparte 300 ms dopo lo stop del
   microfono). Frame come la pagina; altoparlante con 100 ms di riserva e guadagno 4 con limitatore; microfono →
   stream buffer → frame da 320 campioni dal loop(). Pulsanti nel `top_layer` (le pagine LVGL di pacchetti diversi
-  non si uniscono per id), visibili solo con la camera_page aperta dal campanello (cam_from_idx 99); chiusa la
+  non si uniscono per id), visibili solo con la camera_page aperta dal citofono (cam_from_idx 99); chiusa la
   diretta l'audio si ferma. Piedini: dalla foto dell'utente (2026-12-07) il suo pannello è la **versione senza relè** ("V1.2"): sui
   piedini dei relè c'è un **amplificatore I2S NS4168 già montato** (U4) con il connettore "Speak" (P7, 2 poli), più
   il caricabatteria IP5306 (connettore BAT); microfono no. Altoparlante di default BCLK 1, LRCLK 2, DOUT 40 (piedini
@@ -342,21 +342,28 @@ HMI e console seriale restano in italiano.
   Compilato in locale (ESPHome 2026.11.2, copia senza relè, con e senza audio); non provato sul pannello.
 - **Xiaozhi Ball V2 come citofono** (2026-12-07, proposto dall'utente: ha già microfono, altoparlante ES8311 e schermo
   rotondo 240x240): resta ESPHome con l'assistente vocale di HA; pacchetto `hmi/pages/espnow_home_ball.yaml` + suono
-  `hmi/sounds/dindon.wav` (stesso din-don del campanello, 16 kHz WAV). Mixer ESPHome: `enh_media_spk` (assistente) e
-  `enh_call_spk` (campanello) su i2s_audio_speaker; microfono = MicrophoneSource di i2s_mics. Chiamata `enh_call`
-  0/1 suonano/2 risposto: din-don, LED arancio, foto del campanello ogni 10 s (online_image 240x180, scelta
+  `hmi/sounds/dindon.wav` (stesso din-don del citofono, 16 kHz WAV). Mixer ESPHome: `enh_media_spk` (assistente) e
+  `enh_call_spk` (citofono) su i2s_audio_speaker; microfono = MicrophoneSource di i2s_mics. Chiamata `enh_call`
+  0/1 suonano/2 risposto: din-don, LED arancio, foto del citofono ogni 10 s (online_image 240x180, scelta
   dell'utente), tocco = risponde/chiude, dito ≥ 0,4 s = parla (a turno; microfono smutato solo mentre parla),
   timeout 60 s senza risposta / 180 s senza parlare, parola di attivazione in pausa. Agganci nel file dell'utente
   (copia in riferimenti/xiaozhi/, non in git: ha IP e nomi): announcement_pipeline → enh_media_spk,
   `speaker.is_playing: i2s_audio_speaker` (con 3 altoparlanti l'id è obbligatorio), draw_display / start_wake_word /
   tap_action diventano smistatori (gli originali con suffisso `_assistente`), tocco lungo e screen_wake rispettano la
   chiamata, pagina enh_ring_page nel display. Le liste si uniscono con `!extend` (media_player files), le pagine no.
-- **Firmware `campanello`** (2026-12-07, scelta dell'utente: dentro esp-now-home; il progetto ESPHome resta
-  sospeso, non toccato): ambiente `campanello` = `src/camera/` + `src/campanello/campanello.cpp`, -DCAMPANELLO.
-  Ruolo "campanello" (carta d'identità e controllo dell'OTA: telecamera e campanello non si scambiano il firmware),
-  mDNS esp-now-home-campanello, rete di configurazione "ESP-NOW-Home-Campanello"; tools/ota.py lo tratta come la
+- **Rinominato da "campanello" a "citofono"** (2026-12-10, richiesta dell'utente: "campanello" è gergo locale
+  fraintendibile): cartella `src/citofono/`, ambiente `citofono`, -DCITOFONO, funzioni citofono*, ruolo "citofono",
+  mDNS esp-now-home-citofono, rete di configurazione "ESP-NOW-Home-Citofono", TN_CITOFONO (stesso bit), comando
+  della console `citofono <id>`, testi e documentazione. Il controllo dell'OTA accetta anche la vecchia sigla
+  "ENHFW1|campanello|" (stringa che resta nel .bin: il firmware vecchio accetta il nuovo; si può tornare indietro).
+  Restano i nomi esterni: il dispositivo "Campanello_Smart" nel registro, `../Campanello_Smart_13_ESPHome`,
+  Campanello_Test_Kit. Caricato sul citofono (id 8) e sull'ESP rete lo stesso giorno.
+- **Firmware `citofono`** (2026-12-07, scelta dell'utente: dentro esp-now-home; il progetto ESPHome resta
+  sospeso, non toccato): ambiente `citofono` = `src/camera/` + `src/citofono/citofono.cpp`, -DCITOFONO.
+  Ruolo "citofono" (carta d'identità e controllo dell'OTA: telecamera e citofono non si scambiano il firmware),
+  mDNS esp-now-home-citofono, rete di configurazione "ESP-NOW-Home-Citofono"; tools/ota.py lo tratta come la
   telecamera (con più telecamere abbinate: --upload-port <nome>). Niente LED IO2 (GPIO2 = amplificatore, basso già in
-  campanelloPreinit(), prima di tutto). Codec ES8388 con **I2C software** su 14/47 (il driver della camera usa il
+  citofonoPreinit(), prima di tutto). Codec ES8388 con **I2C software** su 14/47 (il driver della camera usa il
   vecchio driver I2C, Wire quello nuovo: insieme possono fermare l'avvio), sequenza di Campanello_Test_Kit con ADC
   +24 dB e ingresso 2 (0x0A = 0x50); I2S con ESP_I2S 16 kHz 16 bit stereo, MCLK 1 BCLK 3 LRCK 42 DOUT 46 DIN 41.
   K2 (GPIO21, antirimbalzo 30 ms) → enhSuonato() (dev_state ring, se scollegata inviato entro 30 s) + "din-don"
@@ -372,13 +379,13 @@ HMI e console seriale restano in italiano.
   pagina 4 + limitatore, passa-alto 120 Hz) e **conversazione bidirezionale** ("Parla" = un tocco apre il microfono del
   telefono, un altro lo chiude; intanto si continua a sentire). Tutto passa **dal WebSocket dell'ESP rete**, così a una
   pagina in HTTPS basta l'indirizzo dell'ESP rete: frame binari [tipo, id basso, id alto, PCM 16 bit LE mono 16 kHz],
-  2 = microfono (campanello → chi ascolta, 32 ms), 1 = voce (chi parla → campanello, 20 ms); JSON `listen`/`talk` {id,
-  on} dalla pagina, `dev_audio` {listen, talk} al campanello. ESP rete: `audioRelay()` nel task di AsyncTCP (niente
+  2 = microfono (citofono → chi ascolta, 32 ms), 1 = voce (chi parla → citofono, 20 ms); JSON `listen`/`talk` {id,
+  on} dalla pagina, `dev_audio` {listen, talk} al citofono. ESP rete: `audioRelay()` nel task di AsyncTCP (niente
   coda; un client lento perde pezzi, max 4 in ascolto, uno solo parla: "Sta già parlando qualcun altro"), contatori in
   `info` → `audio` (arrivati, inoltrati, persi, scartati). Corretto durante le prove: dopo un riavvio senza chiudere il
   collegamento (OTA) l'ESP rete teneva due posti WiFi con lo stesso id e l'audio andava in quello vecchio: al
   dev_hello il posto vecchio con lo stesso MAC si chiude e si libera.
-- **Motore audio del campanello** (`campanello.cpp`): un solo task scrive l'altoparlante e legge il microfono a
+- **Motore audio del citofono** (`citofono.cpp`): un solo task scrive l'altoparlante e legge il microfono a
   blocchi, in passo (din-don già calcolato in PSRAM, voce da uno stream buffer da 0,5 s con 0,1 s di riserva, max
   0,3 s, guadagno 2; amplificatore acceso mentre suona qualcosa + 150 ms). **Cancellazione d'eco = AEC di esp-sr** (già
   collegata nelle librerie di Arduino): `aec_create_from_config` con **caps = MALLOC_CAP_SPIRAM**, AEC_MODE_FD_LOW_COST,
@@ -390,7 +397,7 @@ HMI e console seriale restano in italiano.
   l'AEC → si parte senza AEC (mezzo duplex: microfono muto mentre suona l'altoparlante), contatore RTC_NOINIT.
   `/api/eco?aec=0|1` lo spegne/accende per le prove; `/api/eco` dà anche aecUs/aecUsMax/giroUsMax/micPersi. enh.cpp
   svuota il buffer del microfono a ogni giro (con un blocco per giro restava indietro mentre arrivava la voce).
-  **Misurato** (PC → ESP rete → campanello, toni 440/1000 Hz a 5000 × guadagno 2 durante l'ascolto): eco senza AEC
+  **Misurato** (PC → ESP rete → citofono, toni 440/1000 Hz a 5000 × guadagno 2 durante l'ascolto): eco senza AEC
   1000 Hz 715, 440 Hz 113 (RMS ~630 su un fondo di 50); con l'AEC 0-2 (≈ −35 dB, RMS uguale al fondo), 4 s di
   microfono su 4. Pagina provata con il microfono finto di Chromium. **Da provare dall'utente**: una conversazione vera
   (voci insieme, NLP quando parlano tutti e due) dal PC con il flag di Chrome; dal telefono serve l'HTTPS (Tailscale
@@ -401,10 +408,10 @@ HMI e console seriale restano in italiano.
   per nodo (`ringAt`, 3 min) e alla prima risposta manda agli altri `{"evt":"ring_end","id","name","da"}` (da = nome
   del pannello nel registro per i dispositivi WiFi, altrimenti quello mandato dalla pagina: iPhone/iPad/Android/PC).
   Pagina: pointerdown dentro camDlg (non × né lo sfondo) = ack; ring_end chiude la finestra se non l'ha presa lei,
-  avviso "Ha risposto X". Pannello C++: il primo tocco sulla foto del campanello la prende (`reteRispondo`, finestra
+  avviso "Ha risposto X". Pannello C++: il primo tocco sulla foto del citofono la prende (`reteRispondo`, finestra
   allungata a 3 min), anche Rispondi; ring_end chiude la foto. Componente ESPHome: `ring_ack()`, trigger
-  `on_ring_end(name, by)`; espnow_home.yaml chiude la camera_page aperta dal campanello, la pallina riaggancia se sta
-  ancora suonando. Pagina provata con l'ESP rete simulata; **provato dall'utente il 2026-12-09 col campanello vero**: funziona; il pacchetto della pallina Xiaozhi compilato dall'utente lo stesso giorno.
+  `on_ring_end(name, by)`; espnow_home.yaml chiude la camera_page aperta dal citofono, la pallina riaggancia se sta
+  ancora suonando. Pagina provata con l'ESP rete simulata; **provato dall'utente il 2026-12-09 col citofono vero**: funziona; il pacchetto della pallina Xiaozhi compilato dall'utente lo stesso giorno.
 - Da fare: HTTPS con Tailscale Serve (anche foto e diretta delle telecamere arrivano in http: bloccate da una pagina
   in HTTPS), storico/automazioni/MQTT, capitolo del manuale.
 - Nota (2026-12-07): un link fallito con "bad_cast.o (.debug_frame) is too large" con lo swap quasi pieno; rilanciato
@@ -431,7 +438,7 @@ HMI e console seriale restano in italiano.
   "hmi" scritte solo se cambiano, client WebSocket come il componente ESPHome, mDNS dell'ESP rete, NTP), foto.* (foto
   della telecamera ogni 2 s, esp_jpeg in un task), ui.* (home con ora, meteo, agenda oggi/domani, riquadri per stanza:
   tocco = commuta, pressione lunga = dettaglio termostato/motore; riposo, calendario, foto, impostazioni, WiFi; il
-  campanello apre la foto). OTA: `POST /api/ota` con X-Pin (ruolo "hmi"), `pio run -e hmi -t ota --upload-port <IP>`
+  citofono apre la foto). OTA: `POST /api/ota` con X-Pin (ruolo "hmi"), `pio run -e hmi -t ota --upload-port <IP>`
   (o ENH_HMI_HOST). Compila; schermate controllate con un simulatore sul PC. **Caricato via USB il 2026-12-08** (CH340,
   /dev/ttyUSB0; prima copia della flash ESPHome in riferimenti/backup-hmi/, si rimette con esptool write-flash 0):
   parte, GT911 a 0x5D. Primo avvio = schermata WiFi, poi PIN (si collega come un browser, non si abbina come un nodo).
@@ -463,8 +470,8 @@ HMI e console seriale restano in italiano.
   tipo NODE_SENSORS (si abbina da Aggiungi della pagina, riconosciuto dal MAC, accesso col PIN), `dev_state
   {"meas":[{k,c,v}]}` → `wifiDevSensors()` (stessa strada dello STATE ESP-NOW: pagina, storico, automazioni, MQTT),
   a 0,3 °C / 2 % / 5 min, dev_hb 60 s. Riposo: logo-scuro in basso a destra. Riga del riposo (2026-12-10, richiesta dall'utente: mancava l'umidità esterna, simboli poco chiari): `MDI_HOME_THERMOMETER` dentro / `MDI_SUN_THERMOMETER` fuori (aggiunte a hmi_font.py; rigenerato con MDI 7.4.47 da jsdelivr e il Nunito di riferimenti/, fonttools in un venv), ognuna con l'umidità `MDI_WATER_PERCENT` se c'è, 28 px perché stiano in 480 px; i menu delle impostazioni dicono "Dentro casa" / "Fuori" (tools/hmi_logo.py → logo_data.h, 200 px).
-  **Audio del campanello** (`audio.*`, 2026-12-08): "Rispondi" (anche senza microfono: solo ascolto; scelta dell'utente) → "Riaggancia" sulla foto aperta dal
-  campanello, ascolto + voce insieme (niente walkie-talkie: AEC di esp-sr come il campanello, ECO_RITARDO_MS 91 da
+  **Audio del citofono** (`audio.*`, 2026-12-08): "Rispondi" (anche senza microfono: solo ascolto; scelta dell'utente) → "Riaggancia" sulla foto aperta dal
+  citofono, ascolto + voce insieme (niente walkie-talkie: AEC di esp-sr come il citofono, ECO_RITARDO_MS 91 da
   misurare sul pannello). I2S 32 bit stereo 16 kHz, NS4168 BCLK 1 / LRCLK 2 / DOUT 40 (piedini del forum, da
   confermare), INMP441 con `-DAUDIO_PIN_MIC=41` (non montato: solo ascolto); task del motore sul core 0 solo durante
   la chiamata; frame binari del WebSocket come la pagina; chiamata max 3 min. Compila con e senza microfono; non
@@ -497,7 +504,7 @@ HMI e console seriale restano in italiano.
   le schede premute si scuriscono (`premuto()`, filtro colore) invece di diventare grigie (risolto: provato dall'utente il 2026-12-08). **Diretta delle
   telecamere** (2026-12-08, chieste 3-5 foto/s): foto.cpp segue la diretta MJPEG `:81/stream` della telecamera
   (chunked, letta a mano); se è occupata (uno spettatore solo) foto una dopo l'altra ogni 250 ms, diretta riprovata
-  ogni 15 s. Il campanello manda ~8 foto/s; da verificare sul pannello.
+  ogni 15 s. Il citofono manda ~8 foto/s; da verificare sul pannello.
   **Schermata di riposo** (2026-12-08, richieste dell'utente): tocco sempre attivo, si sveglia al primo contatto (PRESSED)
   in qualsiasi punto (giorni del meteo non cliccabili, rifatti solo quando cambia il meteo) e `lv_indev_wait_release()`
   perché lo stesso dito non prema niente nella home (aveva comandato un relè). Agenda in basso a sinistra accanto al
@@ -617,7 +624,7 @@ tutti i mesi 2026-2027 dei 3 file.
   sì, guadagno massimo no; OV2640 ±2, guadagno 0-30, guadagno massimo 2×-128×). Esposizione/guadagno a mano applicati
   solo con l'automatico spento. API `/api/config?reg=<nome>&v=<valore>`, `reg=predefinite` (regMask = 0 + camera
   riavviata), `specchiata=`; `/api/stato` → `reg` {nome: [valore attuale da s->status, min, max, scelta]}. Compilato
-  (camera, camera_s3, campanello) e pagina provata con una telecamera simulata; da provare sulla telecamera vera.
+  (camera, camera_s3, citofono) e pagina provata con una telecamera simulata; da provare sulla telecamera vera.
   Caricato sulla Telecamera Sala il 2026-12-07 (impostazioni vecchie convertite: OK). Poi (stesso giorno, chiesto
   dall'utente) impostazioni in una finestra come sull'ESP rete: tasto ⚙ → Generali / Regolazioni / Movimento (dai 700 px
   elenco a sinistra, sul telefono elenco → gruppo → ‹, anche il tasto indietro), riassunto sotto ogni nome
@@ -644,7 +651,7 @@ tutti i mesi 2026-2027 dei 3 file.
   Telecamera Sala attraverso l'ESP rete.
 - **Monitor seriale delle telecamere** (2026-12-09): dopo un caricamento via USB il terminale mostrava solo NUL anche
   ricollegando il cavo, finché non si premeva RST (probabilmente DTR/RTS impostati all'apertura del monitor tengono la scheda in
-  reset; da confermare). `monitor_dtr = 0` / `monitor_rts = 0` negli ambienti camera, camera_s3, campanello, camera_test.
+  reset; da confermare). `monitor_dtr = 0` / `monitor_rts = 0` negli ambienti camera, camera_s3, citofono, camera_test.
 - **Elenchi dell'archivio veloci** (2026-12-09, chiesto dall'utente): `openNextFile()` di Arduino apre ogni file
   (fopen + fstat) solo per elencarlo: ~7 ms a foto, i movimenti di un giorno con ~7000 foto chiedevano ~50 s e il
   server HTTP intanto non rispondeva (errori httpd_accept_conn). Ora `elenca()`/`contaFoto()` usano opendir/readdir
@@ -745,9 +752,9 @@ tutti i mesi 2026-2027 dei 3 file.
   tradotto nella pagina da `trRete()`; `wifi.heapMax` = blocco interno libero più grande.
 - Impostazioni in NVS "tg" (on, token, notif, chats); il token non torna mai alla pagina (`hasToken`). Chat: max 4,
   autorizzate solo con "Collega una chat" (finestra di 5 min) + `/start`; le altre ricevono un rifiuto.
-- Notifiche (bit TgNotifica, di serie 31 = campanello, avvisi, errori, batteria, avvio; poi offline/online, movimento,
+- Notifiche (bit TgNotifica, di serie 31 = citofono, avvisi, errori, batteria, avvio; poi offline/online, movimento,
   porte): da scriviEvento di storico.cpp (funziona anche senza microSD) e da wifiDevRing di core.cpp (foto del
-  campanello, testo se la foto non arriva). Comandi da loop(): /stato, /accendi, /spegni (canale del relè "nome 2",
+  citofono, testo se la foto non arriva). Comandi da loop(): /stato, /accendi, /spegni (canale del relè "nome 2",
   termostato auto/spento), /apri, /chiudi (motore), /foto, /aiuto; nomi esatti o parte unica.
 - WebSocket `telegram {on, token?, notif}`, `telegram_link`, `telegram_link_stop`, `telegram_forget {chat}`,
   `telegram_test`; evento `telegram` {on, hasToken, notif, bot, errore, chats[{id,nome}], link, inviati, ricevuti,
@@ -988,14 +995,14 @@ telecamera S3 (diretta, archivio, abbinamento), Alexa in locale, accesso remoto 
 nodo motore passo-passo (Super Mini, primo caricamento via USB su /dev/ttyACM0, taratura dalla pagina), relè ESP-01S
 (firmware dedicato ESP8266, OTA incluso; prova di commutazione oraria dal 2026-12-08: 47/47 OK dopo l'alimentazione
 separata), OTA a finestra verso i nodi, LED di stato, ventola, app sul telefono su iPhone, storico su microSD (grafici
-ed eventi riletti dal pannello C++), campanello (K2, ascolto, parla con l'AEC dal PC, chiamata presa da una sola
+ed eventi riletti dal pannello C++), citofono (K2, ascolto, parla con l'AEC dal PC, chiamata presa da una sola
 postazione), pannello HMI C++ (dettaglio, abbinamento, impostazioni, grafici, eventi), meteo, calendari (i 3 calendari
 dell'utente), bot Telegram, dispositivi di Home Assistant (2 interruttori). Prove fatte: stress 10000 comandi in 70 s senza perdite (latenza media 6,6 ms); OTA radio
 ~44 s, nodo C3 64 s (1 MB), ESP-01S 22 s (320 KB).
 Fatto ma non ancora provato con l'hardware vero: nodo sensori, PIR, nodo termostato, app sul telefono su Android,
 movimento della telecamera, MQTT con un Home Assistant vero (provato con un broker di prova e gli schemi di HA), rete a
 maglia, MAC della radio conservato e copia dei dispositivi sulla microSD (ripristino), audio del pannello C++, una
-conversazione vera col campanello dal telefono (serve HTTPS), cancellazione di registrazioni e log della telecamera e degli eventi dell'ESP rete (2026-12-09).
+conversazione vera col citofono dal telefono (serve HTTPS), cancellazione di registrazioni e log della telecamera e degli eventi dell'ESP rete (2026-12-09).
 
 ## Punti aperti
 **Da provare (l'utente, quando ha l'hardware)**

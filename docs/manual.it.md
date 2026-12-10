@@ -59,7 +59,7 @@ Tutto funziona anche senza internet.
 | Nodi | ESP32-C3 (Super Mini per i sensori, DevKitM-1 per i relè) | |
 | Relè economici | modulo "ESP-01S Relay" (ESP8266) | firmware dedicato, solo relè a un canale |
 | Telecamera | ESP32-S3-CAM N16R8 con OV3660/OV2640 e microSD | |
-| Campanello (facoltativo) | la stessa ESP32-S3-CAM sulla sua scheda audio ES8388 (pulsante K2, altoparlante, microfono) | |
+| Citofono (facoltativo) | la stessa ESP32-S3-CAM sulla sua scheda audio ES8388 (pulsante K2, altoparlante, microfono) | |
 | Pannello touch (facoltativo) | Guition ESP32-S3-4848S040 (480 × 480) | firmware suo o ESPHome (capitolo 13) |
 | Storico (facoltativo) | modulo microSD SPI a 3,3 V + scheda FAT32 | capitolo 4 |
 | Alimentazione | 5 V USB per radio + rete (anche un solo alimentatore) | |
@@ -80,7 +80,7 @@ Serve [PlatformIO](https://platformio.org/) (in VS Code). Ogni scheda ha il suo 
 | PIR | `nodo_pir` · `nodo_pir_batt` |
 | Contatto porta | `nodo_contatto` · a batteria: progetto `reed_batt/` |
 | Telecamera | `camera_s3` (ESP32-S3-CAM) · `camera` (ESP32-CAM AI-Thinker) |
-| Campanello | `campanello` |
+| Citofono | `citofono` |
 | Pannello HMI (firmware suo) | `hmi` |
 
 **La prima volta con il cavo USB:**
@@ -621,18 +621,18 @@ oppure leggendo la scheda dal PC. Se perde la WiFi di casa per più di 15 minuti
 (WiFi, abbinamento, risoluzione, movimento) hanno una copia di riserva nella memoria interna: se si rovinano, la
 telecamera le ripristina da sola all'avvio.
 
-**Campanello** (ambiente `campanello`: la stessa telecamera con la scheda audio ES8388 e il pulsante K2): quando
+**Citofono** (ambiente `citofono`: la stessa telecamera con la scheda audio ES8388 e il pulsante K2): quando
 suonano, lo sanno tutte le pagine aperte, tutti i pannelli HMI e le chat Telegram (pagina: din-don e finestra con la
-diretta; pannelli: la foto del campanello). La **prima postazione che prende la chiamata** la tiene e le altre
+diretta; pannelli: la foto del citofono). La **prima postazione che prende la chiamata** la tiene e le altre
 chiudono la loro finestra con "Ha risposto ...". Nella pagina la prende qualunque tocco dentro la finestra (diretta,
 ascolta, parla, flash, l'immagine); chiuderla con × no, così continua a suonare altrove. Sul pannello col suo
 firmware: un tocco sulla foto o **Rispondi**; sui pannelli ESPHome e sulla pallina Xiaozhi: ascoltare / rispondere.
 Una chiamata si può prendere fino a 3 minuti dopo lo squillo.
-Nella finestra della telecamera della pagina, **Ascolta** fa sentire il microfono del campanello e **Parla** manda la
-tua voce: un tocco apre il microfono, un altro lo chiude, e si può parlare e ascoltare insieme (il campanello toglie
+Nella finestra della telecamera della pagina, **Ascolta** fa sentire il microfono del citofono e **Parla** manda la
+tua voce: un tocco apre il microfono, un altro lo chiude, e si può parlare e ascoltare insieme (il citofono toglie
 l'eco del suo altoparlante). I browser danno il microfono solo alle pagine HTTPS: dal PC si può dire a Chrome di
 fidarsi dell'indirizzo dell'ESP rete (`chrome://flags` → *Insecure origins treated as secure*); dal telefono per ora
-si ascolta ma non si parla. La scheda del campanello è fissa (pin nel capitolo 19): si carica come la telecamera, la
+si ascolta ma non si parla. La scheda del citofono è fissa (pin nel capitolo 19): si carica come la telecamera, la
 prima volta via USB dalla presa COM (tieni BOOT, premi RST).
 
 ## 11. Aggiungere un dispositivo
@@ -661,7 +661,7 @@ gli aggiornamenti. La cifratura resta tra radio e dispositivo: il ripetitore ino
 Serve il firmware del 2026-12 (versione 3) su radio, ESP rete e su tutti i nodi coinvolti; i nodi a batteria passano
 dai ripetitori ma non ripetono (dormono). Un nodo con il firmware vecchio funziona come prima, solo diretto.
 
-**Quanti**: fino a **60 dispositivi** in tutto. Di questi, al massimo **8 dispositivi WiFi** (telecamere, campanello, pannelli HMI
+**Quanti**: fino a **60 dispositivi** in tutto. Di questi, al massimo **8 dispositivi WiFi** (telecamere, citofono, pannelli HMI
 HMI) collegati insieme. Al massimo **12 collegamenti** aperti insieme con l'ESP rete (pagine, telefoni, pannelli,
 telecamere). Un nodo con più relè o sensori vale uno.
 
@@ -758,17 +758,17 @@ pagina `main_config_page`); per altri progetti ESPHome il componente `espnow_hom
 - **Termostato**: slot interruttore (acceso = automatico, spento = spento) con la temperatura sotto l'icona ("scalda
   20.4°" mentre scalda, altrimenti temperatura > soglia); lo slot sensore "temperatura" mostra quella del suo sensore.
 - **Telecamere**: tocco = immagine.
-- **Campanello**: quando suonano, il pannello si riaccende e mostra la sua telecamera a tutto schermo ("Suonano ·
+- **Citofono**: quando suonano, il pannello si riaccende e mostra la sua telecamera a tutto schermo ("Suonano ·
   nome"); si chiude toccando l'immagine o con *Chiudi*, da solo dopo 60 secondi (`enh_ring_timeout`; una telecamera
   aperta dagli slot dopo 120, `enh_cam_timeout`). Per un pannello che non deve aprirsi: `enh_ring: "false"` tra le
   variabili.
-- **Rispondere dal pannello** (facoltativo, pacchetto `pages/espnow_home_audio.yaml`): sulla diretta del campanello
+- **Rispondere dal pannello** (facoltativo, pacchetto `pages/espnow_home_audio.yaml`): sulla diretta del citofono
   compaiono *Ascolta* e *Tieni per parlare* (si parla a turno: mentre si tiene premuto l'altoparlante del pannello
   tace). Il pannello **senza relè** ha già l'amplificatore (NS4168) con il connettore "Speak": basta un altoparlante
   da 4-8 ohm. Il microfono (INMP441) va aggiunto con qualche saldatura. Collegamenti e piedini in testa al file;
   la versione con i relè non ha audio a bordo.
 - **Xiaozhi Ball** (pallina con assistente vocale ESPHome): con `pages/espnow_home_ball.yaml` diventa un citofono.
-  Quando suonano fa il din-don e mostra la foto del campanello (ogni 10 s); tocco = rispondi / chiudi, dito tenuto =
+  Quando suonano fa il din-don e mostra la foto del citofono (ogni 10 s); tocco = rispondi / chiudi, dito tenuto =
   parla (a turno). L'assistente vocale resta. Gli agganci da fare nel file della pallina sono elencati in testa al
   pacchetto.
 - *Config → Aggiungi*: cerca e abbina un dispositivo nuovo dal pannello.
@@ -824,7 +824,7 @@ storico e nelle automazioni abbina il pannello come un dispositivo qualsiasi: **
 compare come "Sensori" (WiFi), conferma con nome e stanza. Nota: GPIO43/44 sono anche la seriale: se il sensore
 risponde la seriale si ferma dopo i messaggi di avvio (`-DSENSORE_PANNELLO=0` per tenerla durante le prove).
 
-**Campanello**: quando suonano il pannello si accende con la foto del campanello e il pulsante **Rispondi**, poi
+**Citofono**: quando suonano il pannello si accende con la foto del citofono e il pulsante **Rispondi**, poi
 **Riaggancia** (senza microfono si ascolta soltanto). Il pannello senza relè ha l'amplificatore NS4168 (connettore "Speak", altoparlante da 4-8 ohm). Con un
 microfono INMP441 (SCK/WS su BCLK/LRCLK dell'amplificatore, SD su GPIO41, L/R a GND; si compila con
 `-DAUDIO_PIN_MIC=41`) si ascolta e si parla insieme: il pannello toglie l'eco del
@@ -932,7 +932,7 @@ router, nessuna VPN, nessun altro computer. Le notifiche arrivano anche con la p
    dove l'hai aggiunto). Al massimo 4 chat; solo le chat collegate ricevono le notifiche e possono dare comandi, le
    altre ricevono un rifiuto. **Togli** ne scollega una; **Manda una prova** manda un messaggio di prova.
 
-Notifiche da scegliere: campanello (con la foto della telecamera), avvisi delle automazioni (`avviso()`), errori
+Notifiche da scegliere: citofono (con la foto della telecamera), avvisi delle automazioni (`avviso()`), errori
 (dispositivo che non risponde, automazioni ferme), batteria scarica, ESP rete riaccesa (per esempio dopo
 un'interruzione di corrente); spente di serie: dispositivi offline / di nuovo online, movimento, porte e finestre
 aperte / chiuse.
@@ -995,7 +995,7 @@ I nomi `.local` da fuori non funzionano.
   pio run -e radio -t ota             # ESP radio
   pio run -e nodo_sensori -t ota      # un nodo (se ce n'è più d'uno: --upload-port <id o nome>)
   pio run -e nodo_esp01s -t ota       # relè ESP-01S
-  pio run -e camera_s3 -t ota         # telecamera (campanello: -e campanello)
+  pio run -e camera_s3 -t ota         # telecamera (citofono: -e citofono)
   pio run -e hmi -t ota --upload-port <IP del pannello>   # pannello HMI col suo firmware
   ```
   Indirizzo e PIN: `custom_ota_host` / `custom_ota_pin` in `platformio.ini`, oppure le variabili `ENH_HOST` / `ENH_PIN`.
@@ -1078,7 +1078,7 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 | | GPIO9 (BOOT) | breve = automatico / spento, 5 s = dimentica |
 | **PIR / contatto** (C3 Super Mini) | GPIO3 | uscita PIR / reed verso GND |
 | | GPIO4 | batteria (partitore) |
-| **Campanello** (ESP32-S3-CAM + scheda ES8388) | GPIO21 | pulsante K2 |
+| **Citofono** (ESP32-S3-CAM + scheda ES8388) | GPIO21 | pulsante K2 |
 | | GPIO14 / GPIO47 | I2C del codec ES8388 SDA / SCL |
 | | GPIO1 / 3 / 42 / 46 / 41 | I2S MCLK / BCLK / LRCK / verso l'altoparlante / dal microfono |
 | | GPIO2 | accensione dell'amplificatore |

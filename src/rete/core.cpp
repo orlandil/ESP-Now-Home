@@ -1047,7 +1047,7 @@ void wifiDevMotion(int i, int motion) {
   uiNodeChanged(i);
 }
 
-// Campanello: per ora è una telecamera che manda anche {"cmd":"dev_state","ring":1} quando premono il pulsante.
+// Citofono: per ora è una telecamera che manda anche {"cmd":"dev_state","ring":1} quando premono il pulsante.
 // Più pressioni ravvicinate valgono una sola (pagina e HMI si aprono una volta).
 bool wifiDevRing(int i) {
   static const uint32_t RING_GAP_MS = 5000;
@@ -1058,7 +1058,7 @@ bool wifiDevRing(int i) {
   if (rang[i] && now - lastRing[i] < RING_GAP_MS) return false;
   rang[i] = true;
   lastRing[i] = now;
-  Serial.printf("[nodo %u %s] SUONANO AL CAMPANELLO\n", nodes[i].id, nodes[i].name);
+  Serial.printf("[nodo %u %s] SUONANO AL CITOFONO\n", nodes[i].id, nodes[i].name);
   uiRing(i);
   telegramRing(i);
   return true;

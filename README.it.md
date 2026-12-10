@@ -32,7 +32,7 @@ diversa: un sistema piccolo e autonomo in cui **la centrale è anch'essa un ESP3
   telecamere con rilevamento del movimento confrontando le immagini.
 - **MQTT** (facoltativo) con la **discovery di Home Assistant**: i dispositivi compaiono da soli in Home Assistant,
   Node-RED o openHAB, con i loro nomi e stanze.
-- **Bot Telegram** (facoltativo): campanello con la foto, avvisi e batteria scarica sul telefono anche fuori casa, e
+- **Bot Telegram** (facoltativo): citofono con la foto, avvisi e batteria scarica sul telefono anche fuori casa, e
   comandi come `/accendi cucina` o `/foto`, senza aprire porte né VPN.
 - **Dispositivi di Home Assistant** (facoltativo): luci, interruttori e sensori che stanno già in Home Assistant
   (Zigbee, Tuya, Shelly…) compaiono sulla pagina e sui pannelli e si usano nelle automazioni, con l'API WebSocket di
@@ -134,13 +134,13 @@ Le schermate e la GIF animata si rifanno con `python3 tools/screenshot.py . docs
   pagina, tema chiaro / scuro / automatico. La pagina si installa sul telefono come app.
 - **Telecamere** (ESP32-S3-CAM): diretta, foto periodiche su microSD, archivio, rilevamento del movimento confrontando
   le foto, raffiche. La pagina può mostrare anche telecamere di altri sistemi (es. ESPHome): anteprima e diretta.
-- **Campanello** (la stessa ESP32-S3-CAM sulla sua scheda audio ES8388): lo squillo arriva con la foto a tutte le
+- **Citofono** (la stessa ESP32-S3-CAM sulla sua scheda audio ES8388): lo squillo arriva con la foto a tutte le
   pagine, ai pannelli e alle chat Telegram; dalla pagina si ascolta e si parla (con la cancellazione dell'eco), e chi
   risponde per primo tiene la chiamata mentre le altre postazioni si chiudono.
 - **HMI**: pannello touch Guition ESP32-S3-4848S040 con il suo firmware (`src/hmi/`, LVGL, senza Home Assistant):
   stanze e dispositivi, pagina di dettaglio per ogni dispositivo (nome, impostazioni, taratura, rimozione), aggiunta
   dei dispositivi, impostazioni come la pagina (Alexa e MQTT accesi/spenti, ventola, PIN), diretta delle telecamere,
-  meteo, calendario, schermata di riposo, il sensore di temperatura del pannello come dispositivo, campanello con
+  meteo, calendario, schermata di riposo, il sensore di temperatura del pannello come dispositivo, citofono con
   l'audio. Oppure componente esterno per pannelli ESPHome (cartella `hmi/`).
 - **Contenitori** stampabili in 3D (`case/`, OpenSCAD parametrico): scatola principale per ESP rete, radio, ventola e
   UPS 18650; nodo C3 (USB e a batteria), nodo motore, telecamera S3.
@@ -160,7 +160,7 @@ Tutte le decisioni, i dettagli dei protocolli e lo stato delle fasi sono in [`CL
 
 ## Compilare
 PlatformIO + framework Arduino (core 3.x tramite pioarduino), un ambiente per scheda in `platformio.ini`
-(`radio`, `rete`, `nodo_rele`, `nodo_esp01s`, `nodo_sensori`, `nodo_motore`, `nodo_termostato`, `nodo_pir`, `nodo_contatto`, `camera_s3`, `campanello`, `hmi`, ...). Il sensore porta a
+(`radio`, `rete`, `nodo_rele`, `nodo_esp01s`, `nodo_sensori`, `nodo_motore`, `nodo_termostato`, `nodo_pir`, `nodo_contatto`, `camera_s3`, `citofono`, `hmi`, ...). Il sensore porta a
 batteria è un progetto a parte in `reed_batt/`.
 
 ```

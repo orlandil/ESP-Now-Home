@@ -17,7 +17,7 @@ void schermoLuce(int pct);  // 0-100 %, con una breve dissolvenza
 uint32_t schermoInattivo(); // ms dall'ultimo tocco
 void schermoSpegni();       // retroilluminazione spenta subito (scrittura dell'OTA)
 void schermoRiallinea();    // rimette in passo lo schermo dopo una scrittura in flash
-void schermoSveglia();      // conta come un tocco (campanello, avvisi)
+void schermoSveglia();      // conta come un tocco (citofono, avvisi)
 void schermoRuota(int gradi);  // 0, 90, 180, 270 in senso orario: immagine e tocco insieme, ridisegna tutto
 
 // caratteri: testo (Nunito SemiBold) e icone (Material Design Icons), una grandezza in pixel per volta

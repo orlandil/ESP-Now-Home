@@ -48,11 +48,11 @@ static const uint32_t RX_TIMEOUT_MS = 75000;       // niente dall'ESP rete (nean
 static const uint32_t HEARTBEAT_MS = 60000;
 static const size_t MAX_MESSAGE = 65536;  // snapshot con 60 dispositivi
 
-// Audio del campanello (stesso formato della pagina e di src/rete/web.cpp)
+// Audio del citofono (stesso formato della pagina e di src/rete/web.cpp)
 static const uint32_t AUDIO_FS = 16000;           // campioni al secondo, 16 bit mono
-static const size_t AUDIO_FRAME = 320;             // campioni per frame verso il campanello (20 ms)
+static const size_t AUDIO_FRAME = 320;             // campioni per frame verso il citofono (20 ms)
 static const size_t AUDIO_PREBUF = AUDIO_FS / 10 * 2;  // 100 ms di riserva prima di far partire l'altoparlante
-static const float AUDIO_GAIN = 4.0f;              // il microfono del campanello è basso (come la pagina)
+static const float AUDIO_GAIN = 4.0f;              // il microfono del citofono è basso (come la pagina)
 static const float AUDIO_PEAK = 30000.0f;          // limitatore: oltre si abbassa il guadagno invece di saturare
 static const char *const PREFIX = "ESP \xC2\xB7 ";  // "ESP · " davanti ai nomi negli elenchi degli slot
 
@@ -101,7 +101,7 @@ void EspNowHome::dump_config() {
     ESP_LOGCONFIG(TAG, "  Rele' del pannello: %s, dopo un blackout: %s", this->mac_,
                   this->power_on_ == POWER_ON_ON ? "acceso" : this->power_on_ == POWER_ON_OFF ? "spento" : "com'era");
   if (this->has_speaker() || this->has_microphone())
-    ESP_LOGCONFIG(TAG, "  Audio del campanello: altoparlante %s, microfono %s", this->has_speaker() ? "si'" : "no",
+    ESP_LOGCONFIG(TAG, "  Audio del citofono: altoparlante %s, microfono %s", this->has_speaker() ? "si'" : "no",
                   this->has_microphone() ? "si'" : "no");
 }
 
@@ -431,7 +431,7 @@ void EspNowHome::parse_frames_() {
       case 0x9:  // ping -> pong
         this->ws_send_frame_(0xA, payload.data(), payload.size());
         break;
-      case 0x2:  // binario: audio del campanello
+      case 0x2:  // binario: audio del citofono
         if (fin) this->audio_frame_(payload);
         break;
       default:  // pong: niente
@@ -441,7 +441,7 @@ void EspNowHome::parse_frames_() {
 }
 
 // ============================================================
-// Audio del campanello (opzionale: microfono e altoparlante in pages/espnow_home_audio.yaml)
+// Audio del citofono (opzionale: microfono e altoparlante in pages/espnow_home_audio.yaml)
 // ============================================================
 bool EspNowHome::has_speaker() const {
 #ifdef USE_ESPNOW_HOME_SPEAKER
@@ -485,7 +485,7 @@ void EspNowHome::audio_listen(bool on, uint16_t id) {
   if (on) {
     if (id == 0) id = this->ring_id_;
     if (id == 0 || !this->has_speaker() || !this->authed_) {
-      ESP_LOGW(TAG, "Ascolto: %s", id == 0 ? "nessun campanello ha ancora suonato"
+      ESP_LOGW(TAG, "Ascolto: %s", id == 0 ? "nessun citofono ha ancora suonato"
                                    : !this->has_speaker() ? "nessun altoparlante configurato" : "non collegato");
       return;
     }
@@ -493,7 +493,7 @@ void EspNowHome::audio_listen(bool on, uint16_t id) {
     if (this->listen_id_) this->send_json_(audio_cmd_json("listen", this->listen_id_, false));
     this->listen_id_ = id;
     this->send_json_(audio_cmd_json("listen", id, true));
-    ESP_LOGI(TAG, "In ascolto del campanello %u", id);
+    ESP_LOGI(TAG, "In ascolto del citofono %u", id);
   } else if (this->listen_id_) {
     this->send_json_(audio_cmd_json("listen", this->listen_id_, false));
     this->listen_id_ = 0;
@@ -505,7 +505,7 @@ void EspNowHome::audio_talk(bool on, uint16_t id) {
   if (on) {
     if (id == 0) id = this->listen_id_ ? this->listen_id_ : this->ring_id_;
     if (id == 0 || !this->has_microphone() || !this->authed_) {
-      ESP_LOGW(TAG, "Parla: %s", id == 0 ? "nessun campanello ha ancora suonato"
+      ESP_LOGW(TAG, "Parla: %s", id == 0 ? "nessun citofono ha ancora suonato"
                                  : !this->has_microphone() ? "nessun microfono configurato" : "non collegato");
       return;
     }
@@ -513,7 +513,7 @@ void EspNowHome::audio_talk(bool on, uint16_t id) {
     if (this->talk_id_) this->send_json_(audio_cmd_json("talk", this->talk_id_, false));
     this->talk_id_ = id;
     this->send_json_(audio_cmd_json("talk", id, true));
-    ESP_LOGI(TAG, "Parlo al campanello %u", id);
+    ESP_LOGI(TAG, "Parlo al citofono %u", id);
   } else if (this->talk_id_) {
     this->send_json_(audio_cmd_json("talk", this->talk_id_, false));
     this->talk_id_ = 0;
@@ -525,7 +525,7 @@ void EspNowHome::audio_reset_() {
   this->listen_id_ = this->talk_id_ = 0;  // l'ESP rete li dimentica da sé quando il collegamento cade
 }
 
-// [2, id basso, id alto, PCM]: microfono del campanello
+// [2, id basso, id alto, PCM]: microfono del citofono
 void EspNowHome::audio_frame_(const std::string &payload) {
 #ifdef USE_ESPNOW_HOME_SPEAKER
   if (payload.size() < 5 || payload.size() > 3 + 4096 || (uint8_t) payload[0] != 2) return;
@@ -720,7 +720,7 @@ void EspNowHome::on_message_(const std::string &text) {
     std::string name = n != nullptr ? n->name : std::string(d["name"] | "");
     std::string url = this->camera_url("enh:" + std::to_string(id) + "/c");
     this->ring_id_ = id;
-    ESP_LOGI(TAG, "Suonano al campanello \"%s\"", name.c_str());
+    ESP_LOGI(TAG, "Suonano al citofono \"%s\"", name.c_str());
     this->ring_cb_.call(url, name);
     return;
   } else if (!strcmp(evt, "ring_end")) {   // ha risposto un'altra postazione
@@ -730,7 +730,7 @@ void EspNowHome::on_message_(const std::string &text) {
     std::string name = n != nullptr ? n->name : std::string(d["name"] | "");
     std::string by = d["da"] | "";
     this->ring_id_ = 0;
-    ESP_LOGI(TAG, "Campanello \"%s\": ha risposto %s", name.c_str(), by.empty() ? "un'altra postazione" : by.c_str());
+    ESP_LOGI(TAG, "Citofono \"%s\": ha risposto %s", name.c_str(), by.empty() ? "un'altra postazione" : by.c_str());
     this->ring_end_cb_.call(name, by);
     return;
   } else if (!strcmp(evt, "dev_cmd")) {

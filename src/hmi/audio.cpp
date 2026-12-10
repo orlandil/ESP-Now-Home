@@ -8,12 +8,12 @@
 #define SPK_PRE   3200     // byte: si comincia a suonare con 0,1 s di riserva (assorbe i ritardi della rete)
 #define SPK_MAX   9600     // oltre 0,3 s di ritardo i pezzi nuovi si buttano
 #define SPK_BUF   16384
-#define SPK_GAIN  4.0f     // il microfono del campanello è basso (come la pagina)
+#define SPK_GAIN  4.0f     // il microfono del citofono è basso (come la pagina)
 #define SPK_PEAK  30000.0f // limitatore: oltre si abbassa il guadagno invece di saturare
 #define MIC_BUF   16384    // byte: 0,5 s di microfono pulito per la rete
 #define MIC_SHIFT 13       // INMP441: 24 bit in parole da 32; >> 13 = 16 bit con guadagno 8
 #define RIF_MAX   16       // blocchi suonati ricordati per l'AEC
-#define ECO_RITARDO_MS 91  // dall'invio al DMA all'eco nel microfono: misurato sul campanello (stesso DMA); da
+#define ECO_RITARDO_MS 91  // dall'invio al DMA all'eco nel microfono: misurato sul citofono (stesso DMA); da
                            // misurare sul pannello quando c'è il microfono
 
 static I2SClass i2s;
@@ -54,7 +54,7 @@ static void motore(void*) {
     uint32_t riempiDa = millis();
     memset(rif ? rif : fuori, 0, rif ? RIF_MAX * N * 2 : N * 2);
     while (attivo) {
-      // 1) voce del campanello, con la riserva iniziale
+      // 1) voce del citofono, con la riserva iniziale
       size_t n = 0;
       if (!(riempi && xStreamBufferBytesAvailable(spkBuf) < SPK_PRE && millis() - riempiDa < 300)) {
         n = xStreamBufferReceive(spkBuf, fuori, N * 2, 0) / 2;

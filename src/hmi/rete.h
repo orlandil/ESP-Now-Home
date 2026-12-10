@@ -100,9 +100,9 @@ const Ricerca& ricercaNodi();
 extern uint32_t verRicerca;
 extern std::string ultimoMsg;        // dall'ESP rete ("PIN errato", "Luce: non risponde"...)
 extern bool ultimoMsgErrore;
-extern uint16_t suonatoId;           // campanello che ha suonato (verSuono cresce)
+extern uint16_t suonatoId;           // citofono che ha suonato (verSuono cresce)
 extern std::string suonatoNome;
-extern uint16_t rispostoId;          // campanello a cui ha risposto un'altra postazione (verRisposto cresce)
+extern uint16_t rispostoId;          // citofono a cui ha risposto un'altra postazione (verRisposto cresce)
 extern std::string rispostoDa;       // chi ("" = non si sa)
 // storico (microSD dell'ESP rete): indirizzo per GET /storico/file e gli eventi arrivati dall'accensione
 uint32_t reteIp();                   // IPv4 dell'ESP rete (ordine di rete), 0 = non collegato
@@ -123,7 +123,7 @@ void reteInfo();                     // {"cmd":"info"}: risponde solo a questo p
 bool reteCambiaPin(const std::string& nuovo);
 bool reteSet(uint16_t id, uint8_t ch, bool on);
 void reteChiamata(uint16_t id);
-void reteRispondo(uint16_t id);    // chiamata presa da qui: le altre postazioni chiudono la loro finestra    // risponde al campanello id (ascolta + parla se c'è il microfono); 0 = riaggancia
+void reteRispondo(uint16_t id);    // chiamata presa da qui: le altre postazioni chiudono la loro finestra    // risponde al citofono id (ascolta + parla se c'è il microfono); 0 = riaggancia
 uint16_t reteChiamataId();
 bool reteToggle(uint16_t id);        // motore: all'altro capo o ferma; termostato: automatico <-> spento
 bool reteMuovi(uint16_t id, int pct);

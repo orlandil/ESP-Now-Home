@@ -20,10 +20,10 @@
 //   POST /api/ota         nuovo firmware (corpo = firmware.bin della camera)
 // Porta 81:
 //   /stream               diretta MJPEG (un solo spettatore alla volta, al massimo 10 minuti per collegamento)
-// Porta 82 (solo campanello):
+// Porta 82 (solo citofono):
 //   /audio                microfono: PCM 16 bit little endian, mono, 16 kHz, senza intestazione (un solo ascoltatore,
 //                         al massimo 10 minuti; solo per prove: la pagina ascolta passando dall'ESP rete)
-// Porta 80, solo campanello: /api/eco  misura il ritardo dell'eco (un soffio di 32 ms dall'altoparlante);
+// Porta 80, solo citofono: /api/eco  misura il ritardo dell'eco (un soffio di 32 ms dall'altoparlante);
 //                            /api/eco?aec=0|1  spegne/riaccende la cancellazione d'eco (prove, fino al riavvio)
 // Con una chiave impostata (camKey) serve ?k=<chiave> o l'intestazione X-Key.
 #include "ap_pass.h"
@@ -40,7 +40,7 @@
 
 static httpd_handle_t web = nullptr, streamSrv = nullptr;
 static volatile bool streaming = false;
-#ifdef CAMPANELLO
+#ifdef CITOFONO
 static httpd_handle_t audioSrv = nullptr;
 static volatile bool ascolto = false;
 #endif
@@ -155,10 +155,10 @@ static esp_err_t hStream(httpd_req_t* r) {
   return ESP_OK;  // collegamento chiuso dallo spettatore o tempo scaduto
 }
 
-#ifdef CAMPANELLO
+#ifdef CITOFONO
 static esp_err_t hAudio(httpd_req_t* r) {
   if (!auth(r)) return ESP_OK;
-  if (!campanelloAudio()) return sendError(r, "503 Service Unavailable", "audio non disponibile");
+  if (!citofonoAudio()) return sendError(r, "503 Service Unavailable", "audio non disponibile");
   if (ascolto) return sendError(r, "503 Service Unavailable", "audio gia' in ascolto");
   ascolto = true;
   common(r);
@@ -168,7 +168,7 @@ static esp_err_t hAudio(httpd_req_t* r) {
   uint32_t t0 = millis();
   Log.println("Audio: qualcuno ascolta");
   while (millis() - t0 < STREAM_MAX_MS) {
-    size_t n = campanelloMic(buf, 256);
+    size_t n = citofonoMic(buf, 256);
     if (n && httpd_resp_send_chunk(r, (const char*)buf, n * 2) != ESP_OK) break;
   }
   httpd_resp_send_chunk(r, nullptr, 0);
@@ -180,7 +180,7 @@ static esp_err_t hAudio(httpd_req_t* r) {
 static esp_err_t hEco(httpd_req_t* r) {
   if (!auth(r)) return ESP_OK;
   String a = query(r, "aec");
-  return sendJson(r, campanelloEco(a.length() ? a.toInt() : -1));
+  return sendJson(r, citofonoEco(a.length() ? a.toInt() : -1));
 }
 #endif
 
@@ -209,8 +209,8 @@ static String statoJson() {
   d["ultima"] = ultimaFoto();
   d["diretta"] = (bool)streaming;
   d["chiave"] = camKey[0] != 0;
-#ifdef CAMPANELLO
-  d["audio"] = campanelloAudio();   // la pagina dell'ESP rete mostra "Ascolta"
+#ifdef CITOFONO
+  d["audio"] = citofonoAudio();   // la pagina dell'ESP rete mostra "Ascolta"
   d["ascolto"] = (bool)ascolto;
 #endif
   d["espRete"] = enhCollegata();
@@ -485,7 +485,12 @@ static esp_err_t hOta(httpd_req_t* r) {
   size_t total = r->content_len;
   if (!total) return sendError(r, "411 Length Required", "manca il file");
   static char buf[2048];
-  static const char PAT[] = "ENHFW1|" CAM_RUOLO "|";  // telecamera e campanello non si scambiano il firmware
+  static const char PAT[] = "ENHFW1|" CAM_RUOLO "|";  // telecamera e citofono non si scambiano il firmware
+#ifdef CITOFONO
+  // fino al 2026-12-10 il citofono si chiamava "campanello": il firmware vecchio va ancora bene (per tornare indietro),
+  // e questa stringa nel .bin nuovo fa sì che il firmware vecchio accetti il nuovo
+  static const char PAT_VECCHIO[] = "ENHFW1|campanello|";
+#endif
   std::string window;
   bool marker = false, first = true;
   size_t got = 0;
@@ -503,6 +508,9 @@ static esp_err_t hOta(httpd_req_t* r) {
     if (!marker) {
       window.append(buf, n);
       marker = window.find(PAT) != std::string::npos;
+#ifdef CITOFONO
+      marker = marker || window.find(PAT_VECCHIO) != std::string::npos;
+#endif
       if (window.size() > 32) window.erase(0, window.size() - 32);
     }
     if (Update.write((uint8_t*)buf, n) != (size_t)n) { Update.abort(); return sendError(r, "500 Internal Server Error", Update.errorString()); }
@@ -551,7 +559,7 @@ void httpBegin() {
     reg(web, "/api/log", HTTP_GET, hLog);
     reg(web, "/api/pin", HTTP_GET, hPin);
     reg(web, "/api/reti", HTTP_GET, hReti);
-#ifdef CAMPANELLO
+#ifdef CITOFONO
     reg(web, "/api/eco", HTTP_GET, hEco);
 #endif
     reg(web, "/api/wifi", HTTP_POST, hWifiSave);
@@ -565,7 +573,7 @@ void httpBegin() {
   s.stack_size = 4096;
   s.lru_purge_enable = true;
   if (httpd_start(&streamSrv, &s) == ESP_OK) reg(streamSrv, "/stream", HTTP_GET, hStream);
-#ifdef CAMPANELLO
+#ifdef CITOFONO
   httpd_config_t a = HTTPD_DEFAULT_CONFIG();
   a.server_port = 82;
   a.ctrl_port = 32770;

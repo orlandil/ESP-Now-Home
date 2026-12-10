@@ -8,11 +8,11 @@
 #                                    #  ("" = nessuno: per esempio se il relè comanda la caldaia)
 #   on_change:                  # stato, elenco dispositivi o abbinamento cambiati (al massimo una volta per loop)
 #     - lambda: 'hmi_slots::enh_sync(id(enh));'
-#   on_ring:                    # suonano al campanello: url = foto della telecamera ("" se non raggiungibile),
+#   on_ring:                    # suonano al citofono: url = foto della telecamera ("" se non raggiungibile),
 #     - logger.log: ...         #  name = nome del dispositivo
-#   on_ring_end:                # ha risposto un'altra postazione (pagina, altro pannello): name = campanello,
+#   on_ring_end:                # ha risposto un'altra postazione (pagina, altro pannello): name = citofono,
 #     - logger.log: ...         #  by = chi ha risposto ("" se non si sa). id(enh)->ring_ack() = risponde questo
-#   microphone: enh_mic         # (opz.) microfono e altoparlante per rispondere al campanello dal pannello:
+#   microphone: enh_mic         # (opz.) microfono e altoparlante per rispondere al citofono dal pannello:
 #   speaker: enh_spk            #  vedi pages/espnow_home_audio.yaml (collegamenti e pulsanti)
 import esphome.codegen as cg
 import esphome.config_validation as cv
@@ -65,7 +65,7 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_ON_RING_END): automation.validate_automation(
             {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(RingEndTrigger)}
         ),
-        # audio del campanello: PCM 16 bit mono 16 kHz, lo stesso formato dei frame binari dell'ESP rete
+        # audio del citofono: PCM 16 bit mono 16 kHz, lo stesso formato dei frame binari dell'ESP rete
         cv.Optional(CONF_MICROPHONE): microphone.microphone_source_schema(16, 16, 1, 1),
         cv.Optional(CONF_SPEAKER): cv.use_id(speaker.Speaker),
     }

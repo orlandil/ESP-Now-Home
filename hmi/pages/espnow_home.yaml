@@ -9,15 +9,15 @@
 #                 (es. switch_internal_relay_1). Non metterlo se il relè ha già un altro compito (caldaia).
 #    enh_room:    (opz.) stanza dei dispositivi aggiunti da questo pannello (es. Sala)
 #    enh_btn_row, enh_btn_col: (opz.) posizione del pulsante "Aggiungi" nella pagina Config (default 0, 1)
-#    enh_ring:    (opz.) false = quando suonano al campanello questo pannello non apre la camera (default true)
-#    enh_ring_timeout: (opz.) secondi dopo i quali la diretta aperta dal campanello si chiude da sola (default 60)
+#    enh_ring:    (opz.) false = quando suonano al citofono questo pannello non apre la camera (default true)
+#    enh_ring_timeout: (opz.) secondi dopo i quali la diretta aperta dal citofono si chiude da sola (default 60)
 #    enh_cam_timeout:  (opz.) lo stesso per una telecamera aperta a mano dagli slot (default 120)
 #
 # Chiamata presa altrove: se dalla pagina o da un altro pannello qualcuno risponde (tocca la finestra, la diretta,
-# l'audio), qui la telecamera aperta dal campanello si chiude. Da qui la chiamata si prende con Ascolta / Parla
+# l'audio), qui la telecamera aperta dal citofono si chiude. Da qui la chiamata si prende con Ascolta / Parla
 # (pages/espnow_home_audio.yaml).
 #
-# Campanello: quando suonano, il pannello si riaccende e mostra la telecamera del campanello a tutto schermo
+# Citofono: quando suonano, il pannello si riaccende e mostra la telecamera del citofono a tutto schermo
 # (pagina camera_page di telecamere.yaml, si chiude toccando l'immagine o con "Chiudi", da sola dopo
 # enh_ring_timeout secondi; mentre si ascolta o si parla il conto riparte da capo).
 # Di serie il pannello non ha altoparlante né microfono: per rispondere vedi pages/espnow_home_audio.yaml.
@@ -59,7 +59,7 @@ globals:
     initial_value: '-1'
 
 script:
-  # Suonano al campanello: schermo acceso e telecamera del campanello a tutto schermo
+  # Suonano al citofono: schermo acceso e telecamera del citofono a tutto schermo
   - id: enh_ring
     mode: restart
     parameters:
@@ -90,7 +90,7 @@ script:
                       text: !lambda 'return "Suonano \u00B7 " + name;'
                   - lvgl.label.update:
                       id: cam_status
-                      text: "Telecamera del campanello non raggiungibile"
+                      text: "Telecamera del citofono non raggiungibile"
                   - lvgl.widget.show: cam_status
                   - lvgl.page.show: camera_page
                   - script.execute: cam_timeout
@@ -144,7 +144,7 @@ script:
 # Conto alla rovescia dell'abbinamento, solo con la pagina aperta
 interval:
   # Diretta della telecamera aperta da troppo tempo: si chiude (cam_timeout di telecamere.yaml resta come
-  # limite massimo). Mentre si ascolta o si parla col campanello il conto riparte.
+  # limite massimo). Mentre si ascolta o si parla col citofono il conto riparte.
   - interval: 1s
     then:
       - lambda: |-

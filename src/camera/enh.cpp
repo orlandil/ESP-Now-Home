@@ -6,9 +6,9 @@
 // con la chiave: la telecamera la salva e da lì serve per foto, diretta e archivio (?k=...).
 // Abbinata: dev_hb ogni 60 s (segno di vita, con lo stato della microSD; il primo 3 s dopo il collegamento), risponde ai dev_cmd (CMD_UNPAIR: dimentica la chiave).
 // Movimento: {"cmd":"dev_state","motion":1|0} a ogni cambio e al collegamento (-1 = rilevamento spento).
-// Campanello: {"cmd":"dev_state","ring":1} quando premono il pulsante (se scollegata, appena si ricollega entro 30 s).
-// Audio del campanello (dev_audio, frame binari: vedi in testa a web.cpp): con qualcuno in ascolto manda il microfono
-// a pezzi di 16 ms; i frame di voce vanno all'altoparlante (campanelloVoce). Insieme: l'eco la toglie campanello.cpp.
+// Citofono: {"cmd":"dev_state","ring":1} quando premono il pulsante (se scollegata, appena si ricollega entro 30 s).
+// Audio del citofono (dev_audio, frame binari: vedi in testa a web.cpp): con qualcuno in ascolto manda il microfono
+// a pezzi di 16 ms; i frame di voce vanno all'altoparlante (citofonoVoce). Insieme: l'eco la toglie citofono.cpp.
 // Gira in un suo task con WiFiClient bloccante (timeout brevi): non disturba il server HTTP né l'archivio.
 #include "camera.h"
 #include <WiFi.h>
@@ -148,8 +148,8 @@ static void onMessage(const char* text) {
     audioAscolta = d["listen"] | false;
     audioParla = d["talk"] | false;
     Log.printf("Audio: %s, %s\n", audioAscolta ? "qualcuno ascolta" : "nessuno ascolta", audioParla ? "qualcuno parla" : "nessuno parla");
-#ifdef CAMPANELLO
-    campanelloParla(audioParla);
+#ifdef CITOFONO
+    citofonoParla(audioParla);
 #endif
   } else if (!strcmp(evt, "dev_cmd")) {
     uint8_t code = d["code"] | 0, res = ACK_OK;
@@ -193,8 +193,8 @@ static bool pollFrame() {
   buf[len] = 0;
   lastRx = millis();
   if (op == 0x1) onMessage(buf.get());
-#ifdef CAMPANELLO
-  else if (op == 0x2 && len > 3 && buf[0] == 1) campanelloVoce((const uint8_t*)buf.get() + 3, len - 3);
+#ifdef CITOFONO
+  else if (op == 0x2 && len > 3 && buf[0] == 1) citofonoVoce((const uint8_t*)buf.get() + 3, len - 3);
 #endif
   else if (op == 0x9) sendFrame(0xA, buf.get(), len);  // ping -> pong
   else if (op == 0x8) return false;
@@ -247,7 +247,7 @@ static void enhTask(void*) {
       bool ok = true;
       for (int f = 0; f < 16 && ok && cli.available(); f++) ok = pollFrame();  // la voce arriva a 50 frame/s
       if (!ok || !cli.connected()) break;
-#ifdef CAMPANELLO
+#ifdef CITOFONO
       bool mic = enhId && audioAscolta;
       if (mic) {  // fino a 32 ms di microfono (aspetta al massimo 100 ms): è anche il ritmo del giro
         static int16_t pcm[512];   // un blocco del motore audio (32 ms): il frame resta sotto i 1100 byte di sendFrame
@@ -255,7 +255,7 @@ static void enhTask(void*) {
         // tutto quello che c'è (il giro a volte dura più di un blocco: con un pezzo per giro restava indietro)
         bool inviato = true;
         for (int b = 0; b < 8 && inviato; b++) {
-          size_t n = campanelloMic(pcm, 512, b ? 0 : 100);
+          size_t n = citofonoMic(pcm, 512, b ? 0 : 100);
           if (!n) break;
           fr[0] = 2;  // microfono
           fr[1] = enhId & 0xFF;
@@ -304,8 +304,8 @@ static void enhTask(void*) {
     collegata = false;
     enhId = 0;
     audioAscolta = audioParla = false;
-#ifdef CAMPANELLO
-    campanelloParla(false);
+#ifdef CITOFONO
+    citofonoParla(false);
 #endif
     Log.println("Scollegata dall'ESP rete: riprovo");
     vTaskDelay(pdMS_TO_TICKS(3000));

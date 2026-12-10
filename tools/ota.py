@@ -5,7 +5,7 @@
 #   pio run -e radio -t ota                 firmware della radio (passa dall'ESP rete via UART)
 #   pio run -e nodo_contatto -t ota         firmware di un nodo (passa dall'ESP rete e dalla radio via ESP-NOW)
 #   pio run -e camera -t ota                firmware della telecamera (direttamente, via WiFi: custom_cam_host)
-#   pio run -e campanello -t ota            firmware del campanello (come la telecamera)
+#   pio run -e citofono -t ota            firmware del citofono (come la telecamera)
 #   pio run -e hmi -t ota --upload-port <IP del pannello>   firmware del pannello senza Home Assistant
 #                                           (oppure ENH_HMI_HOST; PIN = quello dell'ESP rete, salvato nel pannello)
 #
@@ -217,7 +217,7 @@ def ota_firmware(target, source, env):
     path = env.subst(os.path.join("$BUILD_DIR", "${PROGNAME}.bin"))
     d = defines()
     try:
-        if name in ("camera", "camera_s3", "campanello"):
+        if name in ("camera", "camera_s3", "citofono"):
             ota_camera(path)
         elif name == "hmi":
             ota_hmi(path)

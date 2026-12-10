@@ -6,7 +6,7 @@
 // pagina (Impostazioni -> Collegamenti -> Telegram). Poi "Collega una chat" (5 minuti) e si scrive /start al bot dal
 // telefono: quella chat viene autorizzata (al massimo 4, anche gruppi). Le altre chat ricevono solo un rifiuto.
 //
-// Notifiche (scelte dalla pagina): campanello (con la foto della telecamera), avvisi delle automazioni, errori,
+// Notifiche (scelte dalla pagina): citofono (con la foto della telecamera), avvisi delle automazioni, errori,
 // batteria scarica, avvio dell'ESP rete, dispositivi offline/online, movimento, porte e finestre.
 // Comandi: /stato, /accendi <nome>, /spegni <nome>, /apri <nome>, /chiudi <nome>, /foto <nome>, /aiuto.
 //
@@ -21,7 +21,7 @@
 #include <ArduinoJson.h>
 
 enum TgNotifica : uint16_t {
-  TN_CAMPANELLO = 0x01,
+  TN_CITOFONO = 0x01,
   TN_AVVISI     = 0x02,   // avviso() delle automazioni
   TN_ERRORI     = 0x04,   // dispositivo che non risponde, automazioni ferme
   TN_BATTERIA   = 0x08,
@@ -30,13 +30,13 @@ enum TgNotifica : uint16_t {
   TN_MOVIMENTO  = 0x40,   // PIR e telecamere
   TN_PORTE      = 0x80,   // contatti aperti / chiusi
 };
-#define TN_PREDEFINITE (TN_CAMPANELLO | TN_AVVISI | TN_ERRORI | TN_BATTERIA | TN_AVVIO)
+#define TN_PREDEFINITE (TN_CITOFONO | TN_AVVISI | TN_ERRORI | TN_BATTERIA | TN_AVVIO)
 
 void telegramBegin();
 void telegramPoll();      // task di loop: comandi ricevuti, chat da collegare, stato per la pagina
 // nuovo evento dello storico (storico.cpp): tipo come nel CSV ("avviso", "offline"...)
 void telegramEvento(const char* tipo, uint16_t id, const char* nome, const char* testo);
-void telegramRing(int i); // hanno suonato al campanello i (core.cpp)
+void telegramRing(int i); // hanno suonato al citofono i (core.cpp)
 // token nullptr = resta quello salvato; false + messaggio per l'utente in err se non va
 bool telegramSet(bool on, const char* token, uint16_t notif, const char** err);
 void telegramLink();      // 5 minuti per collegare una chat

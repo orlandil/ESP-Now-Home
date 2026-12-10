@@ -1,5 +1,5 @@
 ---
-# ESP-NOW Home sull'HMI: rispondere al campanello dal pannello (altoparlante + microfono).  OPZIONALE.
+# ESP-NOW Home sull'HMI: rispondere al citofono dal pannello (altoparlante + microfono).  OPZIONALE.
 #
 # Si include DOPO pages/espnow_home.yaml:
 #
@@ -14,11 +14,11 @@
 #         enh_audio_din: GPIO41
 #         enh_audio_mic_gain: 4     # (opz.) guadagno del microfono del pannello, 1-64
 #
-# Come si usa: quando suonano si apre la telecamera del campanello (come senza audio) con due pulsanti in più:
+# Come si usa: quando suonano si apre la telecamera del citofono (come senza audio) con due pulsanti in più:
 #   "Ascolta" (tocco = acceso/spento): si sente chi è alla porta;
-#   "Tieni per parlare" (tenere premuto): il microfono del pannello va al campanello, intanto l'altoparlante
-#   del pannello tace. Il campanello cancella l'eco, il pannello no: per questo qui si parla a turno.
-# Chiudendo la diretta l'audio si ferma. Si ascolta sempre l'ultimo campanello che ha suonato.
+#   "Tieni per parlare" (tenere premuto): il microfono del pannello va al citofono, intanto l'altoparlante
+#   del pannello tace. Il citofono cancella l'eco, il pannello no: per questo qui si parla a turno.
+# Chiudendo la diretta l'audio si ferma. Si ascolta sempre l'ultimo citofono che ha suonato.
 #
 # =====================================================================================================
 # QUALE PANNELLO
@@ -110,7 +110,7 @@ espnow_home:
     gain_factor: ${enh_audio_mic_gain | default(4)}
 
 interval:
-  # Pulsanti audio: visibili solo con la telecamera aperta dal campanello; la diretta chiusa ferma l'audio
+  # Pulsanti audio: visibili solo con la telecamera aperta dal citofono; la diretta chiusa ferma l'audio
   - interval: 300ms
     then:
       - lambda: |-
@@ -129,7 +129,7 @@ interval:
 
 lvgl:
   # nel livello sopra tutte le pagine (le pagine di pacchetti diversi non si uniscono): l'interval qui sopra
-  # li mostra solo sulla camera_page di telecamere.yaml aperta dal campanello
+  # li mostra solo sulla camera_page di telecamere.yaml aperta dal citofono
   top_layer:
     widgets:
       - button:

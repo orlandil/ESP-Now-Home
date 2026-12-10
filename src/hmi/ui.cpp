@@ -769,17 +769,17 @@ static void creaCal() {
 }
 
 // ============================================================
-// Foto (telecamere, campanello)
+// Foto (telecamere, citofono)
 // ============================================================
 static lv_obj_t *fImg, *fTitolo, *fStato, *fRisp, *fRispTesto;
 static uint32_t fotoFino = 0;
-static uint16_t fotoCampanello = 0;  // foto aperta dal campanello che suona: si può rispondere
+static uint16_t fotoCitofono = 0;  // foto aperta dal citofono che suona: si può rispondere
 static bool chiamataPresa = false;   // toccata qui: le altre postazioni l'hanno chiusa
 static const uint32_t CHIAMATA_MAX_MS = 180000;
 
 static void aggiornaRisposta() {
   bool in = reteChiamataId() != 0;
-  if (!fotoCampanello) { lv_obj_add_flag(fRisp, LV_OBJ_FLAG_HIDDEN); return; }
+  if (!fotoCitofono) { lv_obj_add_flag(fRisp, LV_OBJ_FLAG_HIDDEN); return; }
   lv_obj_remove_flag(fRisp, LV_OBJ_FLAG_HIDDEN);
   lv_obj_set_style_bg_color(fRisp, lv_color_hex(in ? C_ERRORE : 0x2F9E5B), 0);
   lv_label_set_text(fRispTesto, in ? MDI_PHONE_HANGUP "  Riaggancia"
@@ -787,28 +787,28 @@ static void aggiornaRisposta() {
 }
 
 static void chiudiFoto(lv_event_t* = nullptr);
-// primo tocco sulla finestra del campanello: la chiamata è di questo pannello, le altre postazioni la chiudono
+// primo tocco sulla finestra del citofono: la chiamata è di questo pannello, le altre postazioni la chiudono
 static void prendiChiamata() {
-  if (!fotoCampanello || chiamataPresa) return;
+  if (!fotoCitofono || chiamataPresa) return;
   chiamataPresa = true;
-  reteRispondo(fotoCampanello);
+  reteRispondo(fotoCitofono);
   fotoFino = millis() + CHIAMATA_MAX_MS;
 }
 static void rispondi(lv_event_t*) {
   if (reteChiamataId()) { chiudiFoto(); return; }   // riaggancia
   prendiChiamata();
-  reteChiamata(fotoCampanello);
+  reteChiamata(fotoCitofono);
   fotoFino = millis() + CHIAMATA_MAX_MS;
   aggiornaRisposta();
 }
 static void tocchiFoto(lv_event_t*) {  // tocco sulla foto: chiude, ma non durante una chiamata (si usa Riaggancia)
-  if (fotoCampanello && !chiamataPresa) { prendiChiamata(); return; }   // il primo tocco prende la chiamata
+  if (fotoCitofono && !chiamataPresa) { prendiChiamata(); return; }   // il primo tocco prende la chiamata
   if (!reteChiamataId()) chiudiFoto();
 }
 
 static void chiudiFoto(lv_event_t*) {
   reteChiamata(0);
-  fotoCampanello = 0;
+  fotoCitofono = 0;
   chiamataPresa = false;
   fotoApri("");
   fotoFino = 0;
@@ -816,9 +816,9 @@ static void chiudiFoto(lv_event_t*) {
   lv_screen_load(scrHome);
 }
 
-void apriFoto(const std::string& url, const std::string& titolo, uint32_t durataMs, uint16_t campanello) {
+void apriFoto(const std::string& url, const std::string& titolo, uint32_t durataMs, uint16_t citofono) {
   dettaglioChiudi();
-  fotoCampanello = campanello;
+  fotoCitofono = citofono;
   chiamataPresa = false;
   aggiornaRisposta();
   lv_image_set_src(fImg, nullptr);
@@ -1403,7 +1403,7 @@ void uiPoll() {
   }
   if (verStato != vS) { vS = verStato; aggiornaStato(); if (lv_screen_active() == scrImp) aggiornaInfo(); }
   if (verMsg != vMsg) { vMsg = verMsg; if (ultimoMsg.size()) mostraAvviso(ultimoMsg.c_str(), ultimoMsgErrore); }
-  if (verSuono != vSuono) {  // campanello: si accende e mostra chi c'è alla porta
+  if (verSuono != vSuono) {  // citofono: si accende e mostra chi c'è alla porta
     vSuono = verSuono;
     schermoSveglia();
     schermoLuce(imp.luce);
@@ -1413,7 +1413,7 @@ void uiPoll() {
   static uint32_t vRisposto = 0;
   if (verRisposto != vRisposto) {  // ha risposto un'altra postazione: qui la chiamata si chiude
     vRisposto = verRisposto;
-    if (lv_screen_active() == scrFoto && fotoCampanello == rispostoId && !chiamataPresa && !reteChiamataId()) {
+    if (lv_screen_active() == scrFoto && fotoCitofono == rispostoId && !chiamataPresa && !reteChiamataId()) {
       chiudiFoto();
       std::string t = rispostoDa.empty() ? "Ha risposto un'altra postazione" : "Ha risposto " + rispostoDa;
       mostraAvviso(t.c_str(), false);

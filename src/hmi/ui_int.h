@@ -31,7 +31,7 @@ String gradi(float v, int dec = 1);                       // "21.4°" o "--"
 float tempDi(uint16_t id);                                // temperatura di un nodo (0xFFFF = sensore del pannello)
 float umidDi(uint16_t id);
 void mostraAvviso(const char* t, bool errore);
-void apriFoto(const std::string& url, const std::string& titolo, uint32_t durataMs, uint16_t campanello = 0);
+void apriFoto(const std::string& url, const std::string& titolo, uint32_t durataMs, uint16_t citofono = 0);
 void premuto(lv_obj_t* o);                                // si scurisce mentre lo si preme (senza cambiare colore)
 
 // Relè appena toccato: il nuovo stato si vede subito e resta fermo per 1,5 s qualunque cosa arrivi; poi si mostra

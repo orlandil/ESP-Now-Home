@@ -158,7 +158,7 @@ static bool inviaFrame(uint8_t op, const char* dati, size_t len) {
 }
 
 static bool inviaJson(JsonDocument& d);
-static uint16_t audioId = 0;   // campanello con cui si parla (0 = nessuna chiamata)
+static uint16_t audioId = 0;   // citofono con cui si parla (0 = nessuna chiamata)
 static bool parlo = false;
 static void audioComandi(bool on) {
   if (!dentro || !audioId) return;
@@ -575,7 +575,7 @@ static void leggiFrame() {
       case 0x0: frammento += dati; if (fin) { std::string m; m.swap(frammento); messaggio(m); } break;
       case 0x8: chiudi("chiuso dall'ESP rete"); return;
       case 0x9: inviaFrame(0xA, dati.data(), dati.size()); break;
-      case 0x2:  // audio: [2, id basso, id alto, PCM 16 bit] = microfono del campanello
+      case 0x2:  // audio: [2, id basso, id alto, PCM 16 bit] = microfono del citofono
         if (fin && dati.size() >= 5 && (uint8_t)dati[0] == 2 && audioId &&
             ((uint8_t)dati[1] | ((uint8_t)dati[2] << 8)) == audioId) {
           size_t n = std::min<size_t>((dati.size() - 3) / 2, 2048);
@@ -716,7 +716,7 @@ void retePoll() {
   }
   wsPoll();
   devPoll();
-  // microfono del pannello al campanello: [1, id basso, id alto, 320 campioni] (20 ms), al massimo 8 per giro
+  // microfono del pannello al citofono: [1, id basso, id alto, 320 campioni] (20 ms), al massimo 8 per giro
   if (parlo && ws == WS_OPEN && dentro) {
     uint8_t f[3 + 640];
     for (int k = 0; k < 8 && audioMicLeggi((int16_t*)(f + 3), 320) == 320; k++) {
@@ -726,7 +726,7 @@ void retePoll() {
   }
 }
 
-// chiamata con il campanello id (0 = riaggancia): si ascolta e, se c'è il microfono, si parla insieme
+// chiamata con il citofono id (0 = riaggancia): si ascolta e, se c'è il microfono, si parla insieme
 void reteChiamata(uint16_t id) {
   if (id == audioId) return;
   if (audioId) { audioComandi(false); audioFerma(); audioId = 0; parlo = false; }

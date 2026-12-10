@@ -1,16 +1,16 @@
 ---
-# ESP-NOW Home sullo Xiaozhi Ball V2 (ESPHome, assistente vocale di Home Assistant): rispondere al campanello.
+# ESP-NOW Home sullo Xiaozhi Ball V2 (ESPHome, assistente vocale di Home Assistant): rispondere al citofono.
 #
 # La pallina ha già microfono e altoparlante (codec ES8311) e lo schermo rotondo 240x240 con il touch.
 # Questo pacchetto la collega all'ESP rete (come i pannelli HMI) senza togliere nulla all'assistente vocale.
 #
-# Quando suonano: schermo acceso, din-don, foto del campanello (una ogni 10 s) con "Suonano · nome".
+# Quando suonano: schermo acceso, din-don, foto del citofono (una ogni 10 s) con "Suonano · nome".
 #   tocco                 risponde (si sente chi è alla porta); un altro tocco chiude
 #   dito tenuto (≥ 0,4 s) parla (se non aveva ancora risposto, risponde e parla); si lascia = smette
 #   nessuna risposta      dopo enh_ring_timeout secondi (60) torna come prima
 #   chiamata in corso     si chiude da sola dopo enh_call_timeout secondi (180) senza parlare
 # Si parla a turno: microfono e altoparlante sono vicinissimi e ESPHome non cancella l'eco, quindi mentre si
-# tiene il dito l'altoparlante della pallina tace. Il campanello invece cancella l'eco.
+# tiene il dito l'altoparlante della pallina tace. Il citofono invece cancella l'eco.
 # Durante la chiamata la parola di attivazione è in pausa; il tasto in alto non cambia (assistente).
 #
 # Nel file della pallina:
@@ -63,7 +63,7 @@ espnow_home:
         then:
           - script.execute: enh_hangup
 
-# L'altoparlante è uno solo: il mixer lo divide tra l'assistente (enh_media_spk) e il campanello (enh_call_spk)
+# L'altoparlante è uno solo: il mixer lo divide tra l'assistente (enh_media_spk) e il citofono (enh_call_spk)
 speaker:
   - platform: mixer
     id: enh_mixer
@@ -136,7 +136,7 @@ globals:
     initial_value: '0'
 
 script:
-  # Suonano al campanello
+  # Suonano al citofono
   - id: enh_ring
     mode: restart
     parameters:
@@ -173,7 +173,7 @@ script:
       - script.execute: draw_display
       - script.execute: enh_photo
 
-  # Foto del campanello: subito e poi ogni 10 s finché la chiamata è aperta
+  # Foto del citofono: subito e poi ogni 10 s finché la chiamata è aperta
   - id: enh_photo
     mode: restart
     then:

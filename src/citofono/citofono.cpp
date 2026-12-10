@@ -1,4 +1,4 @@
-// ESP-NOW Home — campanello (ambiente "campanello": codice della telecamera src/camera/ + questo file).
+// ESP-NOW Home — citofono (ambiente "citofono": codice della telecamera src/camera/ + questo file).
 //
 // Hardware (come ../Campanello_Smart_13_ESPHome, vedi docs/piedini_S3-CAM.md di quel progetto): ESP32-S3-CAM N16R8
 // innestata sull'espansione audio del kit (codec ES8388, 2 microfoni, pulsanti, amplificatore HT6872), con 4 fili:
@@ -17,9 +17,9 @@
 // chi ascolta, la voce di chi ha acceso "Parla" esce dall'altoparlante, tutte e due insieme (bidirezionale). L'eco
 // (la voce che esce dall'altoparlante e rientra nel microfono) la toglie la cancellazione d'eco di Espressif (esp-sr,
 // AEC): un solo task, il "motore", scrive l'altoparlante e legge il microfono a blocchi, in passo, e passa all'AEC il
-// blocco suonato ECO_RITARDO_MS prima (il tempo del DMA: misurato con /api/eco, campanelloEco()).
+// blocco suonato ECO_RITARDO_MS prima (il tempo del DMA: misurato con /api/eco, citofonoEco()).
 // http://<ip>:82/audio (http.cpp) resta per le prove dalla rete di casa.
-#ifdef CAMPANELLO
+#ifdef CITOFONO
 #include "camera.h"
 #include <ESP_I2S.h>
 #include <math.h>
@@ -51,7 +51,7 @@ static bool audioOk = false;
 static StreamBufferHandle_t voceBuf = nullptr, micBuf = nullptr;
 static volatile bool parla = false;
 static volatile uint32_t voceUltima = 0;
-static volatile bool micVuole = false;      // qualcuno legge il microfono (campanelloMic chiamata da poco)
+static volatile bool micVuole = false;      // qualcuno legge il microfono (citofonoMic chiamata da poco)
 static volatile uint32_t micUltima = 0;
 static aec_handle_t* aec = nullptr;
 static int N = 256;                         // campioni per blocco (quelli dell'AEC: 16 ms a 16 kHz)
@@ -65,7 +65,7 @@ static volatile bool aecUsa = true;         // false = microfono grezzo (solo pe
 // finché non si carica un firmware nuovo (la RAM RTC_NOINIT sopravvive ai crash, non allo spegnimento né a un OTA)
 #define AEC_CRASH_MAGIC 0xAEC0AEC0
 RTC_NOINIT_ATTR static uint32_t aecCrashMagic, aecCrash;
-// misura del ritardo dell'eco (campanelloEco)
+// misura del ritardo dell'eco (citofonoEco)
 #define MISURA_BLOCCHI 16
 static volatile int misura = -1;            // blocco della misura in corso, -1 = nessuna
 static int16_t* misuraMic = nullptr;        // MISURA_BLOCCHI * N campioni registrati
@@ -307,7 +307,7 @@ static void motore(void*) {
   }
 }
 
-void campanelloParla(bool on) {
+void citofonoParla(bool on) {
   if (!audioOk || on == parla) return;
   if (on) {
     xStreamBufferReset(voceBuf);
@@ -317,7 +317,7 @@ void campanelloParla(bool on) {
   Log.println(on ? "Voce: qualcuno parla" : "Voce: fine");
 }
 
-void campanelloVoce(const uint8_t* pcm, size_t bytes) {
+void citofonoVoce(const uint8_t* pcm, size_t bytes) {
   if (!parla || !voceBuf) return;
   voceUltima = millis();
   if (xStreamBufferBytesAvailable(voceBuf) > VOCE_MAX) return;
@@ -326,7 +326,7 @@ void campanelloVoce(const uint8_t* pcm, size_t bytes) {
 
 // Misura del ritardo dell'eco: 32 ms di rumore dall'altoparlante, poi si cerca dove ricompare nel microfono.
 // JSON {"ritardoMs","blocchi","picco"}; se il picco è chiaro il ritardo dell'AEC si aggiorna (fino al riavvio).
-String campanelloEco(int usa) {
+String citofonoEco(int usa) {
   if (usa >= 0) {  // solo accende/spegne l'AEC (prove)
     aecUsa = usa;
     aecUsMax = giroUsMax = micPersi = 0;
@@ -387,9 +387,9 @@ static void pulsanteLoop(void*) {
 // ============================================================
 // Microfono (già senza eco) per chi ascolta: un solo lettore alla volta
 // ============================================================
-bool campanelloAudio() { return audioOk; }
+bool citofonoAudio() { return audioOk; }
 
-size_t campanelloMic(int16_t* mono, size_t n, uint32_t attesaMs) {
+size_t citofonoMic(int16_t* mono, size_t n, uint32_t attesaMs) {
   if (!audioOk || !micBuf) return 0;
   if (!micVuole) xStreamBufferReset(micBuf);  // niente pezzi vecchi dall'ascolto precedente
   micUltima = millis();
@@ -398,12 +398,12 @@ size_t campanelloMic(int16_t* mono, size_t n, uint32_t attesaMs) {
 }
 
 // ============================================================
-void campanelloPreinit() {
+void citofonoPreinit() {
   pinMode(PIN_AMP, OUTPUT);
   digitalWrite(PIN_AMP, LOW);
 }
 
-void campanelloBegin() {
+void citofonoBegin() {
   pinMode(PIN_K2, INPUT_PULLUP);
   i2s.setPins(PIN_BCLK, PIN_LRCK, PIN_DOUT, PIN_DIN, PIN_MCLK);
   if (!i2s.begin(I2S_MODE_STD, AUDIO_FS, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO)) {
@@ -417,7 +417,7 @@ void campanelloBegin() {
     bool crash = rr == ESP_RST_PANIC || rr == ESP_RST_INT_WDT || rr == ESP_RST_TASK_WDT || rr == ESP_RST_WDT;
     if (aecCrashMagic != AEC_CRASH_MAGIC || !crash) { aecCrashMagic = AEC_CRASH_MAGIC; aecCrash = 0; }
     if (aecCrash < 2) {
-      aecCrash++;  // azzerato dopo 60 s senza crash (campanelloPoll)
+      aecCrash++;  // azzerato dopo 60 s senza crash (citofonoPoll)
       // memoria dell'AEC in PSRAM: in quella interna (con l'alta qualità) non restava posto per WiFi e microSD
       aec_config_t c = {};
       c.mic_num = 1;
@@ -447,6 +447,6 @@ void campanelloBegin() {
     misuraFatta = xSemaphoreCreateBinary();
     xTaskCreatePinnedToCore(motore, "audio", 16384, nullptr, 5, nullptr, 1);
   }
-  Log.printf("Campanello: pulsante K2 su GPIO%d, audio %s\n", PIN_K2, audioOk ? "pronto" : "NON disponibile");
+  Log.printf("Citofono: pulsante K2 su GPIO%d, audio %s\n", PIN_K2, audioOk ? "pronto" : "NON disponibile");
 }
 #endif

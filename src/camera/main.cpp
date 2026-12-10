@@ -320,8 +320,8 @@ void setup() {
     pinMode(FLASH_LED, OUTPUT);
     digitalWrite(FLASH_LED, LOW);
   }
-#ifdef CAMPANELLO
-  campanelloPreinit();
+#ifdef CITOFONO
+  citofonoPreinit();
 #endif
 #ifdef CAM_RGB_PIN
   rgbLedWrite(CAM_RGB_PIN, 0, 0, 0);  // spenti: dopo un OTA potrebbero essere rimasti accesi
@@ -362,8 +362,8 @@ void setup() {
   delay(700);  // all'accensione il sensore ha bisogno di un attimo prima di rispondere
   if (!camBegin()) Log.println("La camera non e' partita: riprovo ogni 10 s");
   archivioBegin();
-#ifdef CAMPANELLO
-  campanelloBegin();
+#ifdef CITOFONO
+  citofonoBegin();
 #endif
 
   WiFi.persistent(false);

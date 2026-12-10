@@ -85,7 +85,7 @@ You need [PlatformIO](https://platformio.org/) (in VS Code). Each board has its 
 | PIR | `nodo_pir` · `nodo_pir_batt` |
 | Door contact | `nodo_contatto` · on battery: the `reed_batt/` project |
 | Camera | `camera_s3` (ESP32-S3-CAM) · `camera` (ESP32-CAM AI-Thinker) |
-| Doorbell | `campanello` |
+| Doorbell | `citofono` |
 | HMI panel (own firmware) | `hmi` |
 
 **The first time, with the USB cable:**
@@ -629,7 +629,7 @@ on the PC. If it loses the home WiFi for more than 15 minutes it restarts by its
 resolution, motion) have a backup copy in the internal memory: if they get corrupted, the camera restores them by
 itself at start-up.
 
-**Doorbell** (environment `campanello`: the same camera with the ES8388 audio board and the K2 button): when someone
+**Doorbell** (environment `citofono`: the same camera with the ES8388 audio board and the K2 button): when someone
 rings, every open page, every HMI panel and the Telegram chats are told (page: ding-dong, window with the live view;
 panels: the doorbell's photo). The **first device that takes the call** keeps it and the others close their window
 with "Ha risposto ..." (answered by ...). On the page any tap inside the window takes it (live view, listen, talk,
@@ -1007,7 +1007,7 @@ from outside.
   pio run -e radio -t ota             # ESP radio
   pio run -e nodo_sensori -t ota      # a node (if there is more than one: --upload-port <id or name>)
   pio run -e nodo_esp01s -t ota       # ESP-01S relay
-  pio run -e camera_s3 -t ota         # camera (doorbell: -e campanello)
+  pio run -e camera_s3 -t ota         # camera (doorbell: -e citofono)
   pio run -e hmi -t ota --upload-port <panel IP>   # HMI panel with its own firmware
   ```
   Address and PIN: `custom_ota_host` / `custom_ota_pin` in `platformio.ini`, or the `ENH_HOST` / `ENH_PIN`

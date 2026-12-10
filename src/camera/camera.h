@@ -18,12 +18,12 @@
 #include <ArduinoJson.h>
 #include "esp_camera.h"
 
-#ifdef CAMPANELLO
-// Campanello (src/campanello/): stessa telecamera + pulsante, codec ES8388 e altoparlante. Nome, rete di
-// configurazione e ruolo del firmware propri: un OTA non confonde telecamera e campanello.
-#define CAM_RUOLO    "campanello"
-#define CAM_HOSTNAME "esp-now-home-campanello"  // http://esp-now-home-campanello.local
-#define CAM_AP_SSID  "ESP-NOW-Home-Campanello"
+#ifdef CITOFONO
+// Citofono (src/citofono/): stessa telecamera + pulsante, codec ES8388 e altoparlante. Nome, rete di
+// configurazione e ruolo del firmware propri: un OTA non confonde telecamera e citofono.
+#define CAM_RUOLO    "citofono"
+#define CAM_HOSTNAME "esp-now-home-citofono"  // http://esp-now-home-citofono.local
+#define CAM_AP_SSID  "ESP-NOW-Home-Citofono"
 #else
 #define CAM_RUOLO    "camera"
 #define CAM_HOSTNAME "esp-now-home-cam"     // http://esp-now-home-cam.local
@@ -34,7 +34,7 @@
 #ifndef CAM_FLASH_PIN
 #ifdef CAM_BOARD_S3
 #define CAM_FLASH_PIN -1    // la S3-CAM non ha un LED flash: fa da flash il LED RGB (CAM_RGB_PIN) in bianco
-#ifndef CAMPANELLO          // nel campanello GPIO2 comanda l'amplificatore (src/campanello/campanello.h)
+#ifndef CITOFONO          // nel citofono GPIO2 comanda l'amplificatore (src/citofono/citofono.h)
 #define CAM_LED_PIN    2    // LED "IO2": spento all'avvio, acceso solo mentre salva una foto sulla microSD
 #endif
 #define CAM_RGB_PIN    48   // LED RGB (WS2812/SK6812): dopo un riavvio via software può restare acceso
@@ -150,19 +150,19 @@ void enhBegin();
 bool enhCollegata();
 uint16_t enhIdNodo();              // id nel registro di ESP-NOW Home (0 = non abbinata)
 void enhMovimento(bool on);        // inviato all'ESP rete appena possibile
-void enhSuonato();                 // campanello: {"cmd":"dev_state","ring":1} all'ESP rete appena possibile
+void enhSuonato();                 // citofono: {"cmd":"dev_state","ring":1} all'ESP rete appena possibile
 
-#ifdef CAMPANELLO
-// ---- src/campanello/ ----
-void campanelloPreinit();          // primissima cosa all'avvio: amplificatore spento
-void campanelloBegin();            // codec, pulsante (dopo la camera)
-bool campanelloAudio();            // codec e I2S pronti
+#ifdef CITOFONO
+// ---- src/citofono/ ----
+void citofonoPreinit();          // primissima cosa all'avvio: amplificatore spento
+void citofonoBegin();            // codec, pulsante (dopo la camera)
+bool citofonoAudio();            // codec e I2S pronti
 // Microfono già senza eco: fino a n campioni mono a 16 kHz (16 bit), aspettando al massimo attesaMs se non c'è niente.
 // Un solo lettore alla volta.
-size_t campanelloMic(int16_t* mono, size_t n, uint32_t attesaMs = 100);
-String campanelloEco(int usa);     // misura del ritardo dell'eco (JSON), per /api/eco; usa 0/1 = AEC spento/acceso
+size_t citofonoMic(int16_t* mono, size_t n, uint32_t attesaMs = 100);
+String citofonoEco(int usa);     // misura del ritardo dell'eco (JSON), per /api/eco; usa 0/1 = AEC spento/acceso
 // Risposta dal telefono (arriva dall'ESP rete, enh.cpp): on = qualcuno parla (altoparlante acceso); la voce è PCM
 // 16 bit LE mono 16 kHz, suonata con ~0,1 s di riserva; il microfono intanto continua (eco tolta dall'AEC)
-void campanelloParla(bool on);
-void campanelloVoce(const uint8_t* pcm, size_t bytes);
+void citofonoParla(bool on);
+void citofonoVoce(const uint8_t* pcm, size_t bytes);
 #endif

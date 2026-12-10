@@ -161,7 +161,7 @@ void wifiDevSetIp(int i, uint32_t ip);
 void wifiDevState(int i, const RelayState& s);
 void wifiDevSensors(int i, const SensorsState& s);   // NODE_SENSORS via WiFi
 void wifiDevMotion(int i, int motion);  // telecamera: 1 movimento, 0 fermo, -1 rilevamento spento
-bool wifiDevRing(int i);                // campanello (telecamera con pulsante): false se ignorato (troppo vicino al precedente)
+bool wifiDevRing(int i);                // citofono (telecamera con pulsante): false se ignorato (troppo vicino al precedente)
 void wifiDevAlive(int i, int8_t rssi);
 void wifiDevTouch(int i);               // segno di vita, senza mandare il dispositivo all'interfaccia
 void wifiDevBinary(int i, bool active); // PIR (movimento) / contatto (aperto) via WiFi
@@ -177,7 +177,7 @@ void wifiDevPaired(const uint8_t mac[6], uint16_t id);
 
 // ---------------- Notifiche verso l'interfaccia (implementate in web.cpp) ----------------
 void uiNodeChanged(int i);
-void uiRing(int i);                      // hanno suonato al campanello i: {"evt":"ring"} a pagina e HMI
+void uiRing(int i);                      // hanno suonato al citofono i: {"evt":"ring"} a pagina e HMI
 void uiNodeRemoved(uint16_t id);
 void uiPairChanged();
 void uiMessage(bool error, const char* text);

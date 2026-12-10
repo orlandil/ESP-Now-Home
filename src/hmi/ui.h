@@ -3,7 +3,7 @@
 //               tocco lungo su termostato e motore = dettaglio con soglia / posizione)
 //   riposo      dopo imp.riposoS secondi senza tocchi: ora grande, temperature, meteo, prossimi eventi
 //   calendario  il mese con i pallini colorati, eventi del giorno scelto
-//   foto        telecamera (tocco sulla sua scheda) o campanello che suona
+//   foto        telecamera (tocco sulla sua scheda) o citofono che suona
 //   impostazioni WiFi, ESP rete (indirizzo e PIN), schermo, temperature del riposo, informazioni
 #pragma once
 

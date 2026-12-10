@@ -10,12 +10,12 @@
 //   -> {"evt":"auth","ok":true,"token":"..."} e subito {"evt":"snapshot",...}
 // Poi solo variazioni: {"evt":"node",...}, {"evt":"removed","id":7}, {"evt":"pair",...},
 // {"evt":"wifi",...}, {"evt":"msg","error":true,"text":"..."}, {"evt":"hb","up":s} ogni 5 s (battito).
-// {"evt":"ring","id":7,"name":"Porta"}: hanno suonato al campanello 7 (telecamera con pulsante; HMI: apre la camera).
-// {"cmd":"ring","id":7}: prova, come se avessero premuto il pulsante del campanello 7.
+// {"evt":"ring","id":7,"name":"Porta"}: hanno suonato al citofono 7 (telecamera con pulsante; HMI: apre la camera).
+// {"cmd":"ring","id":7}: prova, come se avessero premuto il pulsante del citofono 7.
 // {"cmd":"ring_ack","id":7,"da":"iPhone"}: qualcuno ha preso la chiamata (tocco sulla finestra, diretta, audio; anche
 // listen/talk on valgono come risposta). Agli altri client: {"evt":"ring_end","id":7,"name":"Porta","da":"iPhone"}
 // (da = nome del pannello se è un dispositivo WiFi, altrimenti quello mandato dalla pagina; "" = sconosciuto): chiudono
-// la finestra del campanello. Solo la prima risposta entro 3 minuti dallo squillo conta.
+// la finestra del citofono. Solo la prima risposta entro 3 minuti dallo squillo conta.
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
 // ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), telegram {"on","token","notif"} / telegram_link / telegram_link_stop / telegram_forget {"chat"} / telegram_test (telegram.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), ha {"on","host","port","token"} / ha_elenco / ha_aggiungi {"entity","name","room","to"} / ha_togli {"entity"} (ha.h), ordine {"disp","stanze"} (ordine.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}, mqtt_dev {"id","visible"}, route {"id","via"}, repeater {"id","on"} (rete a maglia),
 // sd_ripristina (dispositivi dalla copia sulla microSD, poi riavvio), storico_cancella {"periodo":"ora|oggi|settimana|tutto"}
@@ -37,18 +37,18 @@
 //   -> {"cmd":"dev_result","tag":12,"result":0}                     esito (AckResult)
 //   -> {"cmd":"dev_state","mask":1,"channels":1,"powerOn":2}        stato dei relè (dopo ogni cambio)
 //   -> {"cmd":"dev_state","motion":1}                               telecamera: 1 movimento, 0 fermo, -1 rilevamento spento
-//   -> {"cmd":"dev_state","ring":1}                                 campanello: hanno premuto il pulsante
+//   -> {"cmd":"dev_state","ring":1}                                 citofono: hanno premuto il pulsante
 //   -> {"cmd":"dev_state","meas":[{"k":1,"c":1,"v":2190},..]}       sensori (NODE_SENSORS, es. AHT10 del pannello HMI):
 //      k = MeasKind, c = SensorChip, v = valore nell'unità di MeasKind (protocol.h)
 //   -> {"cmd":"dev_hb","rssi":-60}                                  ogni 60 s (offline dopo 3 mancati)
 //   -> {"cmd":"dev_hb","rssi":-60,"sd":{"ok":true,"totale":MB,"usata":MB,"tipo","giorni","dal":"AAAAMMGG","logKb"}}
 //                                                                   telecamera: con la microSD (o "errore")
-//   <- {"evt":"dev_audio","listen":true,"talk":false}               campanello: qualcuno ascolta / parla
+//   <- {"evt":"dev_audio","listen":true,"talk":false}               citofono: qualcuno ascolta / parla
 //
-// Audio del campanello (passa da qui: una pagina in HTTPS non può collegarsi a http://campanello). Frame binari
-// [tipo, id basso, id alto, PCM 16 bit LE mono 16 kHz]: tipo 2 = microfono (campanello -> chi ascolta), tipo 1 =
-// voce (chi parla -> campanello). La pagina chiede {"cmd":"listen","id":8,"on":true} e {"cmd":"talk","id":8,"on":true}
-// (uno solo parla; tutte e due le direzioni insieme: l'eco la toglie il campanello con l'AEC). L'inoltro nel task di
+// Audio del citofono (passa da qui: una pagina in HTTPS non può collegarsi a http://citofono). Frame binari
+// [tipo, id basso, id alto, PCM 16 bit LE mono 16 kHz]: tipo 2 = microfono (citofono -> chi ascolta), tipo 1 =
+// voce (chi parla -> citofono). La pagina chiede {"cmd":"listen","id":8,"on":true} e {"cmd":"talk","id":8,"on":true}
+// (uno solo parla; tutte e due le direzioni insieme: l'eco la toglie il citofono con l'AEC). L'inoltro nel task di
 // AsyncTCP (audioRelay), senza passare dalla coda dei messaggi; un client lento perde pezzi, non rallenta gli altri.
 //
 // Aggiornamento del firmware (ota.h), anche da PlatformIO (tools/ota.py):
@@ -139,7 +139,7 @@ static QueueHandle_t wsQueue;
 
 // Dispositivi WiFi collegati: client WebSocket -> nodo del registro
 static struct { uint32_t client; uint8_t mac[6]; uint16_t id; } wdev[MAX_WIFI_DEVS];
-// audio del campanello, per posto di wdev: chi ascolta e chi parla (id dei client WebSocket)
+// audio del citofono, per posto di wdev: chi ascolta e chi parla (id dei client WebSocket)
 #define AUDIO_ASC_MAX 4
 #define AUDIO_VOCE    1
 #define AUDIO_MIC     2
@@ -536,7 +536,7 @@ void uiNodeChanged(int i) {
   broadcast(d);
 }
 
-// chiamata del campanello ancora senza risposta: millis dello squillo (0 = nessuna)
+// chiamata del citofono ancora senza risposta: millis dello squillo (0 = nessuna)
 static uint32_t ringAt[MAX_PEERS];
 static const uint32_t RING_ATTIVO_MS = 180000;
 
@@ -783,7 +783,7 @@ static void handleDevCmd(uint32_t client, const char* cmd, JsonDocument& d) {
     if (k < 0) for (int m = 0; m < MAX_WIFI_DEVS; m++) if (!wdev[m].client) { k = m; break; }
     if (k < 0) { msgTo(client, true, "Troppi dispositivi WiFi collegati"); return; }
     // Lo stesso dispositivo con un collegamento vecchio (riavviato senza chiuderlo, es. dopo un OTA): il posto vecchio
-    // si libera subito, altrimenti due posti con lo stesso id (l'audio del campanello finiva in quello sbagliato)
+    // si libera subito, altrimenti due posti con lo stesso id (l'audio del citofono finiva in quello sbagliato)
     for (int m = 0; m < MAX_WIFI_DEVS; m++) {
       if (m == k || !wdev[m].client || memcmp(wdev[m].mac, mac, 6)) continue;
       AsyncWebSocketClient* vecchio = ws.client(wdev[m].client);
@@ -882,7 +882,7 @@ void wifiDevPaired(const uint8_t mac[6], uint16_t id) {
   }
 }
 
-// ---------------- Audio del campanello ----------------
+// ---------------- Audio del citofono ----------------
 static void audioAvvisa(int k) {
   JsonDocument d;
   d["evt"] = "dev_audio";
@@ -917,7 +917,7 @@ static void audioRelay(uint32_t from, const uint8_t* d, size_t len) {
   audioScarti++;
 }
 
-// qualcuno ha preso la chiamata del campanello i: gli altri chiudono la finestra (ring_end)
+// qualcuno ha preso la chiamata del citofono i: gli altri chiudono la finestra (ring_end)
 static void ringRisposto(uint32_t client, int i, const char* da) {
   if (i < 0 || i >= MAX_PEERS || !ringAt[i]) return;
   if (millis() - ringAt[i] > RING_ATTIVO_MS) { ringAt[i] = 0; return; }
@@ -945,7 +945,7 @@ static void audioCmd(uint32_t client, JsonDocument& d, bool talk) {
   for (int m = 0; m < MAX_WIFI_DEVS; m++) if (wdev[m].client && wdev[m].id == nodes[i].id) k = m;
   bool on = d["on"] | false;
   if (on) ringRisposto(client, i, d["da"] | "");   // ascoltare o parlare = prendere la chiamata
-  if (k < 0) { if (on) msgTo(client, true, "Campanello non collegato"); return; }
+  if (k < 0) { if (on) msgTo(client, true, "Citofono non collegato"); return; }
   if (talk) {
     if (on && wau[k].parla && wau[k].parla != client) { msgTo(client, true, "Sta già parlando qualcun altro"); return; }
     if (on) wau[k].parla = client;
@@ -1133,11 +1133,11 @@ static void handleCmd(uint32_t client, const char* text) {
     const char* err = "";
     if (camextSet(d["id"] | 0, d["name"] | "", d["room"] | "", d["foto"] | "", d["live"] | "", &err)) msgTo(client, false, "Telecamera salvata");
     else msgTo(client, true, err);
-  } else if (!strcmp(cmd, "listen") || !strcmp(cmd, "talk")) {   // audio del campanello {"id","on"}
+  } else if (!strcmp(cmd, "listen") || !strcmp(cmd, "talk")) {   // audio del citofono {"id","on"}
     audioCmd(client, d, cmd[0] == 't');
   } else if (!strcmp(cmd, "ring_ack")) {      // chiamata presa {"id","da"}
     ringRisposto(client, nodeFromJson(client, d), d["da"] | "");
-  } else if (!strcmp(cmd, "ring")) {          // prova del campanello {"id"}
+  } else if (!strcmp(cmd, "ring")) {          // prova del citofono {"id"}
     int i = nodeFromJson(client, d);
     if (i >= 0) wifiDevRing(i);
   } else if (!strcmp(cmd, "ha")) {            // {"on","host","port","token" (assente = resta)}
@@ -1189,7 +1189,7 @@ static void onWsEvent(AsyncWebSocket*, AsyncWebSocketClient* c, AwsEventType typ
   } else if (type == WS_EVT_DATA) {
     AwsFrameInfo* info = (AwsFrameInfo*)arg;
     if (!info->final || info->index != 0 || info->len != len) { if (info->opcode == WS_BINARY || info->message_opcode == WS_BINARY) audioScarti++; return; }
-    if (info->opcode == WS_BINARY) { audioRelay(c->id(), data, len); return; }   // audio del campanello
+    if (info->opcode == WS_BINARY) { audioRelay(c->id(), data, len); return; }   // audio del citofono
     if (info->opcode != WS_TEXT) return;
     WsMsg m;
     m.client = c->id();
