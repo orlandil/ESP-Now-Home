@@ -1,5 +1,6 @@
 #include "schermo.h"
 #include "font_data.h"
+#include "emoji_data.h"
 #include <Arduino.h>
 #include <Wire.h>
 #include <esp_lcd_panel_ops.h>
@@ -266,15 +267,25 @@ uint32_t schermoInattivo() { return lv_display_get_inactive_time(disp); }
 void schermoSveglia() { lv_display_trigger_activity(disp); }
 
 // ============================================================
-// Caratteri: i testi usano le icone come riserva (un'icona MDI si può scrivere dentro un testo), le icone i
-// simboli di LVGL (tastiera)
+// Caratteri: i testi usano le icone come riserva (un'icona MDI si può scrivere dentro un testo), le icone le
+// emoji (calendari, nomi), le emoji i simboli di LVGL (tastiera)
 // ============================================================
+static const lv_font_t* emoji(int px) {
+  static std::map<int, lv_font_t*> f;
+  lv_font_t*& p = f[px];
+  if (!p) {
+    p = lv_tiny_ttf_create_data_ex(FONT_EMOJI, sizeof(FONT_EMOJI), px, LV_FONT_KERNING_NONE, 16);
+    p->fallback = px >= 18 ? &lv_font_montserrat_20 : &lv_font_montserrat_14;
+  }
+  return p;
+}
+
 const lv_font_t* icone(int px) {
   static std::map<int, lv_font_t*> f;
   lv_font_t*& p = f[px];
   if (!p) {
     p = lv_tiny_ttf_create_data_ex(FONT_ICONE, sizeof(FONT_ICONE), px, LV_FONT_KERNING_NONE, 32);
-    p->fallback = px >= 18 ? &lv_font_montserrat_20 : &lv_font_montserrat_14;
+    p->fallback = emoji(px);
   }
   return p;
 }
