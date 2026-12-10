@@ -316,8 +316,9 @@ dedicato, ambiente `nodo_esp01s`. Sulla pagina compaiono come un normale relè a
   └───────────────────────────────┘
 ```
 
-1. **Primo caricamento** con un adattatore USB per ESP-01 (quelli con il deviatore "PROG/UART"; senza deviatore
-   GPIO0 va collegato a GND mentre si dà corrente). L'ESP-01S si toglie dalla basetta del relè:
+1. **Primo caricamento** con un adattatore USB per ESP-01. Con quelli a programmazione automatica ("ESP PROG", con il
+   solo pulsante RST) basta lanciare il caricamento; con quelli con il deviatore "PROG/UART" va messo su PROG prima di
+   collegarli; con quelli senza niente GPIO0 va collegato a GND mentre si dà corrente. L'ESP-01S si toglie dalla basetta del relè:
    `pio run -e nodo_esp01s -t upload`. Poi si rimette sulla basetta.
 2. All'accensione il LED blu lampeggia: dalla pagina **Aggiungi dispositivo** e si conferma come per gli altri nodi.
 3. Gli aggiornamenti successivi arrivano senza cavo: `pio run -e nodo_esp01s -t ota` o dalla pagina.

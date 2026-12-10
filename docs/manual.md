@@ -321,8 +321,9 @@ environment `nodo_esp01s`. On the page they appear as a normal single-channel re
   └───────────────────────────────┘
 ```
 
-1. **First upload** with a USB adapter for ESP-01 (the ones with a "PROG/UART" switch; without the switch, GPIO0
-   must be connected to GND while powering it up). Take the ESP-01S off the relay board:
+1. **First upload** with a USB adapter for ESP-01. With the auto-programming ones ("ESP PROG", only an RST button)
+   just start the upload; with the ones with a "PROG/UART" switch, set it to PROG before plugging them in; with the
+   ones with neither, GPIO0 must be connected to GND while powering it up. Take the ESP-01S off the relay board:
    `pio run -e nodo_esp01s -t upload`. Then put it back on the board.
 2. At power-on the blue LED blinks: on the page **Aggiungi dispositivo** (add device) and confirm as for the other
    nodes.

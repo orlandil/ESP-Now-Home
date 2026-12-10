@@ -252,7 +252,7 @@ HMI e console seriale restano in italiano.
 - Reset dell'abbinamento senza tasto: 3 accensioni di fila sotto i 5 s (contatore "boots" in LittleFS).
 - Carta d'identità ruolo "nodo8266": l'ESP rete (otaCheckId) vuole "nodo8266" per i nodi con CAP_ESP8266 e "nodo"
   per gli altri; JSON dei nodi con `esp8266`; tools/ota.py sceglie i nodi giusti (define ESP01S).
-  Firmware ~318 KB su ~958 KB. **Provato dall'utente il 2026-11-28** (niente scatti all'accensione e reset con 3 accensioni rapide: OK, 2026-11-30): caricamento via CH340 (auto-reset OK),
+  Firmware ~318 KB su ~958 KB. **Provato dall'utente il 2026-11-28** (niente scatti all'accensione e reset con 3 accensioni rapide: OK, 2026-11-30): caricamento via CH340 (auto-reset OK; dal 2026-12-10 `upload_resetmethod = nodemcu` nell'ambiente: la scheda esp01_1m di serie non fa il reset e con l'adattatore "ESP PROG" dell'utente il caricamento falliva con "Timed out waiting for packet header"),
   abbinamento e comandi cifrati OK (BearSSL ⇄ PSA compatibili), OTA in 34 s OK (22 s con la finestra). Relè **attivo basso** (con HIGH
   andava al contrario e sfarfallava all'avvio: GPIO0 alto al boot = relè spento, il firmware lo accendeva).
   preinit() fissa il pin su "spento" prima di tutto, setup() lo rimette com'era.
@@ -977,7 +977,7 @@ tutti i mesi 2026-2027 dei 3 file.
   diretta). Console `storico`.
 - Pagina: pulsante 📈 sulle schede con misure o batteria (solo con la SD pronta) → grafici per misura (una serie,
   niente legenda; 24 h / 7 g dai file del giorno, 30 g dai file orari con la fascia min–max, anno = aggregati
-  giornalieri dei file orari; un buco > 2,5 intervalli interrompe la linea; ampiezza minima dell'asse per misura;
+  giornalieri dei file orari; un buco > 2,5 intervalli interrompe la linea; linea da 1,4 px disegnata smussata (media mobile leggera 1-2-1 solo nel disegno: sotto il dito resta il valore vero, poi curva cubica monotona; 2026-12-10, chiesto dall'utente: era grossa e spigolosa); ampiezza minima dell'asse per misura;
   cursore con valore e ora; al massimo 4 richieste insieme), CSV generato dalla pagina (italiano: ";" e virgola;
   inglese: "," e punto). Pulsante ↺ in alto → eventi per mese, filtro, CSV, aggiornamento in diretta. Impostazioni → Sistema →
   Storico (microSD). Provato con l'ESP rete simulato (tools/screenshot.py simula la SD); scheda vera da provare.
