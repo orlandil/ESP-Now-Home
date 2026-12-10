@@ -183,4 +183,5 @@ Lingua del progetto: italiano. La pagina web si può vedere anche in inglese (�
 copyright. Le parti di altri mantengono la loro licenza: l'interprete PicoC in `lib/picoc` è BSD-3-Clause ([la sua
 licenza](lib/picoc/src/LICENSE)), le librerie scaricate da PlatformIO (ArduinoJson, ESPAsyncWebServer, Adafruit, ...)
 hanno le loro, e le lettere del logo sono disegnate dal font Space Grotesk (SIL Open Font License); il pannello C++
-contiene i font Nunito e Noto Emoji (SIL Open Font License, `src/hmi/OFL*.txt`) e le Material Design Icons (Apache 2.0).
+contiene i font Nunito e Noto Emoji (SIL Open Font License, `src/hmi/OFL*.txt`), le Material Design Icons (Apache 2.0)
+e i simboli di DejaVu Sans (licenza Bitstream Vera, `src/hmi/LICENSE-DejaVu.txt`).

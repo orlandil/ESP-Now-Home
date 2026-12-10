@@ -268,14 +268,25 @@ void schermoSveglia() { lv_display_trigger_activity(disp); }
 
 // ============================================================
 // Caratteri: i testi usano le icone come riserva (un'icona MDI si può scrivere dentro un testo), le icone le
-// emoji (calendari, nomi), le emoji i simboli di LVGL (tastiera)
+// emoji (calendari, nomi), le emoji i simboli di DejaVu (frecce, matematica... che Nunito non ha: testi dello
+// storico e dei calendari), i simboli quelli di LVGL (tastiera)
 // ============================================================
+static const lv_font_t* simboli(int px) {
+  static std::map<int, lv_font_t*> f;
+  lv_font_t*& p = f[px];
+  if (!p) {
+    p = lv_tiny_ttf_create_data_ex(FONT_SIMBOLI, sizeof(FONT_SIMBOLI), px, LV_FONT_KERNING_NONE, 16);
+    p->fallback = px >= 18 ? &lv_font_montserrat_20 : &lv_font_montserrat_14;
+  }
+  return p;
+}
+
 static const lv_font_t* emoji(int px) {
   static std::map<int, lv_font_t*> f;
   lv_font_t*& p = f[px];
   if (!p) {
     p = lv_tiny_ttf_create_data_ex(FONT_EMOJI, sizeof(FONT_EMOJI), px, LV_FONT_KERNING_NONE, 16);
-    p->fallback = px >= 18 ? &lv_font_montserrat_20 : &lv_font_montserrat_14;
+    p->fallback = simboli(px);
   }
   return p;
 }

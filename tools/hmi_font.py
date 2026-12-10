@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Font del firmware "hmi": Nunito SemiBold (OFL) e Material Design Icons (Apache 2.0), ridotti ai caratteri usati
-e scritti in src/hmi/font_data.h (LVGL li disegna con TinyTTF, a qualsiasi grandezza).
+"""Font del firmware "hmi": Nunito SemiBold (OFL), Material Design Icons (Apache 2.0) e i simboli di DejaVu Sans Bold
+(licenza Bitstream Vera / pubblico dominio), ridotti ai caratteri usati e scritti in src/hmi/font_data.h (LVGL li
+disegna con TinyTTF, a qualsiasi grandezza). I simboli sono l'ultima riserva (dopo le emoji): frecce, matematica,
+segni tecnici e geometrici, dingbat che Nunito non ha (i testi dello storico e dei calendari possono contenerne).
 
 Serve fonttools (pip install fonttools). Uso:
-  python3 tools/hmi_font.py Nunito-SemiBold.ttf materialdesignicons-webfont.ttf materialdesignicons.css
-(i file di MDI: https://github.com/Templarian/MaterialDesign-Webfont, versione 7.4.47).
+  python3 tools/hmi_font.py Nunito-SemiBold.ttf materialdesignicons-webfont.ttf materialdesignicons.css \
+      DejaVuSans-Bold.ttf
+(i file di MDI: https://github.com/Templarian/MaterialDesign-Webfont, versione 7.4.47; DejaVu: pacchetto
+fonts-dejavu-core o https://dejavu-fonts.github.io).
 Per un'icona nuova: aggiungila a ICONE e rilancia lo script.
 """
 import re, sys, io
@@ -23,9 +27,15 @@ phone-hangup microphone image-off arrow-right-thin dots-horizontal pencil delete
 information-outline chevron-double-left chevron-double-right flash play thermometer-probe tune history
 home-thermometer sun-thermometer""".split()
 
-# testo: ASCII, Latin-1 (à è é ì ò ù ° ...) e qualche segno tipografico
-TESTO = list(range(0x20, 0x7F)) + list(range(0xA0, 0x100)) + [0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D,
-        0x2022, 0x2026, 0x20AC, 0x2191, 0x2193, 0x2190, 0x2192, 0x2212, 0x00B7, 0x03A9]
+# testo (Nunito, solo i caratteri che ha): latino con le estensioni (lettere dell'Europa dell'est), greco,
+# punteggiatura, apici, valute, lettere e numeri speciali, operatori matematici
+TESTO = list(range(0x20, 0x7F)) + list(range(0xA0, 0x250)) + list(range(0x370, 0x400)) + list(range(0x2000, 0x2300))
+
+# simboli (DejaVu Sans Bold) dove Nunito non arriva: frecce, matematica, tecnici, cerchiati, geometrici, simboli
+# vari, dingbat, frecce supplementari e varie (le emoji, prima nella catena, vincono dove ci sono)
+SIMBOLI = [c for a, b in [(0x2000, 0x206F), (0x2070, 0x209F), (0x20A0, 0x20CF), (0x2100, 0x218F), (0x2190, 0x21FF),
+           (0x2200, 0x22FF), (0x2300, 0x23FF), (0x2460, 0x24FF), (0x25A0, 0x25FF), (0x2600, 0x26FF), (0x2700, 0x27BF),
+           (0x27F0, 0x27FF), (0x2B00, 0x2BFF)] for c in range(a, b + 1)]
 
 def riduci(path, codepoints):
     f = TTFont(path)
@@ -38,20 +48,24 @@ def array(nome, dati):
     return f"static const uint8_t {nome}[{len(dati)}] = {{\n  " + ",\n  ".join(righe) + "\n};\n"
 
 def main():
-    nunito, mdi, css = sys.argv[1:4]
+    nunito, mdi, css, dejavu = sys.argv[1:5]
     cp = {m.group(1): int(m.group(2), 16) for m in re.finditer(r"\.mdi-([a-z0-9-]+)::before\s*\{\s*content:\s*\"\\([0-9A-Fa-f]+)\"", open(css).read())}
     manca = [n for n in ICONE if n not in cp]
     if manca: sys.exit("icone sconosciute: " + ", ".join(manca))
-    testo = riduci(nunito, TESTO)
+    haNunito = set(TTFont(nunito).getBestCmap())
+    testo = riduci(nunito, [c for c in TESTO if c in haNunito])
+    haDejavu = set(TTFont(dejavu).getBestCmap())
+    simboli = riduci(dejavu, [c for c in SIMBOLI if c in haDejavu and c not in haNunito])
     icone = riduci(mdi, [cp[n] for n in ICONE])
     out = ["// Generato da tools/hmi_font.py: non modificare a mano.",
            "// Nunito SemiBold: SIL Open Font License 1.1 (src/hmi/OFL.txt). Material Design Icons: Apache License 2.0.",
+           "// Simboli da DejaVu Sans Bold: licenza Bitstream Vera e pubblico dominio (src/hmi/LICENSE-DejaVu.txt).",
            "#pragma once", "#include <stdint.h>", ""]
     for n in ICONE:
         c = chr(cp[n]).encode("utf-8")
         out.append(f'#define MDI_{n.upper().replace("-", "_")} "' + "".join(f"\\x{x:02x}" for x in c) + '"')
-    out += ["", array("FONT_TESTO", testo), array("FONT_ICONE", icone)]
+    out += ["", array("FONT_TESTO", testo), array("FONT_ICONE", icone), array("FONT_SIMBOLI", simboli)]
     open("src/hmi/font_data.h", "w").write("\n".join(out))
-    print(f"testo {len(testo)} byte, icone {len(icone)} byte ({len(ICONE)})")
+    print(f"testo {len(testo)} byte, icone {len(icone)} byte ({len(ICONE)}), simboli {len(simboli)} byte")
 
 main()
