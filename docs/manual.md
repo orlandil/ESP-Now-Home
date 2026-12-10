@@ -955,6 +955,22 @@ times in a row, the automations disable themselves (warning on the page) until y
 
 Alexa sees relays, motors and thermostats as **lights** (for a motor, the brightness is the position; a thermostat
 turns on = automatic, off = off), without skills and without the cloud.
+
+The ESP rete presents itself to Alexa as a Philips Hue bridge, and a Hue bridge can only describe **lights**: so
+Alexa gets only what can be controlled like a light.
+
+| Device | On Alexa | What you can say |
+|---|---|---|
+| Relay (each channel; also a panel's relay and Home Assistant switches) | yes, light | "turn on / off Living room light" |
+| Motor (curtains, shutters, valves) | yes, dimmable light | "open / close Curtain", "set Curtain to 30 %" |
+| Thermostat | yes, light | "turn on Thermostat" = automatic, "turn off" = off (not the set point) |
+| Sensors (temperature, humidity, pressure, light, CO₂...) | **no** | — |
+| PIR, door/window contacts | **no** | — |
+| Cameras, doorbell | **no** | — |
+
+To get the sensors on Alexa too: turn on **MQTT** (below), so every device appears in Home Assistant, and bring
+them to Alexa from Home Assistant (Nabu Casa or Home Assistant's Alexa skill). Lights, curtains and thermostats can
+stay on the Hue emulation, which works without internet.
 1. **Impostazioni → Collegamenti → Alexa**: enable it, then **Collega un Echo** (link an Echo; the window stays open 5 minutes).
 2. In the Alexa app: *Devices → + → Add Device → Light → Other → Discover devices*.
 3. "Alexa, turn on Living room light". A relay is hidden from Alexa in **Modifica → Visibile su Alexa** (visible on

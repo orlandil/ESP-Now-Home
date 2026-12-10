@@ -10,8 +10,9 @@
 🇬🇧 English · 🇮🇹 [Italiano](README.it.md)
 
 A **fully local** home automation system built only on ESP32 hardware: a cloud-free alternative to Tuya Smart.
-Relays, sensors and cameras are controlled from a web page, a touch panel and Alexa. Everything stays at home: no
-accounts, no external servers, and it keeps working without internet.
+Relays, sensors and cameras are controlled from a web page and a touch panel; lights, curtains and thermostats also
+by voice with Alexa. Everything stays at home: no accounts, no external servers, and it keeps working without
+internet.
 
 The project language is Italian: the code comments and the board names stay in Italian. The web page can be shown
 in English (⚙ → Generali → Lingua → English); the HMI panel stays in Italian. Two names
@@ -33,8 +34,8 @@ different trade-off: a small, self-contained system where **the hub is itself an
   on top of ESP-NOW (whose native encryption is limited to 17 peers).
 - **Add a device in a minute**: flash it once, press *Add device* on the page, give it a name. No YAML per device;
   later updates go over the air, also to battery nodes.
-- **Local Alexa** without skills or cloud (Hue bridge emulation), **automations in C** written in the page, cameras
-  with motion detection by image comparison.
+- **Local Alexa** without skills or cloud (Hue bridge emulation: lights, curtains and thermostats; sensors via
+  MQTT), **automations in C** written in the page, cameras with motion detection by image comparison.
 - **MQTT** (optional) with **Home Assistant discovery**: the devices show up by themselves in Home Assistant,
   Node-RED or openHAB, with their names and rooms.
 - **Telegram bot** (optional): doorbell with the photo, warnings and low battery on the phone even away from home,

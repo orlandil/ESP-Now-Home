@@ -10,8 +10,8 @@
 🇬🇧 [English](README.md) · 🇮🇹 Italiano
 
 Sistema domotico **completamente locale**, solo hardware ESP32: un'alternativa a Tuya Smart senza cloud.
-Relè, sensori e telecamere si comandano da pagina web, pannello touch e Alexa. Tutto resta in casa: niente
-account, niente server esterni, funziona anche senza internet.
+Relè, sensori e telecamere si comandano da pagina web e pannello touch; luci, tende e termostati anche a voce con
+Alexa. Tutto resta in casa: niente account, niente server esterni, funziona anche senza internet.
 
 <p align="center"><img src="docs/screenshot/demo.it.gif" alt="La pagina web sul telefono: un relè acceso e spento, la soglia di un termostato alzata" width="300"></p>
 
@@ -28,8 +28,8 @@ diversa: un sistema piccolo e autonomo in cui **la centrale è anch'essa un ESP3
   blackout, sopra ESP-NOW (la cui cifratura nativa arriva a 17 dispositivi).
 - **Un dispositivo nuovo in un minuto**: lo carichi una volta, premi *Aggiungi dispositivo* nella pagina, gli dai un
   nome. Niente YAML per ogni dispositivo; gli aggiornamenti dopo vanno senza cavo, anche ai nodi a batteria.
-- **Alexa in locale** senza skill né cloud (emula un bridge Hue), **automazioni in C** scritte nella pagina,
-  telecamere con rilevamento del movimento confrontando le immagini.
+- **Alexa in locale** senza skill né cloud (emula un bridge Hue: luci, tende e termostati; i sensori via MQTT),
+  **automazioni in C** scritte nella pagina, telecamere con rilevamento del movimento confrontando le immagini.
 - **MQTT** (facoltativo) con la **discovery di Home Assistant**: i dispositivi compaiono da soli in Home Assistant,
   Node-RED o openHAB, con i loro nomi e stanze.
 - **Bot Telegram** (facoltativo): citofono con la foto, avvisi e batteria scarica sul telefono anche fuori casa, e

@@ -945,6 +945,22 @@ tre volte di fila, le automazioni si disattivano da sole (avviso sulla pagina) f
 
 Alexa vede relè, motori e termostati come **luci** (per un motore la luminosità è la posizione; un termostato acceso =
 automatico, spento = spento), senza skill e senza cloud.
+
+L'ESP rete si presenta ad Alexa come un bridge Philips Hue, e un bridge Hue sa descrivere **solo luci**: ad Alexa
+arriva quindi solo quello che si può comandare come una luce.
+
+| Dispositivo | Su Alexa | Cosa si può dire |
+|---|---|---|
+| Relè (ogni canale; anche il relè di un pannello e gli interruttori di Home Assistant) | sì, luce | "accendi / spegni Luce soggiorno" |
+| Motore (tende, tapparelle, valvole) | sì, luce dimmerabile | "apri / chiudi Tenda", "imposta Tenda al 30 %" |
+| Termostato | sì, luce | "accendi Termostato" = automatico, "spegni" = spento (la soglia no) |
+| Sensori (temperatura, umidità, pressione, luce, CO₂...) | **no** | — |
+| PIR, contatti porta/finestra | **no** | — |
+| Telecamere, citofono | **no** | — |
+
+Per avere anche i sensori su Alexa: accendi **MQTT** (qui sotto), così tutti i dispositivi compaiono in Home
+Assistant, e da Home Assistant li porti su Alexa (Nabu Casa o la skill Alexa di Home Assistant). Luci, tende e
+termostati possono restare sull'emulazione Hue, che funziona senza internet.
 1. *Impostazioni → Collegamenti → Alexa*: attiva, poi **Collega un Echo** (la finestra resta aperta 5 minuti).
 2. Nell'app Alexa: *Dispositivi → + → Aggiungi dispositivo → Luce → Altro → Cerca dispositivi*.
 3. "Alexa, accendi Luce soggiorno". Un relè si nasconde ad Alexa da *Modifica → Visibile su Alexa*.
