@@ -467,7 +467,7 @@ console stay in Italian.
   of the rest screen (ID_PANNELLO 0xFFFF); also in GET / (temp, hum). **The panel is a WiFi device**: dev_hello type
   NODE_SENSORS (paired from the page's Aggiungi, recognised by MAC, access with the PIN), `dev_state {"meas":[{k,c,v}]}`
   → `wifiDevSensors()` (same path as the ESP-NOW STATE: page, history, automations, MQTT), every 0.3 °C / 2 % / 5 min,
-  dev_hb 60 s. Rest screen: logo-scuro bottom right (tools/hmi_logo.py → logo_data.h, 200 px ARGB8888).
+  dev_hb 60 s. Rest screen line (2026-12-10, requested by the user: outdoor humidity missing, icons unclear): `MDI_HOME_THERMOMETER` inside / `MDI_SUN_THERMOMETER` outside (added to hmi_font.py; regenerated with MDI 7.4.47 from jsdelivr and the Nunito of riferimenti/, fonttools in a venv), each with `MDI_WATER_PERCENT` humidity when present, 28 px so both fit in 480 px; the settings menus read "Dentro casa" / "Fuori". Rest screen: logo-scuro bottom right (tools/hmi_logo.py → logo_data.h, 200 px ARGB8888).
   **Doorbell audio** (`audio.*`, 2026-12-08): "Rispondi" (also without a microphone: listening only; the user's choice) → "Riaggancia" on the photo opened by the ring,
   listen + talk together (no walkie-talkie: esp-sr AEC like the doorbell, block from aec_get_chunksize, ECO_RITARDO_MS
   91 to be measured on the panel). I2S 32-bit stereo 16 kHz, NS4168 BCLK 1 / LRCLK 2 / DOUT 40 (forum pins, to be
@@ -739,6 +739,12 @@ every month of 2026-2027 of the 3 files.
   of internal RAM were left and the iCloud calendars failed with ESP_ERR_HTTP_CONNECT): weather and calendars take
   the turn (`tlsPrendi(30 s)` / `tlsLascia`), Telegram holds it while its connection is open and closes it as soon as
   `tlsQualcunoAspetta()`, then reopens it (notifications delayed ~2 s at most). A new HTTPS client must use it too.
+  **mbedTLS in PSRAM** (2026-12-10, reported by the user: calendars "no longer reachable"): the Arduino libraries have
+  `CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC`; with HA, audio and the rest only ~42 KB of fragmented internal RAM were left and
+  after the first round no HTTPS connection succeeded (weather, iCloud and Telegram stuck for 9 hours,
+  ESP_ERR_HTTP_CONNECT). `tlsTurnoBegin()` calls `mbedtls_platform_set_calloc_free()` with a PSRAM calloc (internal
+  only as a fallback), no library rebuild. `tlsErrore()` gives the reason (DNS, connection, timeout, TLS memory,
+  TLS -0x...), translated on the page by `trRete()`; `wifi.heapMax` = largest free internal block.
 - Settings in NVS "tg" (on, token, notif, chats); the token never goes back to the page (`hasToken`). Chats: max 4,
   authorised only by "Collega una chat" (5 min window) + `/start`; others get a refusal.
 - Notifications (TgNotifica bits, default 31 = doorbell, warnings, errors, battery, start-up; also offline/online,

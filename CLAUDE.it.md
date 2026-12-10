@@ -462,7 +462,7 @@ HMI e console seriale restano in italiano.
   serie del riposo (ID_PANNELLO 0xFFFF); anche in GET / (temp, hum). **Il pannello è un dispositivo WiFi**: dev_hello
   tipo NODE_SENSORS (si abbina da Aggiungi della pagina, riconosciuto dal MAC, accesso col PIN), `dev_state
   {"meas":[{k,c,v}]}` → `wifiDevSensors()` (stessa strada dello STATE ESP-NOW: pagina, storico, automazioni, MQTT),
-  a 0,3 °C / 2 % / 5 min, dev_hb 60 s. Riposo: logo-scuro in basso a destra (tools/hmi_logo.py → logo_data.h, 200 px).
+  a 0,3 °C / 2 % / 5 min, dev_hb 60 s. Riposo: logo-scuro in basso a destra. Riga del riposo (2026-12-10, richiesta dall'utente: mancava l'umidità esterna, simboli poco chiari): `MDI_HOME_THERMOMETER` dentro / `MDI_SUN_THERMOMETER` fuori (aggiunte a hmi_font.py; rigenerato con MDI 7.4.47 da jsdelivr e il Nunito di riferimenti/, fonttools in un venv), ognuna con l'umidità `MDI_WATER_PERCENT` se c'è, 28 px perché stiano in 480 px; i menu delle impostazioni dicono "Dentro casa" / "Fuori" (tools/hmi_logo.py → logo_data.h, 200 px).
   **Audio del campanello** (`audio.*`, 2026-12-08): "Rispondi" (anche senza microfono: solo ascolto; scelta dell'utente) → "Riaggancia" sulla foto aperta dal
   campanello, ascolto + voce insieme (niente walkie-talkie: AEC di esp-sr come il campanello, ECO_RITARDO_MS 91 da
   misurare sul pannello). I2S 32 bit stereo 16 kHz, NS4168 BCLK 1 / LRCLK 2 / DOUT 40 (piedini del forum, da
@@ -737,6 +737,12 @@ tutti i mesi 2026-2027 dei 3 file.
   restavano ~35 KB di RAM interna e i calendari iCloud fallivano con ESP_ERR_HTTP_CONNECT): meteo e calendari prendono
   il turno (`tlsPrendi(30 s)` / `tlsLascia`), Telegram lo tiene finché la sua connessione è aperta e la chiude appena
   `tlsQualcunoAspetta()`, poi la riapre (notifiche in ritardo di ~2 s al più). Un nuovo client HTTPS deve usarlo.
+  **mbedTLS in PSRAM** (2026-12-10, segnalato dall'utente: calendari "non più raggiungibili"): le librerie Arduino hanno
+  `CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC`; con HA, audio e il resto restavano ~42 KB interni frammentati e dopo il primo
+  giro nessuna connessione HTTPS riusciva più (meteo, iCloud e Telegram fermi per 9 ore, ESP_ERR_HTTP_CONNECT).
+  `tlsTurnoBegin()` chiama `mbedtls_platform_set_calloc_free()` con un calloc in PSRAM (interna solo se manca),
+  senza ricompilare le librerie. `tlsErrore()` dice il perché (DNS, connessione, timeout, memoria TLS, TLS -0x...),
+  tradotto nella pagina da `trRete()`; `wifi.heapMax` = blocco interno libero più grande.
 - Impostazioni in NVS "tg" (on, token, notif, chats); il token non torna mai alla pagina (`hasToken`). Chat: max 4,
   autorizzate solo con "Collega una chat" (finestra di 5 min) + `/start`; le altre ricevono un rifiuto.
 - Notifiche (bit TgNotifica, di serie 31 = campanello, avvisi, errori, batteria, avvio; poi offline/online, movimento,

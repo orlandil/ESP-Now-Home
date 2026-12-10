@@ -491,9 +491,11 @@ static bool leggiFonte(const Fonte& f, Lettore& l, char* errore, size_t max) {
   if (!h) { if (turno) tlsLascia(); strlcpy(errore, "memoria esaurita", max); return false; }
   esp_err_t err = esp_http_client_perform(h);
   int stato = esp_http_client_get_status_code(h);
+  char perche[56];
+  if (err != ESP_OK) tlsErrore(h, err, perche, sizeof(perche));
   esp_http_client_cleanup(h);
   if (turno) tlsLascia();
-  if (err != ESP_OK) { snprintf(errore, max, "non raggiungibile (%s)", esp_err_to_name(err)); return false; }
+  if (err != ESP_OK) { snprintf(errore, max, "non raggiungibile (%s)", perche); return false; }
   if (stato != 200) { snprintf(errore, max, "il server ha risposto %d", stato); return false; }
   l.fine();
   return true;

@@ -370,6 +370,7 @@ static void wifiJson(JsonObject o) {
   int r = esp_reset_reason();
   o["reset"] = r >= 0 && r < (int)(sizeof(why) / sizeof(*why)) ? why[r] : "altro";
   o["heap"] = ESP.getFreeHeap();
+  o["heapMax"] = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);   // blocco interno più grande
 }
 
 static void sendSnapshot(uint32_t client) {

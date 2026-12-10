@@ -1110,10 +1110,11 @@ const SRV = [
   [/^Scrittura del file non riuscita$/, "Writing the file failed"],
   [/^File troppo grande \(al massimo 256 KB\)$/, "File too large (256 KB at most)"],
   [/^file \.ics non caricato$/, ".ics file not uploaded"],
-  [/^non raggiungibile \((.*)\)$/, "unreachable ($1)"],
+  [/^non raggiungibile \((.*)\)$/, (_, d) => `unreachable (${trRete(d)})`],
   [/^il server ha risposto (\d+)$/, "the server answered $1"],
   [/^troppi eventi questo mese: alcuni mancano$/, "too many events this month: some are missing"],
-  [/^Open-Meteo non raggiungibile \((.*)\)$/, "Open-Meteo unreachable ($1)"],
+  [/^Open-Meteo non raggiungibile \((.*)\)$/, (_, d) => `Open-Meteo unreachable (${trRete(d)})`],
+  [/^Telegram non raggiungibile \((.*)\)$/, (_, d) => `Telegram unreachable (${trRete(d)})`],
   [/^Open-Meteo ha risposto (\d+)$/, "Open-Meteo answered $1"],
   [/^risposta troppo lunga$/, "response too long"],
   [/^risposta non leggibile$/, "unreadable response"],
@@ -1263,6 +1264,14 @@ const SRV = [
 function role(s) {
   return {"dell'ESP rete": "of the ESP rete", "della radio": "of the radio", "di un nodo ESP32": "of an ESP32 node",
           "di un nodo ESP-01S (ESP8266)": "of an ESP-01S node (ESP8266)", "sconosciuto": "unknown"}[s] || s;
+}
+// dettaglio di una connessione non riuscita (tlsErrore() nell'ESP rete)
+function trRete(d) {
+  const P = [["nome del server non trovato (DNS)", "server name not found (DNS)"], ["connessione al server non riuscita", "connection to the server failed"],
+    ["il server non risponde (timeout)", "the server does not answer (timeout)"], ["nessun socket libero", "no free socket"],
+    ["memoria per il TLS esaurita", "out of memory for TLS"], ["TLS non riuscito", "TLS failed"]];
+  for (const [it, en] of P) if (d.startsWith(it)) return en + d.slice(it.length);
+  return d;
 }
 function tr(s) {
   if (LANG !== "en" || !s) return s;
@@ -2191,7 +2200,7 @@ let tgDeadline = 0, tgTimer = 0;
 function renderTg() {
   const g = S.telegram || {};
   if (g.on == null) return;
-  const err = g.errore ? T(g.errore) : "";
+  const err = g.errore ? T(tr(g.errore)) : "";
   setHtml($("#tgInfo"), g.on ? `<dt>${T("Bot")}</dt><dd>${g.bot ? T("bot @{0}", esc(g.bot)) : err ? esc(err) : T("non ancora verificato")}${g.bot && err ? " · " + esc(err) : ""}</dd>
     <dt>${T("Messaggi")}</dt><dd>${T("{0} mandati · {1} ricevuti", g.inviati || 0, g.ricevuti || 0)}${g.persi ? " · " + T("{0} persi", g.persi) : ""}</dd>` : "");
   $("#tgToken").placeholder = g.hasToken ? T("(salvato)") : "123456789:AA…";

@@ -30,7 +30,7 @@ struct Meteo {
   int codice;
   int n;
   Giorno g[METEO_GIORNI];
-  char errore[48];      // ultimo errore ("" = l'ultimo tentativo è andato bene)
+  char errore[96];      // ultimo errore ("" = l'ultimo tentativo è andato bene)
 };
 
 static Meteo dati;                    // letto dal loop, scritto dal task (con il mutex)
@@ -97,11 +97,13 @@ static bool scarica(float lat, float lon) {
   esp_http_client_handle_t h = esp_http_client_init(&cfg);
   esp_err_t err = h ? esp_http_client_perform(h) : ESP_FAIL;
   int stato = h ? esp_http_client_get_status_code(h) : 0;
+  char perche[56];
+  if (err != ESP_OK) tlsErrore(h, err, perche, sizeof(perche));
   if (h) esp_http_client_cleanup(h);
   if (turno) tlsLascia();
   bool ok = false;
-  char e[48];
-  if (err != ESP_OK) snprintf(e, sizeof(e), "Open-Meteo non raggiungibile (%s)", esp_err_to_name(err));
+  char e[96];
+  if (err != ESP_OK) snprintf(e, sizeof(e), "Open-Meteo non raggiungibile (%s)", perche);
   else if (stato != 200) snprintf(e, sizeof(e), "Open-Meteo ha risposto %d", stato);
   else if (c.troppo) strlcpy(e, "risposta troppo lunga", sizeof(e));
   else {

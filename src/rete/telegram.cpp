@@ -40,6 +40,7 @@ static volatile uint32_t gen = 1;   // cambia quando cambiano token o accensione
 // stato scritto dal task (con mtx)
 static char botNome[40] = "";
 static char errore[80] = "";
+static char perche[56] = "";   // dettaglio dell'ultima richiesta non riuscita (tlsErrore)
 static uint32_t inviati = 0, ricevuti = 0, persi = 0;
 
 static void setErrore(const char* e) {
@@ -133,6 +134,7 @@ static int api(const char* metodo, const char* query, const char* body, size_t l
   }
   esp_err_t err = esp_http_client_perform(conn);
   if (err != ESP_OK) {
+    tlsErrore(conn, err, perche, sizeof(perche));
     chiudiConn();    // al prossimo giro una connessione nuova
     return -1;
   }
@@ -229,7 +231,7 @@ static void ricevi() {
   int c = api("getUpdates", q, nullptr, 0, nullptr);
   if (c == 401 || c == 404) { setErrore("token non valido"); return; }
   if (c == 409) { setErrore("il bot è usato anche da un altro programma (webhook o getUpdates)"); return; }
-  if (c != 200) { if (c > 0) { char e[48]; snprintf(e, sizeof(e), "Telegram ha risposto %d", c); setErrore(e); } else setErrore("Telegram non raggiungibile"); return; }
+  if (c != 200) { if (c > 0) { char e[48]; snprintf(e, sizeof(e), "Telegram ha risposto %d", c); setErrore(e); } else { char e[80]; snprintf(e, sizeof(e), "Telegram non raggiungibile (%s)", perche); setErrore(e); } return; }
   if (risp.troppo) { prossimo++; return; }   // risposta enorme: si salta un messaggio
   JsonDocument d;
   if (deserializeJson(d, risp.buf, risp.len)) return;
@@ -297,7 +299,9 @@ static void tgTask(void*) {
         pronto = true;
         Serial.printf("Telegram: bot @%s pronto\n", botNome);
       } else {
-        setErrore(c == 401 || c == 404 ? "token non valido" : c < 0 ? "Telegram non raggiungibile" : "risposta inattesa da Telegram");
+        char e[80];
+        snprintf(e, sizeof(e), "Telegram non raggiungibile (%s)", perche);
+        setErrore(c == 401 || c == 404 ? "token non valido" : c < 0 ? e : "risposta inattesa da Telegram");
         riprova = millis();
         if (!riprova) riprova = 1;
         continue;

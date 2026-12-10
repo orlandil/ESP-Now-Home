@@ -543,13 +543,16 @@ static void aggiornaRiposo() {
     snprintf(b, sizeof(b), "%s %d %s", GIORNI[t.tm_wday], t.tm_mday, MESI[t.tm_mon]);
     lv_label_set_text(rData, b);
   }
+  // dentro (casa con il termometro) e fuori (sole con il termometro), ognuno con la sua umidità se il sensore ce l'ha
+  auto blocco = [](const char* icona, uint16_t id) {
+    String t = String(icona) + " " + gradi(tempDi(id));
+    float u = umidDi(id);
+    if (!isnan(u)) t += "  " MDI_WATER_PERCENT + String((int)lroundf(u)) + "%";
+    return t;
+  };
   String s;
-  if (imp.interno) {
-    s += MDI_HOME " " + gradi(tempDi(imp.interno));
-    float u = umidDi(imp.interno);
-    if (!isnan(u)) s += "  " + String((int)lroundf(u)) + "%";
-  }
-  if (imp.esterno) s += String(s.length() ? "      " : "") + MDI_THERMOMETER " " + gradi(tempDi(imp.esterno));
+  if (imp.interno) s += blocco(MDI_HOME_THERMOMETER, imp.interno);
+  if (imp.esterno) s += String(s.length() ? "    " : "") + blocco(MDI_SUN_THERMOMETER, imp.esterno);
   lv_label_set_text(rTemp, s.c_str());
   // meteo: 3 giorni, rifatti solo quando cambiano (rifarli ogni secondo faceva perdere i tocchi che li colpivano)
   static uint32_t vMeteoRip = 0xFFFFFFFF;
@@ -627,7 +630,7 @@ static void creaRiposo() {
   lv_obj_align(rOra, LV_ALIGN_TOP_MID, 0, 8);
   rData = etichetta(scrRiposo, "", 24, C_TENUE);
   lv_obj_align(rData, LV_ALIGN_TOP_MID, 0, 140);
-  rTemp = etichetta(scrRiposo, "", 30, 0xDEB887);
+  rTemp = etichetta(scrRiposo, "", 28, 0xDEB887);   // 28: dentro e fuori con le umidità stanno in 480 px
   lv_obj_align(rTemp, LV_ALIGN_TOP_MID, 0, 182);
   rMeteo = contenitore(scrRiposo);
   lv_obj_remove_flag(rMeteo, LV_OBJ_FLAG_CLICKABLE);
@@ -1168,8 +1171,8 @@ static void creaImp() {
   iRiposo = menu(s, "Schermata di riposo dopo", "Mai\n15 secondi\n30 secondi\n1 minuto\n2 minuti\n5 minuti");
   iRot = menu(s, "Orientamento (schermo e tocco)", "0\xC2\xB0\n90\xC2\xB0 (girato a destra)\n180\xC2\xB0 (capovolto)\n270\xC2\xB0 (girato a sinistra)");
   s = sezione(iGr[G_SCHERMO], "Schermata di riposo");
-  iInt = menu(s, "Temperatura di casa", "Nessuno");
-  iEst = menu(s, "Temperatura esterna", "Nessuno");
+  iInt = menu(s, MDI_HOME_THERMOMETER " Dentro casa (temperatura e umidit\xC3\xA0)", "Nessuno");
+  iEst = menu(s, MDI_SUN_THERMOMETER " Fuori (temperatura e umidit\xC3\xA0)", "Nessuno");
   s = sezione(iGr[G_SCHERMO], "Ordine di stanze e dispositivi");
   lv_obj_t* no = etichetta(s, "Lo stesso ordine della pagina: vale per tutti.", 16, C_TENUE);
   lv_obj_set_width(no, lv_pct(100));
