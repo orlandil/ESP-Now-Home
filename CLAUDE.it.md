@@ -960,7 +960,8 @@ tutti i mesi 2026-2027 dei 3 file.
   riavviata dall'altra (manuale cap. 4). Dopo aver riavviato la radio l'ESP rete le manda U_WHO quando si risente (se il
   suo U_READY si è perso riceve comunque il registro).
   **Fili provati il 2026-12-10** (saldati dall'utente, 1 kΩ) con un comando di prova temporaneo (poi tolto, scelta
-  dell'utente): radio ripartita in 1 s, ESP rete in 2 s (avvio "accensione"), entrambe OK. Lo scatto dopo 10 min di silenzio vero
+  dell'utente): radio ripartita in 1 s, ESP rete in 2 s (avvio "accensione"), entrambe OK. Fili anche tra le note della
+  dima della millefori (main_box.scad → main_box_template.pdf/svg, rigenerata lo stesso giorno). Lo scatto dopo 10 min di silenzio vero
   non è ancora capitato (logica provata sul PC).
 
 ### Storico su microSD (2026-11-29, scelta dell'utente: microSD invece della flash interna)

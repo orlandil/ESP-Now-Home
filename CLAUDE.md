@@ -948,7 +948,8 @@ every month of 2026-2027 of the 3 files.
   than 10 min is restarted by the other (manual ch. 4). After restarting the radio the ESP rete sends it U_WHO once it
   is heard again (if its U_READY got lost it still receives the registry).
   **Wires tested on 2026-12-10** (soldered by the user, 1 kΩ) with a temporary test command (then removed, the
-  user's choice): radio back in 1 s, ESP rete in 2 s (avvio "accensione"), both OK. The trigger after 10 min of real
+  user's choice): radio back in 1 s, ESP rete in 2 s (avvio "accensione"), both OK. Wires also in the notes of the
+  perfboard template (main_box.scad → main_box_template.pdf/svg, regenerated the same day). The trigger after 10 min of real
   silence has not happened yet (logic tested on the PC).
 
 ### History on microSD (2026-11-29, the user's choice: microSD rather than the internal flash)
