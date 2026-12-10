@@ -13,6 +13,8 @@
 // (diretta o tramite un ripetitore) e la usa per rispondergli; l'ESP rete può fissarla (UPeerSet.via). Se la strada
 // non risponde, gli ultimi tentativi vanno in broadcast incartati: arrivano tramite qualunque ripetitore.
 // L'ESP rete sa la strada e i messaggi persi (buchi nei numeri di sequenza del nodo) con U_LINK.
+// Riavvio reciproco (reset_altra.h): se l'ESP rete tace per 10 minuti la radio le dà un impulso sul pin RST
+// (GPIO33, RADIO_RESET_RETE_PIN); quando torna le dice quante volte e dopo quanto (U_RETE_RIAVVIATA).
 #include <Arduino.h>
 #include <Preferences.h>
 #include <esp_mac.h>
@@ -24,6 +26,7 @@
 #include "uart_msgs.h"
 #include "ota_rx.h"
 #include "riavvio.h"
+#include "reset_altra.h"
 #include <esp_wifi.h>
 
 static const char FW_ID[] = ENH_FW_ID("radio", 0, 0);
@@ -474,6 +477,9 @@ static void enqueue(uint16_t id, uint16_t tag, uint8_t type, const uint8_t* data
   p.qCount++;
 }
 
+static ResetAltra resetRete;
+static uint32_t provaReset = 0;   // U_PROVA_RESET ricevuto: impulso 200 ms dopo (l'ACK deve partire prima)
+
 static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
   switch (type) {
     case U_PEER_SET: {
@@ -560,6 +566,10 @@ static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
       break;
     }
 
+    case U_PROVA_RESET:   // prova del filo radio → RST dell'ESP rete: l'impulso parte dal loop (dopo l'ACK)
+      provaReset = millis() | 1;
+      break;
+
     case U_WHO: {
       URadioReady w;
       esp_wifi_get_mac(WIFI_IF_STA, w.mac);   // quello in uso (anche se impostato con U_SET_MAC)
@@ -638,7 +648,9 @@ static void readSerial() {
 }
 
 // ============================================================
+
 void setup() {
+  resetRete.begin(RADIO_RESET_RETE_PIN);   // subito: il pin resta in alta impedenza
   Serial.begin(115200);
   delay(300);
   Serial.println("\nESP-NOW Home: radio");
@@ -684,6 +696,18 @@ void loop() {
   readSerial();
   otaRxPoll();
   saveSeqs();
+  if (provaReset && millis() - provaReset > 200) {
+    provaReset = 0;
+    Serial.println("Prova: riavvio l'ESP rete dal pin RST");
+    resetRete.forza();
+  }
+  if (resetRete.poll(rete.lastRxMs(), otaRxBusy()))
+    Serial.printf("L'ESP rete tace da %u minuti: la riavvio (pin %d)\n", resetRete.minuti(), RADIO_RESET_RETE_PIN);
+  URiavviata ra;
+  if ((ra.volte = resetRete.tornata(&ra.minuti))) {
+    Serial.printf("ESP rete tornata dopo %u riavvii\n", ra.volte);
+    rete.send(U_RETE_RIAVVIATA, &ra, sizeof(ra));
+  }
   if (restartAt && (int32_t)(millis() - restartAt) >= 0) {   // U_SET_MAC
     if (seqMinRiavvio) {   // dopo: nessun nuovo blocco del contatore può più sovrascriverlo
       Preferences p;

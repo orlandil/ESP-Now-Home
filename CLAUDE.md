@@ -588,6 +588,14 @@ every month of 2026-2027 of the 3 files.
   time becomes valid). Unknown name → warning on the page (once).
 - Protection: `enableLoopWDT()` (5 s) + counter of crash/watchdog restarts in RTC_NOINIT: 3 in a row → automations
   disabled (banner on the page, `casa` in the console) until a new firmware is uploaded; reset after 2 min OK.
+- **Pause** (2026-12-10, requested by the user: in Generali "Automazioni: attive" looked like a switch that did not
+  exist): `autoPausa()`/`autoInPausa()` in auto_engine.cpp, NVS "auto"/"pausa"; stops automazioni() **and** the page
+  script (serviceTimers keeps going: running accendi_per() timers finish); on resume quando()/cambiato() start afresh
+  (nothing fires for what changed during the pause); notify + avviso event. WebSocket `auto_pausa {on}`, state in
+  `script.pausa`. Page: Settings → General → **Automazioni** section (Tutte: on / paused / disabled by crashes; written in the </> editor:
+  on / stopped at line N / not running / none; "Apri le automazioni", "Metti in pausa" / "Riprendi"), the same button
+  in the </> editor, banner "Automazioni in pausa. Riprendi", Generali summary. The "Automazioni" row in Casa was
+  removed. Tested with the simulated ESP rete (it/en).
 - Home (`src/rete/casa.*`): location in NVS "casa" (label, lat, lon) chosen from the page (Impostazioni → Generali → Casa: 107
   Italian provinces with the coordinates of their main town, or precise lat/lon); NTP (pool.ntp.org, time.inrim.it)
   with TZ CET-1CEST,M3.5.0,M10.5.0/3; sunrise/sunset with the Almanac for Computers algorithm (zenith 90.833°),
@@ -921,6 +929,24 @@ every month of 2026-2027 of the 3 files.
   WDT_STAGE_ACTION_RESET_RTC, ~13 ms), if it does not fire within 500 ms → ESP.restart(). Tested on the radio (two
   OTAs in a row, the second restarted with the new code: came back, relay controlled through it) and on the C3 motor
   node (OTA, restarted by itself).
+
+### Mutual restart radio ⇄ ESP rete (2026-12-10, requested by the user after the ESP rete did not come back from an OTA)
+- `lib/protocol/reset_altra.h` (ResetAltra, header-only): pin in high impedance, 200 ms low pulse on the other
+  board's EN/RST if it is silent (no UART packet, not even an ACK: `UartLink::lastRxMs()`, new) for 10 min, then after
+  another 30, then every 60 (10 rather than 3, the user's choice: even the longest USB upload, -factory.bin 2-4 min, finishes first); never while `occupata` (OTA). Wires (1 kΩ in series): **radio GPIO33 → ESP rete RST**,
+  **ESP rete GPIO14 → radio EN** (`RADIO_RESET_RETE_PIN` / `RETE_RESET_RADIO_PIN` in uart_msgs.h; GPIO33 and GPIO14
+  give no pulses at boot, the ESP32's GPIO14 does). Healthy boards are never silent: the ESP rete sends U_PING every
+  20 s if the radio is quiet. Radio: once the ESP rete is back it sends `U_RETE_RIAVVIATA` (0x0A, URiavviata {volte,
+  minuti}) → the ESP rete writes notify + error event "ESP rete riavviata dalla radio: non rispondeva da N minuti".
+  ESP rete: "La radio non risponde da N minuti: la riavvio" (error), "Radio di nuovo raggiungibile (riavvii: N)".
+  Texts in SRV. Timing tested on the PC with a fake millis. Without the wires nothing changes. A board left in upload mode for more
+  than 10 min is restarted by the other (manual ch. 4). After restarting the radio the ESP rete sends it U_WHO once it
+  is heard again (if its U_READY got lost it still receives the registry).
+  **Wire test**: WebSocket `prova_reset {chi: "radio"|"rete"}` (PIN): pulse at once (`ResetAltra::forza()`); for
+  "rete" the ESP rete sends `U_PROVA_RESET` (0x1A) to the radio. Result as an avviso/errore event ("Prova: ...
+  funziona" / "controlla il filo ..."), 15 s timeout. **Tested on 2026-12-10** on the wires soldered by the user
+  (1 kΩ): radio back in 1 s, ESP rete in 2 s (avvio "accensione"), both tests OK. The trigger after 10 min of real
+  silence has not happened yet (logic tested on the PC).
 
 ### History on microSD (2026-11-29, the user's choice: microSD rather than the internal flash)
 - `src/rete/storico.*`. Module: **3.3 V SPI microSD** (user's module with pins 3V3 CS MOSI CLK MISO GND) on CS 10,

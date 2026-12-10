@@ -65,7 +65,10 @@
 // Automazioni della pagina (auto_script.h), X-Token o X-Pin:
 //   GET  /auto                                  testo dello script
 //   POST /auto?azione=verifica|salva            corpo = testo; risposta {"ok":..,"errore":"..","riga":12,"stato":{..}}
-//   {"evt":"auto","auto":{"attivo":true,"errore":"..","riga":12}} quando cambia (anche nello snapshot)
+//   {"evt":"script","script":{"attivo":true,"salvato":true,"pausa":false,"errore":"..","riga":12}} quando cambia
+//                                               (anche nello snapshot); pausa = tutte le automazioni ferme
+//   {"cmd":"prova_reset","chi":"radio"|"rete"}  prova dei fili del riavvio reciproco (esito come evento avviso/errore)
+//   {"cmd":"auto_pausa","on":true|false}        mette in pausa / riprende tutte le automazioni (anche automazioni.cpp)
 //
 // I messaggi WebSocket arrivano nel task di AsyncTCP: si copiano in una coda e si elaborano in loop(),
 // così il nucleo (core.cpp) gira sempre in un solo task.
@@ -1121,6 +1124,10 @@ static void handleCmd(uint32_t client, const char* text) {
   } else if (!strcmp(cmd, "repeater")) {      // {"id", "on"}: il nodo fa da ripetitore
     int i = nodeFromJson(client, d);
     if (i >= 0 && !nodeSetRepeater(i, d["on"] | true)) msgTo(client, true, "Questo dispositivo non può fare da ripetitore");
+  } else if (!strcmp(cmd, "prova_reset")) {   // {"chi":"radio"|"rete"}: prova dei fili del riavvio reciproco
+    if (!coreProvaReset(strcmp(d["chi"] | "", "rete") != 0)) msgTo(client, true, "Prova già in corso o aggiornamento in corso");
+  } else if (!strcmp(cmd, "auto_pausa")) {    // {"on"}: tutte le automazioni in pausa / riprese
+    autoPausa(d["on"] | true);
   } else if (!strcmp(cmd, "casa")) {
     float la = d["lat"] | NAN, lo = d["lon"] | NAN;
     if (casaSetPosizione(d["label"] | "", la, lo)) msgTo(client, false, "Posizione salvata");

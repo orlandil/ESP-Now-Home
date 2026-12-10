@@ -118,6 +118,29 @@ Three wires, **crossed** (the TX of one goes to the RX of the other):
 
 The **TX/RX** pins printed on the boards stay free: they are used for uploading and for the serial monitor.
 
+### Mutual restart (recommended)
+
+Two more wires, each with a **1 kΩ resistor** in series (470 Ω to 1 kΩ is fine): if one of the two boards stays
+stuck for 10 minutes, the other restarts it through its reset pin.
+
+```
+   ESP radio (ESP32)                 ESP rete (ESP32-S3)
+  ┌─────────────────┐               ┌─────────────────┐
+  │          GPIO33 ├──[ 1 kΩ ]─────┤ RST (EN)        │
+  │              EN ├─────[ 1 kΩ ]──┤ GPIO14          │
+  └─────────────────┘               └─────────────────┘
+```
+
+- On the radio (30-pin DevKit) GPIO33 is **D33** and **EN** is the first pin of the same row; on the ESP rete
+  (YD-ESP32-S3) **RST** is the third pin of the left row and **GPIO14** is next to the microSD pins.
+- If it goes silent again, the next attempt is after 30 minutes, then every hour. Never during an update. The history
+  records "ESP rete restarted by the radio..." or "The radio has not answered for N minutes: restarting it" (on
+  Telegram too, among the errors).
+- Without these wires everything works as before.
+- The 10 minutes let even the longest USB upload finish (the full `-factory.bin` image, 2-4 minutes), during which
+  the board does not talk to the other. If you leave a board waiting in upload mode for longer, the other restarts
+  it: in that case unplug one of the two wires first.
+
 ### First start of the ESP rete
 
 1. Power the ESP rete with the USB cable connected to the PC and open the serial monitor (115200): at every start
@@ -880,6 +903,11 @@ attiva** (save and enable). They run on the ESP rete 10 times per second. With t
 also copied to the card (chapter 4, "History on microSD"). Devices are referred to **by their
 name**. The function names are Italian; the table below translates them.
 
+Their state is shown in *Settings → General → Automations*: there (or in the **</>** editor) **Pause** stops all
+automations, including those written in `automazioni.cpp`, until you press **Resume** (the pause survives a restart;
+the page shows the notice "Automations paused" at the top). An `accendi_per()` already running still switches off on
+time.
+
 ```c
 // Corridor: on motion, if it is dark, light on for 3 minutes
 if (quando(movimento("PIR corridoio")) && buio(0))
@@ -1104,7 +1132,9 @@ The system works only inside the home: there is no cloud and no account, and not
 | | GPIO48 | status LED (RGB) |
 | | GPIO2 | board LED (off) |
 | | GPIO10 / 11 / 12 / 13 | microSD: CS / MOSI / CLK / MISO (optional) |
+| | GPIO14 | → 1 kΩ → radio EN (mutual restart, optional) |
 | **ESP radio** (ESP32) | GPIO17 → / GPIO16 ← | UART to the ESP rete (TX / RX) |
+| | GPIO33 | → 1 kΩ → ESP rete RST (mutual restart, optional) |
 | **Relay node** (C3 DevKitM-1) | GPIO4 (or `RELAY_PINS`) | relay |
 | | GPIO9 (BOOT) | button: short = toggle, 5 s = forget |
 | **ESP-01S relay** (ESP8266) | GPIO0 | relay (on the base board) |

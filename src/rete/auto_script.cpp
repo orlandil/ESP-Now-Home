@@ -163,6 +163,7 @@ bool scriptRequest(bool salva, const String& src, String& errore, int& riga) {
 void scriptStatusJson(JsonObject o) {
   o["attivo"] = stato.attivo;
   o["salvato"] = LittleFS.exists(SCRIPT_PATH);
+  o["pausa"] = autoInPausa();   // tutte le automazioni (anche quelle di automazioni.cpp)
   if (stato.errore.length()) {
     o["errore"] = stato.errore;
     o["riga"] = stato.riga;

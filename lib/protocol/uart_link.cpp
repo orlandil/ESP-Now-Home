@@ -54,6 +54,8 @@ void UartLink::popHead() {
 void UartLink::onFrame() {
   uint8_t type = parser_.type(), len = parser_.len();
   const uint8_t* p = parser_.payload();
+  lastRx_ = millis();
+  if (!lastRx_) lastRx_ = 1;
 
   if (type == ULINK_ACK_TYPE) {
     if (inFlight_ && len == 1 && p[0] == txSeq_) {

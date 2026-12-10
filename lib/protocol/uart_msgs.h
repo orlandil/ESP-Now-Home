@@ -11,6 +11,13 @@
 #define RETE_UART_RX_PIN  18   // ESP32-S3
 #define RETE_UART_TX_PIN  17   // ESP32-S3
 
+// Riavvio reciproco (reset_altra.h): se una delle due tace per 10 minuti l'altra le dà un impulso sul pin EN/RST.
+//   radio GPIO33 --[1 kΩ]-- RST (EN) dell'ESP rete
+//   ESP rete GPIO14 --[1 kΩ]-- EN della radio
+// GPIO33 (ESP32) e GPIO14 (S3) restano fermi all'accensione (niente impulsi, non sono pin di avvio). -1 = non usato.
+#define RADIO_RESET_RETE_PIN 33
+#define RETE_RESET_RADIO_PIN 14
+
 enum UartMsg : uint8_t {
   // 0x00 = ACK del collegamento (uart_link.h)
   // ---- radio -> rete ----
@@ -25,6 +32,8 @@ enum UartMsg : uint8_t {
                        // ogni nuovo blocco). L'ESP rete lo ricorda: una radio sostituita deve ripartire da lì,
                        // altrimenti i nodi scartano i suoi comandi come replay (e il nonce si ripeterebbe)
   U_LINK      = 0x09,  // ULink: strada di un nodo cambiata, o suoi messaggi persi (rete a maglia, qualità)
+  U_RETE_RIAVVIATA = 0x0A,  // URiavviata: la radio ha riavviato l'ESP rete (pin EN) perché taceva; mandato appena
+                            // l'ESP rete si fa risentire
   // ---- rete -> radio ----
   U_PEER_SET  = 0x10,  // UPeerSet: aggiunge o aggiorna un nodo
   U_PEER_SYNC = 0x11,  // uint16_t id[]: la radio toglie i nodi che non sono nell'elenco
@@ -37,11 +46,17 @@ enum UartMsg : uint8_t {
   U_PING      = 0x18,  // nessun payload e nessuna risposta: basta l'ACK del collegamento (la radio è viva)
   U_SET_MAC   = 0x19,  // USetMac: la radio salva il MAC e si riavvia usandolo (tutti zero = torna al suo).
                        // Serve quando si sostituisce la radio: i nodi sono legati al MAC della radio di prima.
+  U_PROVA_RESET = 0x1A,  // nessun payload: prova del filo, la radio riavvia subito l'ESP rete dal pin RST
 };
 
 // I tag con il bit alto acceso sono dell'aggiornamento OTA (ota.cpp dell'ESP rete), gli altri dei comandi
 #define OTA_TAG_BIT 0x8000
 #define OTA_RADIO_CHUNK 240  // byte di firmware per pacchetto U_RADIO_OTA
+
+struct __attribute__((packed)) URiavviata {
+  uint8_t  volte;    // impulsi dati prima che rispondesse
+  uint16_t minuti;   // minuti di silenzio
+};
 
 struct __attribute__((packed)) URadioReady {
   uint8_t  mac[6];

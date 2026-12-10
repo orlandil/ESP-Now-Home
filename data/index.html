@@ -223,6 +223,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 .editor pre{color:var(--muted);text-align:right;user-select:none;overflow:hidden;min-width:3.2em;border-right:1px solid var(--line)}
 .editor pre b{color:var(--bad)}
 .editor textarea{flex:1;border:0;border-radius:0;resize:none;background:transparent;color:var(--text);caret-color:var(--brand);white-space:pre;overflow:auto;outline:none}
+.autohead{display:flex;align-items:center;gap:10px}.autohead .autostate{flex:1;min-width:0}.autohead .btn{flex:none;padding:7px 12px;font-size:14px}
 .autostate{font-size:14px;margin:0}.autostate.ok{color:var(--ok)}.autostate.bad{color:var(--bad)}
 .help{font-size:14px;color:var(--muted)}.help code{color:var(--text)}.help summary{cursor:pointer;color:var(--text);font-weight:600}
 .help table{border-collapse:collapse;width:100%;margin-top:6px}.help td{padding:3px 6px;vertical-align:top;border-top:1px solid var(--line)}
@@ -232,7 +233,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 .item small{display:block;color:var(--muted);font-size:13px}
 .muted{color:var(--muted);font-size:14px;margin:0}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px;margin:0}
-.kv dt{color:var(--muted)}.kv dd{margin:0;overflow-wrap:anywhere}
+.kv dt{color:var(--muted)}.kv dd{margin:0;overflow-wrap:anywhere}.kv dd.bad{color:var(--bad)}
 .countdown{font-variant-numeric:tabular-nums}
 .bar{height:8px;border-radius:4px;background:var(--off);overflow:hidden}
 .bar>div{height:100%;width:0;background:var(--brand);transition:width .3s}
@@ -572,7 +573,8 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 <!-- Automazioni della pagina (C interpretato sull'ESP rete) -->
 <dialog id="autoDlg"><div class="dlg">
   <h3>Automazioni <button data-close aria-label="Chiudi">×</button></h3>
-  <p class="autostate" id="autoState"></p>
+  <div class="autohead"><p class="autostate" id="autoState"></p>
+    <button class="btn" type="button" data-act="autopausa" id="autoPausa">Metti in pausa</button></div>
   <div class="editor"><pre id="autoLines">1</pre><textarea id="autoSrc" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div>
   <div class="row">
     <button class="btn" type="button" id="autoCheck">Verifica</button>
@@ -662,6 +664,16 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       <label>Nome del luogo <input id="casaLabel" maxlength="31" placeholder="es. Casa"></label>
       <button class="btn" type="submit">Salva posizione</button>
     </form>
+  </section>
+  <section class="sect">
+    <h4>Automazioni</h4>
+    <dl class="kv" id="autoInfo"></dl>
+    <div class="row">
+      <button class="btn" type="button" data-act="auto">Apri le automazioni</button>
+      <button class="btn" type="button" data-act="autopausa" id="autoPausaSet"></button>
+    </div>
+    <p class="muted" data-l="it">La pausa ferma tutte le automazioni, anche quelle scritte in automazioni.cpp, finché non le riprendi (resta anche dopo un riavvio). Un accendi_per() già partito si spegne comunque all'ora prevista.</p>
+    <p class="muted" data-l="en">Pause stops all automations, including those written in automazioni.cpp, until you resume them (it survives a restart). An accendi_per() already running still switches off on time.</p>
   </section>
   <section class="sect">
     <h4>PIN di accesso</h4>
@@ -1045,7 +1057,10 @@ const EN = {
   "Scrittura e controllo…": "Writing and checking…", "Errore {0}": "Error {0}",
   "Invio del file non riuscito: collegamento interrotto": "File upload failed: connection lost",
   // automazioni della pagina
-  "Attive e in esecuzione.": "On and running.", "Ferme: riga {0}: {1}": "Stopped: line {0}: {1}", "Ferme: {0}": "Stopped: {0}",
+  "Attive e in esecuzione.": "On and running.", "In pausa: non gira nessuna automazione, nemmeno quelle di automazioni.cpp.": "Paused: no automation runs, not even those in automazioni.cpp.",
+  "Apri le automazioni": "Open automations", "Metti in pausa": "Pause", "Riprendi": "Resume", "in pausa": "paused", "Tutte": "All", "Scritte nell'editor </>": "Written in the </> editor",
+  "ferme: riga {0}: {1}": "stopped: line {0}: {1}", "ferme: {0}": "stopped: {0}", "non attive": "not running", "nessuna": "none",
+  "Automazioni in pausa.": "Automations paused.", "automazioni in pausa": "automations paused", "Ferme: riga {0}: {1}": "Stopped: line {0}: {1}", "Ferme: {0}": "Stopped: {0}",
   "Non attive.": "Not running.", "Nessuna automazione salvata: scrivi e premi \"Salva e attiva\".": "No automations saved: write them and press \"Save and run\".",
   "Caricamento…": "Loading…", "Non riesco a leggere le automazioni": "Cannot read the automations", "Salvataggio…": "Saving…",
   "Verifica…": "Checking…", "Salvate e attive.": "Saved and running.",
@@ -1255,6 +1270,17 @@ const SRV = [
   // storico (storico.cpp, eventi)
   [/^non risponde$/, "does not answer"],
   [/^Automazioni disattivate: l'ESP rete si è bloccata più volte$/, "Automations disabled: the ESP rete crashed several times"],
+  [/^Automazioni in pausa$/, "Automations paused"],
+  [/^ESP rete riavviata dalla radio: non rispondeva da (\d+) minuti(?: \((\d+) tentativi\))?$/, (m, a, b) => `ESP rete restarted by the radio: it had not answered for ${a} minutes${b ? ` (${b} attempts)` : ""}`],
+  [/^Prova: la radio ha riavviato l'ESP rete \(filo GPIO33 → RST\): funziona$/, "Test: the radio restarted the ESP rete (GPIO33 → RST wire): it works"],
+  [/^Prova: l'ESP rete ha riavviato la radio \(filo GPIO14 → EN\): funziona$/, "Test: the ESP rete restarted the radio (GPIO14 → EN wire): it works"],
+  [/^Prova: la radio non si è riavviata: controlla il filo GPIO14 dell'ESP rete → EN della radio$/, "Test: the radio did not restart: check the wire from the ESP rete's GPIO14 to the radio's EN"],
+  [/^Prova: la radio non ha riavviato l'ESP rete: controlla il filo GPIO33 della radio → RST dell'ESP rete$/, "Test: the radio did not restart the ESP rete: check the wire from the radio's GPIO33 to the ESP rete's RST"],
+  [/^Prova già in corso o aggiornamento in corso$/, "Test or update already running"],
+  [/^La radio non risponde da (\d+) minuti: la riavvio$/, "The radio has not answered for $1 minutes: restarting it"],
+  [/^Radio di nuovo raggiungibile \(riavvii: (\d+)\)$/, "Radio reachable again (restarts: $1)"],
+  [/^Automazioni messe in pausa$/, "Automations paused"],
+  [/^Automazioni riprese$/, "Automations resumed"],
   [/^nessuna scheda \(o non FAT32\)$/, "no card (or not FAT32)"],
   [/^errore di scrittura \(scheda tolta\?\)$/, "write error (card removed?)"],
   // motivi dell'ultimo riavvio (web.cpp, wifiJson)
@@ -1424,7 +1450,7 @@ const handlers = {
   ha_elenco(m) { haElencoArrivato(m); },
   telegram(m) { S.telegram = m.telegram || {}; tgDeadline = Date.now() + (S.telegram.link || 0) * 1000; renderTg(); renderSum(); },
   alexa(m) { S.alexa = m.alexa || {}; alexaDeadline = Date.now() + (S.alexa.link || 0) * 1000; renderAlexa(); },
-  script(m) { S.script = m.script || {}; renderBanners(); if ($("#autoDlg").open) autoShowState(); },
+  script(m) { S.script = m.script || {}; renderBanners(); renderAutoInfo(); renderSum(); if ($("#autoDlg").open) autoShowState(); },
   msg(m) { if (m.error) evDelWait = -1; toast(tr(m.text), m.error); },
   // citofono: suoneria, vibrazione e finestra della sua telecamera in diretta
   ring(m) { doorbell(m.id, m.name); },
@@ -1568,6 +1594,7 @@ function renderBanners() {
       : `${T("WiFi di casa non ancora configurato.")} <button data-act="settings" data-g="rete">${T("Configura")}</button>`);
     if (S.casa.auto === false) b.push(T("Automazioni disattivate: l'ESP rete si è bloccata più volte. Correggi automazioni.cpp e ricarica il firmware."));
     if (S.casa.timeOk && S.casa.lat == null) b.push(`${T("Posizione della casa non impostata: alba e tramonto non disponibili.")} <button data-act="settings" data-g="gen">${T("Imposta")}</button>`);
+    if (S.script.pausa && S.casa.auto !== false) b.push(`${T("Automazioni in pausa.")} <button data-act="autopausa">${T("Riprendi")}</button>`);
     if (S.script.salvato && !S.script.attivo && S.script.errore)
       b.push(`${T("Automazioni della pagina ferme{0}: {1}.", S.script.riga ? T(" (riga {0})", S.script.riga) : "", esc(tr(S.script.errore)))} <button data-act="auto">${T("Apri")}</button>`);
     if (S.ota.active) b.push(`${esc(otaLine(S.ota))} <button data-act="settings" data-g="sis">${T("Dettagli")}</button>`);
@@ -2047,7 +2074,7 @@ $("#setDlg").addEventListener("cancel", e => { if (e.target === $("#setDlg") && 
 // riassunto sotto il nome di ogni gruppo
 function renderSum() {
   const w = S.wifi, c = S.casa, q = S.mqtt, f = S.fan, put = (g, ...t) => $(`[data-sum=${g}]`).textContent = t.filter(Boolean).join(" · ");
-  put("gen", c.lat != null ? c.label : T("posizione non impostata"), LANG === "en" ? "English" : "Italiano", (t => t && T(t === "scuro" ? "Tema scuro" : "Tema chiaro"))(localStorage.getItem("tema")));
+  put("gen", c.lat != null ? c.label : T("posizione non impostata"), LANG === "en" ? "English" : "Italiano", (t => t && T(t === "scuro" ? "Tema scuro" : "Tema chiaro"))(localStorage.getItem("tema")), S.script && S.script.pausa && T("automazioni in pausa"));
   put("rete", w.configured ? w.ssid : T("non configurata"), w.configured && (w.connected ? signal(w.rssi) : T("non collegato")));
   const nc = (S.cal.fonti || []).length;
   put("coll", T(S.alexa.on ? "Alexa attiva" : "Alexa spenta"), T(!q.on ? "MQTT spento" : q.connected ? "MQTT collegato" : "MQTT non collegato"),
@@ -2131,8 +2158,24 @@ function renderCasa() {
   let rows = `<dt>${T("Ora")}</dt><dd>${c.timeOk ? new Date(c.now * 1000).toLocaleString(LANG === "en" ? "en-GB" : "it-IT", {dateStyle: "short", timeStyle: "short"}) : T("non ancora sincronizzata")}</dd>`;
   rows += `<dt>${T("Posizione|casa")}</dt><dd>${c.lat != null ? `${esc(c.label)} (${c.lat}, ${c.lon})` : T("non impostata")}</dd>`;
   if (c.sunrise) rows += `<dt>${T("Oggi")}</dt><dd>${T("alba {0} · tramonto {1}", c.sunrise, c.sunset)}</dd>`;
-  rows += `<dt>${T("Automazioni")}</dt><dd>${T(c.auto === false ? "disattivate (crash ripetuti)" : "attive")}</dd>`;
   setHtml($("#casaInfo"), rows);
+  renderAutoInfo();
+}
+// stato delle automazioni in Impostazioni → Generali
+function renderAutoInfo() {
+  const c = S.casa || {}, s = S.script || {};
+  let tutte = c.auto === false ? T("disattivate (crash ripetuti)") : s.pausa ? T("in pausa") : T("attive");
+  let pag = s.attivo ? T("attive") : s.errore ? (s.riga ? T("ferme: riga {0}: {1}", s.riga, tr(s.errore)) : T("ferme: {0}", tr(s.errore)))
+    : T(s.salvato ? "non attive" : "nessuna");
+  if (s.pausa && s.attivo) pag = T("in pausa");
+  setHtml($("#autoInfo"), `<dt>${T("Tutte")}</dt><dd${c.auto === false ? ' class="bad"' : ""}>${esc(tutte)}</dd>`
+    + `<dt>${esc(T("Scritte nell'editor </>"))}</dt><dd${s.errore ? ' class="bad"' : ""}>${esc(pag)}</dd>`);
+  const b = $("#autoPausaSet");
+  b.textContent = T(s.pausa ? "Riprendi" : "Metti in pausa");
+  b.className = "btn" + (s.pausa ? " primary" : "");
+  b.disabled = c.auto === false;
+  const e = $("#autoPausa");
+  if (e) { e.textContent = b.textContent; e.disabled = b.disabled; }
 }
 function fillCasa() {
   const sel = $("#casaProv");
@@ -2856,7 +2899,9 @@ function autoLines() {
 function autoMsg(text, cls) { const e = $("#autoState"); e.textContent = text; e.className = "autostate " + (cls || ""); }
 function autoShowState() {
   const s = S.script || {};
-  if (s.attivo) autoMsg(T("Attive e in esecuzione."), "ok");
+  renderAutoInfo();
+  if (s.pausa) autoMsg(T("In pausa: non gira nessuna automazione, nemmeno quelle di automazioni.cpp."), "bad");
+  else if (s.attivo) autoMsg(T("Attive e in esecuzione."), "ok");
   else if (s.errore) autoMsg(s.riga ? T("Ferme: riga {0}: {1}", s.riga, tr(s.errore)) : T("Ferme: {0}", tr(s.errore)), "bad");
   else autoMsg(T(s.salvato ? "Non attive." : "Nessuna automazione salvata: scrivi e premi \"Salva e attiva\"."));
 }
@@ -3376,6 +3421,7 @@ document.addEventListener("click", e => {
     case "settings": openSettings(el.dataset.g); break;
     case "setgo": setGo(el.dataset.g); break;
     case "auto": openAuto(); break;
+    case "autopausa": send({cmd: "auto_pausa", on: !(S.script || {}).pausa}); break;
     case "alexa-forget": send({cmd:"alexa_forget", ip: el.dataset.ip}); break;
     case "pair-start": send({cmd:"pair"}); break;
     case "pair-stop": send({cmd:"pair_stop"}); break;

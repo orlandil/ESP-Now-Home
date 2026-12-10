@@ -246,6 +246,9 @@ def ws_handler(ws):
             elif c["cmd"] == "telegram_forget": t["chats"] = [x for x in t["chats"] if x["id"] != c["chat"]]
             else: t["link"] = 300 if c["cmd"] == "telegram_link" else 0
             ws.send(json.dumps(dict(evt="telegram", telegram=t)))
+        elif c.get("cmd") == "auto_pausa":   # automazioni in pausa / riprese
+            snapshot["script"]["pausa"] = bool(c.get("on"))
+            ws.send(json.dumps(dict(evt="script", script=snapshot["script"])))
     ws.on_message(on_msg)
 
 def new_page(b, scheme, phone, scala=None, lingua=None):

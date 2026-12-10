@@ -31,6 +31,7 @@ class UartLink {
   const Stats& stats() const { return stats_; }
   uint32_t crcErrors() const { return parser_.crcErrors(); }
   uint32_t lastAckMs() const { return lastAck_; }  // millis dell'ultimo ACK ricevuto (0 = mai)
+  uint32_t lastRxMs() const { return lastRx_; }    // millis dell'ultimo pacchetto valido, anche ACK (0 = mai)
 
  private:
   struct Item { uint8_t type, len; uint8_t data[ULINK_MAX_DATA]; };
@@ -47,7 +48,7 @@ class UartLink {
   uint8_t qHead_ = 0, qCount_ = 0;
   bool inFlight_ = false;
   uint8_t txSeq_ = 0, attempts_ = 0;
-  uint32_t sentAt_ = 0, lastAck_ = 0;
+  uint32_t sentAt_ = 0, lastAck_ = 0, lastRx_ = 0;
   uint16_t session_ = 0, rxSession_ = 0;
   uint8_t rxSeq_ = 0;
   bool rxValid_ = false;

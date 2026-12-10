@@ -152,7 +152,7 @@ static void handleLine(char* line) {
   else if (!strcmp(cmd, "mqtt")) mqttPrintStatus();
   else if (!strcmp(cmd, "casa")) {
     casaPrint();
-    Serial.printf("Automazioni: %s\n", autoEnabled() ? "attive" : "DISATTIVATE (crash ripetuti)");
+    Serial.printf("Automazioni: %s\n", !autoEnabled() ? "DISATTIVATE (crash ripetuti)" : autoInPausa() ? "in pausa" : "attive");
   }
   else if (!strcmp(cmd, "ota")) {
     if (a1 && !strcmp(a1, "annulla")) otaAbort("annullato dalla console");

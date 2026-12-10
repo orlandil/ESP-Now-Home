@@ -113,6 +113,29 @@ Tre fili, **incrociati** (il TX di una va nell'RX dell'altra):
 
 I pin stampati **TX/RX** delle schede restano liberi: servono per il caricamento e il monitor seriale.
 
+### Riavvio reciproco (consigliato)
+
+Altri due fili, ognuno con una **resistenza da 1 kΩ** in serie (vanno bene da 470 Ω a 1 kΩ): se una delle due schede
+resta bloccata per 10 minuti, l'altra la riavvia dal suo pin di reset.
+
+```
+   ESP radio (ESP32)                 ESP rete (ESP32-S3)
+  ┌─────────────────┐               ┌─────────────────┐
+  │          GPIO33 ├──[ 1 kΩ ]─────┤ RST (EN)        │
+  │              EN ├─────[ 1 kΩ ]──┤ GPIO14          │
+  └─────────────────┘               └─────────────────┘
+```
+
+- Sulla radio (DevKit 30 pin) GPIO33 è **D33** ed **EN** è il primo pin della stessa fila; sull'ESP rete (YD-ESP32-S3)
+  **RST** è il terzo pin della fila di sinistra e **GPIO14** è vicino ai pin della microSD.
+- Se tace di nuovo, il tentativo successivo è dopo 30 minuti, poi ogni ora. Mai durante un aggiornamento. Lo storico
+  registra "ESP rete riavviata dalla radio..." o "La radio non risponde da N minuti: la riavvio" (anche su Telegram,
+  tra gli errori).
+- Senza questi fili tutto funziona come prima.
+- I 10 minuti lasciano finire anche il caricamento dal cavo USB più lungo (l'immagine completa `-factory.bin`, 2-4
+  minuti), durante il quale la scheda non parla con l'altra. Se lasci una scheda ferma in modalità caricamento più a
+  lungo, l'altra la riavvia: in quel caso stacca prima uno dei due fili.
+
 ### Primo avvio dell'ESP rete
 
 1. Accendi l'ESP rete con il cavo USB collegato al PC e apri il monitor seriale (115200): a ogni avvio scrive la
@@ -870,6 +893,11 @@ Si scrivono in un C semplificato direttamente dalla pagina (**</>**), poi *Verif
 Girano sull'ESP rete 10 volte al secondo. Con la microSD ogni versione salvata viene copiata anche sulla scheda
 (capitolo 4, "Storico su microSD"). Ci si riferisce ai dispositivi **con il loro nome**.
 
+Lo stato si vede in *Impostazioni → Generali → Automazioni*: lì (o nell'editor **</>**) **Metti in pausa** ferma
+tutte le automazioni, anche quelle scritte in `automazioni.cpp`, finché non si preme **Riprendi** (la pausa resta
+anche dopo un riavvio; in alto nella pagina compare l'avviso "Automazioni in pausa"). Un `accendi_per()` già partito
+si spegne comunque all'ora prevista.
+
 ```c
 // Corridoio: con il movimento, se è buio, luce accesa per 3 minuti
 if (quando(movimento("PIR corridoio")) && buio(0))
@@ -1092,7 +1120,9 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 | | GPIO48 | LED di stato (RGB) |
 | | GPIO2 | LED della scheda (spento) |
 | | GPIO10 / 11 / 12 / 13 | microSD: CS / MOSI / CLK / MISO (facoltativa) |
+| | GPIO14 | → 1 kΩ → EN della radio (riavvio reciproco, facoltativo) |
 | **ESP radio** (ESP32) | GPIO17 → / GPIO16 ← | UART verso l'ESP rete (TX / RX) |
+| | GPIO33 | → 1 kΩ → RST dell'ESP rete (riavvio reciproco, facoltativo) |
 | **Nodo relè** (C3 DevKitM-1) | GPIO4 (o `RELAY_PINS`) | relè |
 | | GPIO9 (BOOT) | tasto: breve = commuta, 5 s = dimentica |
 | **Relè ESP-01S** (ESP8266) | GPIO0 | relè (sulla basetta) |

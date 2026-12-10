@@ -587,6 +587,14 @@ tutti i mesi 2026-2027 dei 3 file.
   Nome sconosciuto → avviso sulla pagina (una volta).
 - Protezione: `enableLoopWDT()` (5 s) + contatore dei riavvii per crash/watchdog in RTC_NOINIT: 3 di fila → automazioni
   disattivate (banner sulla pagina, `casa` in console) finché non si carica un firmware nuovo; azzerato dopo 2 min OK.
+- **Pausa** (2026-12-10, chiesta dall'utente: in Generali "Automazioni: attive" sembrava un interruttore che non
+  c'era): `autoPausa()`/`autoInPausa()` in auto_engine.cpp, NVS "auto"/"pausa"; ferma automazioni() **e** lo script
+  della pagina (serviceTimers continua: gli accendi_per() partiti finiscono); alla ripresa quando()/cambiato() ripartono
+  da capo (niente scatti per ciò che è cambiato in pausa); notify + evento avviso. WebSocket `auto_pausa {on}`, stato in
+  `script.pausa`. Pagina: Impostazioni → Generali → sezione **Automazioni** (Tutte: attive / in pausa / disattivate per
+  crash; scritte nell'editor </>: attive / ferme alla riga N / non attive / nessuna; "Apri le automazioni", "Metti in pausa" /
+  "Riprendi"), stesso pulsante nell'editor </>, banner "Automazioni in pausa. Riprendi", riassunto di Generali.
+  La riga "Automazioni" in Casa è stata tolta. Provato con l'ESP rete simulata (it/en).
 - Casa (`src/rete/casa.*`): posizione in NVS "casa" (label, lat, lon) scelta dalla pagina (Impostazioni → Generali → Casa: 107
   province con le coordinate del capoluogo, o lat/lon precise); NTP (pool.ntp.org, time.inrim.it) con TZ
   CET-1CEST,M3.5.0,M10.5.0/3; alba/tramonto con l'algoritmo dell'Almanac for Computers (zenit 90,833°), verificato con una
@@ -933,6 +941,24 @@ tutti i mesi 2026-2027 dei 3 file.
   (RWDT, WDT_STAGE_ACTION_RESET_RTC, ~13 ms), se non scatta entro 500 ms → ESP.restart(). Provato sulla radio
   (due OTA di fila, il secondo riavviato con il codice nuovo: ripartita, relè comandato attraverso di lei) e sul nodo
   motore C3 (OTA ripartito da solo).
+
+### Riavvio reciproco radio ⇄ ESP rete (2026-12-10, chiesto dall'utente dopo che l'ESP rete non è ripartita da un OTA)
+- `lib/protocol/reset_altra.h` (ResetAltra, header-only): pin in alta impedenza, impulso basso di 200 ms sull'EN/RST
+  dell'altra se tace (nessun pacchetto UART, nemmeno ACK: `UartLink::lastRxMs()`, nuovo) per 10 min, poi dopo altri 30,
+  poi ogni 60 (10 e non 3, scelta dell'utente: anche il caricamento USB più lungo, -factory.bin 2-4 min, finisce prima); mai con `occupata` (OTA). Fili (con 1 kΩ in serie): **radio GPIO33 → RST dell'ESP rete**, **ESP rete
+  GPIO14 → EN della radio** (`RADIO_RESET_RETE_PIN` / `RETE_RESET_RADIO_PIN` in uart_msgs.h; GPIO33 e GPIO14 non
+  danno impulsi all'avvio, GPIO14 dell'ESP32 sì). Silenzio impossibile tra schede sane: l'ESP rete manda U_PING ogni
+  20 s se la radio tace. Radio: dopo il ritorno manda `U_RETE_RIAVVIATA` (0x0A, URiavviata {volte, minuti}) →
+  l'ESP rete scrive notify + evento errore "ESP rete riavviata dalla radio: non rispondeva da N minuti". ESP rete:
+  "La radio non risponde da N minuti: la riavvio" (errore), "Radio di nuovo raggiungibile (riavvii: N)". Testi in SRV.
+  Tempi provati sul PC con un millis finto. Senza fili non cambia niente. Una scheda lasciata in modalità caricamento oltre 10 min viene
+  riavviata dall'altra (manuale cap. 4). Dopo aver riavviato la radio l'ESP rete le manda U_WHO quando si risente (se il
+  suo U_READY si è perso riceve comunque il registro).
+  **Prova dei fili**: WebSocket `prova_reset {chi: "radio"|"rete"}` (PIN): impulso subito (`ResetAltra::forza()`); per
+  "rete" l'ESP rete manda `U_PROVA_RESET` (0x1A) alla radio. Esito come evento avviso/errore ("Prova: ... funziona" /
+  "controlla il filo ..."), timeout 15 s. **Provato il 2026-12-10** sui fili saldati dall'utente (1 kΩ): radio
+  ripartita in 1 s, ESP rete in 2 s (avvio "accensione"), entrambe le prove OK. Lo scatto dopo 10 min di silenzio vero
+  non è ancora capitato (logica provata sul PC).
 
 ### Storico su microSD (2026-11-29, scelta dell'utente: microSD invece della flash interna)
 - `src/rete/storico.*`. Modulo: **microSD SPI a 3,3 V** (quello dell'utente, piedini 3V3 CS MOSI CLK MISO GND) su

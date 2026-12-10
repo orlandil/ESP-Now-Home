@@ -11,6 +11,7 @@
 #include "enh_bridge.h"
 #include "storico.h"
 #include <esp_system.h>
+#include <Preferences.h>
 #include <esp_attr.h>
 #include <stdarg.h>
 #include <time.h>
@@ -30,6 +31,7 @@ RTC_NOINIT_ATTR static uint32_t crashMagic;
 RTC_NOINIT_ATTR static uint32_t crashCount;
 
 static bool enabled = true;
+static bool pausa = false;   // messe in pausa dalla pagina: automazioni() e lo script non girano
 static uint32_t lastRun = 0;
 
 // ============================================================
@@ -342,9 +344,28 @@ void autoBegin() {
   enabled = crashCount < CRASH_LIMIT;
   if (crash) Serial.printf("Riavvio per un errore (%d di fila)\n", crashCount);
   if (!enabled) Serial.println("AUTOMAZIONI DISATTIVATE: correggi automazioni.cpp e ricarica il firmware");
+  Preferences p;
+  if (p.begin("auto", true)) { pausa = p.getBool("pausa", false); p.end(); }
+  if (pausa) Serial.println("Automazioni in pausa (si riprendono dalla pagina)");
 }
 
 bool autoEnabled() { return enabled; }
+bool autoInPausa() { return pausa; }
+
+void autoPausa(bool on) {
+  if (on == pausa) return;
+  pausa = on;
+  Preferences p;
+  if (p.begin("auto", false)) { p.putBool("pausa", on); p.end(); }
+  if (!on) {
+    // si riparte da capo: appena()/cambiato() non scattano per quello che è cambiato durante la pausa
+    memset(seen, 0, sizeof(seen));
+    scriptResetEvents();
+  }
+  notify(false, on ? "Automazioni in pausa" : "Automazioni riprese");
+  storicoEvento(EV_AVVISO, -1, on ? "Automazioni messe in pausa" : "Automazioni riprese");
+  uiAutoChanged();
+}
 
 void autoPoll() {
   if (!enabled) {
@@ -370,7 +391,8 @@ void autoPoll() {
 
   if (millis() - lastRun < AUTO_PERIOD_MS) return;
   lastRun = millis();
-  serviceTimers();
+  serviceTimers();   // anche in pausa: un accendi_per() già partito si spegne all'ora prevista
+  if (pausa) return;
   automazioni();
   scriptTick();
 }

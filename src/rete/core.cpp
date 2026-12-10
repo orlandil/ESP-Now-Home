@@ -6,6 +6,7 @@
 #include <stdarg.h>
 #include "espnow_link.h"  // macStr()
 #include "uart_link.h"
+#include "reset_altra.h"
 #include "ota.h"
 #include "storico.h"
 #include "ha.h"
@@ -21,6 +22,8 @@ bool coreVerbose = false;
 
 static Preferences prefs;
 static UartLink radio;
+static ResetAltra resetRadio;   // riavvia la radio se tace (reset_altra.h, pin RETE_RESET_RADIO_PIN)
+static uint32_t provaRadioAt = 0, provaReteAt = 0;   // prove dei fili in corso (coreProvaReset)
 static uint16_t lastTag = 0;
 static uint32_t pairUntil = 0;   // millis di chiusura finestra, 0 = chiusa
 static char radioMacTxt[18] = "";
@@ -859,6 +862,24 @@ static void checkRadioMacTimeout() {
 
 static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
   switch (type) {
+    case U_RETE_RIAVVIATA: {   // la radio ci ha riavviato dal pin RST perché tacevamo
+      if (len != sizeof(URiavviata)) return;
+      URiavviata r;
+      memcpy(&r, data, sizeof(r));
+      char t[120];
+      if (!r.minuti) {   // prova del filo (U_PROVA_RESET)
+        strlcpy(t, "Prova: la radio ha riavviato l'ESP rete (filo GPIO33 → RST): funziona", sizeof(t));
+        notify(false, "%s", t);
+        storicoEvento(EV_AVVISO, -1, t);
+        break;
+      }
+      snprintf(t, sizeof(t), "ESP rete riavviata dalla radio: non rispondeva da %u minuti", r.minuti);
+      if (r.volte > 1) snprintf(t + strlen(t), sizeof(t) - strlen(t), " (%u tentativi)", r.volte);
+      notify(true, "%s", t);
+      storicoEvento(EV_ERRORE, -1, t);
+      break;
+    }
+
     case U_RADIO_SEQ: {
       if (len != 4) return;
       uint32_t s;
@@ -873,6 +894,12 @@ static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
       memcpy(&r, data, sizeof(r));
       if (!checkRadioMac(r.mac)) break;   // radio sostituita: prende il MAC della precedente e si riavvia
       Serial.printf("Radio pronta (MAC %s, fw %u): invio il registro\n", macStr(r.mac), r.fw);
+      if (provaRadioAt) {   // ripartita dopo l'impulso di prova
+        provaRadioAt = 0;
+        const char* t = "Prova: l'ESP rete ha riavviato la radio (filo GPIO14 → EN): funziona";
+        notify(false, "%s", t);
+        storicoEvento(EV_AVVISO, -1, t);
+      }
       if (strcmp(radioMacTxt, macStr(r.mac))) {
         strlcpy(radioMacTxt, macStr(r.mac), sizeof(radioMacTxt));
         uiWifiChanged();
@@ -1155,9 +1182,23 @@ void coreBegin() {
   loadNodes();
   radioMacKnown = prefs.getBytesLength("radiomac") == 6 && prefs.getBytes("radiomac", radioMacSaved, 6) == 6;
   radioSeqMax = prefs.getUInt("radioseq", 0);
+  resetRadio.begin(RETE_RESET_RADIO_PIN);
   radio.begin(Serial1, RETE_UART_RX_PIN, RETE_UART_TX_PIN, onUart, 250);  // due radioSync() di 60 nodi (in PSRAM)
   radioSync();  // se la radio è già accesa; altrimenti lo rifà al suo U_READY
   radio.send(U_WHO);  // la radio si presenta (MAC) anche se era già accesa
+}
+
+// Prova dei fili del riavvio reciproco: radio = l'ESP rete riavvia la radio, altrimenti la radio riavvia l'ESP rete
+bool coreProvaReset(bool radioDaRiavviare) {
+  if (provaRadioAt || provaReteAt || otaBusy()) return false;
+  if (radioDaRiavviare) {
+    provaRadioAt = millis() | 1;
+    resetRadio.forza();
+  } else {
+    provaReteAt = millis() | 1;
+    radio.send(U_PROVA_RESET);
+  }
+  return true;
 }
 
 void corePoll() {
@@ -1167,6 +1208,31 @@ void corePoll() {
   if (millis() - radio.lastAckMs() > 20000 && millis() - lastPing > 20000) {
     lastPing = millis();
     radio.send(U_PING);
+  }
+  if (resetRadio.poll(radio.lastRxMs(), otaBusy())) {
+    char t[100];
+    snprintf(t, sizeof(t), "La radio non risponde da %u minuti: la riavvio", resetRadio.minuti());
+    notify(true, "%s", t);
+    storicoEvento(EV_ERRORE, -1, t);
+  }
+  if (provaRadioAt && millis() - provaRadioAt > 15000) {
+    provaRadioAt = 0;
+    const char* t = "Prova: la radio non si è riavviata: controlla il filo GPIO14 dell'ESP rete → EN della radio";
+    notify(true, "%s", t);
+    storicoEvento(EV_ERRORE, -1, t);
+  }
+  if (provaReteAt && millis() - provaReteAt > 15000) {   // se fosse ripartita, questa variabile sarebbe 0
+    provaReteAt = 0;
+    const char* t = "Prova: la radio non ha riavviato l'ESP rete: controlla il filo GPIO33 della radio → RST dell'ESP rete";
+    notify(true, "%s", t);
+    storicoEvento(EV_ERRORE, -1, t);
+  }
+  uint16_t minRadio;
+  if (uint8_t n = resetRadio.tornata(&minRadio)) {
+    char t[100];
+    snprintf(t, sizeof(t), "Radio di nuovo raggiungibile (riavvii: %u)", n);
+    notify(false, "%s", t);
+    radio.send(U_WHO);   // se il suo U_READY di avvio si è perso: si ripresenta e riceve il registro
   }
   checkTimers();
   checkRadioMacTimeout();
