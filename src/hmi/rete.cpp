@@ -243,6 +243,9 @@ static void leggiNodo(JsonObjectConst o, Nodo& n) {
   n.umid = o["hum"] | NAN;
   n.misure.clear();
   for (JsonPairConst kv : o["meas"].as<JsonObjectConst>()) n.misure.push_back({kv.key().c_str(), kv.value().as<float>()});
+  n.tipiMisure.clear();
+  for (JsonVariantConst k : o["kinds"].as<JsonArrayConst>()) n.tipiMisure.push_back(k.as<const char*>() ? k.as<const char*>() : "");
+  if (n.tipo == NODE_TEMP_HUM) { n.tipiMisure.push_back("temp"); n.tipiMisure.push_back("hum"); }  // vecchio nodo T/U
   n.pos = o["pos"] | -1;
   n.muove = o["moving"] | 0;
   JsonObjectConst t = o["thermo"];

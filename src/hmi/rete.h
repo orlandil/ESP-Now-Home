@@ -8,6 +8,7 @@
 #include <Arduino.h>
 #include <string>
 #include <vector>
+#include <cmath>
 
 #include <ArduinoJson.h>
 #include "protocol.h"   // tipi dei dispositivi (NODE_RELAY...)
@@ -23,6 +24,15 @@ struct Nodo {
   uint8_t mask = 0;                // relè accesi (bit per canale)
   float temp = NAN, umid = NAN;
   std::vector<Misura> misure;
+  std::vector<std::string> tipiMisure;   // cosa sa misurare ("temp", "hum"...), anche senza valori (vedi sa())
+  // Il nodo misura k? Vale anche subito dopo un riavvio dell'ESP rete, quando dei sensori si sanno solo i tipi
+  // ("kinds") finché non arriva la loro prima misura (fino a 5 minuti).
+  bool sa(const std::string& k) const {
+    if (k == "temp" && !std::isnan(temp)) return true;
+    for (auto& m : misure) if (m.chiave == k) return true;
+    for (auto& t : tipiMisure) if (t == k) return true;
+    return false;
+  }
   int pos = -1;                    // motore: 0-100 %, -1 = non nota
   uint8_t muove = 0;               // motore: 0 fermo, 1 apre, 2 chiude
   bool haTermo = false, termoAcceso = false, termoRaffresca = false;

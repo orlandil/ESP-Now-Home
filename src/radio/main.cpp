@@ -478,7 +478,6 @@ static void enqueue(uint16_t id, uint16_t tag, uint8_t type, const uint8_t* data
 }
 
 static ResetAltra resetRete;
-static uint32_t provaReset = 0;   // U_PROVA_RESET ricevuto: impulso 200 ms dopo (l'ACK deve partire prima)
 
 static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
   switch (type) {
@@ -565,10 +564,6 @@ static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
       rete.send(U_RADIO_OTA_RES, &r, sizeof(r));
       break;
     }
-
-    case U_PROVA_RESET:   // prova del filo radio → RST dell'ESP rete: l'impulso parte dal loop (dopo l'ACK)
-      provaReset = millis() | 1;
-      break;
 
     case U_WHO: {
       URadioReady w;
@@ -696,11 +691,6 @@ void loop() {
   readSerial();
   otaRxPoll();
   saveSeqs();
-  if (provaReset && millis() - provaReset > 200) {
-    provaReset = 0;
-    Serial.println("Prova: riavvio l'ESP rete dal pin RST");
-    resetRete.forza();
-  }
   if (resetRete.poll(rete.lastRxMs(), otaRxBusy()))
     Serial.printf("L'ESP rete tace da %u minuti: la riavvio (pin %d)\n", resetRete.minuti(), RADIO_RESET_RETE_PIN);
   URiavviata ra;

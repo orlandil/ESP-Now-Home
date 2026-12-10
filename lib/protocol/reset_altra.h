@@ -52,19 +52,6 @@ class ResetAltra {
     return true;
   }
 
-  // Prova del filo: impulso subito, senza aspettare il silenzio (al ritorno tornata() dice 1 volta, 0 minuti)
-  void forza() {
-    if (pin_ < 0 || impulso_) return;
-    minuti_ = 0;
-    fatti_++;
-    totale_++;
-    digitalWrite(pin_, LOW);
-    pinMode(pin_, OUTPUT);
-    digitalWrite(pin_, LOW);
-    impulso_ = true;
-    tImp_ = rif_ = millis();
-  }
-
   // Dopo uno o più riavvii l'altra si è fatta risentire: quante volte e dopo quanti minuti di silenzio
   // (una sola volta; 0 = niente da dire).
   uint8_t tornata(uint16_t* minuti) {

@@ -532,6 +532,11 @@ HMI e console seriale restano in italiano.
   (luminosità, riposo), Generali (Casa, PIN), Rete (WiFi del pannello, collegamento all'ESP rete), Collegamenti (Alexa,
   MQTT), Sistema (ventola, ESP rete, microSD, questo pannello). Senza PIN si apre su Rete; dal WiFi si torna a Rete. Il
   carattere "→" non c'è nel Nunito ridotto (usciva un rettangolo): usare MDI_ARROW_RIGHT_THIN.
+- **Sensori scelti per capacità** (2026-12-10, bug trovato dall'utente: "T/H ESTERNO" non compariva tra i sensori del
+  pannello del laboratorio): dopo un riavvio dell'ESP rete un nodo sensori ha solo `kinds` (niente temp/meas) finché non
+  manda il primo STATE (ESP-01: fino a 5 min), e il pannello elencava solo chi aveva un valore. Ora `Nodo::sa(k)` =
+  valore, `meas` o `kinds` (vecchio NODE_TEMP_HUM: temp/hum); usato per Dentro casa / Fuori e per il sensore del
+  termostato nel dettaglio. Caricato su tutti e due i pannelli C++ lo stesso giorno.
 - Pagina sul PC (2026-12-08, chiesto dall'utente: schede schiacciate, molto spazio prima della colonna del calendario):
   da 1180 px `.grid` = auto-fill minmax(220px), da 1600 px minmax(240px) e main fino a 1840 px (regole dopo quella
   base di .grid, altrimenti vince quella).
@@ -954,10 +959,8 @@ tutti i mesi 2026-2027 dei 3 file.
   Tempi provati sul PC con un millis finto. Senza fili non cambia niente. Una scheda lasciata in modalità caricamento oltre 10 min viene
   riavviata dall'altra (manuale cap. 4). Dopo aver riavviato la radio l'ESP rete le manda U_WHO quando si risente (se il
   suo U_READY si è perso riceve comunque il registro).
-  **Prova dei fili**: WebSocket `prova_reset {chi: "radio"|"rete"}` (PIN): impulso subito (`ResetAltra::forza()`); per
-  "rete" l'ESP rete manda `U_PROVA_RESET` (0x1A) alla radio. Esito come evento avviso/errore ("Prova: ... funziona" /
-  "controlla il filo ..."), timeout 15 s. **Provato il 2026-12-10** sui fili saldati dall'utente (1 kΩ): radio
-  ripartita in 1 s, ESP rete in 2 s (avvio "accensione"), entrambe le prove OK. Lo scatto dopo 10 min di silenzio vero
+  **Fili provati il 2026-12-10** (saldati dall'utente, 1 kΩ) con un comando di prova temporaneo (poi tolto, scelta
+  dell'utente): radio ripartita in 1 s, ESP rete in 2 s (avvio "accensione"), entrambe OK. Lo scatto dopo 10 min di silenzio vero
   non è ancora capitato (logica provata sul PC).
 
 ### Storico su microSD (2026-11-29, scelta dell'utente: microSD invece della flash interna)

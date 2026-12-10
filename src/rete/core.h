@@ -191,8 +191,6 @@ void uiEvento(const char* data, const char* tipo, uint16_t id, const char* nome,
 void autoBegin();
 void autoPoll();
 bool autoEnabled();
-// Prova dei fili del riavvio reciproco (reset_altra.h): true = radio, false = ESP rete. Esito nello storico.
-bool coreProvaReset(bool radioDaRiavviare);
 bool autoInPausa();                      // messe in pausa dall'utente (tutte: C++ e pagina)
 void autoPausa(bool on);                 // salvata in NVS "auto"/"pausa"
 

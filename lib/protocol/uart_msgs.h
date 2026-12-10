@@ -46,7 +46,6 @@ enum UartMsg : uint8_t {
   U_PING      = 0x18,  // nessun payload e nessuna risposta: basta l'ACK del collegamento (la radio è viva)
   U_SET_MAC   = 0x19,  // USetMac: la radio salva il MAC e si riavvia usandolo (tutti zero = torna al suo).
                        // Serve quando si sostituisce la radio: i nodi sono legati al MAC della radio di prima.
-  U_PROVA_RESET = 0x1A,  // nessun payload: prova del filo, la radio riavvia subito l'ESP rete dal pin RST
 };
 
 // I tag con il bit alto acceso sono dell'aggiornamento OTA (ota.cpp dell'ESP rete), gli altri dei comandi

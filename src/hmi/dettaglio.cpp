@@ -502,8 +502,7 @@ static void impostazioni(const Nodo& n) {
     sorgenti.push_back({0, "temp"});
     for (auto& x : nodi()) {
       if (x.id == n.id) continue;
-      bool t = !isnan(x.temp), t2 = false;
-      for (auto& m : x.misure) { if (m.chiave == "temp") t = true; if (m.chiave == "temp2") t2 = true; }
+      bool t = x.sa("temp"), t2 = x.sa("temp2");   // anche senza valore (subito dopo un riavvio dell'ESP rete)
       if (t) { opz += "\n" + x.nome; sorgenti.push_back({x.id, "temp"}); }
       if (t2) { opz += "\n" + x.nome + " (sonda)"; sorgenti.push_back({x.id, "temp2"}); }
     }

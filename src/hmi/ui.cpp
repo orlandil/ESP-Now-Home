@@ -977,7 +977,7 @@ static void riempiImp() {
   String opz = "Nessuno";
   if (sensorePresente()) { idTemp.push_back(ID_PANNELLO); opz += "\nQuesto pannello"; }
   for (auto& n : nodi())
-    if (!isnan(n.temp) || std::any_of(n.misure.begin(), n.misure.end(), [](const Misura& m) { return m.chiave == "temp"; })) {
+    if (n.sa("temp")) {   // anche senza valore: dopo un riavvio dell'ESP rete arriva entro 5 minuti
       idTemp.push_back(n.id);
       opz += String("\n") + n.nome.c_str();
     }

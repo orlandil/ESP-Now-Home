@@ -533,6 +533,11 @@ console stay in Italian.
   screen), Generali (Casa, PIN), Rete (panel WiFi, connection to the ESP rete), Collegamenti (Alexa, MQTT), Sistema (fan,
   ESP rete, microSD, this panel). No PIN → opens on Rete; back from the WiFi screen → Rete. The "→" glyph is not in the
   Nunito subset (it showed as a box): use MDI_ARROW_RIGHT_THIN.
+- **Sensors chosen by capability** (2026-12-10, bug found by the user: "T/H ESTERNO" was missing from the lab
+  panel's sensors): after an ESP rete restart a sensors node has only `kinds` (no temp/meas) until its first STATE
+  (ESP-01: up to 5 min), and the panel listed only nodes with a value. Now `Nodo::sa(k)` = value, `meas` or `kinds`
+  (old NODE_TEMP_HUM: temp/hum); used for Dentro casa / Fuori and for the thermostat sensor in the detail page.
+  Uploaded to both C++ panels the same day.
 - Page on a PC (2026-12-08, requested by the user: cards squeezed, a lot of space before the calendar column): from
   1180 px `.grid` = auto-fill minmax(220px), from 1600 px minmax(240px) and main up to 1840 px (rules placed after the
   base .grid rule, otherwise it wins).
@@ -942,10 +947,8 @@ every month of 2026-2027 of the 3 files.
   Texts in SRV. Timing tested on the PC with a fake millis. Without the wires nothing changes. A board left in upload mode for more
   than 10 min is restarted by the other (manual ch. 4). After restarting the radio the ESP rete sends it U_WHO once it
   is heard again (if its U_READY got lost it still receives the registry).
-  **Wire test**: WebSocket `prova_reset {chi: "radio"|"rete"}` (PIN): pulse at once (`ResetAltra::forza()`); for
-  "rete" the ESP rete sends `U_PROVA_RESET` (0x1A) to the radio. Result as an avviso/errore event ("Prova: ...
-  funziona" / "controlla il filo ..."), 15 s timeout. **Tested on 2026-12-10** on the wires soldered by the user
-  (1 kΩ): radio back in 1 s, ESP rete in 2 s (avvio "accensione"), both tests OK. The trigger after 10 min of real
+  **Wires tested on 2026-12-10** (soldered by the user, 1 kΩ) with a temporary test command (then removed, the
+  user's choice): radio back in 1 s, ESP rete in 2 s (avvio "accensione"), both OK. The trigger after 10 min of real
   silence has not happened yet (logic tested on the PC).
 
 ### History on microSD (2026-11-29, the user's choice: microSD rather than the internal flash)
