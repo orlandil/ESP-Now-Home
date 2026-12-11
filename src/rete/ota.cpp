@@ -122,6 +122,8 @@ static const char* roleName(const char* role) {
   return "sconosciuto";
 }
 
+// Controlla la carta d'identità del firmware (ENH_FW_ID) contro la destinazione: ruolo (rete, radio, nodo, nodo8266),
+// tipo di nodo e alimentazione (batteria o USB). false con il motivo in err, in italiano per la pagina.
 bool otaCheckId(const FwIdScanner& s, OtaTarget t, int nodeIdx, char* err, size_t errLen) {
   if (!s.found()) {
     snprintf(err, errLen, "Il file non è un firmware di ESP-NOW Home aggiornabile via rete "
@@ -359,6 +361,8 @@ static void onAck(bool delivered, uint8_t result) {
   }
 }
 
+// Avvia l'aggiornamento di radio o nodo con l'immagine già in PSRAM: azzera lo stato, calcola l'MD5 e manda BEGIN.
+// Un nodo a batteria riceve il BEGIN solo al suo prossimo risveglio (fase PH_WAIT).
 void otaStart(OtaTarget t, int nodeIdx, uint8_t* img, size_t size) {
   if (t == OTA_NODE && (nodeIdx < 0 || !nodes[nodeIdx].id)) {
     free(img);

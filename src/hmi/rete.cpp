@@ -28,7 +28,7 @@ uint32_t verNodi, verMeteo, verCal, verStato, verMsg, verSuono, verRisposto;
 uint32_t verSistema = 0, alexaLinkFine = 0;
 static JsonDocument sis;             // ultimi dati di sistema dell'ESP rete (vedi sistema())
 static std::string pinNuovo;         // PIN appena chiesto all'ESP rete, in attesa della sua risposta
-static const char* const SISTEMA[] = {"wifi", "casa", "fan", "mqtt", "sd", "alexa"};
+static const char* const SISTEMA[] = {"wifi", "casa", "fan", "alim", "mqtt", "sd", "alexa"};
 
 static void prendiSistema(JsonDocument& d) {
   bool cambiato = false;
@@ -528,7 +528,7 @@ static void messaggio(const std::string& testo) {
     leggiMeteo(d["meteo"]);
   } else if (!strcmp(evt, "calendario")) {
     leggiCalendario(d["calendario"]);
-  } else if (!strcmp(evt, "info") || !strcmp(evt, "wifi") || !strcmp(evt, "casa") || !strcmp(evt, "fan") || !strcmp(evt, "sd")) {
+  } else if (!strcmp(evt, "info") || !strcmp(evt, "wifi") || !strcmp(evt, "casa") || !strcmp(evt, "fan") || !strcmp(evt, "alim") || !strcmp(evt, "sd")) {
     prendiSistema(d);
   } else if (!strcmp(evt, "msg")) {
     if (d["error"] | false) pinNuovo.clear();   // "PIN attuale errato", "Il nuovo PIN deve avere..."
@@ -591,6 +591,9 @@ static void leggiFrame() {
   }
 }
 
+// Collegamento all'ESP rete senza mai bloccare lo schermo, a stati: ricerca mDNS asincrona → connect non
+// bloccante → richiesta di upgrade WebSocket → accesso con il PIN → lettura dei frame (max 32 KB per giro),
+// ping periodico e chiusura se l'ESP rete tace per RX_TIMEOUT_MS.
 static void wsPoll() {
   uint32_t ora = millis();
   if (WiFi.status() != WL_CONNECTED) { if (ws != WS_IDLE) chiudi("WiFi non collegato"); return; }

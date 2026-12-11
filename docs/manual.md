@@ -180,6 +180,48 @@ It is set from **Impostazioni → Sistema → Ventola** (Settings → System →
 and adjust the thresholds. Try **Sempre accesa** (always on): if the fan stops instead, the module works the other
 way round (change `FAN_ACTIVE_HIGH` in `src/rete/ventola.h`).
 
+### Power cut warning (optional)
+
+The UPS in the box keeps the ESP rete and the radio on when the power goes off, but without wires the ESP rete does
+not notice. With **two dividers** (four 100 kΩ resistors) it warns when the power goes off and when it comes back,
+and measures the UPS battery:
+
+```
+  5 V going into the UPS  ──[ 100 kΩ ]──┬── GPIO4  ESP rete
+  (the power supply)                    └─[ 100 kΩ ]── GND
+
+  + of the 18650 cells (B+) [ 100 kΩ ]──┬── GPIO5  ESP rete      (optional: battery)
+                                        └─[ 100 kΩ ]── GND
+```
+- Take the 5 V **before** the UPS (from its USB-C input), not from its output: the output stays at 5 V during a
+  power cut.
+- A 100 nF capacitor between each GPIO and GND makes the reading steadier (not required).
+
+It is turned on from **Impostazioni → Sistema → Alimentazione** (Settings → System → Power supply): **off by default**,
+because without the wires it would read 0 V and think the power is off. There you see the input voltage, the
+battery voltage (with a rough percentage) and how many power cuts there were.
+
+When the power is off for more than 3 s you get "Manca la corrente (dalle 14:02)" (power cut since 14:02), when it
+comes back "Corrente tornata alle 14:35 (mancava da 33 minuti)" (power back at 14:35, off for 33 minutes); with the
+battery below 3.4 V during a power cut, "Batteria dell'UPS quasi scarica" (UPS battery almost flat). They go to
+the history events and to **Telegram** ("Avvisi", warnings, notification). If the router is off too during the power
+cut, the Telegram messages leave as soon as the network is back (up to one hour later).
+
+**Saving energy during a power cut** (automatic with the check turned on):
+- **WiFi**: if the router is gone, the ESP rete switches its WiFi off and retries every 5 minutes for 30 s; **no
+  configuration network** (it would transmit for nothing). When the power is back it retries the router at once and
+  waits 3 minutes before turning on the configuration network, the time the router needs to start.
+- **Fan**: stopped, even when set to **Sempre accesa** (always on); it starts only above **70 °C** (off below 62 °C).
+- **Flat battery** (it needs the battery divider and, to switch the radio off, the GPIO14 → EN wire of the mutual
+  restart): with "Con la batteria scarica spegni la scatola finché torna la corrente" (switch the box off with a flat
+  battery until the power is back; on by default) and the battery below the threshold (**3.3 V** by default, 3.2 to
+  3.5 V) for 30 s you get "Batteria dell'UPS a 3,28 V: la centralina si spegne finché torna la corrente"; then the
+  radio is held off and the ESP rete sleeps. Every minute it wakes up for a moment to look at the UPS input: when the
+  power is back it starts again by itself, releases the radio and writes "Corrente tornata: centralina riaccesa dopo
+  N minuti". The consumption drops from ~1.5 W to a few tens of mA: the autonomy goes from hours to days.
+- The real protection of the cells (below ~2.8 V they get damaged) is still the UPS board's or protected cells: the
+  software stretches the autonomy but does not reach zero consumption.
+
 ### Status LED
 
 The colour LED of the ESP rete (on the board, visible through the enclosure lid) shows how the system is doing:
@@ -1145,6 +1187,7 @@ The system works only inside the home: there is no cloud and no account, and not
 |---|---|---|
 | **ESP rete** (ESP32-S3) | GPIO17 → / GPIO18 ← | UART to the radio (TX / RX) |
 | | GPIO21 | fan (HW-517 module) |
+| | GPIO4 / GPIO5 | power cut warning: 5 V going into the UPS / battery, with a 100 kΩ + 100 kΩ divider (optional) |
 | | GPIO48 | status LED (RGB) |
 | | GPIO2 | board LED (off) |
 | | GPIO10 / 11 / 12 / 13 | microSD: CS / MOSI / CLK / MISO (optional) |

@@ -203,6 +203,8 @@ static int regAttuale(sensor_t* s, int i) {
   return 0;
 }
 
+// Applica la regolazione i (enum Reg) con il valore v chiamando la funzione del driver del sensore. -1 se il
+// sensore non ha quella regolazione (puntatore nullo nel driver).
 static int regImposta(sensor_t* s, int i, int v) {
   int (*f)(sensor_t*, int) = nullptr;
   switch (i) {
@@ -310,6 +312,8 @@ static bool camInit(framesize_t fs) {
   return true;
 }
 
+// Prepara la configurazione della camera (pin della scheda scelta in camera.h, JPEG, XCLK 20 MHz) e la avvia alla
+// risoluzione salvata (SVGA se non valida). camMutex protegge ogni uso della camera da più task.
 bool camBegin() {
   camMutex = xSemaphoreCreateMutex();
   camCfg = {};
@@ -834,6 +838,8 @@ static bool canPasso() {
   return true;
 }
 
+// Task dell'archivio, un giro ogni 100 ms: controllo della camera, movimento, montaggio della microSD (riprovato),
+// log su SD, cancellazioni in corso; poi pulizia periodica dei giorni vecchi e una foto per ogni intervallo.
 static void archivioTask(void*) {
   time_t lastSlot = 0;
   uint32_t lastPulizia = 0;

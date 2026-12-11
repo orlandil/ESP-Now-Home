@@ -784,6 +784,8 @@ void calPoll() {
   uiCalendario();
 }
 
+// JSON dei calendari per pagina e pannelli: mese, colori, eventi già pronti e, per ogni fonte, nome, colore,
+// link (o file caricato) ed esito dell'ultima lettura.
 void calJson(JsonObject o) {
   xSemaphoreTake(mtx, portMAX_DELAY);
   o["mese"] = outMese;

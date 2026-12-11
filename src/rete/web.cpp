@@ -17,14 +17,14 @@
 // (da = nome del pannello se è un dispositivo WiFi, altrimenti quello mandato dalla pagina; "" = sconosciuto): chiudono
 // la finestra del citofono. Solo la prima risposta entro 3 minuti dallo squillo conta.
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
-// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), telegram {"on","token","notif"} / telegram_link / telegram_link_stop / telegram_forget {"chat"} / telegram_test (telegram.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), ha {"on","host","port","token"} / ha_elenco / ha_aggiungi {"entity","name","room","to"} / ha_togli {"entity"} (ha.h), ordine {"disp","stanze"} (ordine.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}, mqtt_dev {"id","visible"}, route {"id","via"}, repeater {"id","on"} (rete a maglia),
+// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), alim {"on","batt","sonno","soglia"} (alimentazione.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), telegram {"on","token","notif"} / telegram_link / telegram_link_stop / telegram_forget {"chat"} / telegram_test (telegram.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), ha {"on","host","port","token"} / ha_elenco / ha_aggiungi {"entity","name","room","to"} / ha_togli {"entity"} (ha.h), ordine {"disp","stanze"} (ordine.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}, mqtt_dev {"id","visible"}, route {"id","via"}, repeater {"id","on"} (rete a maglia),
 // sd_ripristina (dispositivi dalla copia sulla microSD, poi riavvio), storico_cancella {"periodo":"ora|oggi|settimana|tutto"}
 // (eventi dello storico sulla microSD; l'esito arriva con l'evento "sd" → cancella)
 // (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Previsioni del tempo: {"evt":"meteo","meteo":{...}}
 // (anche nella fotografia iniziale, vedi meteoJson() in meteo.h). Calendari: {"evt":"calendario","calendario":{...}} (anche
 // nella fotografia iniziale, vedi calJson() in calendario.h); comandi {"cmd":"calendario","id","nome","colore","url"}
 // (uno per volta), {"cmd":"calendario_del","id"} e {"cmd":"calendario_aggiorna"}; il file .ics di un calendario si carica con POST /calendario/file?id=<id>. Aggiornamenti: {"evt":"ota","ota":{...}} (vedi otaStatusJson()).
-// {"cmd":"info"} -> {"evt":"info","wifi":..,"casa":..,"fan":..,"mqtt":..,"sd":..} solo a chi lo chiede: la pagina lo manda
+// {"cmd":"info"} -> {"evt":"info","wifi":..,"casa":..,"fan":..,"alim":..,"mqtt":..,"sd":..} solo a chi lo chiede: la pagina lo manda
 // ogni 5 s con le impostazioni aperte ("info":true nello snapshot = comando disponibile).
 // {"cmd":"auth","pin":"...","session":false}: accesso senza creare un token (HMI, che ha il PIN nella sua configurazione).
 //
@@ -92,6 +92,7 @@
 #include "auto_script.h"
 #include "alexa.h"
 #include "ventola.h"
+#include "alimentazione.h"
 #include "storico.h"
 #include "mqtt.h"
 #include "telegram.h"
@@ -114,6 +115,12 @@
 #define STA_FALLBACK_MS  30000    // senza WiFi per 30 s -> rete di configurazione
 #define AP_RETRY_MS      120000   // con la rete di configurazione accesa, riprova il WiFi di casa
 #define AP_LINGER_MS     120000   // dopo il collegamento la rete di configurazione resta 2 min
+// Blackout (alimentazione.h): senza router il WiFi si spegne e si riprova ogni 5 min per 30 s, niente rete di
+// configurazione (trasmetterebbe a vuoto consumando la batteria dell'UPS). Tornata la corrente: subito il WiFi di
+// casa, e la rete di configurazione non prima di 3 min (il router impiega un po' a ripartire).
+#define BLACKOUT_RIPROVA_MS  300000
+#define BLACKOUT_PROVA_MS    30000
+#define DOPO_BLACKOUT_AP_MS  180000
 #define LOGIN_MAX_FAIL   5
 #define LOGIN_LOCK_MS    60000
 #define MAX_WIFI_DEVS    8        // telecamere e relè degli HMI collegati insieme
@@ -133,6 +140,8 @@ static uint32_t authed[MAX_WS_CLIENTS];   // id dei client autenticati (0 = libe
 
 static bool apOn = false, staConnected = false;
 static uint32_t staLostAt = 0, apRetryAt = 0, apStopAt = 0, restartAt = 0;
+static bool wifiRisparmio = false;                    // blackout: WiFi spento tra un tentativo e l'altro
+static uint32_t risparmioProva = 0, risparmioFine = 0, apNonPrima = 0;
 static bool scanPending = false;
 static uint32_t scanClient = 0;
 static uint8_t loginFails = 0;
@@ -395,6 +404,8 @@ static void wifiJson(JsonObject o) {
   memoriaJson(o);
 }
 
+// Snapshot completo per un client appena autenticato: dispositivi e lo stato di ogni modulo. Da lì in poi riceve
+// solo le variazioni (eventi).
 static void sendSnapshot(uint32_t client) {
   JsonDocument d;
   d["evt"] = "snapshot";
@@ -410,6 +421,7 @@ static void sendSnapshot(uint32_t client) {
   scriptStatusJson(d["script"].to<JsonObject>());
   alexaStatusJson(d["alexa"].to<JsonObject>());
   fanJson(d["fan"].to<JsonObject>());
+  alimJson(d["alim"].to<JsonObject>());
   mqttJson(d["mqtt"].to<JsonObject>());
   telegramJson(d["telegram"].to<JsonObject>());
   camextJson(d["extcams"].to<JsonArray>());
@@ -438,6 +450,7 @@ static void sendInfo(uint32_t client) {
   casaJson(casa);
   casa["auto"] = autoEnabled();
   fanJson(d["fan"].to<JsonObject>());
+  alimJson(d["alim"].to<JsonObject>());
   mqttJson(d["mqtt"].to<JsonObject>());
   storicoJson(d["sd"].to<JsonObject>());
   sendTo(client, d);
@@ -466,6 +479,14 @@ void uiFan() {
   JsonDocument d;
   d["evt"] = "fan";
   fanJson(d["fan"].to<JsonObject>());
+  broadcast(d);
+}
+
+void uiAlim() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "alim";
+  alimJson(d["alim"].to<JsonObject>());
   broadcast(d);
 }
 
@@ -675,9 +696,53 @@ static void serviceWifi() {
     broadcastWifi();
   }
 
+  // ---- blackout: risparmio del WiFi ----
+  bool blackout = alimCorrente() == 0;
+  if (blackout && !conn && ssid.length()) {
+    if (apOn && WiFi.softAPgetStationNum() == 0) stopAp();
+    if (!apOn) {
+      if (!wifiRisparmio) {
+        wifiRisparmio = true;
+        WiFi.setAutoReconnect(false);
+        WiFi.disconnect(true);
+        WiFi.mode(WIFI_OFF);
+        risparmioProva = millis() + BLACKOUT_RIPROVA_MS;
+        risparmioFine = 0;
+        Serial.println("Blackout senza WiFi: WiFi spento, lo riprovo ogni 5 minuti");
+      } else if (!risparmioFine && passed(risparmioProva)) {
+        Serial.printf("Blackout: riprovo il WiFi \"%s\"...\n", ssid.c_str());
+        WiFi.mode(WIFI_STA);
+        WiFi.setSleep(false);
+        WiFi.begin(ssid.c_str(), pass.c_str());
+        risparmioFine = millis() + BLACKOUT_PROVA_MS;
+      } else if (risparmioFine && passed(risparmioFine)) {
+        WiFi.disconnect(true);
+        WiFi.mode(WIFI_OFF);
+        risparmioFine = 0;
+        risparmioProva = millis() + BLACKOUT_RIPROVA_MS;
+      }
+    }
+    if (apOn) dns.processNextRequest();
+    if (restartAt && passed(restartAt)) riavvia();
+    return;
+  }
+  if (wifiRisparmio) {   // collegato durante un tentativo, oppure la corrente è tornata
+    wifiRisparmio = false;
+    risparmioFine = 0;
+    if (!conn) {
+      Serial.println("Corrente tornata: riaccendo il WiFi");
+      WiFi.mode(WIFI_STA);
+      WiFi.setSleep(false);
+      WiFi.setAutoReconnect(true);
+      WiFi.begin(ssid.c_str(), pass.c_str());
+      staLostAt = millis();
+      apNonPrima = millis() + DOPO_BLACKOUT_AP_MS;
+    }
+  }
+
   if (!ssid.length()) {
     if (!apOn) startAp();
-  } else if (!conn && !apOn && millis() - staLostAt > STA_FALLBACK_MS) {
+  } else if (!conn && !apOn && millis() - staLostAt > STA_FALLBACK_MS && (!apNonPrima || passed(apNonPrima))) {
     startAp();
   } else if (!conn && apOn && passed(apRetryAt)) {
     apRetryAt = millis() + AP_RETRY_MS;
@@ -1132,6 +1197,10 @@ static void handleCmd(uint32_t client, const char* text) {
   } else if (!strcmp(cmd, "fan")) {
     if (fanSet(d["mode"] | "auto", d["onC"] | NAN, d["offC"] | NAN)) msgTo(client, false, "Ventola: impostazioni salvate");
     else msgTo(client, true, "Soglie non valide: spegni almeno 3 °C sotto accendi, tra 30 e 85 °C");
+  } else if (!strcmp(cmd, "alim")) {         // {"on","batt"}: controllo della corrente (alimentazione.h)
+    if (alimSet(d["on"] | false, d["batt"] | false, d["sonno"] | true, d["soglia"] | NAN))
+      msgTo(client, false, "Alimentazione: impostazioni salvate");
+    else msgTo(client, true, "Soglia della batteria non valida: tra 3,0 e 3,6 V");
   } else if (!strcmp(cmd, "mqtt")) {
     const char* err = "";
     if (mqttSet(d["on"] | false, d["host"] | "", d["port"] | 1883, d["user"] | "",
@@ -1546,6 +1615,8 @@ static void onOtaStatus(AsyncWebServerRequest* req) {
   req->send(200, "application/json", s);
 }
 
+// GET /ota/devices: dispositivi aggiornabili per la pagina e per tools/ota.py (tipo, alimentazione, stato; per le
+// telecamere anche IP e chiave, così ota.py le aggiorna direttamente).
 static void onOtaDevices(AsyncWebServerRequest* req) {
   if (!httpAuth(req)) { req->send(401, "application/json", "{\"ok\":false,\"msg\":\"PIN o accesso non valido\"}"); return; }
   JsonDocument d;

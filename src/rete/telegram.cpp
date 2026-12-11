@@ -16,11 +16,12 @@
 #define TG_FOTO_MAX     (400 * 1024)        // foto della telecamera
 #define TG_TESTO_MAX    3500                // Telegram ne accetta 4096
 #define TG_CODA         16
+#define TG_RIPROVA_MS   (60UL * 60 * 1000)  // un messaggio non partito per la rete si riprova fino a 1 ora
 
 struct Chat { int64_t id; char nome[24]; };
 
 // un messaggio da mandare: chat 0 = a tutte le chat collegate; foto = indirizzo della telecamera ("" = solo testo)
-struct Uscita { int64_t chat; char testo[TG_TESTO_MAX]; char foto[96]; };
+struct Uscita { int64_t chat; uint32_t nato; char testo[TG_TESTO_MAX]; char foto[96]; };
 // un messaggio ricevuto, per loop()
 struct Entrata { int64_t chat; bool collega; char nome[24]; char testo[200]; };
 
@@ -41,6 +42,7 @@ static volatile uint32_t gen = 1;   // cambia quando cambiano token o accensione
 static char botNome[40] = "";
 static char errore[80] = "";
 static char perche[56] = "";   // dettaglio dell'ultima richiesta non riuscita (tlsErrore)
+static bool erroreRete = false;   // l'ultima richiesta non è arrivata a Telegram (rete o internet assenti)
 static uint32_t inviati = 0, ricevuti = 0, persi = 0;
 
 static void setErrore(const char* e) {
@@ -57,6 +59,7 @@ static bool accoda(int64_t chat, const char* testo, const char* foto = "") {
   Uscita* u = (Uscita*)ps_malloc(sizeof(Uscita));
   if (!u) { persi++; return false; }
   u->chat = chat;
+  u->nato = millis();
   strlcpy(u->testo, testo, sizeof(u->testo));
   strlcpy(u->foto, foto ? foto : "", sizeof(u->foto));
   if (xQueueSend(qOut, &u, 0) != pdTRUE) { free(u); persi++; return false; }
@@ -133,6 +136,7 @@ static int api(const char* metodo, const char* query, const char* body, size_t l
     esp_http_client_set_post_field(conn, nullptr, 0);
   }
   esp_err_t err = esp_http_client_perform(conn);
+  erroreRete = err != ESP_OK;
   if (err != ESP_OK) {
     tlsErrore(conn, err, perche, sizeof(perche));
     chiudiConn();    // al prossimo giro una connessione nuova
@@ -197,7 +201,9 @@ static bool inviaFoto(int64_t chat, const uint8_t* jpg, size_t jlen, const char*
   return c == 200;
 }
 
-static void invia(Uscita* u) {
+// true = non è partito per nessuna chat a causa della rete (per esempio il router spento durante un blackout):
+// il messaggio torna in coda e si riprova, fino a TG_RIPROVA_MS dalla sua nascita
+static bool invia(Uscita* u) {
   int64_t dest[TG_MAX_CHAT];
   int n = 0;
   if (u->chat) dest[n++] = u->chat;
@@ -206,20 +212,25 @@ static void invia(Uscita* u) {
     for (int k = 0; k < nChat; k++) dest[n++] = chats[k].id;
     xSemaphoreGive(mtx);
   }
-  if (!n) return;
+  if (!n) return false;
   uint8_t* jpg = nullptr;
   size_t jlen = 0;
   if (u->foto[0]) jpg = scaricaFoto(u->foto, jlen);
+  int riusciti = 0, perRete = 0;
   for (int k = 0; k < n; k++) {
     bool ok = jpg ? inviaFoto(dest[k], jpg, jlen, u->testo) : false;
     if (!ok && u->foto[0] && !jpg) {   // telecamera muta: almeno il testo
       String t = String(u->testo) + "\n(foto non disponibile)";
       ok = inviaTesto(dest[k], t.c_str());
     } else if (!ok && !jpg) ok = inviaTesto(dest[k], u->testo);
-    if (ok) inviati++; else persi++;
+    if (ok) riusciti++; else if (erroreRete) perRete++;
   }
   free(jpg);
   cambiato = true;
+  if (!riusciti && perRete == n && millis() - u->nato < TG_RIPROVA_MS) return true;
+  inviati += riusciti;
+  persi += n - riusciti;
+  return false;
 }
 
 // ---- ricezione ----
@@ -313,7 +324,17 @@ static void tgTask(void*) {
       continue;
     }
     Uscita* u;
-    while (xQueueReceive(qOut, &u, 0) == pdTRUE) { invia(u); free(u); }
+    while (xQueueReceive(qOut, &u, 0) == pdTRUE) {
+      if (invia(u)) {   // rete assente: torna in testa alla coda; getMe dirà quando Telegram è di nuovo raggiungibile
+        if (xQueueSendToFront(qOut, &u, 0) != pdTRUE) { free(u); persi++; }
+        pronto = false;
+        riprova = millis();
+        if (!riprova) riprova = 1;
+        break;
+      }
+      free(u);
+    }
+    if (!pronto) continue;
     ricevi();
   }
 }
@@ -347,6 +368,8 @@ static bool telecamera(int i) { return nodes[i].type == NODE_CAMERA; }
 
 static String gradi(float v) { char b[16]; snprintf(b, sizeof(b), "%.1f°", v); return b; }
 
+// Stato di un dispositivo in poche parole, per /stato e per le risposte ai comandi (es. "automatico, 20.5° → 21.0°,
+// scalda").
 static String statoDi(int i) {
   const Node& n = nodes[i];
   const NodeRt& r = rt[i];
@@ -532,6 +555,8 @@ void telegramBegin() {
   xTaskCreatePinnedToCore(tgTask, "telegram", 10240, nullptr, 1, &task, 0);
 }
 
+// Dal loop: messaggi arrivati dal task "telegram". /start durante la finestra "Collega una chat" = chat
+// autorizzata; fuori dalla finestra = rifiuto; il resto sono comandi. Avvisa la pagina se qualcosa è cambiato.
 void telegramPoll() {
   Entrata* e;
   while (xQueueReceive(qIn, &e, 0) == pdTRUE) {

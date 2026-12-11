@@ -65,8 +65,13 @@ library in `lib/protocol`.
 start, pairing, automations, OTA). **It is updated together with the code** whenever pins, wiring, procedures or
 automation functions change.
 
+**Code guide** (2026-12-11, the user's choice): code comments stay in Italian; for GitHub there is `docs/code.md`
+(English, with a glossary of the Italian names) and `docs/code.it.md`: map of files and modules, how a command
+travels, the code's rules, how to add commands/nodes/integrations. **It is updated** when files or modules are
+added, removed or renamed. Every long function has a comment above it saying what it does (checked on 2026-12-11).
+
 **Documentation in two languages** (2026-11-28; since 2026-11-29, at the user's request, **English by default**): every
-document is `X.md` in English with the Italian twin `X.it.md` next to it (README, CLAUDE, docs/manual, logo/,
+document is `X.md` in English with the Italian twin `X.it.md` next to it (README, CLAUDE, docs/manual, docs/code, logo/,
 lib/picoc/, case/models/), with the switch to the other language at the top (🇬🇧 · 🇮🇹). **When one changes, the other
 is updated too.** Folders and files in case/ are English as well (`Main box/main_box.scad`, `C3 node/`, `Motor node/`,
 `S3 camera/`, `Common/`, `models/`, `photos/`, `_print.3mf` files go to git, `_bottom/_lid` stay local). Italian
@@ -489,9 +494,13 @@ console stay in Italian.
   dev_hb 60 s. Rest screen line (2026-12-10, requested by the user: outdoor humidity missing, icons unclear): `MDI_HOME_THERMOMETER` inside / `MDI_SUN_THERMOMETER` outside (added to hmi_font.py; regenerated with MDI 7.4.47 from jsdelivr and the Nunito of riferimenti/, fonttools in a venv), each with `MDI_WATER_PERCENT` humidity when present, 28 px so both fit in 480 px; the settings menus read "Dentro casa" / "Fuori". Rest screen: logo-scuro bottom right (tools/hmi_logo.py → logo_data.h, 200 px ARGB8888). **Emoji** (2026-12-10, requested by the user: the 🎂 of the birthdays was a box): `tools/hmi_emoji.py` → `src/hmi/emoji_data.h` = Noto Emoji black and white (OFL, src/hmi/OFL-NotoEmoji.txt, weight 500, all 1472 emoji, ~770 KB of flash), chain text → MDI icons → emoji → Montserrat; FE0E/FE0F, ZWJ and skin tones zero-width. Uploaded to both C++ panels the same day. **Symbols** (2026-12-10, the user saw "→" as a box in a history event: Nunito has no arrows at all): hmi_font.py takes a 4th argument, DejaVu Sans Bold (/usr/share/fonts/truetype/dejavu, license src/hmi/LICENSE-DejaVu.txt) → `FONT_SIMBOLI` (arrows, maths, technical, circled, geometric, misc symbols, dingbats, supplementary arrows not in Nunito: 1175 glyphs, 162 KB); FONT_TESTO now = what Nunito has of Latin + extensions, Greek, 0x2000-0x22FF (481 glyphs, 48 KB). Chain text → icons → emoji → **symbols** → Montserrat (emoji first: ☀ ✔ unchanged). Uploaded to both C++ panels the same day.
   **Doorbell audio** (`audio.*`, 2026-12-08): "Rispondi" (also without a microphone: listening only; the user's choice) → "Riaggancia" on the photo opened by the ring,
   listen + talk together (no walkie-talkie: esp-sr AEC like the doorbell, block from aec_get_chunksize, ECO_RITARDO_MS
-  91 to be measured on the panel). I2S 32-bit stereo 16 kHz, NS4168 BCLK 1 / LRCLK 2 / DOUT 40 (forum pins, to be
-  confirmed), INMP441 with `-DAUDIO_PIN_MIC=41` (not fitted: listening only); engine task on core 0 only during a
-  call; WebSocket binary frames like the page; call max 3 min. Built with and without microphone; not yet heard.
+  91 to be measured on the panel). I2S 32-bit stereo 16 kHz, NS4168 BCLK 1 / LRCLK 2 / DOUT 40 (**confirmed on
+  2026-12-11** on the user's panel with the speaker: the board had the three 0 Ω links on R25-R27, towards the relays, and the speaker
+  was silent; solder bridges on R21-R23 fixed it, R25-R27 left in place since the relay part is not fitted; the
+  third note of the test tone crackles a little at 30 %, to be checked), INMP441 with `-DAUDIO_PIN_MIC=41` (not
+  fitted: listening only); engine task on core 0 only during a call; WebSocket binary frames like the page; call max
+  3 min. Speaker test: `GET /api/suono?bclk&lrclk&dout&vol` with X-Pin (`audioProva()`, three notes and a beep,
+  ~2.5 s; pins limited to 1, 2, 40, 41, 42). Doorbell audio on the panel not yet heard.
   **The panel replaces the page** (2026-12-08, the user's request; only writing automations and configuring the
   integrations stay on the page). Phase 1 (`dettaglio.cpp`, `abbina.cpp`, `finestre.cpp`, helpers in `ui_int.h`):
   tap = command as before; **long press = full-page detail** for every device (sensors, contacts, PIRs: tap does
@@ -1005,6 +1014,26 @@ every month of 2026-2027 of the 3 files.
   (`FAN_ACTIVE_HIGH`, verified by the user on 2026-11-30: "Sempre accesa" and automatic 40/37 OK; the HW-517 works with a steady level, PWM only for speed). S3 internal temperature (`temperatureRead()`, moving average every 2 s).
   Automatic 55/47 °C (on for at least 1 min), always on, off; NVS "fan"; silent sensor → on. Page: Impostazioni → Sistema →
   Ventola. WebSocket `fan`. Board in open air: ~44 °C. The radio (ESP32) has no reliable sensor.
+- **Power cut warning** (`src/rete/alimentazione.*`, 2026-12-11, requested by the user: the UPS keeps the box on but
+  nobody knew the power was off): two 100 kΩ + 100 kΩ dividers, 5 V going into the UPS (before it: its output stays at
+  5 V) → GPIO4, cells' B+ → GPIO5 (optional), ADC1 with analogReadMilliVolts every 250 ms. **Off by default** (NVS
+  "alim": on, batt; without wires it would read 0 V): Settings → System → Alimentazione, next to the fan (checkboxes
+  "Controlla la corrente", "Misura anche la batteria dell'UPS", input/battery voltage, rough Li-ion %, power cuts since
+  power-on). Off below 4.0 V, back above 4.4 V, each for 3 s; at start-up power present = no event. Avviso events (so
+  Telegram "Avvisi", notify on the page): "Manca la corrente (dalle HH:MM): la centralina va a batteria", "Corrente
+  tornata alle HH:MM (mancava da N minuti)", battery < 3.4 V during a cut "Batteria dell'UPS quasi scarica". WebSocket
+  `alim {on, batt}`, event `alim` (snapshot and `info` too). Texts in SRV/EN. **Telegram** now keeps a message that
+  failed for network reasons (router off in the same cut) at the head of the queue and retries it after getMe answers
+  again, up to 1 hour from its birth (`TG_RIPROVA_MS`; before, it was lost). Wires also in the perfboard template notes
+  and manual ch. 4. **Saving during a cut** (2026-12-11, requested by the user): WiFi without router → `WIFI_OFF`, retried every 5 min
+  for 30 s, no configuration network; power back → WiFi at once, AP not before 3 min (web.cpp `wifiRisparmio`). Fan:
+  in a cut (also "always on") only above 70 °C, off below 62 (`fanJson` blackout/blackoutC). Flat battery: NVS
+  sonno (default on) / soglia (3.0-3.6, default 3.3); vBat below it for 30 s → avviso, 3 s later `addormentati()`:
+  radio EN held low with RTC hold on GPIO14 (mutual restart wire), fan pin held off, deep sleep with a 60 s timer;
+  `alimRisveglio()` first thing in setup(): still no mains → back to sleep, otherwise holds released and event
+  "Corrente tornata: centralina riaccesa dopo N minuti..." (RTC_DATA_ATTR sleep time / wake count). Reason of the
+  avvio event set with storicoMotivoRiavvio. Not ext0 on GPIO4: 2.5 V from the divider is right at VIH.
+  C++ panel: section "Alimentazione" in Settings → Sistema under the fan (`sistemaAlimentazione()`, two switches, state and voltages, "Manca la corrente" in the Sistema summary; `alim` kept by rete.cpp). Page tested with the simulated ESP rete (it/en), panel builds; **not tested on hardware** (dividers to solder).
 - **Status LED** (`src/rete/led.*`, 2026-11-28, the user's choice): RGB GPIO48 at low brightness (24/255). Priority:
   OTA purple fast · configuration network blue slow · radio silent: red breathing (1.5 s, full brightness 24/255) ·
   automations disabled: yellow · pairing: light blue · all OK: green "breath" every 10 s (1 s fade, max 8/255:

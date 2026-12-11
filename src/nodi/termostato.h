@@ -105,6 +105,8 @@ static void setMode(uint8_t m) {
   evaluate(true);
 }
 
+// Comandi del termostato: SET/TOGGLE = auto/spento, GET, TEMP = temperatura dalla sorgente (dall'ESP rete),
+// SETPOINT, THERMO = modo / isteresi / raffrescamento. Ogni cambio rivaluta il relè (evaluate) e si salva in NVS.
 static uint8_t execCmd(const CmdPayload& c) {
   switch (c.code) {
     case CMD_SET:

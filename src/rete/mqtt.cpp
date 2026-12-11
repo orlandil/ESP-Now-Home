@@ -328,6 +328,8 @@ static void clearConfigs(const uint8_t mac[6], uint32_t objs) {
     if (objs & (1u << ob)) pub(configTopic(mac, ob).c_str(), "", true);
 }
 
+// Discovery di Home Assistant per il "dispositivo" ESP-NOW Home stesso: temperatura del chip e ventola (diagnostica).
+// Con la discovery spenta si pubblica un config vuoto, che la toglie da HA.
 static void publishBridgeConfig() {
   for (int k = 0; k < 2; k++) {
     JsonDocument d;
@@ -420,6 +422,8 @@ static void markAll(bool disc) {
 static bool isOn(const char* s) { return !strcasecmp(s, "ON") || !strcmp(s, "1") || !strcasecmp(s, "true"); }
 static bool isOff(const char* s) { return !strcasecmp(s, "OFF") || !strcmp(s, "0") || !strcasecmp(s, "false"); }
 
+// Messaggio ricevuto dal broker: homeassistant/status online = HA riavviato (si ripubblica tutto), oppure
+// <prefisso>/<id>/set/<cosa> = comando (relayN, position, cover, mode, setpoint). Dispositivi nascosti: ignorati.
 static void handleRx(MqMsg& m) {
   if (!strcmp(m.topic, DISC_PREFIX "/status")) {
     if (!strcmp(m.data, "online")) markAll(true);   // HA riavviato: ripubblica la discovery
@@ -558,6 +562,8 @@ void mqttBegin() {
   clientId = String("esp-now-home-") + (m + 6);
 }
 
+// Dal loop: avvia il client quando c'è il WiFi, esegue i comandi arrivati, al collegamento si iscrive e segna tutto
+// da ripubblicare; poi pubblica un solo dispositivo per giro (o lo stato del bridge), senza riempire la coda d'uscita.
 void mqttPoll() {
   static bool lastShown = false;
   static int lastErrShown = 0;

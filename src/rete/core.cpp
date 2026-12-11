@@ -105,6 +105,8 @@ struct NodeV1 {
   char name[NAME_LEN]; char room[ROOM_LEN];
 };
 
+// Carica il registro dalla NVS, blocco per blocco ("nodes", "nodes1", ...); il CRC di ogni blocco serve a
+// riscrivere solo quelli cambiati. Il formato delle fasi 2-3 (NodeV1) si converte una volta e si salva.
 static void loadNodes() {
   memset(nodes, 0, sizeof(nodes));
   const size_t size = sizeof(Node) * REG_BLOCK;
@@ -1108,6 +1110,8 @@ void wifiDevNoAck(int i, uint16_t tag) {
   onResult(r);
 }
 
+// Aggiunge al registro un dispositivo che non passa dalla radio (es. un'entità di Home Assistant): id libero, MAC
+// locale casuale (serve per la cartella dello storico), chiave casuale, già confermato. Ritorna l'indice o -1.
 int nodeAddVirtual(uint8_t type, uint8_t channels, uint8_t caps, uint8_t opts, const char* name, const char* room) {
   uint16_t id = freeId();
   int i = -1;

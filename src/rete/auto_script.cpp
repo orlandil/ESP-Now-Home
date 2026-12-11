@@ -126,6 +126,8 @@ void scriptPoll() {
   xSemaphoreGive(done);
 }
 
+// Dal task HTTP: chiede al loop di verificare o salvare lo script e aspetta la risposta (5 s al massimo).
+// Lo script si compila solo nel loop, dove gira PicoC; una richiesta alla volta (req.busy).
 bool scriptRequest(bool salva, const String& src, String& errore, int& riga) {
   if (src.length() > SCRIPT_MAX) {
     errore = "script troppo lungo";

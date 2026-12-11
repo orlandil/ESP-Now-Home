@@ -357,6 +357,8 @@ static std::vector<float> tacche(float lo, float hi, int n, float& passo) {
   return v;
 }
 
+// Tacche dell'asse dei tempi per il periodo scelto: ogni 6 ore (24 ore), ogni giorno (7 giorni), ogni 5 giorni
+// (30 giorni), il primo di ogni mese (anno). mktime con tm_isdst = -1 tiene conto dell'ora legale.
 static std::vector<int32_t> taccheX() {
   std::vector<int32_t> v;
   time_t tt = gDa;
@@ -532,6 +534,9 @@ static void ditoGrafico(lv_event_t* e) {
   mostraValore(*g, best);
 }
 
+// Un grafico per ogni misura che ha punti nel periodo: scheda con nome, valore sotto il dito, tela RGB565 (disegnata
+// una volta da disegna()), linea verticale e punto del dito (nascosti finché non si tocca). Sotto mutex: i dati li
+// scrive il task "storico".
 static void mostraGrafici() {
   liberaGrafici();
   gNota = etichetta(gCorpo, "", 18, C_TENUE);
@@ -649,6 +654,8 @@ static void graficiIndietro(lv_event_t*) {
 
 void eventiApri(uint16_t id);
 
+// Apre i grafici del dispositivo id (la schermata si crea la prima volta): titolo, scelta del periodo, pulsante
+// degli eventi; il caricamento parte nel task "storico" e i grafici compaiono in storicoPoll().
 void graficiApri(uint16_t id) {
   const Nodo* n = nodo(id);
   if (!n) return;
@@ -714,6 +721,8 @@ static bool meseCorrente() {
   return eAnno == t.tm_year + 1900 && eMeseN == t.tm_mon + 1;
 }
 
+// Elenco degli eventi del mese, dal più recente, filtrati per dispositivo e gruppo: intestazione per ogni giorno,
+// riga con ora, etichetta colorata del tipo e testo. Al massimo EV_MAX_LISTA righe (la nota dice quante ne mancano).
 static void disegnaEventi() {
   lv_obj_clean(eLista);
   int quanti = 0, tutti = 0;
@@ -812,6 +821,8 @@ static void filtroClic(lv_event_t* e) {
   disegnaEventi();
 }
 
+// Apre gli eventi (id = 0: tutti, altrimenti solo quel dispositivo) sul mese corrente e senza filtro; la schermata
+// si crea la prima volta. Il file del mese lo legge il task "storico".
 void eventiApri(uint16_t id) {
   if (!scrE) {
     scrE = schermata();
@@ -882,6 +893,8 @@ void storicoChiudi() {
   lv_screen_load(scrHome);
 }
 
+// Dal loop dello schermo: mostra i grafici o gli eventi appena il task "storico" li ha letti (con l'avanzamento
+// "Caricamento... n di m") e aggiunge dal vivo gli eventi nuovi del mese che si sta guardando.
 void storicoPoll() {
   if (!mtx) return;
   lv_obj_t* a = lv_screen_active();

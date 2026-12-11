@@ -175,6 +175,47 @@ sempre accesa o spenta. Lì vedi anche la temperatura del chip: a scatola chiusa
 Prova "Sempre accesa": se invece la ventola si ferma, il modulo va al contrario (va cambiato `FAN_ACTIVE_HIGH`
 in `src/rete/ventola.h`).
 
+### Avviso di blackout (facoltativo)
+
+L'UPS della scatola tiene accese ESP rete e radio quando manca la corrente, ma senza fili l'ESP rete non se ne
+accorge. Con **due partitori** (quattro resistenze da 100 kΩ) avvisa quando la corrente manca e quando torna, e
+misura la batteria dell'UPS:
+
+```
+  5 V in ingresso all'UPS ──[ 100 kΩ ]──┬── GPIO4  ESP rete
+  (l'alimentatore)                      └─[ 100 kΩ ]── GND
+
+  + delle celle 18650 (B+) ─[ 100 kΩ ]──┬── GPIO5  ESP rete      (facoltativo: batteria)
+                                        └─[ 100 kΩ ]── GND
+```
+- Il 5 V va preso **prima** dell'UPS (dal suo ingresso USB-C), non dalla sua uscita: l'uscita resta a 5 V anche
+  senza corrente.
+- Un condensatore da 100 nF tra ogni GPIO e GND rende la lettura più ferma (non obbligatorio).
+
+Si accende da *Impostazioni → Sistema → Alimentazione* ("Controlla la corrente", "Misura anche la batteria
+dell'UPS"): **di serie è spento**, perché senza i fili leggerebbe 0 V e crederebbe che manchi la corrente. Lì vedi
+la tensione in ingresso, quella della batteria (con una percentuale indicativa) e quanti blackout ci sono stati.
+
+Quando la corrente manca per più di 3 s arriva l'avviso "Manca la corrente (dalle 14:02)", quando torna "Corrente
+tornata alle 14:35 (mancava da 33 minuti)"; con la batteria sotto 3,4 V durante un blackout, "Batteria dell'UPS
+quasi scarica". Finiscono negli eventi dello storico e su **Telegram** (notifica "Avvisi"). Se durante il blackout
+anche il router è spento, i messaggi di Telegram partono appena la rete torna (fino a un'ora dopo).
+
+**Risparmio durante il blackout** (automatico con il controllo acceso):
+- **WiFi**: se il router non c'è, l'ESP rete spegne il WiFi e lo riprova ogni 5 minuti per 30 s; **niente rete di
+  configurazione** (trasmetterebbe a vuoto). Quando la corrente torna riprova subito il router e aspetta 3 minuti
+  prima di accendere la rete di configurazione, il tempo che il router riparta.
+- **Ventola**: ferma, anche se è impostata "Sempre accesa"; si accende solo sopra **70 °C** (spenta sotto 62 °C).
+- **Batteria scarica** (serve il partitore della batteria e, per spegnere la radio, il filo GPIO14 → EN del
+  riavvio reciproco): con "Con la batteria scarica spegni la scatola finché torna la corrente" (acceso di serie) e la
+  batteria sotto la soglia (**3,3 V** di serie, si sceglie tra 3,2 e 3,5 V) per 30 s arriva l'avviso "Batteria
+  dell'UPS a 3,28 V: la centralina si spegne finché torna la corrente"; poi la radio viene tenuta spenta e l'ESP rete
+  dorme. Ogni minuto si sveglia per un attimo a guardare l'ingresso dell'UPS: quando la corrente torna riparte da sola,
+  libera la radio e scrive "Corrente tornata: centralina riaccesa dopo N minuti". Il consumo scende da ~1,5 W a poche
+  decine di mA: l'autonomia passa da ore a giorni.
+- La protezione vera delle celle (sotto ~2,8 V si rovinano) resta quella della scheda UPS o delle celle protette: il
+  software allunga l'autonomia ma non arriva a zero consumi.
+
 ### LED di stato
 
 Il LED colorato dell'ESP rete (sulla scheda, visibile dal coperchio della scatola) dice come sta il sistema:
@@ -1133,6 +1174,7 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 |---|---|---|
 | **ESP rete** (ESP32-S3) | GPIO17 → / GPIO18 ← | UART verso la radio (TX / RX) |
 | | GPIO21 | ventola (modulo HW-517) |
+| | GPIO4 / GPIO5 | avviso di blackout: 5 V in ingresso all'UPS / batteria, con partitore 100 kΩ + 100 kΩ (facoltativo) |
 | | GPIO48 | LED di stato (RGB) |
 | | GPIO2 | LED della scheda (spento) |
 | | GPIO10 / 11 / 12 / 13 | microSD: CS / MOSI / CLK / MISO (facoltativa) |

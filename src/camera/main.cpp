@@ -274,6 +274,9 @@ static void stopAp() {
   Log.println("Rete di configurazione spenta");
 }
 
+// Gestione del WiFi dal loop: NTP al primo collegamento; senza rete salvata o senza WiFi per STA_FALLBACK_MS si
+// accende la rete di configurazione; da lì si riprova il WiFi di casa ogni AP_RETRY_MS se nessuno è collegato
+// (riavvio dopo STA_REBOOT_MS); la rete di configurazione si spegne AP_LINGER_MS dopo il collegamento.
 static void serviceWifi() {
   bool c = WiFi.status() == WL_CONNECTED;
   if (c != staConn) {

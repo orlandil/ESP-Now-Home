@@ -817,6 +817,23 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     </form>
   </section>
   <section class="sect">
+    <h4>Alimentazione</h4>
+    <p class="muted" data-l="it">Avvisa quando manca la corrente (la scatola resta accesa con la batteria dell'UPS) e quando torna, anche su Telegram. Servono due resistenze da 100 kΩ: dal 5 V in ingresso all'UPS al GPIO4, e dal GPIO4 a GND. Per misurare anche la batteria, lo stesso partitore dal + delle celle al GPIO5.</p>
+    <p class="muted" data-l="en">Warns when the power goes off (the box stays on with the UPS battery) and when it comes back, on Telegram too. It needs two 100 kΩ resistors: from the 5 V going into the UPS to GPIO4, and from GPIO4 to GND. To measure the battery too, the same divider from the cells' + to GPIO5.</p>
+    <dl class="kv" id="alimInfo"></dl>
+    <form id="alimForm" class="dlg" style="padding:0">
+      <label class="check"><input type="checkbox" id="alimOn"> Controlla la corrente</label>
+      <label class="check"><input type="checkbox" id="alimBatt"> Misura anche la batteria dell'UPS</label>
+      <label class="check"><input type="checkbox" id="alimSonno"> Con la batteria scarica spegni la scatola finché torna la corrente</label>
+      <label id="alimSogliaWrap">Spegni sotto <select id="alimSoglia">
+        <option value="3.2">3,2 V</option><option value="3.3">3,3 V</option><option value="3.4">3,4 V</option><option value="3.5">3,5 V</option>
+      </select></label>
+      <p class="muted" data-l="it">Durante un blackout la scatola risparmia da sola: WiFi spento e riprovato ogni 5 minuti (niente rete di configurazione), ventola ferma salvo sopra 70 °C. Con la batteria sotto la soglia la radio si spegne (serve il filo GPIO14 → EN del riavvio reciproco) e l'ESP rete dorme: si risveglia ogni minuto e riparte da sola quando la corrente torna.</p>
+      <p class="muted" data-l="en">During a power cut the box saves energy by itself: WiFi off and retried every 5 minutes (no configuration network), fan stopped unless above 70 °C. With the battery below the threshold the radio switches off (it needs the GPIO14 → EN wire of the mutual restart) and the ESP rete sleeps: it wakes up every minute and starts again by itself when the power is back.</p>
+      <button class="btn" type="submit">Salva</button>
+    </form>
+  </section>
+  <section class="sect">
     <h4>Storico (microSD)</h4>
     <dl class="kv" id="sdInfo"></dl>
     <p class="muted" id="sdHint"></p>
@@ -956,6 +973,13 @@ const EN = {
   "risposta inattesa da Telegram": "unexpected answer from Telegram",
   "il bot è usato anche da un altro programma (webhook o getUpdates)": "the bot is also used by another program (webhook or getUpdates)", "MQTT collegato": "MQTT connected", "MQTT non collegato": "MQTT not connected",
   "Ventola {0}": "Fan {0}", "microSD pronta": "microSD ready",
+  "Alimentazione": "Power supply", "Controlla la corrente": "Watch the mains power", "Misura anche la batteria dell'UPS": "Measure the UPS battery too",
+  "Corrente": "Mains power", "controllo spento": "check turned off", "presente": "present", "MANCA": "OFF", "da {0}": "for {0}",
+  "la scatola va a batteria": "the box runs on battery", "Ingresso dell'UPS": "UPS input", "nessuna tensione: se la corrente c'è, controlla il partitore": "no voltage: if the power is on, check the divider",
+  "Batteria dell'UPS": "UPS battery", "non collegata?": "not connected?", "Blackout": "Power cuts", "1 dall'accensione": "1 since power-on",
+  "{0} dall'accensione": "{0} since power-on",
+  "Con la batteria scarica spegni la scatola finché torna la corrente": "With a flat battery switch the box off until the power is back",
+  "Spegni sotto": "Switch off below", "blackout: si accende solo sopra {0} °C": "power cut: it starts only above {0} °C", "manca la corrente": "power cut", "{0} s": "{0} s", "{0} min": "{0} min", "{0} ore": "{0} hours", "{0} giorni": "{0} days",
   "Lingua": "Language", "Lingua della pagina, su questo dispositivo": "Page language, on this device",
   "Tema": "Theme", "Colori della pagina, su questo dispositivo": "Page colours, on this device", "Automatico (come il dispositivo)": "Automatic (like the device)",
   "Chiaro": "Light", "Scuro": "Dark", "Tema chiaro": "Light theme", "Tema scuro": "Dark theme",
@@ -1151,6 +1175,16 @@ const SRV = [
   [/^Posizione salvata$/, "Location saved"],
   [/^Coordinate non valide$/, "Invalid coordinates"],
   [/^Ventola: impostazioni salvate$/, "Fan: settings saved"],
+  [/^Alimentazione: impostazioni salvate$/, "Power supply: settings saved"],
+  [/^Soglia della batteria non valida: tra 3,0 e 3,6 V$/, "Invalid battery threshold: between 3.0 and 3.6 V"],
+  [/^Batteria dell'UPS a ([\d.]+) V: la centralina si spegne finché torna la corrente$/, "UPS battery at $1 V: the hub switches off until the power is back"],
+  [/^Corrente tornata: centralina riaccesa dopo (\d+) minuti spenta per la batteria scarica$/, "Power back: hub on again after $1 minutes off because of the flat battery"],
+  [/^ripartita dopo lo spegnimento per batteria scarica$/, "started again after switching off for a flat battery"],
+  [/^Manca la corrente \(dalle (\S+)\): la centralina va a batteria$/, "Power cut (since $1): the hub runs on battery"],
+  [/^Manca la corrente: la centralina va a batteria$/, "Power cut: the hub runs on battery"],
+  [/^Corrente tornata alle (\S+) \(mancava da (\d+) minut[oi]\)$/, "Power back at $1 (it was off for $2 min)"],
+  [/^Corrente tornata \(mancava da (\d+) minut[oi]\)$/, "Power back (it was off for $1 min)"],
+  [/^Batteria dell'UPS quasi scarica \(([\d.]+) V\): la centralina si spegnerà presto$/, "UPS battery almost flat ($1 V): the hub will switch off soon"],
   [/^MQTT: impostazioni salvate$/, "MQTT: settings saved"],
   [/^Telegram: impostazioni salvate$/, "Telegram: settings saved"],
   [/^Telegram: manca il token del bot.*/, "Telegram: the bot token is missing (@BotFather gives it)"],
@@ -1323,7 +1357,7 @@ function translateStatic() {
   });
 }
 
-const S = { nodes: new Map(), pair: {open:false,left:0,found:[]}, wifi: {}, ota: {}, casa: {}, meteo: {}, fan: {}, mqtt: {}, telegram: {}, ha: {}, ordine: {}, ext: [], cal: {}, script: {}, alexa: {}, sd: {}, defaultPin: false, connected: false, authed: false };
+const S = { nodes: new Map(), pair: {open:false,left:0,found:[]}, wifi: {}, ota: {}, casa: {}, meteo: {}, fan: {}, alim: {}, mqtt: {}, telegram: {}, ha: {}, ordine: {}, ext: [], cal: {}, script: {}, alexa: {}, sd: {}, defaultPin: false, connected: false, authed: false };
 let ws, pairTimer, pairDeadline = 0, editId = 0, acceptN = -1, otaXhr = null;
 const pending = new Map();   // "id/ch" -> timeout
 
@@ -1402,7 +1436,7 @@ const handlers = {
   snapshot(m) {
     S.nodes.clear();
     m.nodes.forEach(n => { n._t = Date.now(); S.nodes.set(n.id, n); });
-    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.meteo = m.meteo || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.mqtt = m.mqtt || {}; S.telegram = m.telegram || {}; S.ha = m.ha || {}; S.ordine = m.ordine || {}; S.ext = m.extcams || []; S.cal = m.calendario || {}; S.sd = m.sd || {}; S.info = !!m.info;
+    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.meteo = m.meteo || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.alim = m.alim || {}; S.mqtt = m.mqtt || {}; S.telegram = m.telegram || {}; S.ha = m.ha || {}; S.ordine = m.ordine || {}; S.ext = m.extcams || []; S.cal = m.calendario || {}; S.sd = m.sd || {}; S.info = !!m.info;
     pairDeadline = Date.now() + S.pair.left * 1000;
     renderAll();
     // primo avvio senza WiFi: impostazioni subito aperte
@@ -1437,6 +1471,7 @@ const handlers = {
   casa(m) { S.casa = m.casa || {}; renderCasa(); renderBanners(); },
   meteo(m) { S.meteo = m.meteo || {}; renderMeteo(); },
   fan(m) { S.fan = m.fan || {}; renderFan(); },
+  alim(m) { S.alim = m.alim || {}; renderAlim(); renderSum(); },
   extcams(m) { S.ext = m.extcams || []; renderRooms(); renderExt(); },
   calendario(m) { S.cal = m.calendario || {}; renderCal(); renderSum(); calInvia(); renderAgenda(); if ($("#meseDlg").open) renderMese(); },
   mqtt(m) { S.mqtt = m.mqtt || {}; renderMqtt(); },
@@ -1452,8 +1487,8 @@ const handlers = {
   ring_end(m) { ringEnd(m.id, m.da); },
   // risposta a "info": solo le righe informative, i campi dei moduli non si toccano
   info(m) {
-    S.wifi = m.wifi; S.casa = m.casa; S.fan = m.fan; S.mqtt = m.mqtt; S.sd = m.sd;
-    renderWifi(); renderCasa(); renderFan(); renderMqtt(); renderSd();
+    S.wifi = m.wifi; S.casa = m.casa; S.fan = m.fan; S.mqtt = m.mqtt; S.sd = m.sd; if (m.alim) S.alim = m.alim;
+    renderWifi(); renderCasa(); renderFan(); renderAlim(); renderMqtt(); renderSd();
   },
   sd(m) { S.sd = m.sd || {}; renderSd(); renderRooms(); evDelStato(); },
   evento(m) {
@@ -1883,6 +1918,8 @@ function openPair() {
   renderPair();
   $("#pairDlg").showModal();
 }
+// Finestra "Aggiungi dispositivo": modulo nome/stanza del dispositivo scelto, oppure ricerca chiusa, oppure
+// elenco dei trovati con il conto alla rovescia della finestra di 60 s
 function renderPair() {
   clearInterval(pairTimer);
   const p = S.pair, body = $("#pairBody");
@@ -2075,11 +2112,11 @@ function renderSum() {
   put("coll", T(S.alexa.on ? "Alexa attiva" : "Alexa spenta"), T(!q.on ? "MQTT spento" : q.connected ? "MQTT collegato" : "MQTT non collegato"),
     S.telegram?.on && T("Telegram attivo"), S.ha?.on && T(S.ha.stato === "collegato" ? "Home Assistant collegato" : "Home Assistant non collegato"), nc && T(nc === 1 ? "1 calendario" : "{0} calendari", nc));
   if (S.ota.active) put("sis", otaLine(S.ota));
-  else put("sis", f.mode && T("Ventola {0}", T(FAN_MODE[f.mode] || f.mode)), T(S.sd.ok ? "microSD pronta" : "microSD non disponibile"));
+  else put("sis", S.alim.on && S.alim.corrente === false && T("manca la corrente"), f.mode && T("Ventola {0}", T(FAN_MODE[f.mode] || f.mode)), T(S.sd.ok ? "microSD pronta" : "microSD non disponibile"));
 }
 function openSettings(g) {
   wifiEdit = false;
-  renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillMqtt(); fillTg(); fillHa(); renderExt(); renderCal(); fillOtaDevices(); renderOta(); renderSum();
+  renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillAlim(); fillMqtt(); fillTg(); fillHa(); renderExt(); renderCal(); fillOtaDevices(); renderOta(); renderSum();
   $("#netList").innerHTML = "";
   $("#setDlg").showModal();
   setGo(g);
@@ -2199,7 +2236,7 @@ function renderFan() {
   const f = S.fan || {};
   if (f.mode == null) { $("#fanInfo").innerHTML = `<dt>${T("Stato")}</dt><dd>${T("non disponibile")}</dd>`; return; }
   $("#fanInfo").innerHTML = `<dt>Chip</dt><dd>${f.temp != null ? f.temp.toFixed(1) + " °C" : T("lettura in corso")}</dd>
-    <dt>${T("Ventola")}</dt><dd>${T(f.on ? "accesa" : "spenta")} · ${T(FAN_MODE[f.mode] || f.mode)}</dd>
+    <dt>${T("Ventola")}</dt><dd>${T(f.on ? "accesa" : "spenta")} · ${T(FAN_MODE[f.mode] || f.mode)}${f.blackout ? " · " + T("blackout: si accende solo sopra {0} °C", f.blackoutC) : ""}</dd>
     <dt>${T("Collegamento|ventola")}</dt><dd>${T("GPIO{0} → modulo HW-517", f.pin)}</dd>`;
 }
 function fillFan() {
@@ -2212,6 +2249,43 @@ $("#fanForm").onsubmit = e => {
   const onC = parseFloat($("#fanOn").value), offC = parseFloat($("#fanOff").value);
   if (isNaN(onC) || isNaN(offC) || offC > onC - 3) { toast(T("La soglia di spegnimento deve stare almeno 3 °C sotto quella di accensione"), true); return; }
   send({cmd: "fan", mode: $("#fanMode").value, onC, offC});
+};
+
+// ---------------- Alimentazione: manca la corrente? (alimentazione.h) ----------------
+function durata(s) {
+  if (s < 90) return T("{0} s", s);
+  if (s < 5400) return T("{0} min", Math.round(s / 60));
+  if (s < 172800) return T("{0} ore", Math.round(s / 3600));
+  return T("{0} giorni", Math.round(s / 86400));
+}
+function renderAlim() {
+  const a = S.alim || {};
+  if (a.on == null) { $("#alimInfo").innerHTML = `<dt>${T("Stato")}</dt><dd>${T("non disponibile")}</dd>`; return; }
+  if (!a.on) { $("#alimInfo").innerHTML = `<dt>${T("Corrente")}</dt><dd>${T("controllo spento")}</dd>`; return; }
+  const stato = a.corrente == null ? T("lettura in corso")
+    : a.corrente ? T("presente") + (a.da != null ? " · " + T("da {0}", durata(a.da)) : "")
+    : T("MANCA") + (a.da != null ? " · " + T("da {0}", durata(a.da)) : "") + " · " + T("la scatola va a batteria");
+  let h = `<dt>${T("Corrente")}</dt><dd${a.corrente === false ? ' class="bad"' : ""}>${stato}</dd>
+    <dt>${T("Ingresso dell'UPS")}</dt><dd>${a.vIn != null ? a.vIn.toFixed(2).replace(".", LANG === "en" ? "." : ",") + " V" : "—"}${a.vIn != null && a.vIn < 0.5 ? " · " + T("nessuna tensione: se la corrente c'è, controlla il partitore") : ""}</dd>`;
+  if (a.batt) h += `<dt>${T("Batteria dell'UPS")}</dt><dd>${a.vBat != null ? a.vBat.toFixed(2).replace(".", LANG === "en" ? "." : ",") + " V" + (a.pct != null ? ` · ~${a.pct} %` : " · " + T("non collegata?")) : "—"}</dd>`;
+  if (a.blackout) h += `<dt>${T("Blackout")}</dt><dd>${T(a.blackout === 1 ? "1 dall'accensione" : "{0} dall'accensione", a.blackout)}</dd>`;
+  $("#alimInfo").innerHTML = h;
+}
+function fillAlim() {
+  const a = S.alim || {};
+  $("#alimOn").checked = !!a.on; $("#alimBatt").checked = !!a.batt; $("#alimSonno").checked = a.sonno !== false;
+  $("#alimSoglia").value = (a.soglia ?? 3.3).toFixed(1);
+  alimVis(); renderAlim();
+}
+function alimVis() {
+  const b = $("#alimOn").checked && $("#alimBatt").checked;
+  $("#alimSonno").closest("label").classList.toggle("hidden", !b);
+  $("#alimSogliaWrap").classList.toggle("hidden", !b || !$("#alimSonno").checked);
+}
+["#alimOn", "#alimBatt", "#alimSonno"].forEach(s => $(s).onchange = alimVis);
+$("#alimForm").onsubmit = e => {
+  e.preventDefault();
+  send({cmd: "alim", on: $("#alimOn").checked, batt: $("#alimBatt").checked, sonno: $("#alimSonno").checked, soglia: parseFloat($("#alimSoglia").value)});
 };
 
 // ---------------- MQTT (mqtt.h) ----------------

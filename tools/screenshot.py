@@ -9,6 +9,7 @@ ROOT, OUT = sys.argv[1], sys.argv[2]; os.makedirs(OUT, exist_ok=True)
 DATA = os.path.join(ROOT, "data"); BASE = "http://esp-now-home.local"
 NOW = int(time.time())
 
+# MAC finto ma plausibile per il dispositivo i
 def mac(i): return f"24:6F:28:1A:{i:02X}:{(i*37)%256:02X}"
 nodes = [
   dict(id=1, name="Luce soggiorno", room="Soggiorno", type="rele", typeId=1, channels=1, status="online", rssi=-52, ago=12, on=[True], powerOn="ultimo", alexa=True),
@@ -56,6 +57,7 @@ snapshot = dict(evt="snapshot", nodes=nodes, info=True,
   ha=dict(on=False, host="homeassistant.local", port=8123, hasToken=False, stato="spento", entita=0, max=48),
   extcams=[dict(id=1, name="Telecamera giardino", room="Esterno", foto="http://192.168.1.52:8081/", live="http://192.168.1.52:8080/")],
   fan=dict(temp=48.3, on=False, mode="auto", onC=55, offC=47, pin=21),
+  alim=dict(on=True, batt=True, pinIn=4, pinBat=5, blackout=1, sonno=True, soglia=3.3, vIn=5.08, corrente=True, da=7260, vBat=4.12, pct=93),
   sd=dict(ok=True, tipo="SDHC/SDXC", schedaMb=31914, mb=31880, liberiMb=31402, dal="2026-06-02", dalMese="2026-05", scritte=148230, persi=0,
           copiaScript=dt.datetime.fromtimestamp(NOW - 86400 * 2).strftime("%Y-%m-%d 18:42:05"),
           cancella=dict(attiva=False, righe=0, fatte=0)))
@@ -89,6 +91,7 @@ if (quando(temperatura("Meteo giardino") < 3))
   avviso("Fuori %.1f gradi: attenzione al ghiaccio", temperatura("Meteo giardino"));
 """
 
+# Foto finta di una stanza (Pillow), servita come immagine delle telecamere
 def camera_jpeg():
     w, h = 800, 600
     im = Image.new("RGB", (w, h), (0, 0, 0)); d = ImageDraw.Draw(im)
@@ -104,6 +107,7 @@ def camera_jpeg():
     b = io.BytesIO(); im.save(b, "JPEG", quality=85); return b.getvalue()
 JPG = camera_jpeg()
 
+# Richieste HTTP della pagina: file da data/, script delle automazioni, file della microSD simulata
 def static(route):
     path = route.request.url.split(BASE, 1)[1].split("?")[0]
     if path == "/auto": return route.fulfill(status=200, content_type="text/plain", body=SCRIPT)
@@ -121,6 +125,7 @@ def static(route):
 
 # ---- microSD simulata (storico.h): misure ogni 5 minuti, medie orarie, eventi ----
 SERIE = {3: ["temp", "hum", "press", "co2", "sound"], 9: ["temp", "hum", "press", "lux", "temp2", "batt"]}
+# Valore inventato ma realistico della misura k del nodo nid all'istante t (giorno/notte, rumore ripetibile)
 def valore(nid, k, t):
     h = (t / 3600) % 24; g = t / 86400
     giorno = math.sin((h - 9) / 24 * 2 * math.pi)        # massimo nel primo pomeriggio
@@ -134,7 +139,9 @@ def valore(nid, k, t):
     if k == "temp2": return 11.5 + 0.6 * math.sin(g / 7) + 0.05 * r
     if k == "batt":  return 3.42 - 0.0004 * ((NOW - t) / -3600) + 0.005 * r
 DEC = dict(temp=2, temp2=2, batt=2, co2=0)
+# Numero come lo scrive l'ESP rete nei CSV (virgola decimale)
 def num(k, v): return f"{v:.{DEC.get(k, 1)}f}".replace(".", ",")
+# Contenuto di un file della microSD simulata (eventi, misure a 5 minuti, medie orarie, script)
 def sd_file(path):
     parts = path.split("/")
     if parts[0] == "script": return SCRIPT
@@ -172,13 +179,14 @@ def sd_file(path):
         righe.append(f"{dt.datetime.fromtimestamp(t):%H:%M};" + ";".join(num(k, valore(nid, k, t)) for k in cols))
     return "\n".join(righe) + "\n"
 
+# ESP rete simulata sul WebSocket: risponde a auth/set/pair/accept/thermo... e manda gli eventi come quella vera
 def ws_handler(ws):
     def on_msg(m):
         c = json.loads(m)
         if c.get("cmd") == "auth":
             ws.send(json.dumps(dict(evt="auth", ok=True, token="demo"))); ws.send(json.dumps(snapshot))
         elif c.get("cmd") == "info":     # dati delle impostazioni, ogni 5 s con la finestra aperta
-            ws.send(json.dumps(dict(evt="info", mqtt=snapshot.get("mqtt", {}), **{k: snapshot[k] for k in ("wifi", "casa", "fan", "sd")})))
+            ws.send(json.dumps(dict(evt="info", mqtt=snapshot.get("mqtt", {}), **{k: snapshot[k] for k in ("wifi", "casa", "fan", "alim", "sd")})))
         elif c.get("cmd") == "pair":
             ws.send(json.dumps(pair_open))
         elif c.get("cmd") == "set":      # relè: applica e rimanda il nodo (per la GIF del README)
@@ -246,11 +254,15 @@ def ws_handler(ws):
             elif c["cmd"] == "telegram_forget": t["chats"] = [x for x in t["chats"] if x["id"] != c["chat"]]
             else: t["link"] = 300 if c["cmd"] == "telegram_link" else 0
             ws.send(json.dumps(dict(evt="telegram", telegram=t)))
+        elif c.get("cmd") == "alim":     # controllo della corrente acceso / spento
+            a = snapshot["alim"]; a.update(on=c["on"], batt=c["batt"], sonno=c.get("sonno", True), soglia=c.get("soglia", 3.3))
+            ws.send(json.dumps(dict(evt="alim", alim=a))); ws.send(json.dumps(dict(evt="msg", error=False, text="Alimentazione: impostazioni salvate")))
         elif c.get("cmd") == "auto_pausa":   # automazioni in pausa / riprese
             snapshot["script"]["pausa"] = bool(c.get("on"))
             ws.send(json.dumps(dict(evt="script", script=snapshot["script"])))
     ws.on_message(on_msg)
 
+# Nuova scheda del browser (telefono o PC, tema, lingua) con pagina, telecamere e WebSocket simulati
 def new_page(b, scheme, phone, scala=None, lingua=None):
     ctx = b.new_context(color_scheme=scheme, locale="it-IT",
         viewport=dict(width=390, height=844) if phone else dict(width=1280, height=900),
@@ -265,12 +277,14 @@ def new_page(b, scheme, phone, scala=None, lingua=None):
     p.route_web_socket(BASE.replace("http", "ws") + "/ws", ws_handler)
     return p
 
+# Accesso con il PIN (qualsiasi: la simulata lo accetta), con foto della schermata di accesso se richiesta
 def login(p, shot=None):
     p.goto(BASE + "/"); p.wait_for_selector("#login:not(.hidden)")
     if shot: p.wait_for_timeout(300); p.screenshot(path=os.path.join(OUT, shot))
     p.fill("#pinInput", "0000"); p.press("#pinInput", "Enter")
     p.wait_for_selector("#app:not(.hidden)"); p.wait_for_timeout(800)
 
+# Screenshot nella cartella docs/screenshot
 def snap(p, name, full=False):
     p.wait_for_timeout(500); p.screenshot(path=os.path.join(OUT, name), full_page=full); print("ok", name)
 

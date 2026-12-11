@@ -123,8 +123,8 @@ extern uint32_t eventiTot;           // quanti ne sono arrivati in tutto (cresce
 
 // comandi
 bool reteInvia(JsonDocument& d);     // comando qualsiasi del WebSocket (protocollo in testa a src/rete/web.cpp)
-// dati di sistema dell'ESP rete come li manda (snapshot, risposta a "info", eventi): "wifi", "casa", "fan", "mqtt",
-// "sd", "alexa" (oggetti di wifiJson, casaJson, fanJson, mqttJson, storicoJson, alexaStatusJson in src/rete)
+// dati di sistema dell'ESP rete come li manda (snapshot, risposta a "info", eventi): "wifi", "casa", "fan", "alim", "mqtt",
+// "sd", "alexa" (oggetti di wifiJson, casaJson, fanJson, alimJson, mqttJson, storicoJson, alexaStatusJson in src/rete)
 JsonObjectConst sistema(const char* chiave);
 extern uint32_t verSistema;
 extern uint32_t alexaLinkFine;       // millis() di chiusura di "Collega un Echo" (0 = chiuso)

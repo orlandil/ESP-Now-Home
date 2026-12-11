@@ -134,6 +134,8 @@ static void calcolaDal() {
   strlcpy(dalMese, m, sizeof(dalMese));
 }
 
+// Monta la microSD (SPI 20 MHz), crea /storico, legge spazio, data del primo dato, ultima copia delle automazioni e
+// della copia del registro. Errore: resta smontata e si riprova più tardi.
 static void monta() {
   provaAt = millis();
   primaProva = false;
@@ -468,6 +470,9 @@ static uint16_t colonne(int i) {
   return c;
 }
 
+// Campione dei 5 minuti: per ogni dispositivo online con misure una riga "ora;valori" nel file del giorno
+// (intestazione quando cambiano le colonne o il giorno) e i valori accumulati per le medie orarie.
+// nome.txt aggiornato quando cambia il nome, per chi legge la scheda dal PC.
 static void campione(const struct tm& t) {
   char giorno[12], ora[8];
   strftime(giorno, sizeof(giorno), "%Y-%m-%d", &t);

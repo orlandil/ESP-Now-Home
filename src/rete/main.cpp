@@ -8,6 +8,7 @@
 // storico.cpp storico su microSD: misure ogni 5 minuti ed eventi (grafici e CSV sulla pagina)
 // mqtt.cpp    MQTT facoltativo (Home Assistant con la discovery, Node-RED...)
 // ventola.cpp ventolina della scatola (GPIO21, modulo HW-517) secondo la temperatura interna del chip
+// alimentazione.cpp manca la corrente? (ingresso dell'UPS su GPIO4, batteria su GPIO5; spento di serie)
 // automazioni.cpp  le automazioni dell'utente (funzioni in auto_api.h, motore in auto_engine.cpp)
 #include <Arduino.h>
 #include "core.h"
@@ -19,6 +20,7 @@
 #include "auto_script.h"
 #include "alexa.h"
 #include "ventola.h"
+#include "alimentazione.h"
 #include "storico.h"
 #include "mqtt.h"
 #include "telegram.h"
@@ -42,6 +44,7 @@ static const char FW_ID[] = ENH_FW_ID("rete", 0, 0);
 #define BOARD_LED_PIN 2
 
 void setup() {
+  alimRisveglio();   // addormentata per la batteria scarica? se la corrente non è tornata, torna subito a dormire
   coreMemoria();   // stato dei nodi in PSRAM: prima di qualunque modulo che lo legga
   rgbLedWrite(BOARD_RGB_PIN, 0, 0, 0);
   pinMode(BOARD_LED_PIN, OUTPUT);
@@ -51,6 +54,7 @@ void setup() {
   Serial.println("\nESP-NOW Home: rete");
   Serial.println(FW_ID);
   tlsTurnoBegin();   // prima di meteo, calendari e Telegram
+  alimBegin();
   fanBegin();   // subito: pin della ventola in uno stato definito
   autoBegin();  // controlla subito se l'ultimo riavvio è stato un crash
   casaBegin();
@@ -82,6 +86,7 @@ void loop() {
   telegramPoll();
   haPoll();
   fanPoll();
+  alimPoll();
   storicoPoll();
   ledPoll();
   consolePoll();

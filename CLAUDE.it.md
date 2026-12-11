@@ -62,8 +62,14 @@ libreria condivisa in `lib/protocol`.
 primo avvio, abbinamento, automazioni, OTA). **Va aggiornato insieme al codice** quando cambiano pin, collegamenti,
 procedure o funzioni delle automazioni.
 
+**Guida al codice** (2026-12-11, scelta dell'utente): i commenti del codice restano in italiano; per GitHub c'è
+`docs/code.md` (inglese, con glossario dei nomi italiani) e `docs/code.it.md`: mappa di file e moduli, viaggio di un
+comando, regole del codice, come aggiungere comandi/nodi/collegamenti. **Va aggiornata** quando si aggiungono,
+tolgono o rinominano file o moduli. Ogni funzione lunga ha un commento sopra che dice cosa fa (controllo del
+2026-12-11).
+
 **Documentazione in due lingue** (2026-11-28; dal 2026-11-29, su richiesta dell'utente, **inglese di serie**): ogni
-documento è `X.md` in inglese con il gemello italiano `X.it.md` accanto (README, CLAUDE, docs/manual, logo/, lib/picoc/,
+documento è `X.md` in inglese con il gemello italiano `X.it.md` accanto (README, CLAUDE, docs/manual, docs/code, logo/, lib/picoc/,
 case/models/), con il passaggio all'altra lingua in testa (🇬🇧 · 🇮🇹). **Quando se ne cambia uno si aggiorna anche
 l'altro.** Anche cartelle e file in case/ sono in inglese (`Main box/main_box.scad`, `C3 node/`, `Motor node/`,
 `S3 camera/`, `Common/`, `models/`, `photos/`, file `_print.3mf` da caricare su git, `_bottom/_lid` locali). Restano
@@ -484,9 +490,13 @@ HMI e console seriale restano in italiano.
   a 0,3 °C / 2 % / 5 min, dev_hb 60 s. Riposo: logo-scuro in basso a destra. Riga del riposo (2026-12-10, richiesta dall'utente: mancava l'umidità esterna, simboli poco chiari): `MDI_HOME_THERMOMETER` dentro / `MDI_SUN_THERMOMETER` fuori (aggiunte a hmi_font.py; rigenerato con MDI 7.4.47 da jsdelivr e il Nunito di riferimenti/, fonttools in un venv), ognuna con l'umidità `MDI_WATER_PERCENT` se c'è, 28 px perché stiano in 480 px; i menu delle impostazioni dicono "Dentro casa" / "Fuori" (tools/hmi_logo.py → logo_data.h, 200 px). **Emoji** (2026-12-10, richiesta dall'utente: il 🎂 dei compleanni era un quadratino): `tools/hmi_emoji.py` → `src/hmi/emoji_data.h` = Noto Emoji in bianco e nero (OFL, src/hmi/OFL-NotoEmoji.txt, grossezza 500, tutte le 1472 emoji, ~770 KB di flash), catena testo → icone MDI → emoji → Montserrat; FE0E/FE0F, ZWJ e tonalità della pelle larghi zero. Caricato sui due pannelli C++ lo stesso giorno. **Simboli** (2026-12-10, l'utente ha visto "→" come quadratino in un evento dello storico: Nunito non ha nessuna freccia): hmi_font.py prende un 4° argomento, DejaVu Sans Bold (/usr/share/fonts/truetype/dejavu, licenza src/hmi/LICENSE-DejaVu.txt) → `FONT_SIMBOLI` (frecce, matematica, tecnici, cerchiati, geometrici, simboli vari, dingbat, frecce supplementari che Nunito non ha: 1175 caratteri, 162 KB); FONT_TESTO ora = quello che Nunito ha di latino + estensioni, greco, 0x2000-0x22FF (481 caratteri, 48 KB). Catena testo → icone → emoji → **simboli** → Montserrat (le emoji prima: ☀ ✔ come prima). Caricato sui due pannelli C++ lo stesso giorno.
   **Audio del citofono** (`audio.*`, 2026-12-08): "Rispondi" (anche senza microfono: solo ascolto; scelta dell'utente) → "Riaggancia" sulla foto aperta dal
   citofono, ascolto + voce insieme (niente walkie-talkie: AEC di esp-sr come il citofono, ECO_RITARDO_MS 91 da
-  misurare sul pannello). I2S 32 bit stereo 16 kHz, NS4168 BCLK 1 / LRCLK 2 / DOUT 40 (piedini del forum, da
-  confermare), INMP441 con `-DAUDIO_PIN_MIC=41` (non montato: solo ascolto); task del motore sul core 0 solo durante
-  la chiamata; frame binari del WebSocket come la pagina; chiamata max 3 min. Compila con e senza microfono; non
+  misurare sul pannello). I2S 32 bit stereo 16 kHz, NS4168 BCLK 1 / LRCLK 2 / DOUT 40 (**confermati il
+  2026-12-11** sul pannello dell'utente con l'altoparlante: la scheda aveva le tre resistenze da 0 Ω su R25-R27, verso i relè, e l'altoparlante
+  taceva; tre ponti di stagno su R21-R23 lo hanno fatto suonare, R25-R27 lasciate perché la parte dei relè non è
+  montata; la terza nota del suono di prova al 30 % gracchia un po', da verificare), INMP441 con
+  `-DAUDIO_PIN_MIC=41` (non montato: solo ascolto); task del motore sul core 0 solo durante la chiamata; frame binari
+  del WebSocket come la pagina; chiamata max 3 min. Prova dell'altoparlante: `GET /api/suono?bclk&lrclk&dout&vol` con
+  X-Pin (`audioProva()`, tre note e un bip, ~2,5 s; pin solo 1, 2, 40, 41, 42). Audio del citofono sul pannello non
   ancora ascoltato.
   **Il pannello sostituisce la pagina** (2026-12-08, richiesta dell'utente; restano sulla pagina solo la scrittura delle
   automazioni e la configurazione delle integrazioni). Fase 1 (`dettaglio.cpp`, `abbina.cpp`, `finestre.cpp`, aiuti
@@ -1023,6 +1033,28 @@ tutti i mesi 2026-2027 dei 3 file.
   Automatica 55/47 °C (almeno 1 min accesa), sempre accesa, spenta; NVS "fan"; sensore muto → accesa. Pagina:
   Impostazioni → Sistema → Ventola. WebSocket `fan`. A scheda all'aria: ~44 °C. La radio (ESP32) non ha un sensore affidabile.
 
+- **Avviso di blackout** (`src/rete/alimentazione.*`, 2026-12-11, chiesto dall'utente: l'UPS tiene accesa la scatola
+  ma nessuno sapeva che mancava la corrente): due partitori 100 kΩ + 100 kΩ, 5 V in ingresso all'UPS (prima: la sua
+  uscita resta a 5 V) → GPIO4, B+ delle celle → GPIO5 (facoltativo), ADC1 con analogReadMilliVolts ogni 250 ms.
+  **Spento di serie** (NVS "alim": on, batt; senza fili leggerebbe 0 V): Impostazioni → Sistema → Alimentazione,
+  accanto alla ventola (caselle "Controlla la corrente", "Misura anche la batteria dell'UPS", tensioni di ingresso e
+  batteria, % indicativa Li-ion, blackout dall'accensione). Manca sotto 4,0 V, torna sopra 4,4 V, ognuno per 3 s;
+  all'avvio con la corrente presente nessun evento. Eventi avviso (quindi Telegram "Avvisi", notify sulla pagina):
+  "Manca la corrente (dalle HH:MM): la centralina va a batteria", "Corrente tornata alle HH:MM (mancava da N minuti)",
+  batteria < 3,4 V durante il blackout "Batteria dell'UPS quasi scarica". WebSocket `alim {on, batt}`, evento `alim`
+  (anche snapshot e `info`). Testi in SRV/EN. **Telegram** ora tiene in testa alla coda un messaggio non partito per la
+  rete (router spento nello stesso blackout) e lo riprova quando getMe risponde di nuovo, fino a 1 ora dalla sua
+  nascita (`TG_RIPROVA_MS`; prima andava perso). Fili anche nelle note della dima della millefori e nel manuale cap. 4.
+  **Risparmio durante il blackout** (2026-12-11, chiesto dall'utente): WiFi senza router → `WIFI_OFF`, riprovato
+  ogni 5 min per 30 s, niente rete di configurazione; corrente tornata → WiFi subito, AP non prima di 3 min (web.cpp
+  `wifiRisparmio`). Ventola: in blackout (anche "sempre accesa") solo sopra 70 °C, spenta sotto 62 (`fanJson`
+  blackout/blackoutC). Batteria scarica: NVS sonno (di serie acceso) / soglia (3,0-3,6, di serie 3,3); vBat sotto per
+  30 s → avviso, dopo 3 s `addormentati()`: EN della radio tenuto basso con l'hold RTC su GPIO14 (filo del riavvio
+  reciproco), pin della ventola tenuto spento, deep sleep con timer di 60 s; `alimRisveglio()` prima cosa di setup():
+  corrente ancora assente → di nuovo a dormire, altrimenti hold liberati ed evento "Corrente tornata: centralina
+  riaccesa dopo N minuti..." (RTC_DATA_ATTR ora del sonno / giri). Motivo dell'evento avvio con storicoMotivoRiavvio.
+  Niente ext0 su GPIO4: i 2,5 V del partitore sono proprio al VIH.
+  Pannello C++: sezione "Alimentazione" in Impostazioni → Sistema sotto la ventola (`sistemaAlimentazione()`, due interruttori, stato e tensioni, "Manca la corrente" nel riassunto di Sistema; `alim` tenuto da rete.cpp). Pagina provata con l'ESP rete simulata (it/en), il pannello compila; **non provato su hardware** (partitori da saldare).
 - **LED di stato** (`src/rete/led.*`, 2026-11-28, scelta dell'utente): RGB GPIO48 a luminosità bassa (24/255).
   Priorità: OTA viola veloce · rete di configurazione blu lento · radio muta rosso che respira (1,5 s, luminosità piena 24/255) · automazioni disattivate giallo ·
   abbinamento azzurro · tutto ok "respiro" verde ogni 10 s (1 s di dissolvenza, massimo 8/255: più tenue degli allarmi, richiesta dell'utente). radioAlive() = ACK UART negli ultimi 45 s; se la radio tace

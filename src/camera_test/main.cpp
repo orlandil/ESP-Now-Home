@@ -44,6 +44,8 @@ static void testPsram() {
   else line("PSRAM: NON TROVATA (senza PSRAM solo foto piccole)");
 }
 
+// Prova della camera: avvio con i pin dell'AI-Thinker (SVGA con PSRAM, QVGA senza), modello del sensore, una foto.
+// Il risultato va nella pagina di prova (line()).
 static void testCamera() {
   camera_config_t c = {};
   c.pin_pwdn = PWDN_GPIO_NUM;

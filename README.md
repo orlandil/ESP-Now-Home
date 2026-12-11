@@ -157,6 +157,8 @@ data).
 
 **How to build and use it** (wiring, first start, automations): [user manual](docs/manual.md).
 
+**How the code is organised** (the code and its comments are in Italian): [code guide](docs/code.md).
+
 **Security**: fully local (no cloud, no open ports, remote access only through a VPN); radio messages encrypted
 with AES-128-GCM, a key per node and an anti-replay counter; page, HMI and OTA protected by a PIN with lock-out. What
 is protected, the known limits and what to do: [manual, chapter 18](docs/manual.md#18-security).

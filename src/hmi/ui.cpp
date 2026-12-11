@@ -255,6 +255,8 @@ static void tesseraLungo(lv_event_t* e) {
   if (n) dettaglioApri(n->id);
 }
 
+// Icona, testo e colore di una tessera della home secondo il tipo e lo stato del dispositivo (acceso = arancione).
+// Il relè usa l'attesa del tocco (Attesa) per non sfarfallare; offline = tessera attenuata.
 static void aggiornaTessera(Tessera& t) {
   const Nodo* n = nodo(t.id);
   if (!n) return;
@@ -1033,8 +1035,9 @@ static void aggiornaSommari() {
   snprintf(b, sizeof(b), "Alexa %s \xC2\xB7 MQTT %s", (sistema("alexa")["on"] | false) ? "accesa" : "spenta",
            !(m["host"] | "")[0] ? "non configurato" : (m["on"] | false) ? ((m["connected"] | false) ? "collegato" : "non collegato") : "spento");
   lv_label_set_text(iSom[G_COLLEGAMENTI], b);
-  JsonObjectConst f = sistema("fan"), sd = sistema("sd");
-  String t = f["temp"].is<float>() ? String("Scheda a ") + String((int)lroundf(f["temp"].as<float>())) + " \xC2\xB0" "C" : String("ESP rete");
+  JsonObjectConst f = sistema("fan"), sd = sistema("sd"), al = sistema("alim");
+  String t = (al["on"] | false) && al["corrente"].is<bool>() && !(al["corrente"] | true) ? String("Manca la corrente \xC2\xB7 ") : String("");
+  t += f["temp"].is<float>() ? String("Scheda a ") + String((int)lroundf(f["temp"].as<float>())) + " \xC2\xB0" "C" : String("ESP rete");
   if (sd["ok"] | false) {
     uint32_t mb = sd["mb"] | 0, lib = sd["liberiMb"] | 0;
     t += String(" \xC2\xB7 microSD usata ") + (mb ? (unsigned)((mb - std::min(mb, lib)) * 100 / mb) : 0) + " %";
@@ -1201,6 +1204,7 @@ static void creaImp() {
 
   // Sistema
   sistemaVentola(iGr[G_SISTEMA]);
+  sistemaAlimentazione(iGr[G_SISTEMA]);
   sistemaStato(iGr[G_SISTEMA]);   // ESP rete e microSD
   s = sezione(iGr[G_SISTEMA], "Questo pannello");
   iInfo = etichetta(s, "", 16, C_TENUE);

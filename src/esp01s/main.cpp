@@ -192,6 +192,8 @@ static void sendAck(const uint8_t src[6], uint32_t seq, uint8_t result) {
   magliaRispondi(src, buf, protoBuild(buf, MSG_ACK, pairing.id, seq, &a, sizeof(a), pairing.key, DIR_FROM_NODE));
 }
 
+// Prepara e manda lo STATE (misure dei sensori o stato del relè), cifrato, con un numero di sequenza nuovo; resta
+// "in volo" (tx.busy) finché arriva l'ACK, altrimenti il loop lo ritrasmette (vedi magliaInvia).
 static void sendState() {
   stateDirty = false;
   tx.seq = nextSeq();
@@ -341,6 +343,7 @@ static void serviceLed() {
 #endif
 }
 
+// Comandi dal monitor seriale, una riga alla volta: stato, reset (dimentica l'abbinamento) e, per il relè, on/off/toggle.
 static void readSerial() {
   static char line[32];
   static size_t n = 0;

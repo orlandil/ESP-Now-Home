@@ -169,6 +169,8 @@ static void chiudiSock() {
   sock = -1;
 }
 
+// Manda un frame WebSocket a Home Assistant: intestazione con lunghezza a 7, 16 o 64 bit e maschera casuale
+// (obbligatoria per un client), poi i dati mascherati a pezzi di 256 byte.
 static bool inviaFrame(uint8_t op, const char* dati, size_t len) {
   if (sock < 0) return false;
   uint8_t h[14];
@@ -268,6 +270,8 @@ static int leggiMessaggio(const char** perche) {
   }
 }
 
+// Collegamento TCP a Home Assistant (IP, nome .local con mDNS o DNS) con 5 s di timeout, poi upgrade a WebSocket
+// su /api/websocket. Dopo il connect il socket torna bloccante con ricezione a 100 ms. *perche = motivo dell'errore.
 static bool collegaSocket(const String& h, uint16_t p, const char** perche) {
   IPAddress ip;
   if (!ip.fromString(h)) {
@@ -493,6 +497,8 @@ static void iscriviti() {
   inviaFrame(0x1, m.c_str(), m.length());
 }
 
+// Manda a Home Assistant le richieste arrivate dal loop: elenco delle entità (get_states, una alla volta) e comandi
+// (call_service, ricordati in attese[] per abbinare la risposta). Non collegato o troppe attese: comando fallito.
 static void svuotaUscite(bool collegatoOra) {
   Uscita* u;
   while (xQueueReceive(qOut, &u, 0) == pdTRUE) {
@@ -524,6 +530,9 @@ static void svuotaUscite(bool collegatoOra) {
   }
 }
 
+// Un collegamento completo a Home Assistant: socket, accesso con il token, iscrizione alle entità, poi messaggi,
+// comandi, ping e controlli di silenzio finché qualcosa non lo chiude. All'uscita i comandi in attesa falliscono;
+// con il token rifiutato si aspetta HA_TOKEN_MS prima di riprovare.
 static void sessione(const String& h, uint16_t p, const String& tok, uint32_t g) {
   const char* perche = "";
   setStato(S_COLLEGO);
@@ -765,6 +774,9 @@ static void rispostaLocale(int i, uint16_t tag, uint8_t ack) {
   if (nRispLocali < (int)(sizeof(rispLocali) / sizeof(*rispLocali))) rispLocali[nRispLocali++] = {nodes[i].id, tag, ack};
 }
 
+// Comando dal core per un dispositivo di Home Assistant: CMD_UNPAIR e CMD_GET si rispondono qui, SET/TOGGLE del
+// relè diventano un call_service per il task "ha". false = non collegato o coda piena (il core lo tratta come
+// non inviato).
 bool haComando(int i, uint16_t tag, const CmdPayload& c) {
   if (c.code == CMD_UNPAIR) { rispostaLocale(i, tag, ACK_OK); return true; }   // si toglie anche senza Home Assistant
   if (!collegato) return false;
@@ -801,6 +813,8 @@ void haElenco(uint32_t client) {
   xTaskNotifyGive(task);
 }
 
+// Aggiunge un'entità dall'elenco: nuovo dispositivo del registro, oppure (sensori con "to") un'altra misura di un
+// dispositivo esistente (una seconda temperatura diventa la sonda). Salva la mappa e aggiorna l'iscrizione.
 bool haAggiungi(const char* entity, const char* name, const char* room, uint16_t to, String& err) {
   if (!entity || !*entity || strlen(entity) >= HA_ENT_LEN) { err = "Entità non valida"; return false; }
   if (entIdx(entity) >= 0) { err = "Entità già aggiunta"; return false; }

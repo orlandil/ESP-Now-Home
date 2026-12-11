@@ -152,6 +152,8 @@ Le schermate e la GIF animata si rifanno con `python3 tools/screenshot.py . docs
 **Come montarlo e usarlo** (collegamenti, primo avvio, automazioni): [manuale utente](docs/manual.it.md)
 ([English](docs/manual.md)).
 
+**Com'è organizzato il codice**: [guida al codice](docs/code.it.md).
+
 **Sicurezza**: tutto locale (niente cloud, nessuna porta aperta, accesso da fuori solo con una VPN); messaggi radio
 cifrati con AES-128-GCM, una chiave per nodo e un contatore anti-replay; pagina, HMI e OTA protette dal PIN con
 blocco dopo i tentativi sbagliati. Cosa è protetto, i limiti noti e cosa fare: [manuale, capitolo 18](docs/manual.it.md#18-sicurezza).

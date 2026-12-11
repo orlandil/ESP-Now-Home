@@ -205,6 +205,8 @@ void EspNowHome::ws_close_(const char *why, uint32_t retry_ms) {
   }
 }
 
+// Manda un frame WebSocket (RFC 6455): intestazione, lunghezza a 7 o 16 bit, maschera casuale obbligatoria per un
+// client. Il socket è non bloccante: se il buffer TCP è pieno riprova per 300 ms al massimo, poi chiude il collegamento.
 bool EspNowHome::ws_send_frame_(uint8_t opcode, const char *data, size_t len) {
   if (this->sock_ < 0 || len >= 65536) return false;
   std::string f;
@@ -1003,6 +1005,8 @@ void EspNowHome::dev_state_() {
   this->send_json_(s);
 }
 
+// Comando dell'ESP rete per il relè del pannello (dev_cmd): lo esegue, risponde con dev_result (stesso tag) e, se
+// è andato bene, manda il nuovo stato. Senza relè configurato (enh_relay) ogni comando è "sconosciuto".
 void EspNowHome::dev_command_(uint16_t tag, uint8_t code, uint8_t ch, uint8_t val) {
   uint8_t res = ACK_OK;
   if (this->relay_ == nullptr) {

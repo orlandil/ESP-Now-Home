@@ -51,6 +51,8 @@ void UartLink::popHead() {
   qCount_--;
 }
 
+// Pacchetto UART completo e con CRC giusto. Un ACK libera il pacchetto in volo (se porta il suo seq); un dato
+// si conferma sempre, ma si consegna solo se è nuovo: stessa sessione e stesso seq = ritrasmissione già ricevuta.
 void UartLink::onFrame() {
   uint8_t type = parser_.type(), len = parser_.len();
   const uint8_t* p = parser_.payload();

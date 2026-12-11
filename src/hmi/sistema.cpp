@@ -1,6 +1,6 @@
 // HMI — impostazioni dell'ESP rete sul pannello, dentro la schermata Impostazioni (ui.cpp):
 //   Casa (sola lettura: si cambia dalla pagina web), Collegamenti (Alexa e MQTT accesi/spenti, "Collega un Echo",
-//   Echo autorizzati), Ventola (modo e soglie), cambio del PIN dell'ESP rete, stato dell'ESP rete e della microSD.
+//   Echo autorizzati), Ventola (modo e soglie), Alimentazione (avviso di blackout), cambio del PIN dell'ESP rete, stato dell'ESP rete e della microSD.
 // La configurazione delle integrazioni (broker MQTT, calendari, telecamere di altri sistemi) resta sulla pagina web.
 // I dati arrivano da sistema() (rete.cpp); con le impostazioni aperte si chiede {"cmd":"info"} ogni 5 s.
 #include "ui_int.h"
@@ -11,6 +11,8 @@
 static lv_obj_t *sCasa, *sAuto;
 static lv_obj_t *swAlexa, *sAlexa, *bLink, *lEcho, *swMqtt, *sMqtt;
 static lv_obj_t *sFan, *bFan[3], *rSoglie, *ddOn, *ddOff;
+static lv_obj_t *swAlim, *swAlimBatt, *swAlimSonno, *ddAlimSoglia, *sAlim;
+static const float SOGLIE_SONNO[] = {3.2f, 3.3f, 3.4f, 3.5f};
 static lv_obj_t *sRete, *sSd;
 static uint32_t vSis = 0xFFFFFFFF;
 static std::string firmaEcho = "-";
@@ -158,6 +160,32 @@ static lv_obj_t* menuGradi(lv_obj_t* p, const char* nome, int da, int a) {
   return d;
 }
 
+// ---------------- Alimentazione (avviso di blackout, src/rete/alimentazione.h) ----------------
+static void alimManda(lv_event_t*) {
+  JsonDocument d;
+  d["cmd"] = "alim";
+  d["on"] = lv_obj_has_state(swAlim, LV_STATE_CHECKED);
+  d["batt"] = lv_obj_has_state(swAlimBatt, LV_STATE_CHECKED);
+  d["sonno"] = lv_obj_has_state(swAlimSonno, LV_STATE_CHECKED);
+  d["soglia"] = SOGLIE_SONNO[lv_dropdown_get_selected(ddAlimSoglia) % 4];
+  JsonObjectConst a = sistema("alim");
+  imposta(swAlim, a["on"] | false);        // restano com'erano finché l'ESP rete non conferma
+  imposta(swAlimBatt, a["batt"] | false);
+  imposta(swAlimSonno, a["sonno"] | true);
+  invia(d);
+}
+static String volt(float v) {
+  char b[16];
+  snprintf(b, sizeof(b), "%.2f V", v);
+  for (char* p = b; *p; p++) if (*p == '.') *p = ',';
+  return b;
+}
+static String perQuanto(uint32_t s) {
+  if (s < 90) return String(s) + " s";
+  if (s < 5400) return String((s + 30) / 60) + " min";
+  return durata(s);
+}
+
 // ---------------- PIN ----------------
 static void cambiaPin(lv_event_t*) {
   chiediPin("Cambio PIN, 1 di 3: il PIN ATTUALE", []() {
@@ -211,6 +239,27 @@ void sistemaVentola(lv_obj_t* c) {
   lv_obj_set_style_pad_column(rSoglie, 12, 0);
   ddOn = menuGradi(rSoglie, "Accende a", FAN_MIN_ON, 85);
   ddOff = menuGradi(rSoglie, "Spegne a", FAN_MIN_OFF, 82);
+}
+
+void sistemaAlimentazione(lv_obj_t* c) {
+  lv_obj_t* s = sezione(c, "Alimentazione");
+  sAlim = testoLungo(s, 18, C_TESTO);
+  swAlim = interruttore(s, "Controlla la corrente", alimManda);
+  swAlimBatt = interruttore(s, "Misura anche la batteria dell'UPS", alimManda);
+  swAlimSonno = interruttore(s, "Batteria scarica: spegni fino al ritorno", alimManda);
+  lv_obj_t* r = riga(s);
+  etichetta(r, "Spegni sotto", 20);
+  ddAlimSoglia = lv_dropdown_create(r);
+  lv_obj_set_width(ddAlimSoglia, 140);
+  lv_obj_set_style_text_font(ddAlimSoglia, testo(20), 0);
+  lv_dropdown_set_options(ddAlimSoglia, "3,2 V\n3,3 V\n3,4 V\n3,5 V");
+  lv_obj_add_event_cb(ddAlimSoglia, alimManda, LV_EVENT_VALUE_CHANGED, nullptr);
+  lv_obj_t* l = testoLungo(s);
+  lv_label_set_text(l, "Avvisa quando manca la corrente e quando torna, anche su Telegram. Servono due resistenze da "
+                       "100 k\xCE\xA9: dal 5 V in ingresso all'UPS al GPIO4 dell'ESP rete, e dal GPIO4 a GND. Per la batteria "
+                       "lo stesso partitore dal + delle celle al GPIO5. Durante il blackout il WiFi si spegne e si riprova "
+                       "ogni 5 minuti e la ventola si ferma (salvo sopra 70 \xC2\xB0" "C). Sotto la soglia la radio si spegne "
+                       "(filo GPIO14 \xE2\x86\x92 EN) e l'ESP rete dorme: riparte da sola quando torna la corrente.");
 }
 
 void sistemaPin(lv_obj_t* c) {
@@ -283,6 +332,10 @@ static void aggiorna() {
   const char* modo = f["mode"] | "auto";
   if (f["temp"].is<float>()) snprintf(b, sizeof(b), "Scheda a %.1f \xC2\xB0" "C \xC2\xB7 ventola %s", f["temp"].as<float>(), (f["on"] | false) ? "accesa" : "spenta");
   else snprintf(b, sizeof(b), "Ventola %s", (f["on"] | false) ? "accesa" : "spenta");
+  if (f["blackout"] | false) {
+    size_t n = strlen(b);
+    snprintf(b + n, sizeof(b) - n, "\nBlackout: si accende solo sopra %d \xC2\xB0" "C", (int)(f["blackoutC"] | 70));
+  }
   lv_label_set_text(sFan, b);
   for (int i = 0; i < 3; i++)
     lv_obj_set_style_bg_color(bFan[i], lv_color_hex(!strcmp(modo, FAN_MODI[i]) ? C_ACCESO : C_SCHEDA2), 0);
@@ -291,6 +344,43 @@ static void aggiorna() {
   if (!lv_dropdown_is_open(ddOff)) lv_dropdown_set_selected(ddOff, constrain(off - FAN_MIN_OFF, 0, 82 - FAN_MIN_OFF));
   if (!strcmp(modo, "auto")) lv_obj_remove_flag(rSoglie, LV_OBJ_FLAG_HIDDEN);
   else lv_obj_add_flag(rSoglie, LV_OBJ_FLAG_HIDDEN);
+
+  // ---- Alimentazione ----
+  JsonObjectConst al = sistema("alim");
+  bool alOn = al["on"] | false, alBatt = al["batt"] | false;
+  imposta(swAlim, alOn);
+  imposta(swAlimBatt, alBatt);
+  imposta(swAlimSonno, al["sonno"] | true);
+  if (alOn) lv_obj_remove_state(swAlimBatt, LV_STATE_DISABLED); else lv_obj_add_state(swAlimBatt, LV_STATE_DISABLED);
+  if (alOn && alBatt) { lv_obj_remove_state(swAlimSonno, LV_STATE_DISABLED); lv_obj_remove_state(ddAlimSoglia, LV_STATE_DISABLED); }
+  else { lv_obj_add_state(swAlimSonno, LV_STATE_DISABLED); lv_obj_add_state(ddAlimSoglia, LV_STATE_DISABLED); }
+  if (!lv_dropdown_is_open(ddAlimSoglia)) {
+    float sg = al["soglia"] | 3.3f;
+    int k = 1;
+    for (int i = 0; i < 4; i++) if (fabsf(SOGLIE_SONNO[i] - sg) < 0.05f) k = i;
+    lv_dropdown_set_selected(ddAlimSoglia, k);
+  }
+  if (al["on"].isNull()) t = "Non disponibile: aggiorna il firmware dell'ESP rete";
+  else if (!alOn) t = "Controllo spento";
+  else {
+    if (al["corrente"].isNull()) t = "Corrente: lettura in corso";
+    else if (al["corrente"] | false) t = "Corrente presente";
+    else t = "MANCA LA CORRENTE: la scatola va a batteria";
+    if (al["da"].is<uint32_t>()) t += " da " + perQuanto(al["da"] | 0);
+    if (al["vIn"].is<float>()) {
+      float v = al["vIn"].as<float>();
+      t += "\nIngresso dell'UPS " + volt(v);
+      if (v < 0.5f) t += " (nessuna tensione: se la corrente c'\xC3\xA8, controlla il partitore)";
+    }
+    if (alBatt && al["vBat"].is<float>()) {
+      t += "\nBatteria dell'UPS " + volt(al["vBat"].as<float>());
+      t += al["pct"].is<int>() ? String(" \xC2\xB7 ~") + (int)(al["pct"] | 0) + " %" : String(" (non collegata?)");
+    }
+    unsigned bo = al["blackout"] | 0;
+    if (bo) t += String("\nBlackout dall'accensione: ") + bo;
+  }
+  lv_label_set_text(sAlim, t.c_str());
+  lv_obj_set_style_text_color(sAlim, lv_color_hex(alOn && al["corrente"].is<bool>() && !(al["corrente"] | true) ? C_ERRORE : C_TESTO), 0);
 
   // ---- ESP rete ----
   JsonObjectConst w = sistema("wifi");

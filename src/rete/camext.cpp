@@ -62,6 +62,8 @@ static bool urlOk(const char* u) {
   return true;
 }
 
+// Aggiunge (id 0) o modifica una telecamera di un altro sistema: controlla nome e indirizzi, sceglie il primo id
+// libero, salva in NVS (se non ci sta, torna com'era) e avvisa pagina e pannelli.
 bool camextSet(int id, const char* name, const char* room, const char* foto, const char* live, const char** err) {
   if (!*name) { *err = "Telecamera: manca il nome"; return false; }
   if (!urlOk(foto) || (*live && !urlOk(live))) { *err = "Telecamera: indirizzo non valido (es. http://192.168.1.50:8081/)"; return false; }

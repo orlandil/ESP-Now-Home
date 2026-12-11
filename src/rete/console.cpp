@@ -11,6 +11,7 @@
 #include "storico.h"
 #include "memoria.h"
 
+// Elenco dei comandi della console seriale ("help" o "?").
 static void cmdHelp() {
   Serial.println(
       "Comandi:\n"
@@ -77,6 +78,7 @@ static int nodeArg(const char* s) {
   return i;
 }
 
+// Esegue una riga della console: comando e fino a tre argomenti separati da spazi.
 static void handleLine(char* line) {
   char* cmd = strtok(line, " \t");
   if (!cmd) return;

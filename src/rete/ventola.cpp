@@ -1,11 +1,15 @@
 // ESP rete — ventolina della scatola: vedi ventola.h
 #include "ventola.h"
+#include "alimentazione.h"
 #include <Preferences.h>
 
 #define FAN_READ_MS    2000     // una lettura del sensore ogni 2 s
 #define FAN_MIN_ON_MS  60000    // accesa almeno 1 min: niente accendi/spegni continui intorno alla soglia
 #define FAN_DEF_ON     55.0f
 #define FAN_DEF_OFF    47.0f
+// blackout (alimentazione.h): ferma per risparmiare la batteria dell'UPS, salvo temperature alte
+#define FAN_BLACKOUT_ON  70.0f
+#define FAN_BLACKOUT_OFF 62.0f
 
 enum : uint8_t { MODE_AUTO = 0, MODE_ON = 1, MODE_OFF = 2 };
 static const char* MODE_NAME[] = {"auto", "on", "off"};
@@ -25,9 +29,15 @@ static void apply(bool v) {
   uiFan();
 }
 
+static bool inBlackout() { return alimCorrente() == 0; }
+
 static void decide() {
   bool want = on;
-  if (mode == MODE_ON) want = true;
+  if (inBlackout() && mode != MODE_OFF) {        // anche "sempre accesa": la batteria conta di più
+    if (isnan(temp)) want = true;
+    else if (!on && temp >= FAN_BLACKOUT_ON) want = true;
+    else if (on && temp <= FAN_BLACKOUT_OFF && millis() - onSince >= FAN_MIN_ON_MS) want = false;
+  } else if (mode == MODE_ON) want = true;
   else if (mode == MODE_OFF) want = false;
   else if (isnan(temp)) want = true;                       // sensore muto: per sicurezza accesa
   else if (!on && temp >= onC) want = true;
@@ -84,4 +94,5 @@ void fanJson(JsonObject o) {
   o["onC"] = onC;
   o["offC"] = offC;
   o["pin"] = FAN_PIN;
+  if (inBlackout()) { o["blackout"] = true; o["blackoutC"] = FAN_BLACKOUT_ON; }
 }

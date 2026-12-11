@@ -27,6 +27,7 @@ import urllib.request
 
 
 def option(name, default):
+    """Opzione di platformio.ini (custom_...), o il valore predefinito fuori da PlatformIO."""
     try:
         return env.GetProjectOption(name, default)
     except Exception:
@@ -34,12 +35,14 @@ def option(name, default):
 
 
 def settings():
+    """Indirizzo e PIN dell'ESP rete: variabili ENH_HOST/ENH_PIN, poi platformio.ini, poi i predefiniti."""
     host = os.environ.get("ENH_HOST") or option("custom_ota_host", "esp-now-home.local")
     pin = os.environ.get("ENH_PIN") or option("custom_ota_pin", "1234")
     return host, str(pin)
 
 
 def defines():
+    """I -D dell'ambiente come dizionario (NODE_TYPE, BATTERY, ESP01S...), per capire che firmware è."""
     d = {}
     for x in env.get("CPPDEFINES", []):
         if isinstance(x, (list, tuple)):
@@ -54,6 +57,7 @@ class OtaError(Exception):
 
 
 def http(method, host, path, pin=None, data=None, timeout=15):
+    """Richiesta all'ESP rete; ritorna il JSON della risposta, OtaError con un messaggio in italiano se fallisce."""
     headers = {}
     if pin is not None:
         headers["X-Pin"] = pin
@@ -79,6 +83,7 @@ def http(method, host, path, pin=None, data=None, timeout=15):
 
 
 def choose_node(host, pin, node_type, battery, esp8266=False):
+    """Nodo da aggiornare: quello chiesto (--upload-port / ENH_ID, id o nome) o l'unico adatto al firmware."""
     wanted = os.environ.get("ENH_ID") or env.subst("$UPLOAD_PORT").strip()
     nodes = http("GET", host, "/ota/devices", pin).get("nodes", [])
     nodes = [n for n in nodes if not n.get("wifi")]  # dispositivi WiFi (HMI): si aggiornano da ESPHome
@@ -99,6 +104,7 @@ def choose_node(host, pin, node_type, battery, esp8266=False):
 
 
 def wait_restart(host):
+    """Aspetta che l'ESP rete torni raggiungibile dopo l'aggiornamento (al massimo ~35 s)."""
     print("Attendo il riavvio dell'ESP rete...")
     time.sleep(4)
     for _ in range(30):
@@ -146,6 +152,7 @@ def follow(host, battery):
 
 
 def upload(path, dev, label, host, pin, battery=False):
+    """Manda il .bin all'ESP rete; per radio e nodi poi segue l'invio fino alla fine."""
     data = open(path, "rb").read()
     print("%s: %s (%d byte) -> http://%s" % (label, os.path.relpath(path), len(data), host))
     r = http("POST", host, "/ota?dev=%s" % dev, pin, data=data, timeout=180)
@@ -174,6 +181,7 @@ def camera_from_rete():
 
 
 def ota_camera(path):
+    """Aggiorna una telecamera o il citofono direttamente (POST /api/ota con la sua chiave)."""
     host = os.environ.get("ENH_CAM_HOST") or option("custom_cam_host", "esp-now-home-cam.local")
     key = os.environ.get("ENH_CAM_KEY", "")
     if not key:
@@ -200,6 +208,7 @@ def ota_camera(path):
 
 
 def ota_hmi(path):
+    """Aggiorna il pannello C++ direttamente (POST /api/ota con il PIN dell'ESP rete)."""
     host = os.environ.get("ENH_HMI_HOST") or env.subst("$UPLOAD_PORT").strip()
     if not host or host.startswith("/dev/"):
         raise OtaError("indica il pannello: --upload-port <IP> oppure ENH_HMI_HOST=<IP> "
@@ -212,6 +221,7 @@ def ota_hmi(path):
 
 
 def ota_firmware(target, source, env):
+    """Target "ota": sceglie la destinazione dall'ambiente compilato."""
     host, pin = settings()
     name = env.subst("$PIOENV")
     path = env.subst(os.path.join("$BUILD_DIR", "${PROGNAME}.bin"))
@@ -238,6 +248,7 @@ def ota_firmware(target, source, env):
 
 
 def ota_filesystem(target, source, env):
+    """Target "otafs": prepara l'immagine LittleFS della pagina e la manda all'ESP rete."""
     host, pin = settings()
     print("Preparo l'immagine della pagina (buildfs)...")
     cmd = [env.subst("$PYTHONEXE"), "-m", "platformio", "run", "-e", env.subst("$PIOENV"), "-t", "buildfs",

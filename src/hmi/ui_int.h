@@ -57,6 +57,7 @@ void sistemaCasa(lv_obj_t* c);          // Casa (sola lettura)
 void sistemaPin(lv_obj_t* c);           // "Cambia il PIN" dell'ESP rete
 void sistemaCollegamenti(lv_obj_t* c);  // Alexa, MQTT
 void sistemaVentola(lv_obj_t* c);       // ventola dell'ESP rete
+void sistemaAlimentazione(lv_obj_t* c); // avviso di blackout (manca la corrente?)
 void sistemaStato(lv_obj_t* c);         // stato dell'ESP rete e della microSD
 void sistemaApri();                     // all'apertura delle impostazioni
 void sistemaPoll(bool aperte);          // ogni giro di loop()

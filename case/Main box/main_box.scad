@@ -420,6 +420,7 @@ module dima_disegno() {
     "quadrati = pin dei pettini da saldare · cerchi grandi = fori di fissaggio · rettangoli = ingombro delle schede",
     "radio GPIO17 TX -> rete GPIO18 RX · radio GPIO16 RX <- rete GPIO17 TX · GND in comune · 5 V a VIN / 5V",
     "riavvio reciproco, 1 kOhm in serie: radio GPIO33 (D33) -> RST rete · rete GPIO14 -> EN radio",
+    "avviso di blackout (facolt.), partitori 100k+100k: 5 V entrata UPS -> GPIO4 rete · B+ celle -> GPIO5 rete",
     "microSD: CS 10 · MOSI 11 · CLK 12 · MISO 13 · 3V3 · GND (ESP rete) · ventola: GPIO21 -> SIG dell'HW-517",
     str("Griglia ", millefori_griglia[0], " × ", millefori_griglia[1], " fori · da controllare: file dei pettini della radio a 25,4 mm, primo pin a ",
         radio_pin1, " mm dall'antenna (stima)"),

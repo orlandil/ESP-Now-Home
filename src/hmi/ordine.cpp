@@ -150,6 +150,8 @@ static lv_obj_t* riga(const char* nome, int i, int n, bool apribile, size_t idx)
   return r;
 }
 
+// Elenco da riordinare: le stanze, oppure i dispositivi della stanza aperta. Si ridisegna solo se la "firma"
+// (nomi e ordine) è cambiata, tenendo lo scorrimento.
 static void costruisci() {
   std::string f = inStanza ? "D" + stanzaAperta : "S";
   auto ss = stanze();

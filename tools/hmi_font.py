@@ -38,16 +38,19 @@ SIMBOLI = [c for a, b in [(0x2000, 0x206F), (0x2070, 0x209F), (0x20A0, 0x20CF), 
            (0x27F0, 0x27FF), (0x2B00, 0x2BFF)] for c in range(a, b + 1)]
 
 def riduci(path, codepoints):
+    """Sottoinsieme del carattere con solo i codici dati (TinyTTF lo legge dalla flash)."""
     f = TTFont(path)
     o = subset.Options(); o.layout_features = ["kern"]; o.hinting = False; o.notdef_outline = True
     s = subset.Subsetter(o); s.populate(unicodes=codepoints); s.subset(f)
     b = io.BytesIO(); f.save(b); return b.getvalue()
 
 def array(nome, dati):
+    """Array C con i byte del carattere, 20 per riga."""
     righe = [", ".join(f"0x{x:02x}" for x in dati[i:i + 20]) for i in range(0, len(dati), 20)]
     return f"static const uint8_t {nome}[{len(dati)}] = {{\n  " + ",\n  ".join(righe) + "\n};\n"
 
 def main():
+    """Scrive src/hmi/font_data.h: testo (Nunito), icone MDI, simboli (DejaVu)."""
     nunito, mdi, css, dejavu = sys.argv[1:5]
     cp = {m.group(1): int(m.group(2), 16) for m in re.finditer(r"\.mdi-([a-z0-9-]+)::before\s*\{\s*content:\s*\"\\([0-9A-Fa-f]+)\"", open(css).read())}
     manca = [n for n in ICONE if n not in cp]

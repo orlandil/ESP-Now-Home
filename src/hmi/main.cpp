@@ -8,6 +8,7 @@
 //   GET  /          stato in JSON (nome, IP, versione, collegamento all'ESP rete)
 //   POST /api/ota   nuovo firmware (corpo = firmware.bin dell'ambiente hmi), intestazione X-Pin = PIN dell'ESP rete
 //                   salvato nel pannello (pio run -e hmi -t ota)
+//   GET  /api/suono?bclk=1&lrclk=2&dout=40&vol=30   suono di prova sull'altoparlante (X-Pin); pin solo 1, 2, 40, 41, 42
 #include <esp_app_desc.h>
 #include <esp_heap_caps.h>
 #include <Arduino.h>
@@ -91,6 +92,20 @@ static esp_err_t hOta(httpd_req_t* r) {
   return ESP_OK;
 }
 
+static esp_err_t hSuono(httpd_req_t* r) {
+  char pin[16] = "", q[96] = "", v[8];
+  httpd_req_get_hdr_value_str(r, "X-Pin", pin, sizeof(pin));
+  if (!imp.pin.length() || imp.pin != pin) return rispondi(r, "401 Unauthorized", "{\"ok\":false,\"msg\":\"PIN errato\"}");
+  httpd_req_get_url_query_str(r, q, sizeof(q));
+  auto num = [&](const char* k, int def) { return httpd_query_key_value(q, k, v, sizeof(v)) == ESP_OK ? atoi(v) : def; };
+  int b = num("bclk", AUDIO_PIN_BCLK), l = num("lrclk", AUDIO_PIN_LRCLK), d = num("dout", AUDIO_PIN_DOUT), vol = num("vol", 30);
+  auto libero = [](int p) { return p == 1 || p == 2 || p == 40 || p == 41 || p == 42; };  // gli altri sono dello schermo
+  if (!libero(b) || !libero(l) || !libero(d) || b == l || b == d || l == d)
+    return rispondi(r, "400 Bad Request", "{\"ok\":false,\"msg\":\"pin non ammessi\"}");
+  if (!audioProva(b, l, d, vol)) return rispondi(r, "409 Conflict", "{\"ok\":false,\"msg\":\"audio occupato\"}");
+  return rispondi(r, "200 OK", "{\"ok\":true}");
+}
+
 static void httpBegin() {
   httpd_config_t c = HTTPD_DEFAULT_CONFIG();
   c.stack_size = 8192;
@@ -104,6 +119,10 @@ static void httpBegin() {
   u.uri = "/api/ota";
   u.method = HTTP_POST;
   u.handler = hOta;
+  httpd_register_uri_handler(web, &u);
+  u.uri = "/api/suono";
+  u.method = HTTP_GET;
+  u.handler = hSuono;
   httpd_register_uri_handler(web, &u);
 }
 

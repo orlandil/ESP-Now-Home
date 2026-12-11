@@ -62,6 +62,8 @@ static void scegli(lv_event_t* e) {
   });
 }
 
+// Ridisegna la schermata "Aggiungi dispositivo": stato della ricerca (aperta o chiusa) e una scheda per ogni
+// dispositivo trovato (tipo, MAC, segnale, eventuale ripetitore); tocco = scegli nome e stanza.
 static void disegna() {
   if (!scr) return;
   const Ricerca& r = ricercaNodi();

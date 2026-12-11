@@ -190,6 +190,9 @@ static void finisci() {
   enhMovimento(false);
 }
 
+// Un controllo del movimento (al massimo ogni MOV_PERIODO_MS): foto ridotta e confrontata con lo sfondo; dopo
+// MOV_DI_FILA controlli positivi parte la raffica, che salva 1-2 foto al secondo e finisce "durata" secondi dopo
+// l'ultimo movimento (o dopo MOV_RAFFICA_MAX_S).
 void movimentoPasso() {
   uint32_t now = millis();
   if (!mcfg.attivo) {

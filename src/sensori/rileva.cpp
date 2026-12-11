@@ -369,6 +369,7 @@ void sensorsBegin(bool battery, bool cold) {
 
 uint8_t sensorsCount() { return det.n; }
 
+// Stampa sulla seriale i sensori riconosciuti all'avvio con indirizzo e pin, oppure dove collegarli se non ce n'è.
 void sensorsPrintFound() {
   if (!det.n) {
 #ifdef ESP8266

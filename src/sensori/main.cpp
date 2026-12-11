@@ -516,6 +516,7 @@ static void serviceButton() {
   else if (!now) pressed = false;
 }
 
+// Comandi dal monitor seriale, una riga alla volta: stato (abbinamento, rete a maglia, sensori, lettura) e reset.
 static void readSerial() {
   static char line[32];
   static size_t n = 0;

@@ -201,6 +201,8 @@ static bool pollFrame() {
   return true;
 }
 
+// Apre il WebSocket verso l'ESP rete: indirizzo con mDNS, richiesta di upgrade HTTP con una chiave base64 casuale
+// (16 byte), attesa della risposta "101" per 3 s al massimo. true = collegato.
 static bool connetti() {
   IPAddress ip = MDNS.queryHost(RETE_HOST, 3000);
   if ((uint32_t)ip == 0) return false;

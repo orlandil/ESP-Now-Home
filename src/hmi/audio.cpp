@@ -23,6 +23,8 @@ static volatile bool attivo = false, fermato = true;
 static aec_handle_t* aec = nullptr;
 static int N = 256;  // campioni per blocco (quelli dell'AEC quando c'è)
 static int ecoRitardo = 0;
+static int pinBclk = AUDIO_PIN_BCLK, pinLrclk = AUDIO_PIN_LRCLK, pinDout = AUDIO_PIN_DOUT;  // audioProva li cambia
+static volatile bool inProva = false;
 
 static int16_t* buffer(size_t campioni) {
   void* p = heap_caps_aligned_alloc(16, campioni * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -116,7 +118,7 @@ bool audioAttivo() { return attivo; }
 void audioAvvia() {
   if (attivo || !motoreTask) return;
   while (!fermato) delay(5);  // la chiamata prima sta ancora chiudendo
-  i2s.setPins(AUDIO_PIN_BCLK, AUDIO_PIN_LRCLK, AUDIO_PIN_DOUT, AUDIO_PIN_MIC);
+  i2s.setPins(pinBclk, pinLrclk, pinDout, AUDIO_PIN_MIC);
   if (!i2s.begin(I2S_MODE_STD, AUDIO_FS, I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_STEREO)) {
     Serial.println("Audio: I2S non partito");
     return;
@@ -151,4 +153,45 @@ void audioAltoparlante(const int16_t* pcm, size_t n) {
 size_t audioMicLeggi(int16_t* pcm, size_t n) {
   if (!micBuf || xStreamBufferBytesAvailable(micBuf) < n * 2) return 0;
   return xStreamBufferReceive(micBuf, pcm, n * 2, 0) / 2;
+}
+
+// Suono di prova (tre note e un bip lungo, ~2,5 s) con i pin dati, per trovare quelli giusti dell'amplificatore.
+// Le note vanno direttamente nel buffer dell'altoparlante, senza il guadagno della voce del citofono.
+static int provaVol = 30;
+static void prova(void*) {
+  static const float NOTE[] = {523.25f, 659.25f, 783.99f, 1000.0f};
+  static const int DURATA_MS[] = {350, 350, 350, 900};
+  const float amp = 32000.0f * provaVol / 100;
+  int16_t b[320];
+  for (int i = 0; i < 4; i++) {
+    int tot = AUDIO_FS * DURATA_MS[i] / 1000;
+    for (int k = 0; k < tot; k += 320) {
+      int n = std::min(320, tot - k);
+      for (int j = 0; j < n; j++) {
+        int t = k + j;
+        float inv = std::min(1.0f, std::min(t, tot - t) / 400.0f);  // attacco e coda morbidi: niente clic
+        b[j] = (int16_t)(amp * inv * sinf(2 * PI * NOTE[i] * t / AUDIO_FS));
+      }
+      while (xStreamBufferBytesAvailable(spkBuf) > SPK_MAX) delay(5);
+      xStreamBufferSend(spkBuf, b, n * 2, portMAX_DELAY);
+    }
+  }
+  while (xStreamBufferBytesAvailable(spkBuf)) delay(10);
+  delay(200);
+  audioFerma();
+  pinBclk = AUDIO_PIN_BCLK; pinLrclk = AUDIO_PIN_LRCLK; pinDout = AUDIO_PIN_DOUT;
+  inProva = false;
+  vTaskDelete(nullptr);
+}
+
+bool audioProva(int bclk, int lrclk, int dout, int volume) {
+  if (attivo || inProva || !motoreTask) return false;
+  inProva = true;
+  pinBclk = bclk; pinLrclk = lrclk; pinDout = dout;
+  provaVol = volume < 1 ? 1 : volume > 100 ? 100 : volume;
+  Serial.printf("Audio: prova con BCLK %d LRCLK %d DOUT %d, volume %d %%\n", bclk, lrclk, dout, provaVol);
+  audioAvvia();
+  if (!attivo) { inProva = false; return false; }
+  xTaskCreatePinnedToCore(prova, "prova", 4096, nullptr, 4, nullptr, 0);
+  return true;
 }

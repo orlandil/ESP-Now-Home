@@ -16,6 +16,7 @@ from fontTools.varLib import instancer
 from fontTools import subset
 
 def main():
+    """Scrive src/hmi/emoji_data.h con le emoji di Noto Emoji (bianco e nero, peso 500)."""
     f = TTFont(sys.argv[1])
     if "fvar" in f: f = instancer.instantiateVariableFont(f, {"wght": 500})
     cmap = f.getBestCmap()

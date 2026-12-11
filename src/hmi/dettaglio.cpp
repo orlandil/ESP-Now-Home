@@ -299,6 +299,8 @@ static void aggiornaTaratura() {
   lv_label_set_text(lv_obj_get_child(tAuto, 0), n->finecorsa == 3 ? "Taratura automatica" : "Trova lo 0 % (finecorsa)");
 }
 
+// Schermata di taratura del motore: frecce per muoverlo (1/32, 1/4 di giro, ±1 giro), "Qui è chiuso/aperto",
+// finecorsa, taratura automatica, verso, velocità e ripristino. I valori si aggiornano in aggiornaTaratura().
 static void apriTaratura() {
   const Nodo* n = nd();
   if (!n) return;
@@ -382,6 +384,9 @@ static std::string firmaDi(const Nodo& n) {
   return f;
 }
 
+// Riquadro dei comandi in cima al dettaglio, secondo il tipo: canali del relè, termostato (temperatura, soglia,
+// modo), motore (posizione, cursore, ▼ ■ ▲), PIR/contatto, telecamera, misure. Qui si creano solo gli oggetti;
+// i valori li scrive aggiornaValori().
 static void comando(const Nodo& n) {
   if (n.tipo == NODE_RELAY || (n.haRele && !n.haTermo)) {
     lv_obj_t* s = riquadro(nullptr);
@@ -533,6 +538,8 @@ static void impostazioni(const Nodo& n) {
   }
 }
 
+// Riquadro "Informazioni" (tipo, stato e segnale, entità di HA, sensori, microSD, batteria, collegamento radio,
+// posizione del motore, ID, MAC): rifatto a ogni aggiornamento, è piccolo.
 static void aggiornaInfo(const Nodo& n) {
   lv_obj_clean(wInfo);
   etichetta(wInfo, "Informazioni", 18, C_BLU);
@@ -564,6 +571,8 @@ static void aggiornaInfo(const Nodo& n) {
   if (!n.mac.empty()) kv(wInfo, "MAC", n.mac.c_str());
 }
 
+// Costruisce tutta la schermata di dettaglio del dispositivo aperto (intestazione, comandi, grafici/eventi,
+// impostazioni, informazioni, Rimuovi). Si rifà solo quando cambia la "firma" del nodo, tenendo lo scorrimento.
 static void costruisci() {
   const Nodo* n = nd();
   if (!n) return;
@@ -619,6 +628,9 @@ static void costruisci() {
   lv_obj_scroll_to_y(corpo, sy, LV_ANIM_OFF);
 }
 
+// Scrive i valori attuali negli oggetti creati da costruisci(), senza ricrearli: stati dei canali (con l'attesa
+// del tocco), termostato, motore, contatto/PIR, telecamera, interruttori, strada radio, misure e informazioni.
+// Menu a tendina aperti e cursore premuto non si toccano.
 static void aggiornaValori() {
   const Nodo* n = nd();
   if (!n) return;

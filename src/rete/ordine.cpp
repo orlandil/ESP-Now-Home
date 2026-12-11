@@ -17,6 +17,8 @@ void ordineBegin() {
   stanze = prefs.getString("stanze", "");
 }
 
+// Nuovo ordine dei dispositivi (d, id) e/o delle stanze (s, nomi): doppioni e voci vuote tolti, salvato in NVS solo
+// se cambia, poi pagina e pannelli avvisati. true = qualcosa è cambiato.
 bool ordineSet(JsonVariantConst d, JsonVariantConst s) {
   bool cambiato = false;
   if (d.is<JsonArrayConst>()) {
