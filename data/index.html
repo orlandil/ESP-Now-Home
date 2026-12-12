@@ -1982,7 +1982,7 @@ function renderPair() {
     $("#accName").focus();
     $("#acceptForm").onsubmit = e => {
       e.preventDefault();
-      send({cmd:"accept", n: acceptN, name: $("#accName").value.trim(), room: $("#accRoom").value.trim()});
+      send({cmd:"accept", n: acceptN, name: $("#accName").value.trim(), room: stanzaVal("#accRoom")});
       acceptN = -1;
       $("#pairDlg").close();
     };
@@ -2105,7 +2105,7 @@ $("#editEnds").onchange = () => send({cmd: "calib", id: editId, what: "ends", va
 $("#editSpeed").onchange = () => send({cmd: "calib", id: editId, what: "speed", value: +$("#editSpeed").value});
 $("#editForm").onsubmit = e => {
   e.preventDefault();
-  send({cmd:"edit", id: editId, name: $("#editName").value.trim(), room: $("#editRoom").value.trim()});
+  send({cmd:"edit", id: editId, name: $("#editName").value.trim(), room: stanzaVal("#editRoom")});
   const pw = $("#editPower").value;
   if (S.nodes.get(editId)?.typeId === 1 && !S.nodes.get(editId)?.ha && pw !== $("#editPower").dataset.orig) send({cmd:"blackout", id: editId, mode: pw});
   const ax = $("#editAlexa").checked ? "1" : "0";
@@ -2508,7 +2508,7 @@ $("#haIndietro").onclick = () => { $("#haAddForm").classList.add("hidden"); $("#
 $("#haAddForm").onsubmit = e => {
   e.preventDefault();
   if (!haSel) return;
-  send({cmd: "ha_aggiungi", entity: haSel.e, name: $("#haName").value.trim(), room: $("#haRoom").value.trim(), to: +$("#haTo").value});
+  send({cmd: "ha_aggiungi", entity: haSel.e, name: $("#haName").value.trim(), room: stanzaVal("#haRoom"), to: +$("#haTo").value});
   $("#haDlg").close();
 };
 
@@ -2792,6 +2792,30 @@ function audioUnlock() {
 }
 document.addEventListener("pointerdown", audioUnlock, {passive: true});
 document.addEventListener("keydown", audioUnlock);
+// Campo "Stanza" (datalist roomList): il browser propone solo le stanze che cominciano con quello che c'è
+// scritto, così con "Laboratorio" già nel campo la lista mostrava solo Laboratorio. Quando il campo prende il
+// fuoco il valore passa nel segnaposto e il campo si svuota: la lista mostra tutte le stanze. Se si esce senza
+// scrivere nulla torna il valore di prima (stanzaVal() lo legge anche se si salva col campo ancora vuoto).
+document.addEventListener("focusin", e => {
+  const el = e.target;
+  if (el.tagName !== "INPUT" || el.getAttribute("list") !== "roomList" || "prima" in el.dataset) return;
+  el.dataset.prima = el.value; el.dataset.segnaposto = el.placeholder;
+  if (el.value) { el.placeholder = el.value; el.value = ""; }
+});
+document.addEventListener("input", e => {
+  if (e.target.dataset && "prima" in e.target.dataset) e.target.dataset.scritto = "1";
+});
+document.addEventListener("focusout", e => {
+  const el = e.target;
+  if (!el.dataset || !("prima" in el.dataset)) return;
+  el.value = stanzaVal(el); el.placeholder = el.dataset.segnaposto;
+  delete el.dataset.prima; delete el.dataset.segnaposto; delete el.dataset.scritto;
+});
+function stanzaVal(el) {
+  if (typeof el === "string") el = $(el);
+  if ("prima" in el.dataset && !el.dataset.scritto) return el.dataset.prima.trim();
+  return el.value.trim();
+}
 function chime() {
   if (!actx) return;
   if (actx.state === "suspended") actx.resume();
@@ -2927,7 +2951,7 @@ function openExt(id) {   // 0 = nuova
 }
 $("#extForm").onsubmit = e => {
   e.preventDefault();
-  send({cmd: "extcam", id: extId, name: $("#extName").value.trim(), room: $("#extRoom").value.trim(),
+  send({cmd: "extcam", id: extId, name: $("#extName").value.trim(), room: stanzaVal("#extRoom"),
     foto: $("#extFoto").value.trim(), live: $("#extLive").value.trim()});
   $("#extDlg").close();
 };
