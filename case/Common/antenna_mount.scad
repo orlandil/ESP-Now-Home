@@ -11,16 +11,24 @@
 //
 // Il connettore da pannello ha un dado da 8 mm (chiave) e una rondella: attorno al foro serve una zona piana di
 // almeno 12 mm. Spessore utile per il filetto: fino a ~4 mm (con un dado dentro e uno fuori).
+//
+// COSA SI PUÒ CAMBIARE
+//   Le misure qui sotto valgono per TUTTI i disegni che usano questo file (scatola principale, telecamera...):
+//   se il connettore non entra, allarga ant_foro qui e riesporta i pezzi che lo usano.
+//   Aperto da solo (F5) questo file mostra un'orecchia e un pezzo di parete con il foro, per provarli.
+// Tutte le misure sono in mm.
 
-ant_foro   = 6.5;   // filetto 6,35 + gioco per la stampa
+ant_foro   = 6.5;   // diametro del foro: filetto 6,35 + gioco per la stampa
 ant_piano  = 13;    // zona piana attorno al foro (dado + rondella)
 ant_s      = 2;     // spessore della piastra o della parete nel punto del foro
 ant_pelle  = 0.4;   // "sfondabile": pellicola che chiude il foro finché non serve (2 strati da 0,2); 0 = foro aperto
 
-$fn = 48;
+$fn = 48;   // numero di lati dei cerchi
 
 // Orecchia: piastra ant_s × (largo × alto) con il foro, più un braccio che la unisce al fianco.
 // Origine: centro del foro; la piastra va da y = 0 a y = ant_s; il fianco della scatola è a x = -distanza.
+// Parametri: distanza = dal centro del foro al fianco della scatola; alto = altezza della piastra; pelle = come
+// ant_pelle (0 = foro aperto).
 module antenna_orecchia(distanza = 5, alto = 12, pelle = 0) {
   difference() {
     union() {

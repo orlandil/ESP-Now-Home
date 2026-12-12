@@ -1158,7 +1158,7 @@ conversazione vera col citofono dal telefono (serve HTTPS), cancellazione di reg
   (YD-ESP32-S3 dal modello STEP: 2 × 22, pin centrati sul circuito; DevKit 2 × 15 supposta uguale); primo pin della
   radio sulla colonna 0, `radio_pin1` 12,5 mm dal capo dell'antenna (stima) decide mf_pos[0] (millefori spostata di
   3,7 mm a sinistra, scatola uguale, colonnine al seguito); pin dell'ESP rete dalla colonna `rete_pin_i` 9 alla 30,
-  file `rete_j` 14/24; radio file 0/10; pettine della SD colonna 0, j 18-23 (scheda ~1,7 mm dentro la fessura, assert).
+  file `rete_j` 14/24; radio file 0/10; pettine della SD colonna 1, j 18-23 (spostato dalla colonna 0 il 2026-12-12: la scheda usciva troppo dalla parete; `sd_scheda_sporge` portato a 2,5, ancora stimato; assert); foro del LED di stato da `led_da_usb` 13,5 / `led_spost` 8,3, trovati il 2026-12-12 guardando dal foro del coperchio stampato con 10 / 4.
   parte="dima" → `main_box_template.pdf/svg` (centrata sull'A4, pallini tolti sotto le scritte, righello da 50 mm, note
   sui collegamenti). Disegno **approvato dall'utente il 2026-11-29** (prima stampa = prova). Ventola
   spostata dentro il bordo del coperchio (prima lo toccava di 1 mm). File da stampare: `openscad -o "case/Main box/main_box_<parte>.3mf" -D 'parte="scatola"'` (o coperchio).

@@ -1132,7 +1132,7 @@ from the phone (needs HTTPS), deleting camera recordings and log and the ESP ret
   (YD-ESP32-S3 from the STEP model: 2 × 22, pins centred on the PCB; DevKit 2 × 15 assumed the same); radio first pin
   on column 0, `radio_pin1` 12.5 mm from the antenna end (estimate) decides mf_pos[0] (perfboard moved 3.7 mm left,
   box size unchanged, posts follow); ESP rete pins from column `rete_pin_i` 9 to 30, rows `rete_j` 14/24; radio rows
-  0/10; SD header column 0, j 18-23 (card ~1.7 mm into the slot, asserts). parte="dima" → `main_box_template.pdf/svg`
+  0/10; SD header column 1, j 18-23 (moved from column 0 on 2026-12-12: the card stuck out of the wall too far; `sd_scheda_sporge` raised to 2.5, still an estimate; asserts); status LED hole from `led_da_usb` 13.5 / `led_spost` 8.3, found on 2026-12-12 by looking through the hole of the lid printed with 10 / 4. parte="dima" → `main_box_template.pdf/svg`
   (centred on A4, dots cleared under the labels, 50 mm ruler, wiring notes). Design **approved by the user on 2026-11-29** (first print = test). Fan moved inside the
   lid's rim (it overlapped it by 1 mm). Print files:
   `openscad -o "case/Main box/main_box_<part>.3mf" -D 'parte="scatola"'` (or coperchio).

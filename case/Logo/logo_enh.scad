@@ -10,6 +10,12 @@
 // Larghezza consigliata: almeno 45 mm con l'ugello da 0,4 (sotto i tratti sottili spariscono); il solo simbolo da 12 mm.
 // Serve logo_text.svg accanto a questo file. Per altri programmi CAD: logo_enh_2d.svg / .dxf (stesso disegno).
 // Rifatto da logo/logo.svg: se il logo cambia, rigenerare logo_text.svg e controllare le coordinate qui sotto.
+//
+// Come è costruito: le coordinate sono quelle del file logo/logo.svg (676,2 × 128); logo_enh() e
+// logo_enh_simbolo() le scalano alla larghezza chiesta e le centrano. Il simbolo (casa di 5 nodi con il nodo
+// centrale) e il WiFi sono fatti con cerchi e "tratti" (involucro di due cerchi); la scritta "ESP-NOW Home"
+// viene importata da logo_text.svg. Il logo è 2D: per averlo in 3D si usa linear_extrude().
+// Aperto da solo (F5) questo file mostra il logo completo e il simbolo.
 
 $fn = 48;
 
@@ -28,9 +34,11 @@ module logo_enh_simbolo(largo = 20) {
 // ---------------- Logo (coordinate di logo/logo.svg: 676,2 × 128, y verso l'alto) ----------------
 // OpenSCAD non importa i tratti degli SVG: il simbolo e il WiFi sono ridisegnati qui, la scritta (tracciati pieni)
 // arriva da logo_text.svg.
+// Tratto da a a b, spesso w, con le estremità tonde
 module tratto(a, b, w) { hull() { translate(a) circle(d = w, $fn = 24); translate(b) circle(d = w, $fn = 24); } }
+// La casa di nodi: 5 lati della casa (tratti da 7), 5 raggi dal centro (4,5), 5 nodi (r 9), nodo centrale (r 14)
 module simbolo_2d() {
-  function f(p) = [p[0], 128 - p[1]];
+  function f(p) = [p[0], 128 - p[1]];   // l'SVG ha y verso il basso: qui si gira
   casa = [[22, 106], [22, 56], [64, 20], [106, 56], [106, 106]];
   for (k = [0 : 4]) tratto(f(casa[k]), f(casa[(k + 1) % 5]), 7);
   for (q = [[64, 20], [22, 56], [106, 56], [22, 106], [106, 106]]) {
@@ -39,6 +47,7 @@ module simbolo_2d() {
   }
   translate(f([64, 72])) circle(r = 14, $fn = 48);
 }
+// Logo completo: simbolo, scritta (da logo_text.svg) e simbolo WiFi sulla riga
 module logo_2d() {
   simbolo_2d();
   import("logo_text.svg");
