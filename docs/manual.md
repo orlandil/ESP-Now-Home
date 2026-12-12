@@ -783,7 +783,10 @@ relays or sensors counts as one.
 - At the top, the **weather**: now and the next 3 days (high, low, chance of rain from 30 %). The forecast comes
   from [Open-Meteo](https://open-meteo.com) (free, no account), downloaded by the ESP rete every hour for the location
   chosen in *Settings → General → Home*: without a location the strip does not show. From the console: `meteo`
-  (`meteo aggiorna` to download it at once).
+  (`meteo aggiorna` to download it at once). The icon of each day is the typical weather: rain or snow only when at
+  least 1 mm is expected with a probability of at least 40 %, otherwise sun or clouds from the average cloud cover
+  (morning fog does not turn the whole day into fog). **Tap** the weather now or a day for its **detail**: high and
+  low, rain (chance and millimetres), wind, UV index, sunrise and sunset, and 12 hours, one every 2 (today from now on).
 - **Calendars** (for the Calendar page of the HMI panels): *Settings → Connections → Calendars → Add calendar*, with
   name and colour, then **an iCal link** (iCloud: in the Calendar app, share the calendar and turn on *Public
   Calendar*, then copy the `webcal://…` link; Google: *Calendar settings → Secret address in iCal format*) **or an .ics
@@ -899,7 +902,7 @@ the **page PIN**; the ESP rete is found by itself (`esp-now-home.local`, or type
 
 **Screens**: the panel does almost everything the web page does; only writing automations and configuring the
 integrations (MQTT broker, calendars, cameras of other systems) stay on the page.
-- **Home**: clock, weather, today's and tomorrow's events (tap = the month), then the devices by room. **Tap** = the
+- **Home**: clock, weather (tap = today's detail, with the other days and the hours), today's and tomorrow's events (tap = the month), then the devices by room. **Tap** = the
   command (relay on/off, thermostat auto/off, curtain to the other end); the new state shows at once. A camera: tap =
   its live view (several photos per second; if someone else is already watching it, photos one after another).
   Sensors, contacts and PIRs do nothing on a tap.
@@ -916,7 +919,7 @@ integrations (MQTT broker, calendars, cameras of other systems) stay on the page
   devices found appear with type and signal; tap one, give it a name and a room.
 - **Rest**: after the chosen time without touches: big clock, home and outdoor temperature, weather and, bottom left,
   the events of today not yet ended (or of tomorrow). The touch stays active: one touch anywhere wakes it, and that
-  touch presses nothing on the home.
+  touch presses nothing on the home; a touch on one of the weather days wakes it straight onto that day's detail.
 - **Settings** (cog), in groups like the page, each with a summary under its name:
   **Schermo** (brightness, rest brightness and delay, orientation 0°/90°/180°/270° of screen and touch together: the new one must be confirmed with the button in the middle within 12 s, otherwise it goes back; temperatures of the rest screen: "Dentro casa" with the house-and-thermometer icon and "Fuori" with the sun-and-thermometer icon, each with its humidity when the sensor has it; order of rooms and devices) ·
   **Generali** (home position read-only; **change the ESP rete PIN**: current PIN, new PIN twice: it changes for the page

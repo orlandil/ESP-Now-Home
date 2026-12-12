@@ -122,7 +122,7 @@ sul core 0 e si scambiano i dati con `loop()` tramite code di copie in PSRAM (ve
 | `telegram.*` | Bot Telegram: notifiche e comandi (spento di serie). |
 | `ha.*` | Entità di Home Assistant come dispositivi, tramite l'API WebSocket di HA (spento di serie). |
 | `camext.*` | Telecamere di altri sistemi: solo un elenco di indirizzi per la pagina. |
-| `meteo.*` | Meteo da Open-Meteo (task HTTPS). |
+| `meteo.*` | Meteo da Open-Meteo (task HTTPS): adesso, 3 giorni e le loro ore. |
 | `calendario.*` | Lettore iCalendar (link o `.ics` caricati), solo il mese corrente, per pagina e pannelli. |
 | `tls_turno.*` | Una connessione HTTPS alla volta; memoria di mbedTLS in PSRAM. |
 | `ordine.*` | Ordine di stanze e dispositivi scelto dall'utente. |
@@ -193,7 +193,7 @@ girano in task e passano i risultati in buffer in PSRAM.
 | `main.cpp` | Avvio, `loop()`, server HTTP (`GET /`, OTA, prova dell'altoparlante). |
 | `schermo.*` | Schermo ST7701S (bus RGB + avvio su SPI a 9 bit), tocco GT911, retroilluminazione, rotazione, caratteri. |
 | `rete.*` | WiFi, impostazioni in NVS, client WebSocket non bloccante verso l'ESP rete (`wsPoll`), dati (`nodi()`, `sistema()`, meteo, calendari). Ogni gruppo di dati ha un contatore dei cambi, così l'interfaccia ridisegna solo quello che è cambiato. |
-| `ui.*`, `ui_int.h` | Home (tessere per stanza), riposo, calendario, foto, impostazioni, oggetti comuni. |
+| `ui.*`, `ui_int.h` | Home (tessere per stanza), riposo, dettaglio del meteo, calendario, foto, impostazioni, oggetti comuni. |
 | `dettaglio.cpp` | Dettaglio a tutta pagina di un dispositivo (pressione lunga). |
 | `abbina.cpp` | "Aggiungi dispositivo". |
 | `sistema.cpp` | Impostazioni dell'ESP rete (collegamenti, ventola, alimentazione, PIN). |

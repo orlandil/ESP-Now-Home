@@ -4,6 +4,8 @@
 // scarica in HTTPS (certificati già nelle librerie) il tempo attuale e i prossimi 3 giorni: ogni ora, subito
 // all'avvio e quando cambia la posizione; se non riesce riprova dopo 5 minuti, tenendo gli ultimi dati.
 // Le condizioni hanno i nomi di Home Assistant (sunny, partlycloudy, rainy...): i pannelli HMI usano le stesse icone.
+// Per ogni giorno anche pioggia in mm, vento massimo, UV, alba e tramonto e le 24 ore (temperatura, condizione,
+// probabilità e mm di pioggia, vento): il dettaglio che si apre toccando un giorno sulla pagina e sui pannelli.
 // Evento WebSocket "meteo" (anche nella fotografia iniziale), comando console "meteo [aggiorna]".
 #pragma once
 #include <Arduino.h>
@@ -13,5 +15,6 @@ void meteoBegin();
 void meteoPoll();              // dal loop: avvisa pagina e HMI quando arrivano dati nuovi
 void meteoAggiorna();          // scarica adesso (es. posizione cambiata)
 bool meteoPronto();            // ci sono dati (anche vecchi)
-void meteoJson(JsonObject o);  // ok, ora, errore, attuale{temp,cond,codice}, giorni[{data,cond,min,max,pioggia}], testo
+void meteoJson(JsonObject o);  // ok, ora, errore, attuale{temp,cond,codice}, giorni[{data,cond,min,max,pioggia,mm,vento,uv,
+                               // alba,tramonto,ore[[temp,cond,prob,mm,vento] x 24]}], testo
 void meteoPrint();             // per la console

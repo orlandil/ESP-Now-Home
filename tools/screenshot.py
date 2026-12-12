@@ -9,6 +9,19 @@ ROOT, OUT = sys.argv[1], sys.argv[2]; os.makedirs(OUT, exist_ok=True)
 DATA = os.path.join(ROOT, "data"); BASE = "http://esp-now-home.local"
 NOW = int(time.time())
 
+def ore_finte(cond, lo, hi, prob, vento):
+    """24 ore d'esempio per il dettaglio del meteo: [temperatura, condizione, probabilità, mm, vento]."""
+    import math
+    ore = []
+    for h in range(24):
+        t = lo + (hi - lo) * max(0.0, math.sin((h - 7) / 16 * math.pi)) if 7 <= h <= 23 else lo + (h % 7) * 0.1
+        notte = h < 7 or h >= 17
+        c = "clear-night" if notte and cond == "sunny" else cond
+        if c == "rainy" and not 10 <= h <= 18: c = "cloudy"
+        p = prob if 10 <= h <= 18 else prob // 4
+        ore.append([round(t, 1), c, p, 0.8 if c == "rainy" else 0, vento - 6 + (h % 5) * 2])
+    return ore
+
 # MAC finto ma plausibile per il dispositivo i
 def mac(i): return f"24:6F:28:1A:{i:02X}:{(i*37)%256:02X}"
 nodes = [
@@ -45,8 +58,10 @@ snapshot = dict(evt="snapshot", nodes=nodes, info=True,
   defaultPin=False, ota=dict(active=False),
   casa=dict(label="Bologna", lat=44.494, lon=11.343, timeOk=True, now=NOW, sunrise="07:22", sunset="16:41", auto=True),
   meteo=dict(ok=True, ora=NOW - 1200, attuale=dict(temp=8.4, cond="partlycloudy", codice=2), testo="partlycloudy;3;11|rainy;5;9|sunny;2;12",
-             giorni=[dict(data=dt.date.fromtimestamp(NOW + 86400 * k).isoformat(), cond=c, codice=w, min=lo, max=hi, pioggia=p)
-                     for k, (c, w, lo, hi, p) in enumerate([("partlycloudy", 2, 3.2, 11.4, 10), ("rainy", 61, 5.1, 9.3, 80), ("sunny", 0, 1.8, 12.0, 0)])]),
+             giorni=[dict(data=dt.date.fromtimestamp(NOW + 86400 * k).isoformat(), cond=c, codice=w, min=lo, max=hi, pioggia=p,
+                          mm=mm, vento=v, uv=uv, alba="07:3%d" % k, tramonto="16:4%d" % k, ore=ore_finte(c, lo, hi, p, v))
+                     for k, (c, w, lo, hi, p, mm, v, uv) in enumerate([("partlycloudy", 2, 3.2, 11.4, 10, 0, 14, 2.1),
+                                                                     ("rainy", 61, 5.1, 9.3, 80, 6.4, 28, 0.8), ("sunny", 0, 1.8, 12.0, 0, 0, 9, 2.6)])]),
   calendario=dict(mese=dt.date.fromtimestamp(NOW).strftime("%Y-%m"), calendari="Famiglia;#44739e|Compleanni;#e67e22",
                   eventi="0|3|3|18:00-19:00|Palestra|\n1|10|10||Compleanno di Marta|\n0|21|23||Montagna|Rifugio",
                   fonti=[dict(id=1, nome="Famiglia", colore="#44739e", url="webcal://p00-caldav.icloud.com/published/2/esempio", ok=True, n=2, ora=NOW - 300),

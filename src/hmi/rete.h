@@ -66,7 +66,10 @@ struct Nodo {
 struct Trovato { int n; std::string mac, tipo, gia; int canali, rssi; std::string via; };   // tipo: "rele", "sensori"...; gia = nome se già abbinato; via = ripetitore
 struct Ricerca { bool aperta = false; uint32_t fine = 0; std::vector<Trovato> trovati; };   // fine = millis() di chiusura
 
-struct GiornoMeteo { std::string data, cond; float min, max; int pioggia; };
+struct OraMeteo { float temp; std::string cond; int prob; float mm; int vento; };   // prob -1 = non data
+// un giorno delle previsioni; mm/uv NAN e vento -1 = non dati; ore[h] = ora h del giorno (vuoto con un'ESP rete vecchia)
+struct GiornoMeteo { std::string data, cond; float min, max; int pioggia; float mm, uv; int vento;
+                     std::string alba, tramonto; std::vector<OraMeteo> ore; };
 struct Meteo { bool ok = false; float temp = NAN; std::string cond; std::vector<GiornoMeteo> giorni; };
 
 struct Calendario { std::string nome; uint32_t colore; };

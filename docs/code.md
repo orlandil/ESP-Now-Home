@@ -147,7 +147,7 @@ on core 0 and exchange data with `loop()` through queues of PSRAM copies (see [r
 | `telegram.*` | Telegram bot: notifications and commands (off by default). |
 | `ha.*` | Home Assistant entities as devices, through HA's WebSocket API (off by default). |
 | `camext.*` | Cameras of other systems: only a list of URLs for the page. |
-| `meteo.*` | Weather from Open-Meteo (HTTPS task). |
+| `meteo.*` | Weather from Open-Meteo (HTTPS task): now, 3 days and their hours. |
 | `calendario.*` | iCalendar reader (links or uploaded `.ics`), current month only, for page and panels. |
 | `tls_turno.*` | One HTTPS connection at a time; mbedTLS memory in PSRAM. |
 | `ordine.*` | User's order of rooms and devices. |
@@ -217,7 +217,7 @@ tasks and hand results over through PSRAM buffers.
 | `main.cpp` | Start-up, `loop()`, HTTP server (`GET /`, OTA, speaker test). |
 | `schermo.*` | ST7701S display (RGB bus + 9-bit SPI init), GT911 touch, backlight, rotation, fonts. |
 | `rete.*` | WiFi, settings in NVS, non-blocking WebSocket client to the ESP rete (`wsPoll`), data model (`nodi()`, `sistema()`, weather, calendars). Every group of data has a change counter, so the UI redraws only what changed. |
-| `ui.*`, `ui_int.h` | Home (room tiles), rest screen, calendar, photo, settings, shared widgets. |
+| `ui.*`, `ui_int.h` | Home (room tiles), rest screen, weather detail, calendar, photo, settings, shared widgets. |
 | `dettaglio.cpp` | Full-page detail of a device (long press). |
 | `abbina.cpp` | "Add device". |
 | `sistema.cpp` | ESP rete settings (integrations, fan, power, PIN). |

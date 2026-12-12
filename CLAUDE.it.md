@@ -442,10 +442,24 @@ HMI e console seriale restano in italiano.
   precipitation_probability_max, 3 giorni, timezone=auto. Ogni ora, subito all'avvio (aspetta WiFi, ora valida e
   posizione), di nuovo al cambio di posizione (meteoAggiorna()); errore → riprova dopo 5 min tenendo i dati. Codici WMO
   → condizioni di Home Assistant (sunny, clear-night, partlycloudy, cloudy, fog, rainy, pouring, snowy-rainy, snowy,
-  lightning-rainy, exceptional). Evento `meteo` {ok, ora, errore, attuale{temp,cond,codice}, giorni[{data,cond,codice,
-  min,max,pioggia}], testo "cond;min;max|…" come il vecchio sensor.hmi_meteo} anche nella fotografia; console `meteo
+  lightning-rainy, exceptional). **Icona dei giorni** (2026-12-12, segnalato dall'utente: "pioggia" sui pannelli mentre
+  tutti gli altri meteo davano sole/nuvole): il weather_code giornaliero di Open-Meteo è l'ora *peggiore* del giorno
+  (un'ora di nebbia gelata all'alba = codice 56 "pioggerella gelata" con 0 % e 0 mm), quindi l'ESP rete chiede anche
+  precipitation_sum e cloud_cover_mean: pioggia/neve/temporale solo con ≥ 1 mm e ≥ 40 %, altrimenti (e per la nebbia)
+  sereno sotto il 25 % di nuvole, poco nuvoloso sotto il 70 %, nuvoloso sopra (`condizioneGiorno()`); il tempo
+  attuale resta quello vero. Evento `meteo` {ok, ora, errore, attuale{temp,cond,codice}, giorni[{data,cond,codice,
+  min,max,pioggia,mm,vento,uv,alba,tramonto,ore}], testo "cond;min;max|…" come il vecchio sensor.hmi_meteo} anche nella fotografia; console `meteo
   [aggiorna]`. Pagina: striscia sopra le stanze (emoji, adesso + 3 giorni, 💧 dal 30 %), errori tradotti in SRV;
   tools/screenshot.py ha dati di esempio. Richiesta provata dal PC con coordinate generiche (749 byte).
+  **Dettaglio del meteo** (2026-12-12, chiesto dall'utente: tocco su oggi/domani apre un dettaglio): l'ESP rete chiede
+  anche le ore (temperature_2m, weather_code, precipitation_probability, precipitation, cloud_cover, is_day, vento) e
+  per i giorni vento massimo, UV massimo, alba/tramonto; `ore` = 24 × [temp, cond, prob, mm, vento km/h] per giorno
+  (indice = ora; icona dell'ora con soglie più basse 0,1 mm / 30 %, la nebbia resta), ~2,7 KB in tutto; risposta letta
+  con un allocatore in PSRAM, `Meteo` in PSRAM. Pagina: tocco su "adesso" o su un giorno → `#meteoDlg` (pulsanti dei
+  giorni, riepilogo, pioggia/vento/UV/alba/tramonto, 12 ore ogni 2 in una griglia da 6 colonne (4 sul telefono), senza scorrere, come i pannelli; oggi da "Adesso"). Pannello C++: `scrMeteo`
+  in ui.cpp, aperto dal meteo dell'intestazione (oggi) e da un giorno della schermata di riposo (il punto premuto si
+  confronta con i riquadri dei giorni in `svegliaDaRiposo`); va a riposo come la home. Tutto in una schermata senza scorrere (chiesto dall'utente): giorni nell'intestazione, riepilogo a sinistra, pioggia/vento/UV/alba/tramonto a destra, 12 ore ogni 2 in due righe da 6 (oggi "Adesso" e poi le prossime). Caricato su ESP rete, pagina e
+  i due pannelli lo stesso giorno; pagina provata con l'ESP rete simulata (it/en).
 - **HMI senza Home Assistant**: scelta dell'utente un **firmware C++ nuovo in PlatformIO** (LVGL) per il Guition
   4848S040, non ESPHome senza api. Da fare. Oggi l'HMI prende da HA: api (pagina di avvio che la aspetta), ora,
   slot della pagina Dispositivi (sensor.hmi_2xx_slot_stati + elenchi entità), homeassistant.toggle, temperatura
@@ -528,7 +542,7 @@ HMI e console seriale restano in italiano.
   (chunked, letta a mano); se è occupata (uno spettatore solo) foto una dopo l'altra ogni 250 ms, diretta riprovata
   ogni 15 s. Il citofono manda ~8 foto/s; da verificare sul pannello.
   **Schermata di riposo** (2026-12-08, richieste dell'utente): tocco sempre attivo, si sveglia al primo contatto (PRESSED)
-  in qualsiasi punto (giorni del meteo non cliccabili, rifatti solo quando cambia il meteo) e `lv_indev_wait_release()`
+  in qualsiasi punto (un giorno del meteo apre il suo dettaglio, rifatti solo quando cambia il meteo) e `lv_indev_wait_release()`
   perché lo stesso dito non prema niente nella home (aveva comandato un relè). Agenda in basso a sinistra accanto al
   logo: eventi di oggi non ancora finiti (o di domani), barretta col colore del calendario, max 4 righe.
   **Impostazioni sul pannello** (`sistema.cpp`, 2026-12-08, fase 3 di "l'HMI sostituisce la pagina"): Casa in sola

@@ -772,7 +772,11 @@ telecamere). Un nodo con più relè o sensori vale uno.
 - In alto, il **tempo**: adesso e i prossimi 3 giorni (massima, minima, probabilità di pioggia dal 30 %). Le previsioni
   vengono da [Open-Meteo](https://open-meteo.com) (gratis, senza account), scaricate dall'ESP rete ogni ora per la
   posizione scelta in *Impostazioni → Generali → Casa*: senza posizione la striscia non compare. Dalla console:
-  `meteo` (`meteo aggiorna` per scaricarle subito).
+  `meteo` (`meteo aggiorna` per scaricarle subito). L'icona di ogni giorno è il tempo tipico: pioggia o neve solo se
+  ne è previsto almeno 1 mm con una probabilità di almeno il 40 %, altrimenti sole o nuvole dalla nuvolosità media
+  (la nebbia del mattino non fa diventare nebbia tutto il giorno). **Tocca** il tempo di adesso o un giorno per il suo
+  **dettaglio**: massima e minima, pioggia (probabilità e millimetri), vento, indice UV, alba e tramonto, e 12 ore, una ogni 2
+  (oggi da adesso in poi).
 - **Calendari** (per la pagina Calendario dei pannelli HMI): *Impostazioni → Collegamenti → Calendari → Aggiungi
   calendario*, con nome e colore, poi **un link iCal** (iCloud: nell'app Calendario, condividi il calendario e attiva
   *Calendario pubblico*, poi copia il link `webcal://…`; Google: *Impostazioni del calendario → Indirizzo segreto in
@@ -888,7 +892,7 @@ chiedono il **PIN della pagina**; l'ESP rete la trova da solo (`esp-now-home.loc
 
 **Schermate**: il pannello fa quasi tutto quello che fa la pagina web; restano solo sulla pagina la scrittura delle
 automazioni e la configurazione delle integrazioni (broker MQTT, calendari, telecamere di altri sistemi).
-- **Home**: ora, meteo, eventi di oggi e domani (tocco = il mese), poi i dispositivi per stanza. **Tocco** = il comando
+- **Home**: ora, meteo (tocco = il dettaglio di oggi, con gli altri giorni e le ore), eventi di oggi e domani (tocco = il mese), poi i dispositivi per stanza. **Tocco** = il comando
   (relè acceso/spento, termostato automatico/spento, tenda all'altro capo); il nuovo stato si vede subito. Una
   telecamera: tocco = la diretta (più foto al secondo; se qualcun altro la sta già guardando, foto una dopo l'altra).
   Sensori, contatti e PIR al tocco non fanno nulla.
@@ -906,7 +910,8 @@ automazioni e la configurazione delle integrazioni (broker MQTT, calendari, tele
   trovati compaiono con tipo e segnale; se ne tocca uno, si dà nome e stanza.
 - **Riposo**: dopo il tempo scelto senza tocchi: ora grande, temperatura di casa ed esterna, meteo e, in basso a
   sinistra, gli eventi di oggi non ancora finiti (o di domani). Il tocco resta attivo: un tocco in qualsiasi punto lo
-  sveglia, e quel tocco non preme niente nella home.
+  sveglia, e quel tocco non preme niente nella home; un tocco su uno dei giorni del meteo lo sveglia direttamente sul
+  dettaglio di quel giorno.
 - **Impostazioni** (ingranaggio), a gruppi come la pagina, ognuno con un riassunto sotto il nome:
   **Schermo** (luminosità, luminosità e tempo del riposo, orientamento 0°/90°/180°/270° di schermo e tocco insieme: il nuovo va confermato con il pulsante al centro entro 12 s, altrimenti torna com'era; temperature del riposo: "Dentro casa" con l'icona della casa con il termometro e "Fuori" con quella del sole con il termometro, ognuna con la sua umidità se il sensore ce l'ha; ordine di stanze e dispositivi) ·
   **Generali** (posizione della casa in sola lettura; **cambio del PIN dell'ESP rete**: PIN attuale, nuovo due volte:

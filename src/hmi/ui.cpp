@@ -24,7 +24,8 @@ static const char* const MESI[] = {"gennaio", "febbraio", "marzo", "aprile", "ma
                                    "agosto", "settembre", "ottobre", "novembre", "dicembre"};
 
 lv_obj_t* scrHome;
-static lv_obj_t *scrRiposo, *scrCal, *scrImp, *scrWifi, *scrFoto;
+static lv_obj_t *scrRiposo, *scrCal, *scrImp, *scrWifi, *scrFoto, *scrMeteo;
+static void apriMeteo(int giorno);   // dettaglio del meteo (sezione Meteo)
 static lv_obj_t* btnEventi;          // home: eventi della microSD
 
 // ============================================================
@@ -126,6 +127,7 @@ static bool oraValida(struct tm& t) {
 String gradi(float v, int dec) {
   if (isnan(v)) return "--";
   char b[16];
+  if (dec == 0) v = (float)lroundf(v) + 0.0f;   // -0.2 arrotondato è 0, non "-0"
   snprintf(b, sizeof(b), "%.*f\xC2\xB0", dec, v);
   return b;
 }
@@ -474,6 +476,11 @@ static void creaHome() {
   lv_obj_align(icMeteo, LV_ALIGN_TOP_RIGHT, -256, 12);
   lblMeteo = etichetta(scrHome, "", 26);
   lv_obj_align(lblMeteo, LV_ALIGN_TOP_RIGHT, -182, 16);
+  for (lv_obj_t* o : {icMeteo, lblMeteo}) {   // tocco sul meteo = dettaglio di oggi
+    lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(o, 12);
+    lv_obj_add_event_cb(o, [](lv_event_t*) { if (meteo().ok) apriMeteo(0); }, LV_EVENT_CLICKED, nullptr);
+  }
   icStato = icona(scrHome, "", 26, C_ERRORE);
   lv_obj_align(icStato, LV_ALIGN_TOP_RIGHT, -296, 18);
   lv_obj_t* b = bottone(scrHome, MDI_COG, apriImp, nullptr, 30);
@@ -529,9 +536,20 @@ static lv_obj_t *rOra, *rData, *rTemp, *rMeteo, *rEventi;
 
 static void svegliaDaRiposo(lv_event_t*) {
   if (lv_screen_active() != scrRiposo) return;
-  lv_screen_load(scrHome);
-  // lo stesso dito non deve premere niente nella home: LVGL ignora tutto finché non si alza
+  // il dito su uno dei giorni del meteo apre il suo dettaglio, altrove la home
   lv_indev_t* i = lv_indev_active();
+  int giorno = -1;
+  if (i) {
+    lv_point_t p;
+    lv_indev_get_point(i, &p);
+    for (uint32_t k = 0; k < lv_obj_get_child_count(rMeteo); k++) {
+      lv_area_t a;
+      lv_obj_get_coords(lv_obj_get_child(rMeteo, k), &a);
+      if (p.x >= a.x1 && p.x <= a.x2 && p.y >= a.y1 && p.y <= a.y2) giorno = k;
+    }
+  }
+  if (giorno >= 0 && meteo().ok) apriMeteo(giorno); else lv_screen_load(scrHome);
+  // lo stesso dito non deve premere niente nella nuova schermata: LVGL ignora tutto finché non si alza
   if (i) lv_indev_wait_release(i);
   schermoLuce(imp.luce);
 }
@@ -563,7 +581,7 @@ static void aggiornaRiposo() {
     lv_obj_clean(rMeteo);
     for (auto& g : meteo().giorni) {
       lv_obj_t* c = contenitore(rMeteo);
-      lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE);   // il tocco arriva a scrRiposo, che sveglia
+      lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE);   // il tocco arriva a scrRiposo, che sveglia (e apre questo giorno)
       lv_obj_set_size(c, 130, LV_SIZE_CONTENT);
       lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
       lv_obj_set_flex_align(c, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -654,6 +672,166 @@ static void creaRiposo() {
   lv_obj_set_style_image_opa(logo, LV_OPA_70, 0);
   lv_obj_remove_flag(logo, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_align(logo, LV_ALIGN_BOTTOM_RIGHT, -14, -12);
+}
+
+// ============================================================
+// Meteo: dettaglio di un giorno (tocco sul meteo della home o su un giorno della schermata di riposo).
+// Una sola schermata senza scorrimenti: giorni in alto, riepilogo (icona, massima/minima, pioggia, vento, UV, alba e
+// tramonto), poi 12 ore ogni 2 (oggi "Adesso" e le prossime). Dati dall'evento meteo dell'ESP rete.
+// ============================================================
+static void tornaHome(lv_event_t*);
+static lv_obj_t *mGiorni, *mCorpo;
+static int meteoSel = 0;
+
+static const char* testoMeteo(const std::string& c) {
+  if (c == "sunny" || c == "clear-night") return "Sereno";
+  if (c == "partlycloudy") return "Poco nuvoloso";
+  if (c == "cloudy") return "Nuvoloso";
+  if (c == "fog") return "Nebbia";
+  if (c == "rainy") return "Pioggia";
+  if (c == "pouring") return "Pioggia forte";
+  if (c == "snowy-rainy") return "Pioggia e neve";
+  if (c == "snowy") return "Neve";
+  if (c == "lightning-rainy") return "Temporale";
+  return "Tempo insolito";
+}
+
+// "2026-12-12" -> "Sabato 12 dicembre"
+static String dataLunga(const std::string& data) {
+  struct tm t = {};
+  if (sscanf(data.c_str(), "%d-%d-%d", &t.tm_year, &t.tm_mon, &t.tm_mday) != 3) return "";
+  t.tm_year -= 1900; t.tm_mon -= 1; t.tm_hour = 12;
+  time_t g = mktime(&t);
+  localtime_r(&g, &t);
+  return String(GIORNI[t.tm_wday]) + " " + t.tm_mday + " " + MESI[t.tm_mon];
+}
+
+static String numero1(float v) {   // "6,4" (una cifra decimale, virgola)
+  char b[16];
+  snprintf(b, sizeof(b), "%.1f", v);
+  for (char* c = b; *c; c++) if (*c == '.') *c = ',';
+  return b;
+}
+
+// casella di un'ora: ora, icona, temperatura, probabilità di pioggia (da 10 %); larghezza fissa, 6 per riga
+static void casellaOra(lv_obj_t* p, const char* ora, const char* ic, float temp, int prob, bool evidenzia) {
+  lv_obj_t* c = evidenzia ? scheda(p, C_SCHEDA2) : contenitore(p);
+  lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_style_pad_all(c, 2, 0);
+  lv_obj_set_size(c, 74, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(c, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_row(c, 0, 0);
+  etichetta(c, ora, 19, C_TENUE);
+  icona(c, ic, 36, C_BLU);
+  etichetta(c, gradi(temp, 0).c_str(), 23);
+  etichetta(c, prob >= 10 ? (String(MDI_UMBRELLA) + prob + "%").c_str() : "", 16, C_TENUE);
+}
+
+// Tutto in una schermata, senza scorrere (chiesto dall'utente): giorni nell'intestazione, a sinistra il riepilogo,
+// a destra pioggia/vento/UV/alba/tramonto, sotto 12 ore in due righe da 6 (ogni 2 ore; oggi "Adesso" e poi le
+// prossime, fino alla mezzanotte).
+static void disegnaMeteo() {
+  lv_obj_clean(mGiorni);
+  lv_obj_clean(mCorpo);
+  auto& m = meteo();
+  if (!m.ok || m.giorni.empty()) { etichetta(mCorpo, "Previsioni non disponibili", 22, C_TENUE); return; }
+  if (meteoSel >= (int)m.giorni.size()) meteoSel = 0;
+  for (size_t i = 0; i < m.giorni.size(); i++) {
+    lv_obj_t* b = bottone(mGiorni, nomeGiorno(m.giorni[i].data).c_str(), [](lv_event_t* e) {
+      meteoSel = (int)(intptr_t)lv_event_get_user_data(e);
+      // si ridisegna dopo: cancellare il pulsante dentro il suo stesso evento lo lasciava bianco (memoria già liberata)
+      lv_async_call([](void*) { disegnaMeteo(); }, nullptr);
+    }, (void*)(intptr_t)i, 20);
+    lv_obj_set_flex_grow(b, 1);
+    lv_obj_set_height(b, 44);
+    lv_obj_set_style_bg_color(b, lv_color_hex((int)i == meteoSel ? C_ACCESO : C_SCHEDA2), 0);
+  }
+  const GiornoMeteo& g = m.giorni[meteoSel];
+  // in alto: riepilogo a sinistra, voci a destra
+  lv_obj_t* su = contenitore(mCorpo);
+  lv_obj_set_size(su, lv_pct(100), LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(su, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(su, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_t* sx = contenitore(su);
+  lv_obj_set_size(sx, 226, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(sx, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(sx, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+  lv_obj_t* r = contenitore(sx);
+  lv_obj_set_size(r, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(r, 10, 0);
+  icona(r, iconaMeteo(g.cond), 68, C_BLU);
+  etichetta(r, (gradi(g.max, 0) + " / " + gradi(g.min, 0)).c_str(), 32);
+  etichetta(sx, testoMeteo(g.cond), 24);
+  lv_obj_t* d = etichetta(sx, dataLunga(g.data).c_str(), 18, C_TENUE);
+  lv_obj_set_width(d, 226);
+  lv_label_set_long_mode(d, LV_LABEL_LONG_DOT);
+  lv_obj_t* dx = contenitore(su);
+  lv_obj_set_size(dx, 214, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(dx, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_style_pad_row(dx, 0, 0);
+  auto voce = [&](const String& t) { etichetta(dx, t.c_str(), 21, C_TENUE); };
+  if (g.pioggia >= 0)
+    voce(String(MDI_UMBRELLA " ") + g.pioggia + "%" + (!isnan(g.mm) && g.mm > 0 ? " \xC2\xB7 " + numero1(g.mm) + " mm" : ""));
+  if (g.vento >= 0) voce(String("\xF0\x9F\x8C\xAC Vento ") + g.vento + " km/h");
+  if (!isnan(g.uv)) voce(String("\xF0\x9F\x95\xB6 UV ") + (int)lroundf(g.uv));
+  if (g.alba.size()) voce(String("\xF0\x9F\x8C\x85 Alba ") + g.alba.c_str());
+  if (g.tramonto.size()) voce(String("\xF0\x9F\x8C\x87 Tramonto ") + g.tramonto.c_str());
+  // sotto: 12 ore in due righe da 6
+  if (g.ore.empty()) return;
+  lv_obj_t* gr = contenitore(mCorpo);
+  lv_obj_set_size(gr, lv_pct(100), LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(gr, LV_FLEX_FLOW_ROW_WRAP);
+  lv_obj_set_flex_align(gr, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+  lv_obj_set_style_pad_row(gr, 12, 0);
+  lv_obj_set_style_pad_column(gr, 0, 0);   // 6 caselle da 74 = 444 px su 456: senza spazi tra le colonne
+  int albaH = g.alba.size() ? atoi(g.alba.c_str()) : 7, tramH = g.tramonto.size() ? atoi(g.tramonto.c_str()) : 17;
+  int da = 0, n = 0;
+  struct tm t;
+  if (meteoSel == 0 && oraValida(t)) {
+    da = t.tm_hour + 1;
+    casellaOra(gr, "Adesso", iconaMeteo(m.cond), m.temp, -1, true);
+    n++;
+  }
+  for (int h = da; h < (int)g.ore.size() && n < 12; h += 2) {
+    const OraMeteo& o = g.ore[h];
+    if (o.cond.empty()) continue;
+    bool notte = h < albaH || h > tramH;
+    const char* ic = notte && o.cond == "partlycloudy" ? MDI_WEATHER_NIGHT_PARTLY_CLOUDY : iconaMeteo(o.cond);
+    char b[4];
+    snprintf(b, sizeof(b), "%02d", h);
+    casellaOra(gr, b, ic, o.temp, o.prob, false);
+    n++;
+  }
+  // l'ultima riga incompleta resta allineata a sinistra: caselle vuote fino a un multiplo di 6
+  while (n % 6) { lv_obj_t* v = contenitore(gr); lv_obj_set_size(v, 74, 1); n++; }
+}
+
+static void apriMeteo(int giorno) {
+  meteoSel = giorno;
+  disegnaMeteo();
+  lv_screen_load(scrMeteo);
+}
+
+static void creaMeteo() {
+  scrMeteo = schermata();
+  intestazione(scrMeteo, "", tornaHome);   // "<"; al posto del titolo i giorni
+  mGiorni = contenitore(scrMeteo);
+  lv_obj_set_pos(mGiorni, 64, 6);
+  lv_obj_set_size(mGiorni, SCHERMO_L - 74, 44);
+  lv_obj_set_flex_flow(mGiorni, LV_FLEX_FLOW_ROW);
+  lv_obj_set_style_pad_column(mGiorni, 8, 0);
+  mCorpo = contenitore(scrMeteo);
+  lv_obj_set_pos(mCorpo, 0, 60);
+  lv_obj_set_size(mCorpo, SCHERMO_L, SCHERMO_A - 60);
+  lv_obj_set_flex_flow(mCorpo, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(mCorpo, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+  lv_obj_set_style_pad_hor(mCorpo, 12, 0);
+  lv_obj_set_style_pad_top(mCorpo, 6, 0);
+  lv_obj_set_style_pad_row(mCorpo, 14, 0);
 }
 
 // ============================================================
@@ -1315,6 +1493,7 @@ void uiBegin() {
   creaHome();
   creaRiposo();
   creaCal();
+  creaMeteo();
   creaFoto();
   creaImp();
   creaWifi();
@@ -1393,7 +1572,11 @@ void uiPoll() {
     dettaglioAggiorna();
     if (lv_screen_active() == scrRiposo) aggiornaRiposo();
   }
-  if (verMeteo != vM) { vM = verMeteo; aggiornaMeteoBarra(); if (lv_screen_active() == scrRiposo) aggiornaRiposo(); }
+  if (verMeteo != vM) {
+    vM = verMeteo; aggiornaMeteoBarra();
+    if (lv_screen_active() == scrRiposo) aggiornaRiposo();
+    if (lv_screen_active() == scrMeteo) disegnaMeteo();
+  }
   if (verCal != vC) {
     vC = verCal;
     aggiornaAgenda();
@@ -1447,7 +1630,7 @@ void uiPoll() {
   pollWifi();
   // riposo dopo imp.riposoS secondi senza tocchi (non durante foto, impostazioni e WiFi)
   lv_obj_t* a = lv_screen_active();
-  if (imp.riposoS && (a == scrHome || a == scrCal || dettaglioAttivo() || storicoAttivo()) && schermoInattivo() > (uint32_t)imp.riposoS * 1000) {
+  if (imp.riposoS && (a == scrHome || a == scrCal || a == scrMeteo || dettaglioAttivo() || storicoAttivo()) && schermoInattivo() > (uint32_t)imp.riposoS * 1000) {
     storicoChiudi();
     dettaglioChiudi();
     aggiornaRiposo();

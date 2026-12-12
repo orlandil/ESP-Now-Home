@@ -447,10 +447,22 @@ console stay in Italian.
   precipitation_probability_max, 3 days, timezone=auto. Every hour, at once at start-up (it waits for WiFi, valid time
   and location), again when the location changes (meteoAggiorna()); error → retry after 5 min keeping the data. WMO
   codes → Home Assistant conditions (sunny, clear-night, partlycloudy, cloudy, fog, rainy, pouring, snowy-rainy, snowy,
-  lightning-rainy, exceptional). Event `meteo` {ok, ora, errore, attuale{temp,cond,codice}, giorni[{data,cond,codice,
-  min,max,pioggia}], testo "cond;min;max|…" like the old sensor.hmi_meteo}, also in the snapshot; console `meteo
+  lightning-rainy, exceptional). **Daily icon** (2026-12-12, reported by the user: "rain" on the panels while every other
+  forecast said sun/clouds): Open-Meteo's daily weather_code is the *worst* hour of the day (one hour of freezing fog at
+  dawn = code 56 "freezing drizzle" with 0 % and 0 mm), so the ESP rete also asks precipitation_sum and
+  cloud_cover_mean: rain/snow/storm only with ≥ 1 mm and ≥ 40 %, otherwise (and for fog) sunny < 25 % clouds,
+  partlycloudy < 70 %, cloudy above (`condizioneGiorno()`); the current condition stays the real one. Event `meteo` {ok, ora, errore, attuale{temp,cond,codice}, giorni[{data,cond,codice,
+  min,max,pioggia,mm,vento,uv,alba,tramonto,ore}], testo "cond;min;max|…" like the old sensor.hmi_meteo}, also in the snapshot; console `meteo
   [aggiorna]`. Page: strip above the rooms (emoji, now + 3 days, 💧 from 30 %), errors translated in SRV;
   tools/screenshot.py has example data. Request tested from the PC with generic coordinates (749 bytes).
+  **Weather detail** (2026-12-12, requested by the user: tap on today/tomorrow opens a detail): the ESP rete also asks
+  hourly temperature/weather_code/precipitation_probability/precipitation/cloud_cover/is_day/wind and daily wind max,
+  UV max, sunrise/sunset; `ore` = 24 × [temp, cond, prob, mm, wind km/h] per day (index = hour; hourly icon with lower
+  thresholds 0.1 mm / 30 %, fog kept), ~2.7 KB in all; response read with a PSRAM allocator, `Meteo` in PSRAM. Page:
+  tap on "now" or a day → `#meteoDlg` (day buttons, summary, rain/wind/UV/sunrise/sunset, 12 hours every 2 in a grid of 6 columns (4 on a phone), no scrolling, like the panels; today from
+  "Adesso"). C++ panel: `scrMeteo` in ui.cpp, opened by the header weather (today) and by a day of the rest screen
+  (the press point is checked against the day boxes in `svegliaDaRiposo`); goes to rest like the home. All on one screen without scrolling (the user's request): day buttons in the header, summary left, rain/wind/UV/sunrise/sunset right, 12 hours every 2 in two rows of 6 (today: "Adesso" then the next ones). Uploaded to
+  ESP rete, page and both panels the same day; page tested with the simulated ESP rete (it/en).
 - **HMI without Home Assistant**: the user chose a **new C++ firmware in PlatformIO** (LVGL) for the Guition
   4848S040, not ESPHome without api. To do. Today the HMI takes from HA: api (start-up page waiting for it), time,
   slots of the Dispositivi page (sensor.hmi_2xx_slot_stati + entity lists), homeassistant.toggle, outdoor temperature,
@@ -529,7 +541,7 @@ console stay in Italian.
   follows the camera's MJPEG `:81/stream` (chunked, parsed by hand); if busy (one viewer) photos one after another
   every 250 ms, stream retried every 15 s. The doorbell sends ~8 photos/s; to be checked on the panel.
   **Rest screen** (2026-12-08, the user's requests): touch always active, wakes at the first contact (PRESSED) anywhere
-  (weather days not clickable, rebuilt only when the weather changes) and `lv_indev_wait_release()` so the same finger
+  (a weather day opens its detail, rebuilt only when the weather changes) and `lv_indev_wait_release()` so the same finger
   presses nothing on the home (it had switched a relay). Agenda bottom left beside the logo: today's events not yet
   ended (or tomorrow's), calendar colour bar, max 4 rows.
   **Settings on the panel** (`sistema.cpp`, 2026-12-08, phase 3 of "the HMI replaces the page"): Casa read-only, Collegamenti

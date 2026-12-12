@@ -357,8 +357,14 @@ static void leggiMeteo(JsonObjectConst m) {
   met.ok = m["ok"] | false;
   met.temp = m["attuale"]["temp"] | NAN;
   met.cond = m["attuale"]["cond"] | "";
-  for (JsonObjectConst g : m["giorni"].as<JsonArrayConst>())
-    met.giorni.push_back({g["data"] | "", g["cond"] | "", g["min"] | NAN, g["max"] | NAN, g["pioggia"] | -1});
+  for (JsonObjectConst g : m["giorni"].as<JsonArrayConst>()) {
+    GiornoMeteo x{g["data"] | "", g["cond"] | "", g["min"] | NAN, g["max"] | NAN, g["pioggia"] | -1,
+                  g["mm"] | NAN, g["uv"] | NAN, g["vento"] | -1, g["alba"] | "", g["tramonto"] | ""};
+    // ore: [temperatura, condizione, probabilità di pioggia, mm, vento km/h], indice = ora del giorno
+    for (JsonArrayConst o : g["ore"].as<JsonArrayConst>())
+      x.ore.push_back({o[0] | NAN, o[1] | "", o[2] | -1, o[3] | 0.0f, o[4] | -1});
+    met.giorni.push_back(std::move(x));
+  }
   verMeteo++;
 }
 
