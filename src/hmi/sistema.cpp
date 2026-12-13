@@ -364,7 +364,7 @@ static void aggiorna() {
   else if (!alOn) t = "Controllo spento";
   else {
     if (al["corrente"].isNull()) t = "Alimentazione: lettura in corso";
-    else if (al["corrente"] | false) t = "Alimentazione collegata";
+    else if (al["corrente"] | false) t = "Alimentazione presente";
     else t = "Alimentazione SCOLLEGATA: il sistema va a batteria";
     if (al["da"].is<uint32_t>()) t += " da " + perQuanto(al["da"] | 0);
     if (al["vIn"].is<float>()) {

@@ -841,7 +841,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       <label id="alimSogliaWrap">Spegni sotto <select id="alimSoglia">
         <option value="3.2">3,2 V</option><option value="3.3">3,3 V</option><option value="3.4">3,4 V</option><option value="3.5">3,5 V</option>
       </select></label>
-      <p class="muted" data-l="it">Durante un blackout il sistema risparmia da sola: WiFi spento e riprovato ogni 5 minuti (niente rete di configurazione), ventola ferma salvo sopra 70 °C. Con la batteria sotto la soglia la radio si spegne (serve il filo GPIO14 → EN del riavvio reciproco) e l'ESP rete dorme: si risveglia ogni minuto e riparte da sola quando la corrente torna.</p>
+      <p class="muted" data-l="it">Durante un blackout il sistema risparmia da solo: WiFi spento e riprovato ogni 5 minuti (niente rete di configurazione), ventola ferma salvo sopra 70 °C. Con la batteria sotto la soglia la radio si spegne (serve il filo GPIO14 → EN del riavvio reciproco) e l'ESP rete dorme: si risveglia ogni minuto e riparte da sola quando la corrente torna.</p>
       <p class="muted" data-l="en">During a power cut the system saves energy by itself: WiFi off and retried every 5 minutes (no configuration network), fan stopped unless above 70 °C. With the battery below the threshold the radio switches off (it needs the GPIO14 → EN wire of the mutual restart) and the ESP rete sleeps: it wakes up every minute and starts again by itself when the power is back.</p>
       <button class="btn" type="submit">Salva</button>
     </form>
@@ -987,7 +987,7 @@ const EN = {
   "il bot è usato anche da un altro programma (webhook o getUpdates)": "the bot is also used by another program (webhook or getUpdates)", "MQTT collegato": "MQTT connected", "MQTT non collegato": "MQTT not connected",
   "Ventola {0}": "Fan {0}", "microSD pronta": "microSD ready",
   "Alimentazione": "Power supply", "Controlla la corrente": "Watch the mains power", "Misura anche la batteria dell'UPS": "Measure the UPS battery too",
-  "controllo spento": "check turned off", "collegata": "connected", "SCOLLEGATA": "DISCONNECTED", "da {0}": "for {0}",
+  "controllo spento": "check turned off", "presente": "present", "SCOLLEGATA": "DISCONNECTED", "da {0}": "for {0}",
   "il sistema va a batteria": "the system runs on battery", "Ingresso dell'UPS": "UPS input", "nessuna tensione: se la corrente c'è, controlla il partitore": "no voltage: if the power is on, check the divider",
   "Batteria dell'UPS": "UPS battery", "non collegata?": "not connected?", "Interruzioni": "Power cuts", "1 da quando l'ESP rete è accesa": "1 since the ESP rete started",
   "{0} da quando l'ESP rete è accesa": "{0} since the ESP rete started",
@@ -2310,7 +2310,7 @@ function renderAlim() {
   if (a.on == null) { $("#alimInfo").innerHTML = `<dt>${T("Stato")}</dt><dd>${T("non disponibile")}</dd>`; return; }
   if (!a.on) { $("#alimInfo").innerHTML = `<dt>${T("Alimentazione")}</dt><dd>${T("controllo spento")}</dd>`; return; }
   const stato = a.corrente == null ? T("lettura in corso")
-    : a.corrente ? T("collegata") + (a.da != null ? " · " + T("da {0}", durata(a.da)) : "")
+    : a.corrente ? T("presente") + (a.da != null ? " · " + T("da {0}", durata(a.da)) : "")
     : T("SCOLLEGATA") + (a.da != null ? " · " + T("da {0}", durata(a.da)) : "") + " · " + T("il sistema va a batteria");
   let h = `<dt>${T("Alimentazione")}</dt><dd${a.corrente === false ? ' class="bad"' : ""}>${stato}</dd>
     <dt>${T("Ingresso dell'UPS")}</dt><dd>${a.vIn != null ? a.vIn.toFixed(2).replace(".", LANG === "en" ? "." : ",") + " V" : "—"}${a.vIn != null && a.vIn < 0.5 ? " · " + T("nessuna tensione: se la corrente c'è, controlla il partitore") : ""}</dd>`;
