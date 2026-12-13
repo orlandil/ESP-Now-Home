@@ -363,9 +363,9 @@ static void aggiorna() {
   if (al["on"].isNull()) t = "Non disponibile: aggiorna il firmware dell'ESP rete";
   else if (!alOn) t = "Controllo spento";
   else {
-    if (al["corrente"].isNull()) t = "Corrente: lettura in corso";
-    else if (al["corrente"] | false) t = "Corrente presente";
-    else t = "MANCA LA CORRENTE: la scatola va a batteria";
+    if (al["corrente"].isNull()) t = "Alimentazione: lettura in corso";
+    else if (al["corrente"] | false) t = "Alimentazione collegata";
+    else t = "Alimentazione SCOLLEGATA: la scatola va a batteria";
     if (al["da"].is<uint32_t>()) t += " da " + perQuanto(al["da"] | 0);
     if (al["vIn"].is<float>()) {
       float v = al["vIn"].as<float>();
@@ -377,7 +377,7 @@ static void aggiorna() {
       t += al["pct"].is<int>() ? String(" \xC2\xB7 ~") + (int)(al["pct"] | 0) + " %" : String(" (non collegata?)");
     }
     unsigned bo = al["blackout"] | 0;
-    if (bo) t += String("\nBlackout dall'accensione: ") + bo;
+    if (bo) t += String("\nInterruzioni da quando l'ESP rete \xC3\xA8 accesa: ") + bo;
   }
   lv_label_set_text(sAlim, t.c_str());
   lv_obj_set_style_text_color(sAlim, lv_color_hex(alOn && al["corrente"].is<bool>() && !(al["corrente"] | true) ? C_ERRORE : C_TESTO), 0);

@@ -987,10 +987,10 @@ const EN = {
   "il bot è usato anche da un altro programma (webhook o getUpdates)": "the bot is also used by another program (webhook or getUpdates)", "MQTT collegato": "MQTT connected", "MQTT non collegato": "MQTT not connected",
   "Ventola {0}": "Fan {0}", "microSD pronta": "microSD ready",
   "Alimentazione": "Power supply", "Controlla la corrente": "Watch the mains power", "Misura anche la batteria dell'UPS": "Measure the UPS battery too",
-  "Corrente": "Mains power", "controllo spento": "check turned off", "presente": "present", "MANCA": "OFF", "da {0}": "for {0}",
+  "controllo spento": "check turned off", "collegata": "connected", "SCOLLEGATA": "DISCONNECTED", "da {0}": "for {0}",
   "la scatola va a batteria": "the box runs on battery", "Ingresso dell'UPS": "UPS input", "nessuna tensione: se la corrente c'è, controlla il partitore": "no voltage: if the power is on, check the divider",
-  "Batteria dell'UPS": "UPS battery", "non collegata?": "not connected?", "Blackout": "Power cuts", "1 dall'accensione": "1 since power-on",
-  "{0} dall'accensione": "{0} since power-on",
+  "Batteria dell'UPS": "UPS battery", "non collegata?": "not connected?", "Interruzioni": "Power cuts", "1 da quando l'ESP rete è accesa": "1 since the ESP rete started",
+  "{0} da quando l'ESP rete è accesa": "{0} since the ESP rete started",
   "Con la batteria scarica spegni la scatola finché torna la corrente": "With a flat battery switch the box off until the power is back",
   "Spegni sotto": "Switch off below", "blackout: si accende solo sopra {0} °C": "power cut: it starts only above {0} °C", "manca la corrente": "power cut", "{0} s": "{0} s", "{0} min": "{0} min", "{0} ore": "{0} hours", "{0} giorni": "{0} days",
   "Lingua": "Language", "Lingua della pagina, su questo dispositivo": "Page language, on this device",
@@ -2308,14 +2308,14 @@ function durata(s) {
 function renderAlim() {
   const a = S.alim || {};
   if (a.on == null) { $("#alimInfo").innerHTML = `<dt>${T("Stato")}</dt><dd>${T("non disponibile")}</dd>`; return; }
-  if (!a.on) { $("#alimInfo").innerHTML = `<dt>${T("Corrente")}</dt><dd>${T("controllo spento")}</dd>`; return; }
+  if (!a.on) { $("#alimInfo").innerHTML = `<dt>${T("Alimentazione")}</dt><dd>${T("controllo spento")}</dd>`; return; }
   const stato = a.corrente == null ? T("lettura in corso")
-    : a.corrente ? T("presente") + (a.da != null ? " · " + T("da {0}", durata(a.da)) : "")
-    : T("MANCA") + (a.da != null ? " · " + T("da {0}", durata(a.da)) : "") + " · " + T("la scatola va a batteria");
-  let h = `<dt>${T("Corrente")}</dt><dd${a.corrente === false ? ' class="bad"' : ""}>${stato}</dd>
+    : a.corrente ? T("collegata") + (a.da != null ? " · " + T("da {0}", durata(a.da)) : "")
+    : T("SCOLLEGATA") + (a.da != null ? " · " + T("da {0}", durata(a.da)) : "") + " · " + T("la scatola va a batteria");
+  let h = `<dt>${T("Alimentazione")}</dt><dd${a.corrente === false ? ' class="bad"' : ""}>${stato}</dd>
     <dt>${T("Ingresso dell'UPS")}</dt><dd>${a.vIn != null ? a.vIn.toFixed(2).replace(".", LANG === "en" ? "." : ",") + " V" : "—"}${a.vIn != null && a.vIn < 0.5 ? " · " + T("nessuna tensione: se la corrente c'è, controlla il partitore") : ""}</dd>`;
   if (a.batt) h += `<dt>${T("Batteria dell'UPS")}</dt><dd>${a.vBat != null ? a.vBat.toFixed(2).replace(".", LANG === "en" ? "." : ",") + " V" + (a.pct != null ? ` · ~${a.pct} %` : " · " + T("non collegata?")) : "—"}</dd>`;
-  if (a.blackout) h += `<dt>${T("Blackout")}</dt><dd>${T(a.blackout === 1 ? "1 dall'accensione" : "{0} dall'accensione", a.blackout)}</dd>`;
+  if (a.blackout) h += `<dt>${T("Interruzioni")}</dt><dd>${T(a.blackout === 1 ? "1 da quando l'ESP rete è accesa" : "{0} da quando l'ESP rete è accesa", a.blackout)}</dd>`;
   $("#alimInfo").innerHTML = h;
 }
 function fillAlim() {
