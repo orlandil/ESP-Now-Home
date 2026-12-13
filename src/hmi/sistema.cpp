@@ -365,7 +365,7 @@ static void aggiorna() {
   else {
     if (al["corrente"].isNull()) t = "Alimentazione: lettura in corso";
     else if (al["corrente"] | false) t = "Alimentazione collegata";
-    else t = "Alimentazione SCOLLEGATA: la scatola va a batteria";
+    else t = "Alimentazione SCOLLEGATA: il sistema va a batteria";
     if (al["da"].is<uint32_t>()) t += " da " + perQuanto(al["da"] | 0);
     if (al["vIn"].is<float>()) {
       float v = al["vIn"].as<float>();

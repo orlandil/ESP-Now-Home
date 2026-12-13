@@ -213,7 +213,7 @@ cut, the Telegram messages leave as soon as the network is back (up to one hour 
   waits 3 minutes before turning on the configuration network, the time the router needs to start.
 - **Fan**: stopped, even when set to **Sempre accesa** (always on); it starts only above **70 °C** (off below 62 °C).
 - **Flat battery** (it needs the battery divider and, to switch the radio off, the GPIO14 → EN wire of the mutual
-  restart): with "Con la batteria scarica spegni la scatola finché torna la corrente" (switch the box off with a flat
+  restart): with "Con la batteria scarica spegni il sistema finché torna la corrente" (switch the system off with a flat
   battery until the power is back; on by default) and the battery below the threshold (**3.3 V** by default, 3.2 to
   3.5 V) for 30 s you get "Batteria dell'UPS a 3,28 V: la centralina si spegne finché torna la corrente"; then the
   radio is held off and the ESP rete sleeps. Every minute it wakes up for a moment to look at the UPS input: when the

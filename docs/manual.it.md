@@ -207,7 +207,7 @@ anche il router è spento, i messaggi di Telegram partono appena la rete torna (
   prima di accendere la rete di configurazione, il tempo che il router riparta.
 - **Ventola**: ferma, anche se è impostata "Sempre accesa"; si accende solo sopra **70 °C** (spenta sotto 62 °C).
 - **Batteria scarica** (serve il partitore della batteria e, per spegnere la radio, il filo GPIO14 → EN del
-  riavvio reciproco): con "Con la batteria scarica spegni la scatola finché torna la corrente" (acceso di serie) e la
+  riavvio reciproco): con "Con la batteria scarica spegni il sistema finché torna la corrente" (acceso di serie) e la
   batteria sotto la soglia (**3,3 V** di serie, si sceglie tra 3,2 e 3,5 V) per 30 s arriva l'avviso "Batteria
   dell'UPS a 3,28 V: la centralina si spegne finché torna la corrente"; poi la radio viene tenuta spenta e l'ESP rete
   dorme. Ogni minuto si sveglia per un attimo a guardare l'ingresso dell'UPS: quando la corrente torna riparte da sola,
