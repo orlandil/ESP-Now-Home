@@ -168,7 +168,7 @@ All design decisions, protocol details and the status of each phase are in [`CLA
 ## Building
 PlatformIO + Arduino framework (core 3.x through pioarduino), one environment per board in `platformio.ini`
 (`radio`, `rete`, `nodo_rele`, `nodo_esp01s`, `nodo_esp01s_sensori`, `nodo_sensori`, `nodo_motore`, `nodo_termostato`, `nodo_pir`,
-`nodo_contatto`, `camera_s3`, `citofono`, `hmi`, ...). The battery door sensor is a separate project in `reed_batt/`.
+`nodo_contatto`, `camera_s3`, `citofono`, `hmi`, ...). The battery door sensor is a separate project in `reed_batt/`; the 3D printer over USB (in progress) in `stampante/`.
 
 ```
 pio run -e rete -t upload      # first upload, with the cable

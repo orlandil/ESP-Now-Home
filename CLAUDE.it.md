@@ -95,7 +95,7 @@ HMI e console seriale restano in italiano.
   `nodo_esp01s.bin` già completo. Compilazione per le release: `PLATFORMIO_BUILD_FLAGS="-fmacro-prefix-map=$HOME=."`, altrimenti i .bin
   contengono i percorsi del PC (nome utente). 2.0 = v2.0.0 (2026-12-03), 2.1 = v2.1.0, 2.2 = v2.2.0 (2026-12-08, rete a maglia; le note elencano cosa non è ancora provato sull'hardware). Immagine completa dell'ESP rete: `esptool merge-bin --flash-size 16MB --pad-to-size 16MB 0x0 rete-factory.bin 0xc90000 rete-page-littlefs.bin` (indirizzo prima di ogni file). reed_batt non c'è (progetto a parte, compilazione lunghissima).
 - Anteprima social `logo/social-preview.png` (inglese, telefono con la pagina): GitHub non ha un'API, la carica
-  l'utente da Settings → Social preview. Bozze dei post (Reddit, forum di HA...) in `progetto_claude/` (fuori da git).
+  l'utente da Settings → Social preview. Bozze dei post (Reddit, forum di HA...) in `privato/` (fuori da git).
 
 ### Logo (2026-11-28, scelto dall'utente)
 - Cartella `logo/` (descrizione in logo/README.it.md, generatore `logo/genera.py` con Space Grotesk Bold in tracciati).
@@ -1061,14 +1061,15 @@ tutti i mesi 2026-2027 dei 3 file.
   nascita (`TG_RIPROVA_MS`; prima andava perso). Fili anche nelle note della dima della millefori e nel manuale cap. 4.
   **Risparmio durante il blackout** (2026-12-11, chiesto dall'utente): WiFi senza router → `WIFI_OFF`, riprovato
   ogni 5 min per 30 s, niente rete di configurazione; corrente tornata → WiFi subito, AP non prima di 3 min (web.cpp
-  `wifiRisparmio`). Ventola: in blackout (anche "sempre accesa") solo sopra 70 °C, spenta sotto 62 (`fanJson`
+  `wifiRisparmio`; WiFi spento solo dopo 2 min senza collegamento, `BLACKOUT_ATTESA_MS`, dall'avvio o da quando si è perso, e niente rete di configurazione durante un blackout: corretto il 2026-12-13, un riavvio a batteria spegneva il WiFi 3 s dopo l'avvio e l'ESP rete restava irraggiungibile per 5 min). Ventola: in blackout (anche "sempre accesa") solo sopra 70 °C, spenta sotto 62 (`fanJson`
   blackout/blackoutC). Batteria scarica: NVS sonno (di serie acceso) / soglia (3,0-3,6, di serie 3,3); vBat sotto per
   30 s → avviso, dopo 3 s `addormentati()`: EN della radio tenuto basso con l'hold RTC su GPIO14 (filo del riavvio
   reciproco), pin della ventola tenuto spento, deep sleep con timer di 60 s; `alimRisveglio()` prima cosa di setup():
   corrente ancora assente → di nuovo a dormire, altrimenti hold liberati ed evento "Corrente tornata: centralina
   riaccesa dopo N minuti..." (RTC_DATA_ATTR ora del sonno / giri). Motivo dell'evento avvio con storicoMotivoRiavvio.
   Niente ext0 su GPIO4: i 2,5 V del partitore sono proprio al VIH.
-  Pannello C++: sezione "Alimentazione" in Impostazioni → Sistema sotto la ventola (`sistemaAlimentazione()`, due interruttori, stato e tensioni, "Manca la corrente" nel riassunto di Sistema; `alim` tenuto da rete.cpp). Pagina provata con l'ESP rete simulata (it/en), il pannello compila; **non provato su hardware** (partitori da saldare).
+  Pagina (2026-12-13, richiesto dall'utente): durante un blackout un banner rosso in cima alla casa (`bannerBlackout()`: "⚡ Manca la corrente da N min: la centralina va a batteria · batteria dell'UPS ~N % (V)", Dettagli → Sistema), tempo contato da `da` + il tempo passato dal messaggio, ridisegnato ogni 30 s. Pannello C++ (stesso giorno): la stessa striscia rossa come primo elemento della lista della home (`testoBlackout()` / `aggiornaCorrente()` in ui.cpp, tocco = impostazioni su Sistema; figlio 0 di lista = striscia, 1 = agenda) e sulla schermata di riposo una riga rossa al posto della data ("Manca la corrente da N min · UPS N%"); `alimRicevuto` in rete.cpp. Banner di pagina e pannello visti dall'utente il 2026-12-13 con un vero stacco: OK.
+  Pannello C++: sezione "Alimentazione" in Impostazioni → Sistema sotto la ventola (`sistemaAlimentazione()`, due interruttori, stato e tensioni, "Manca la corrente" nel riassunto di Sistema; `alim` tenuto da rete.cpp). Pagina provata con l'ESP rete simulata (it/en), il pannello compila. **Collegato dall'utente il 2026-12-13** (ingresso 5 V → GPIO4, batteria dell'UPS → GPIO5, partitori 100 k + 100 k): **funzionano entrambe le letture**, e gli eventi "Manca la corrente" / "Corrente tornata" sono arrivati nello storico (controllati in eventi/2026-12.csv, 17:40-17:41). Il filo della batteria era finito per errore su UPS+ (4,86 V a batteria): spostato su B+ lo stesso giorno: 4,11 V / 92 % con la corrente, ingresso 4,59 V (ora il manuale lo avverte). Da provare: Telegram durante un blackout, sonno profondo a batteria scarica.
 - **LED di stato** (`src/rete/led.*`, 2026-11-28, scelta dell'utente): RGB GPIO48 a luminosità bassa (24/255).
   Priorità: OTA viola veloce · rete di configurazione blu lento · radio muta rosso che respira (1,5 s, luminosità piena 24/255) · automazioni disattivate giallo ·
   abbinamento azzurro · tutto ok "respiro" verde ogni 10 s (1 s di dissolvenza, massimo 8/255: più tenue degli allarmi, richiesta dell'utente). radioAlive() = ACK UART negli ultimi 45 s; se la radio tace
@@ -1076,6 +1077,72 @@ tutti i mesi 2026-2027 dei 3 file.
   anche il firmware vecchio). Provato dall'utente il 2026-11-28: colori giusti; comportamento dopo un OTA OK (2026-11-30).
 - **Battito** (2026-11-28): l'ESP rete manda {"evt":"hb","up"} ogni 5 s; la pagina fa lampeggiare il pallino a ogni
   messaggio e, senza messaggi per 15 s, rifà il WebSocket. L'HMI ignora "hb".
+
+### Stampante 3D via USB (`stampante/`, 2026-12-13, richiesta dall'utente dopo che la FYSETC SD-WIFI si è rivelata incompatibile con la Ender 3 V3 SE)
+- Scelte dell'utente: **firmware nostro** (non ESP3D: il suo gcode_host non ha il resend, ha un timeout fisso di 16 s
+  sull'ok che interromperebbe M109/M190, la pausa è ancora da fare), **S2 Mini** (ESP32-S2) come host USB verso il
+  CH340 della stampante, file G-code su una microSD della S2 (SPI CLK 7 / MISO 9 / MOSI 11 / CS 12), integrazione in
+  ESP-NOW Home come dispositivo WiFi (fase 3), codice in italiano. Pausa = ritrazione + ugello su di 10 mm **senza
+  muovere XY**; **velocità (M220) sempre a portata di mano** (l'utente la cambia spesso durante la stampa), anche il
+  flusso M221; parametri della stampante (M503 → modifica a gruppi → M500, M501 = annulla, copia di M503 sulla
+  microSD) solo quando non stampa. Progetto e fasi in `stampante/README.it.md` / `README.md`.
+- Progetto PlatformIO a parte come reed_batt (`pio run -d stampante`): il core Arduino 4.0 per la S2 non ha la libreria
+  `usb_host`, quindi pioarduino **51.03.04** (core 3.0.4) con `core_dir = ~/.platformio-stampante` (installata in
+  ~/.platformio aveva sostituito la 4.0 e rotto le altre compilazioni). Libreria USB = `lib/esp32-usb-serial` (Luc
+  Lebosse, LGPL-2.1, copiata da ESP3D; cdc_acm + vcp_ch34x di Espressif), task sul core 0
+  (`-DESP_USB_LIB_TASK_CORE=0`), define CDC della scheda tolto con build_unflags (niente monitor seriale USB). Copia di
+  ESP3D per consultazione in riferimenti/ESP3D.
+- Stampante (letta dal PC, 2026-12-13): CH340 1a86:7523, 115200, aprire la porta non la riavvia, "Marlin V1.1.0 (Apr
+  22 2025)", checksum + `Resend:` funzionano, AUTOREPORT_TEMP, EMERGENCY_PARSER, EEPROM; HOST_ACTION_COMMANDS/PROGRESS
+  spenti.
+- **Fase 1 fatta e provata il 2026-12-14** (src: usb, stampante, rete, web, pagina.h): primo caricamento con 0+RST,
+  poi RST a mano; la S2 vuole **5 V suoi sul VBUS** (dalla sola USB della stampante non parte); WiFi + rete di
+  configurazione aperta "Stampante-3D-XXXX", mDNS stampante-3d.local, pagina con temperature (grafico),
+  velocità/flusso, console, WiFi e caricamento del firmware; M115, temperature automatiche, velocità 110 → 100
+  riletta, M503 completo.
+- **Fase 2 scritta il 2026-12-14** (microSD non ancora collegata): `scheda.*` (SD su FSPI, montaggio riprovato ogni
+  30 s, prova di scrittura, elenco della radice con readdir+stat, /parametri), `stampa.*` (lettura del file, stima
+  del tempo da M73/slicer, pausa = M400 + M114 + ritrazione 1 mm + Z+10 assoluta fino a 250, ripresa che rimette Z,
+  G90/G91, M82/M83 e l'ultima F; stop = M108 + riscaldatori/ventola spenti + su + M84; M112 d'emergenza),
+  `stampante.cpp` ora con **un comando alla volta** e una coda (ordine: righe da rimandare, coda, righe nuove del
+  file), righe del file numerate con checksum, storia di 64, "ok" che manca dopo 10 s senza busy (i comandi lunghi
+  aspettano finché la stampante parla, 60 s muta = errore), `Error:` gravi / `start` / USB staccata fermano la
+  stampa; M503 raccolto → la pagina lo legge (gruppi, intervalli con conferma in più, mappa della griglia), salva
+  solo le righe cambiate + M500, M501 per annullare, copia in /parametri quando cambia (NVS "stampa" parcrc).
+  Caricamento multipart POST /api/carica (file temporaneo + rinomina), GET /api/scarica, NTP per le date. Già
+  provati sulla stampante: coda, cattura di M503, M114, velocità. File di prova `stampante/prove/prova_invio.gcode`;
+  comando per provare il resend `{"cmd":"prova_checksum"}`. Prossimi: prove della fase 2 con la microSD, poi fase 3
+  (ESP-NOW Home: nuovo tipo di nodo, card con la velocità, storico, Telegram, automazioni).
+- **OTA bloccato** (2026-12-14): tre OTA della 0.2 hanno piantato la S2 a metà (niente ping, LED fermo, serviva RST),
+  anche con la stampante spenta. Causa: curl mandava il .bin come x-www-form-urlencoded ed ESPAsyncWebServer lo
+  prendeva per un modulo (il tranello già visto sull'ESP rete), a seconda dei byte della build. Ora la pagina mette
+  `application/octet-stream` (anche con curl: `curl -H 'Content-Type: application/octet-stream'
+  --data-binary @firmware.bin http://<ip>/api/ota`, ~14 s). Inoltre dalla 0.4: il watchdog dei task delle librerie
+  non sorvegliava niente, ora loop() e idle (15 s → riavvio); riavvio con `riavvia()` (lib/protocol,
+  `-I../lib/protocol`); OTA rifiutato durante la stampa, USB zitta durante un OTA; `avvio` (motivo del riavvio) e
+  `otaInterrotto` in /api/stato.
+- **Fase 2 provata il 2026-12-14** con una SDSC da 480 MB: caricamento, stampa finta (613 righe in ~4 s), resend
+  (checksum rovinato → `Resend: 162`, nessuna perdita), cubo vero con pausa/ripresa/ferma (utente: OK), OTA
+  rifiutato durante la stampa. **Livellamento a ogni stampa** (richiesta dell'utente): chiesto in una finestra premendo Stampa (fino al 2026-12-14 era una casella; l'utente
+  preferisce la domanda), `stampa {n, livella}`: con "Sì, livella" `G29` dopo il primo `G28` completo del file, a piatto caldo (dopo l'`M190`
+  seguente, altrimenti prima della prima riga che estrude; la prima versione lo mandava subito dopo il `G28` e con
+  uno slicer che azzera a freddo livellava a freddo); senza `G28` nel file lo manda la S2; se c'è già un `G29`: niente; con "No" il `G29` del file diventa `M420 S1` (provato). Da provare con "Sì".
+  **Ugello tiepido prima di azzerare** (2026-12-14, dopo un grumo freddo schiacciato sul piano; l'utente non tocca lo
+  slicer, Creality Print fa tutto da sé): se il file non ha `M104/M109 S≥150` prima del primo `G28`, la S2 manda
+  prima `M109 S150` (`UGELLO_AZZERA`). Ferma durante `G28`/`G29`: Marlin li finisce (li interrompe solo M112), i
+  riscaldatori si spengono dopo; la pagina lo dice. La ventola del dissipatore gira finché l'ugello è sopra 50 °C.
+- **Fase 3 scritta e caricata il 2026-12-14** (ESP rete, pagina, entrambi i pannelli C++, S2 0.7; abbinata
+  dall'utente come dispositivo WiFi; l'utente vuole molte altre stampe prima di darla per finita): `NODE_PRINTER = 9`,
+  `CMD_SPEED = 14` (10-300 %, valore a 16 bit), `CMD_PAUSE = 15` (1 pausa, 0 riprendi). S2 `enh.cpp` (copia del
+  client WebSocket della telecamera): `dev_state {"stampa":{fase,file,pct (decimi),sec,manca,errore,attesa,u,uo,p,po
+  (decimi di °C),vel,flu,ok,usb}}` subito quando cambiano fase/file/velocità/flusso/collegamento, altrimenti ogni 15 s
+  in stampa / 60 s ferma. ESP rete: `PrinterRt` in NodeRt, `wifiDevPrinter()` → storico EV_STAMPA (iniziata / finita
+  in D / fermata) ed EV_ERRORE (stampa interrotta), non per il primo stato dopo una riconnessione; Telegram TN_STAMPA
+  0x100 (tra i predefiniti), /stato con fase e tempo che manca; nodeJson `stampa`; WebSocket `stampante {id, vel?,
+  pausa?}`; automazioni `stampa_in_corso/percentuale/manca` (anche PicoC); MQTT solo il nome del modello. Card della
+  pagina (%, barra, file, tempo che manca e ora di fine, temperature, velocità − / + mandata 0,6 s dopo l'ultimo tocco,
+  Pausa/Riprendi, link alla pagina della S2); pannello C++ riquadro + dettaglio (icone MDI printer-3d aggiunte).
+  Velocità cambiata dall'ESP rete e confermata sulla stampante; il resto da provare durante stampe vere.
 
 ### Revisione di robustezza (2026-12-10, richiesta dall'utente: RAM, spazio, bug con l'uso intenso)
 - Rivisti ESP rete (web, core, task, PicoC), radio, ricezione dei nodi, OTA, telecamere e pannello C++. Nessuna

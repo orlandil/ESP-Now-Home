@@ -405,7 +405,7 @@ static float colVal(int i, int k) {
 // ============================================================
 // Eventi
 // ============================================================
-static const char* const TIPI[] = {"avvio", "avviso", "errore", "batteria", "online", "offline", "movimento", "aperto", "chiuso"};
+static const char* const TIPI[] = {"avvio", "avviso", "errore", "batteria", "online", "offline", "movimento", "aperto", "chiuso", "stampa"};
 
 static struct Attesa { uint32_t ms; EvTipo tipo; uint16_t id; char nome[NAME_LEN]; char testo[150]; } attesa[MAX_ATTESA];
 static int nAttesa = 0;

@@ -190,6 +190,9 @@ misura la batteria dell'UPS:
 ```
 - Il 5 V va preso **prima** dell'UPS (dal suo ingresso USB-C), non dalla sua uscita: l'uscita resta a 5 V anche
   senza corrente.
+- La batteria va presa dal **B+ delle celle** (polo + del portabatterie), non da UPS+: se in
+  *Alimentazione* la batteria segna quasi 5 V stai misurando l'uscita, e l'avviso di batteria scarica non arriverà
+  mai.
 - Un condensatore da 100 nF tra ogni GPIO e GND rende la lettura più ferma (non obbligatorio).
 
 Si accende da *Impostazioni → Sistema → Alimentazione* ("Controlla la corrente", "Misura anche la batteria
@@ -202,7 +205,7 @@ quasi scarica". Finiscono negli eventi dello storico e su **Telegram** (notifica
 anche il router è spento, i messaggi di Telegram partono appena la rete torna (fino a un'ora dopo).
 
 **Risparmio durante il blackout** (automatico con il controllo acceso):
-- **WiFi**: se il router non c'è, l'ESP rete spegne il WiFi e lo riprova ogni 5 minuti per 30 s; **niente rete di
+- **WiFi**: se il router non risponde per 2 minuti, l'ESP rete spegne il WiFi e lo riprova ogni 5 minuti per 30 s; **niente rete di
   configurazione** (trasmetterebbe a vuoto). Quando la corrente torna riprova subito il router e aspetta 3 minuti
   prima di accendere la rete di configurazione, il tempo che il router riparta.
 - **Ventola**: ferma, anche se è impostata "Sempre accesa"; si accende solo sopra **70 °C** (spenta sotto 62 °C).
@@ -976,6 +979,7 @@ if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
 | `accendi(n)` `spegni(n)` `commuta(n)` `accendi_per(n, secondi)` | comandi (il canale è un secondo numero facoltativo: `accendi("Luci", 1)`) |
 | `muovi(n, pct)` `ferma(n)` `posizione(n)` `in_movimento(n)` | motore passo-passo (posizione 0-100 %) |
 | `imposta_soglia(n, gradi)` `soglia(n)` | termostato: cambia / legge la soglia (es. 18 °C di notte). `accendi`/`spegni` = automatico/spento, `acceso` = relè acceso adesso |
+| `stampa_in_corso(n)` `stampa_percentuale(n)` `stampa_manca(n)` | stampante 3D via USB (`stampante/`, in prova): sta stampando (anche in pausa), % fatta, minuti che mancano |
 | `avviso("testo", ...)` | messaggio sulla pagina (come `printf`) |
 | `ora()` `minuto()` `giorno_settimana()` `alle(h, m)` `tra(h1, m1, h2, m2)` | tempo |
 | `buio(min)` `giorno(min)` `dopo_alba(min)` `dopo_tramonto(min)` | sole (serve la posizione in *Impostazioni → Generali → Casa*) |

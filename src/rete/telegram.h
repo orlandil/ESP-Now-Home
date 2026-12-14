@@ -29,8 +29,9 @@ enum TgNotifica : uint16_t {
   TN_RETE       = 0x20,   // dispositivi offline / di nuovo online
   TN_MOVIMENTO  = 0x40,   // PIR e telecamere
   TN_PORTE      = 0x80,   // contatti aperti / chiusi
+  TN_STAMPA     = 0x100,  // stampante 3D: iniziata, finita, fermata (gli errori vanno con TN_ERRORI)
 };
-#define TN_PREDEFINITE (TN_CITOFONO | TN_AVVISI | TN_ERRORI | TN_BATTERIA | TN_AVVIO)
+#define TN_PREDEFINITE (TN_CITOFONO | TN_AVVISI | TN_ERRORI | TN_BATTERIA | TN_AVVIO | TN_STAMPA)
 
 void telegramBegin();
 void telegramPoll();      // task di loop: comandi ricevuti, chat da collegare, stato per la pagina

@@ -13,6 +13,8 @@ reed_batt/dependencies.lock
 # copie locali: riferimenti (contiene password dei file di Home Assistant) e file per il progetto di claude.ai
 riferimenti/
 progetto_claude/
+# documenti solo per l'utente (istruzioni personali, password di casa): solo su questo PC
+privato/
 .cache
 compile_commands.json
 .dummy/
@@ -34,9 +36,6 @@ case/*.xlsx
 case/**/*.stl
 case/ESP32-Cam tripod/
 
-# istruzioni personali (solo sul PC)
-docs/home-assistant-camera.md
-docs/home-assistant-camera.it.md
-
 # file del programma di stampa (slicer): solo sul PC
 case/**/*.gcode
+stampante/.pio

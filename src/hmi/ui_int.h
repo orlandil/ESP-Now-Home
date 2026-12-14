@@ -28,6 +28,8 @@ lv_obj_t* schermata();
 lv_obj_t* bottone(lv_obj_t* p, const char* t, lv_event_cb_t cb, void* ud = nullptr, int px = 20);
 lv_obj_t* intestazione(lv_obj_t* s, const char* titolo, lv_event_cb_t indietro);  // "<" e titolo; ritorna il titolo
 String gradi(float v, int dec = 1);                       // "21.4°" o "--"
+std::string testoStampa(const struct Nodo& n);             // stampante 3D: "Stampa in corso", "In pausa", "Pronta"...
+std::string durataTesto(int secondi);                      // "2 h 13 min", "45 min", "30 s"
 float tempDi(uint16_t id);                                // temperatura di un nodo (0xFFFF = sensore del pannello)
 float umidDi(uint16_t id);
 void mostraAvviso(const char* t, bool errore);

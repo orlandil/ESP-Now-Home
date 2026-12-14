@@ -65,6 +65,7 @@ enum NodeType : uint8_t {
   NODE_SENSORS   = 6,  // sensori riconosciuti da soli (SensorsState: elenco di misure)
   NODE_MOTOR     = 7,  // motore passo-passo (28BYJ-48 + ULN2003): tende, valvole... (MotorState)
   NODE_THERMO    = 8,  // termostato: relè con soglia e isteresi; la temperatura gliela manda l'ESP rete (ThermoState)
+  NODE_PRINTER   = 9,  // stampante 3D via USB (dispositivo WiFi, progetto stampante/): stato in dev_state "stampa"
 };
 
 // Direzione del messaggio: entra nel nonce, così radio e nodo non riusano mai lo stesso nonce
@@ -123,6 +124,9 @@ enum CmdCode : uint8_t {
   CMD_SETPOINT = 11, // soglia in decimi di °C
   CMD_THERMO   = 12, // channel: ThermoCfg
   CMD_REPEATER = 13, // value 1/0: il nodo fa da ripetitore della rete a maglia (predefinito 1, salvato dal nodo)
+  // stampante 3D (NODE_PRINTER)
+  CMD_SPEED    = 14, // value = velocità di stampa in % (M220), 10-300
+  CMD_PAUSE    = 15, // value 1 = pausa, 0 = riprendi
 };
 enum ThermoCfg : uint8_t {
   TC_MODE = 0,       // value = ThermoMode

@@ -393,6 +393,17 @@ static String statoDi(int i) {
     s = r.active ? "aperto" : "chiuso";
   } else if (n.type == NODE_CAMERA) {
     s = r.hasBin && r.active ? "telecamera, movimento" : "telecamera";
+  } else if (n.type == NODE_PRINTER && r.hasPrinter) {
+    const PrinterRt& p = r.printer;
+    static const char* const F[] = {"pronta", "stampa", "va in pausa", "in pausa", "si ferma", "finita", "fermata", "errore"};
+    s = p.fase <= PF_ERRORE ? F[p.fase] : "?";
+    if (p.fase == PF_NIENTE && !p.ok) s = p.usb ? "non risponde" : "spenta";
+    if (printerInCorso(p.fase)) {
+      char b[48];
+      snprintf(b, sizeof(b), " %.1f %%", p.pct / 10.0f);
+      s += b;
+      if (p.manca >= 0) { snprintf(b, sizeof(b), ", mancano %ld min", (long)(p.manca / 60)); s += b; }
+    }
   }
   float t = nodeMeasure(i, M_TEMP), h = nodeMeasure(i, M_HUM);
   if (!isnan(t)) s += (s.length() ? ", " : "") + gradi(t);
@@ -516,7 +527,8 @@ void telegramEvento(const char* tipo, uint16_t id, const char* nome, const char*
   struct T { const char* tipo; uint16_t bit; const char* icona; };
   static const T TIPI[] = {{"avviso", TN_AVVISI, "⚠️"}, {"errore", TN_ERRORI, "❌"}, {"batteria", TN_BATTERIA, "🔋"},
                            {"avvio", TN_AVVIO, "🔄"}, {"offline", TN_RETE, "📴"}, {"online", TN_RETE, "✅"},
-                           {"movimento", TN_MOVIMENTO, "🚶"}, {"aperto", TN_PORTE, "🚪"}, {"chiuso", TN_PORTE, "🚪"}};
+                           {"movimento", TN_MOVIMENTO, "🚶"}, {"aperto", TN_PORTE, "🚪"}, {"chiuso", TN_PORTE, "🚪"},
+                           {"stampa", TN_STAMPA, "🖨️"}};
   const T* t = nullptr;
   for (auto& x : TIPI) if (!strcmp(x.tipo, tipo)) t = &x;
   if (!t || !(notif & t->bit)) return;
@@ -527,6 +539,7 @@ void telegramEvento(const char* tipo, uint16_t id, const char* nome, const char*
   else if (!strcmp(tipo, "movimento")) s += String("Movimento: ") + nome;
   else if (!strcmp(tipo, "aperto")) s += String(nome) + " aperto";
   else if (!strcmp(tipo, "chiuso")) s += String(nome) + " chiuso";
+  else if (!strcmp(tipo, "stampa")) s += String(nome) + ": stampa " + testo;
   else if (!strcmp(tipo, "batteria")) s += String(nome) + ": batteria scarica" + (*testo ? String(" (") + testo + ")" : "");
   else s += *nome ? String(nome) + (*testo ? String(": ") + testo : "") : String(testo);
   accoda(0, s.c_str());

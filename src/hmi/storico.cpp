@@ -700,6 +700,7 @@ static const TipoEv TIPI[] = {
   {"avvio", "Avvio", C_SCHEDA2, 2}, {"avviso", "Avviso", C_ERRORE, 1}, {"errore", "Errore", C_ERRORE, 1},
   {"batteria", "Batteria", C_ERRORE, 1}, {"online", "Online", C_PETROLIO, 2}, {"offline", "Offline", C_ERRORE, 2},
   {"movimento", "Movimento", C_ACCESO, 3}, {"aperto", "Aperto", C_ACCESO, 3}, {"chiuso", "Chiuso", C_SCHEDA2, 3},
+  {"stampa", "Stampa", C_ACCESO, 1},
 };
 static const TipoEv* tipoEv(const char* t) {
   for (auto& x : TIPI) if (!strcmp(x.tipo, t)) return &x;

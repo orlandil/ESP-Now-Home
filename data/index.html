@@ -108,6 +108,8 @@ main{padding:0 16px 32px;max-width:960px;margin:0 auto}
 .mese .pal{display:flex;gap:2px;height:6px}.mese .pal i{width:6px;height:6px;border-radius:50%}
 .cal-leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--muted)}.cal-leg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}
 .banner{border-radius:var(--radius);padding:10px 14px;margin:0 0 12px;background:var(--warn-bg);color:var(--warn-text);font-size:15px}
+.banner.blackout{background:#c62828;color:#fff;font-weight:600;font-size:16px}
+.banner.blackout span{font-weight:400}
 .banner button{border:0;background:none;text-decoration:underline;padding:0;cursor:pointer;color:inherit;font-weight:600}
 
 /* ---- stanze e dispositivi ---- */
@@ -159,6 +161,13 @@ h2.room{display:flex;align-items:center;gap:6px}
 .tset .btn{padding:8px 0}
 .tset span{font-size:14px}
 .tmodes{grid-template-columns:1fr 1fr}
+.pbar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:2px 0 8px}
+.pbar i{display:block;height:100%;background:var(--accent);width:calc(var(--p) * 100%)}
+.pinfo{font-size:13px;line-height:1.5;margin-bottom:8px}
+.pfile{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+a.btn{text-decoration:none;display:flex;align-items:center;justify-content:center}
+.pbtns{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+.pbtns .btn{font-size:14px;padding:8px 4px}
 .tmodes .btn{font-size:14px;padding:8px 4px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tmodes .btn.wide{grid-column:1 / -1}
 .jog{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
@@ -601,6 +610,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       The function names are Italian.</p>
     <table>
       <tr><td><code>muovi(n, pct)</code> <code>ferma(n)</code> <code>posizione(n)</code> <code>in_movimento(n)</code></td><td>stepper motor: move, stop, position 0-100 %, moving</td></tr>
+      <tr><td><code>stampa_in_corso(n)</code> <code>stampa_percentuale(n)</code> <code>stampa_manca(n)</code></td><td>3D printer: printing (also paused), progress 0-100 %, minutes left (NAN = unknown)</td></tr>
       <tr><td><code>imposta_soglia(n, °C)</code> <code>soglia(n)</code></td><td>thermostat: set point; <code>accendi</code>/<code>spegni</code> = auto/off, <code>acceso</code> = relay on now</td></tr>
       <tr><td><code>temperatura(n)</code> <code>umidita(n)</code> <code>batteria(n)</code> <code>pressione(n)</code> (hPa) <code>luce(n)</code> (lux) <code>co2(n)</code> (ppm) <code>rumore(n)</code> <code>rumore_picco(n)</code> (0-100) <code>aria(n)</code> (kΩ, BME680 / MiCS-5524) <code>temperatura_sonda(n)</code> (DS18B20)</td><td>temperature, humidity, battery, pressure, light, CO₂, noise, noise peak, air, probe temperature (double); with no data: <code>isnan(value)</code> is true</td></tr>
       <tr><td><code>acceso(n[,ch])</code> <code>spento(n[,ch])</code> <code>aperto(n)</code> <code>chiuso(n)</code> <code>movimento(n)</code> (PIR or camera) <code>online(n)</code></td><td>on, off, open, closed, motion, online: true/false (false if the device does not answer)</td></tr>
@@ -623,6 +633,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       I nomi tra virgolette sono quelli dei dispositivi sulla pagina. <code>#include &lt;math.h&gt;</code> per sqrt, fabs, ... I parametri tra [ ] sono facoltativi.</p>
     <table>
       <tr><td><code>muovi(n, pct)</code> <code>ferma(n)</code> <code>posizione(n)</code> <code>in_movimento(n)</code></td><td>motore passo-passo: posizione 0-100 %</td></tr>
+      <tr><td><code>stampa_in_corso(n)</code> <code>stampa_percentuale(n)</code> <code>stampa_manca(n)</code></td><td>stampante 3D: sta stampando (anche in pausa), avanzamento 0-100 %, minuti che mancano (NAN = non si sa)</td></tr>
       <tr><td><code>imposta_soglia(n, °C)</code> <code>soglia(n)</code></td><td>termostato: soglia; <code>accendi</code>/<code>spegni</code> = automatico/spento, <code>acceso</code> = relè acceso adesso</td></tr>
       <tr><td><code>temperatura(n)</code> <code>umidita(n)</code> <code>batteria(n)</code> <code>pressione(n)</code> (hPa) <code>luce(n)</code> (lux) <code>co2(n)</code> (ppm) <code>rumore(n)</code> <code>rumore_picco(n)</code> (0-100) <code>aria(n)</code> (kΩ, BME680 / MiCS-5524) <code>temperatura_sonda(n)</code> (DS18B20)</td><td>valori (double); se manca il dato: <code>isnan(valore)</code> è vero</td></tr>
       <tr><td><code>acceso(n[,ch])</code> <code>spento(n[,ch])</code> <code>aperto(n)</code> <code>chiuso(n)</code> <code>movimento(n)</code> (PIR o telecamera) <code>online(n)</code></td><td>vero/falso (falso se il dispositivo non risponde)</td></tr>
@@ -767,6 +778,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
         <label class="check"><input type="checkbox" data-tg="32"> Dispositivi offline e di nuovo online</label>
         <label class="check"><input type="checkbox" data-tg="64"> Movimento</label>
         <label class="check"><input type="checkbox" data-tg="128"> Porte e finestre aperte / chiuse</label>
+        <label class="check"><input type="checkbox" data-tg="256"> Stampante 3D: stampa iniziata, finita, fermata</label>
       </div>
       <button class="btn" type="submit">Salva</button>
     </form>
@@ -843,11 +855,11 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
         <option value="3.2">3,2 V</option><option value="3.3">3,3 V</option><option value="3.4">3,4 V</option><option value="3.5">3,5 V</option>
       </select></label>
       <div class="muted" data-l="it">Durante un blackout, per far durare di più la batteria:<ul class="punti">
-        <li>il WiFi si spegne e riprova ogni 5 minuti (niente rete di configurazione);</li>
+        <li>se il router non risponde per 2 minuti il WiFi si spegne e riprova ogni 5 minuti (niente rete di configurazione);</li>
         <li>la ventola resta ferma, salvo sopra 70 °C;</li>
         <li>con la batteria sotto la soglia la radio si spegne (serve il filo GPIO14 → EN del riavvio reciproco) e l'ESP rete va in sospensione: controlla ogni minuto e riparte da solo quando torna la corrente.</li></ul></div>
       <div class="muted" data-l="en">During a power cut, to make the battery last longer:<ul class="punti">
-        <li>WiFi switches off and retries every 5 minutes (no configuration network);</li>
+        <li>if the router does not answer for 2 minutes, WiFi switches off and retries every 5 minutes (no configuration network);</li>
         <li>the fan stays off, unless above 70 °C;</li>
         <li>with the battery below the threshold the radio switches off (it needs the GPIO14 → EN wire of the mutual restart) and the ESP rete goes to sleep: it checks every minute and starts again by itself when the power is back.</li></ul></div>
       <button class="btn" type="submit">Salva</button>
@@ -981,7 +993,8 @@ const EN = {
   "Errori (dispositivo che non risponde)": "Errors (device not answering)", "Batteria scarica": "Low battery",
   "ESP rete riaccesa (per esempio dopo un'interruzione di corrente)": "ESP rete restarted (for example after a power cut)",
   "Dispositivi offline e di nuovo online": "Devices offline and back online",
-  "Porte e finestre aperte / chiuse": "Doors and windows opened / closed", "Collega una chat": "Link a chat", "Manda una prova": "Send a test",
+  "Porte e finestre aperte / chiuse": "Doors and windows opened / closed",
+  "Stampante 3D: stampa iniziata, finita, fermata": "3D printer: print started, finished, stopped", "Collega una chat": "Link a chat", "Manda una prova": "Send a test",
   "In attesa della chat… {0}": "Waiting for the chat… {0}", "bot @{0}": "bot @{0}", "Bot": "Bot", "non ancora verificato": "not checked yet",
   "{0} mandati · {1} ricevuti": "{0} sent · {1} received", "{0} persi": "{0} lost",
   "Adesso scrivi /start al bot @{0} dal telefono (o in un gruppo dove l'hai aggiunto): quella chat viene collegata.":
@@ -999,6 +1012,7 @@ const EN = {
   "Batteria dell'UPS": "UPS battery", "non collegata?": "not connected?", "Interruzioni": "Power cuts", "1 da quando l'ESP rete è accesa": "1 since the ESP rete started",
   "{0} da quando l'ESP rete è accesa": "{0} since the ESP rete started",
   "Con la batteria scarica spegni il sistema finché torna la corrente": "With a flat battery switch the system off until the power is back",
+  "Manca la corrente da {0}: la centralina va a batteria": "Power cut for {0}: the hub runs on battery", "Manca la corrente: la centralina va a batteria": "Power cut: the hub runs on battery", "batteria dell'UPS ~{0} % ({1} V)": "UPS battery ~{0} % ({1} V)",
   "Spegni sotto": "Switch off below", "blackout: si accende solo sopra {0} °C": "power cut: it starts only above {0} °C", "manca la corrente": "power cut", "{0} s": "{0} s", "{0} min": "{0} min", "{0} ore": "{0} hours", "{0} giorni": "{0} days",
   "Lingua": "Language", "Lingua della pagina, su questo dispositivo": "Page language, on this device",
   "Tema": "Theme", "Colori della pagina, su questo dispositivo": "Page colours, on this device", "Automatico (come il dispositivo)": "Automatic (like the device)",
@@ -1045,6 +1059,13 @@ const EN = {
   "Sonda": "Probe", "Pressione": "Pressure", "Luce": "Light", "Rumore": "Noise", "Aria": "Air",
   "Relè {0} canali": "{0}-channel relay", "Relè": "Relay", "Temperatura e umidità": "Temperature and humidity", "Sensori": "Sensors",
   "Termostato": "Thermostat", "In attesa dello stato": "Waiting for the state",
+  "Stampante 3D": "3D printer", "Stampa": "Print", "Riscalda l'ugello": "Heating the nozzle", "Riscalda il piatto": "Heating the bed",
+  "Va a casa": "Homing", "Livellamento": "Leveling", "Stampa in corso": "Printing", "Va in pausa...": "Pausing...", "In pausa": "Paused",
+  "Si ferma...": "Stopping...", "Finita in {0}": "Finished in {0}", "Fermata": "Stopped", "Errore: {0}": "Error: {0}", "Pronta": "Ready",
+  "La stampante non risponde": "The printer does not answer", "Stampante spenta o USB staccata": "Printer off or USB unplugged",
+  "{0} h {1} min": "{0} h {1} min", "Manca {0} · fine verso le {1}": "{0} left · done around {1}", "Trascorso {0}": "Elapsed {0}",
+  "Ugello {0} · piatto {1}": "Nozzle {0} · bed {1}", "Più lenta": "Slower", "Più veloce": "Faster", "Pausa": "Pause",
+  "Apri la stampante": "Open the printer",
   "Scegli il sensore (⋯ → Termostato)": "Choose the sensor (⋯ → Thermostat)",
   "Nessuna temperatura dal sensore: relè spento": "No temperature from the sensor: relay off",
   "Sempre acceso": "Always on", "Scalda": "Heating", "Raffresca": "Cooling",
@@ -1231,6 +1252,13 @@ const SRV = [
   [/^Automazioni: "(.*)" non è un motore$/, 'Automations: "$1" is not a motor'],
   [/^Automazioni: "(.*)" non è un termostato$/, 'Automations: "$1" is not a thermostat'],
   [/^(.*) non è un termostato$/, "$1 is not a thermostat"],
+  [/^(.*) non è una stampante$/, "$1 is not a printer"],
+  [/^(.*): velocità fuori dai limiti \(da 10 a 300 %\)$/, "$1: speed out of range (10 to 300 %)"],
+  [/^iniziata: (.*)$/, "started: $1"],
+  [/^finita in (\d+) h (\d+) min: (.*)$/, "finished in $1 h $2 min: $3"],
+  [/^finita in (\d+) (min|s): (.*)$/, "finished in $1 $2: $3"],
+  [/^fermata: (.*)$/, "stopped: $1"],
+  [/^stampa interrotta: (.*)$/, "print interrupted: $1"],
   [/^(.*): soglia fuori dai limiti \(da -20 a 90 °C\)$/, "$1: set point out of range (-20 to 90 °C)"],
   [/^(.*): isteresi fuori dai limiti \(da 0,1 a 5 °C\)$/, "$1: hysteresis out of range (0.1 to 5 °C)"],
   [/^Sensore non trovato$/, "Sensor not found"],
@@ -1457,7 +1485,7 @@ const handlers = {
   snapshot(m) {
     S.nodes.clear();
     m.nodes.forEach(n => { n._t = Date.now(); S.nodes.set(n.id, n); });
-    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.meteo = m.meteo || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.alim = m.alim || {}; S.mqtt = m.mqtt || {}; S.telegram = m.telegram || {}; S.ha = m.ha || {}; S.ordine = m.ordine || {}; S.ext = m.extcams || []; S.cal = m.calendario || {}; S.sd = m.sd || {}; S.info = !!m.info;
+    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.meteo = m.meteo || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.alim = m.alim || {}; S.alimRx = Date.now(); S.mqtt = m.mqtt || {}; S.telegram = m.telegram || {}; S.ha = m.ha || {}; S.ordine = m.ordine || {}; S.ext = m.extcams || []; S.cal = m.calendario || {}; S.sd = m.sd || {}; S.info = !!m.info;
     pairDeadline = Date.now() + S.pair.left * 1000;
     renderAll();
     // primo avvio senza WiFi: impostazioni subito aperte
@@ -1470,6 +1498,8 @@ const handlers = {
     (n.on || []).forEach((_, ch) => clearPending(n.id, ch));
     const tp = thSetPend.get(n.id);
     if (tp && n.thermo?.set === tp.v) { clearTimeout(tp.timer); thSetPend.delete(n.id); }
+    const vp = prVelPend.get(n.id);
+    if (vp && n.stampa?.vel === vp.v) { clearTimeout(vp.timer); prVelPend.delete(n.id); }
     renderRooms();
     if (editId === n.id && $("#editDlg").open) fillEditInfo(n);
     if (n.ha) renderHa();
@@ -1492,7 +1522,7 @@ const handlers = {
   casa(m) { S.casa = m.casa || {}; renderCasa(); renderBanners(); },
   meteo(m) { S.meteo = m.meteo || {}; renderMeteo(); if ($("#meteoDlg").open) renderMeteoDlg(); },
   fan(m) { S.fan = m.fan || {}; renderFan(); },
-  alim(m) { S.alim = m.alim || {}; renderAlim(); renderSum(); },
+  alim(m) { S.alim = m.alim || {}; S.alimRx = Date.now(); renderAlim(); renderSum(); renderBanners(); },
   extcams(m) { S.ext = m.extcams || []; renderRooms(); renderExt(); },
   calendario(m) { S.cal = m.calendario || {}; renderCal(); renderSum(); calInvia(); renderAgenda(); if ($("#meseDlg").open) renderMese(); },
   mqtt(m) { S.mqtt = m.mqtt || {}; renderMqtt(); },
@@ -1508,7 +1538,7 @@ const handlers = {
   ring_end(m) { ringEnd(m.id, m.da); },
   // risposta a "info": solo le righe informative, i campi dei moduli non si toccano
   info(m) {
-    S.wifi = m.wifi; S.casa = m.casa; S.fan = m.fan; S.mqtt = m.mqtt; S.sd = m.sd; if (m.alim) S.alim = m.alim;
+    S.wifi = m.wifi; S.casa = m.casa; S.fan = m.fan; S.mqtt = m.mqtt; S.sd = m.sd; if (m.alim) { S.alim = m.alim; S.alimRx = Date.now(); renderBanners(); }
     renderWifi(); renderCasa(); renderFan(); renderAlim(); renderMqtt(); renderSd();
   },
   sd(m) { S.sd = m.sd || {}; renderSd(); renderRooms(); evDelStato(); },
@@ -1669,6 +1699,18 @@ function renderMese() {
 }
 $("#meseGriglia").addEventListener("click", e => { const b = e.target.closest("button[data-g]"); if (b) { meseSel = +b.dataset.g; renderMese(); } });
 
+// Banner rosso in cima alla casa quando manca la corrente (alimentazione.cpp): da quanto, e la batteria dell'UPS
+// se è misurata. "da" arriva in secondi al momento del messaggio: si aggiunge il tempo passato da allora.
+function bannerBlackout() {
+  const a = S.alim || {};
+  if (!S.connected || !a.on || a.corrente !== false) return "";
+  const da = a.da != null ? a.da + Math.round((Date.now() - (S.alimRx || Date.now())) / 1000) : null;
+  let t = "⚡ " + (da != null ? T("Manca la corrente da {0}: la centralina va a batteria", durata(da)) : T("Manca la corrente: la centralina va a batteria"));
+  if (a.batt && a.vBat != null && a.pct != null)
+    t += ` <span>· ${T("batteria dell'UPS ~{0} % ({1} V)", a.pct, a.vBat.toFixed(2).replace(".", LANG === "en" ? "." : ","))}</span>`;
+  return t + ` <button data-act="settings" data-g="sis">${T("Dettagli")}</button>`;
+}
+setInterval(() => { if (S.alim && S.alim.corrente === false) renderBanners(); }, 30000);
 function renderBanners() {
   const b = [];
   if (!S.connected) b.push(T("Collegamento con la casa perso, riprovo…"));
@@ -1683,7 +1725,8 @@ function renderBanners() {
       b.push(`${T("Automazioni della pagina ferme{0}: {1}.", S.script.riga ? T(" (riga {0})", S.script.riga) : "", esc(tr(S.script.errore)))} <button data-act="auto">${T("Apri")}</button>`);
     if (S.ota.active) b.push(`${esc(otaLine(S.ota))} <button data-act="settings" data-g="sis">${T("Dettagli")}</button>`);
   }
-  $("#banners").innerHTML = b.map(t => `<div class="banner">${t}</div>`).join("");
+  const bo = bannerBlackout();
+  $("#banners").innerHTML = (bo ? `<div class="banner blackout">${bo}</div>` : "") + b.map(t => `<div class="banner">${t}</div>`).join("");
   $("#connDot").classList.toggle("on", S.connected && S.authed);
 }
 
@@ -1853,6 +1896,8 @@ function card(n) {
           <button class="btn" data-act="tset" data-id="${n.id}" data-d="0.5" ${dis} aria-label="${T("Alza la soglia")}">+</button></div>
         <div class="mbtns tmodes">${mb("off", "Spento")}${mb("on", "Acceso")}${mb("auto", "Automatico")}</div></div>`;
     }
+  } else if (n.typeId === 9) {
+    body = printerBody(n, usable);
   } else if (n.typeId === 6) {
     // sensori riconosciuti da soli: temperatura e umidità in grande, le altre misure sotto
     const m = n.meas || {};
@@ -1923,6 +1968,62 @@ function thermoTemp(n) {
   }
   return t.srcTemp ?? null;
 }
+// ---------------- Stampante 3D ----------------
+// stato (dal dispositivo "stampa"), avanzamento, tempo che manca, temperature, velocità − / + e pausa;
+// tutto il resto (file, parametri, console) nella pagina della stampante: "Apri la stampante"
+const IN_STAMPA = ["stampa", "vaInPausa", "pausa", "ferma"];
+function printerFase(p) {
+  const f = p.fase;
+  if (f === "stampa") return p.attesa === "M109" ? T("Riscalda l'ugello") : p.attesa === "M190" ? T("Riscalda il piatto")
+    : p.attesa === "G28" ? T("Va a casa") : p.attesa === "G29" ? T("Livellamento") : T("Stampa in corso");
+  return {vaInPausa: T("Va in pausa..."), pausa: T("In pausa"), ferma: T("Si ferma..."), finita: T("Finita in {0}", durataS(p.sec)),
+          fermata: T("Fermata"), errore: T("Errore: {0}", tr(p.errore || ""))}[f] || (p.risponde ? T("Pronta") : p.usb ? T("La stampante non risponde") : T("Stampante spenta o USB staccata"));
+}
+function durataS(s) {
+  if (s == null) return "–";
+  s = Math.round(s);
+  return s >= 3600 ? T("{0} h {1} min", Math.floor(s / 3600), Math.floor(s % 3600 / 60)) : s >= 60 ? T("{0} min", Math.floor(s / 60)) : T("{0} s", s);
+}
+const fmtT = (v, o) => v == null ? "–" : Math.round(v) + (o ? "/" + Math.round(o) : "") + " °C";
+function printerBody(n, usable) {
+  const p = n.stampa;
+  if (!p) return `<div class="status">${T("In attesa dello stato")}</div>`;
+  const inCorso = IN_STAMPA.includes(p.fase), dis = usable && p.risponde ? "" : "disabled";
+  const vel = prVelPend.get(n.id)?.v ?? p.vel;
+  let h = `<div class="motor"><div class="mtop"><span class="big">${inCorso || p.fase === "finita" ? (p.pct ?? 0).toFixed(1).replace(".", LANG === "it" ? "," : ".") + "<small>%</small>" : ""}</span>
+    <span class="mstate ${inCorso ? "hot" : ""}">${esc(printerFase(p))}</span></div>`;
+  if (p.fase !== "niente") {
+    h += `<div class="pbar" style="--p:${(p.pct || 0) / 100}"><i></i></div><div class="pinfo"><span class="pfile" title="${esc(p.file || "")}">${esc(p.file || "")}</span>`;
+    if (inCorso && p.manca != null) {
+      const fine = new Date(Date.now() - (Date.now() - n._t) + p.manca * 1000);
+      h += `${T("Manca {0} · fine verso le {1}", durataS(p.manca), fine.toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"}))}`;
+    } else if (inCorso) h += T("Trascorso {0}", durataS(p.sec));
+    h += `</div>`;
+  }
+  h += `<div class="pinfo muted2">${T("Ugello {0} · piatto {1}", fmtT(p.ugello, p.ugelloObj), fmtT(p.piatto, p.piattoObj))}</div>`;
+  h += `<div class="tset"><button class="btn" data-act="pvel" data-id="${n.id}" data-d="-10" ${dis} aria-label="${T("Più lenta")}">−</button>
+    <span><span class="muted2">${T("Velocità")}</span><br><b>${vel != null ? vel + " %" : "–"}</b></span>
+    <button class="btn" data-act="pvel" data-id="${n.id}" data-d="10" ${dis} aria-label="${T("Più veloce")}">+</button></div>`;
+  h += `<div class="pbtns">`;
+  if (inCorso) h += `<button class="btn" data-act="ppausa" data-id="${n.id}" data-on="${p.fase === "pausa" ? 0 : 1}" ${p.fase === "stampa" || p.fase === "pausa" ? dis : "disabled"}>${T(p.fase === "pausa" ? "Riprendi" : "Pausa")}</button>`;
+  if (n.ip) h += `<a class="btn" href="http://${esc(n.ip)}/" target="_blank" rel="noopener" ${inCorso ? "" : 'style="grid-column:1 / -1"'}>${T("Apri la stampante")}</a>`;
+  return h + `</div></div>`;
+}
+// velocità: i tocchi su − / + si sommano e partono insieme dopo 0,6 s
+const prVelPend = new Map();   // id -> {v, timer}
+function printerVel(id, d) {
+  const n = S.nodes.get(id), p = n?.stampa;
+  if (!p || p.vel == null) return;
+  const q = prVelPend.get(id) || {};
+  clearTimeout(q.timer);
+  const v = Math.min(300, Math.max(10, (q.v ?? p.vel) + d));
+  prVelPend.set(id, {v, timer: setTimeout(() => {
+    send({cmd: "stampante", id, vel: v});
+    prVelPend.set(id, {v, timer: setTimeout(() => { prVelPend.delete(id); renderRooms(); }, 5000)});
+  }, 600)});
+  renderRooms();
+}
+
 // soglia: i tocchi su − / + si sommano e partono insieme dopo 0,7 s
 const thSetPend = new Map();   // id -> {v, timer}
 function thermoStep(id, d) {
@@ -2024,7 +2125,7 @@ const MEAS_ROWS = [
   ["gas", "Aria", v => `${v.toFixed(0)} kΩ`],
 ];
 function typeLabel(t, ch) {
-  return t === "telecamera" ? T("Telecamera") : t === "rele" ? (ch > 1 ? T("Relè {0} canali", ch) : T("Relè")) : t === "temp/umid" ? T("Temperatura e umidità") : t === "sensori" ? T("Sensori") : t === "motore" ? T("Motore passo-passo") : t === "termostato" ? T("Termostato")
+  return t === "telecamera" ? T("Telecamera") : t === "rele" ? (ch > 1 ? T("Relè {0} canali", ch) : T("Relè")) : t === "temp/umid" ? T("Temperatura e umidità") : t === "sensori" ? T("Sensori") : t === "motore" ? T("Motore passo-passo") : t === "termostato" ? T("Termostato") : t === "stampante 3D" ? T("Stampante 3D")
     : t === "PIR" ? T("Sensore di movimento") : t === "contatto" ? T("Contatto porta/finestra") : t;
 }
 
@@ -3388,6 +3489,7 @@ const EV = {   // tipo: [etichetta, colore, gruppo del filtro]
   avvio: ["Avvio", "", "rete"], avviso: ["Avviso", "bad", "avvisi"], errore: ["Errore", "bad", "avvisi"],
   batteria: ["Batteria", "bad", "avvisi"], online: ["Online", "ok", "rete"], offline: ["Offline", "bad", "rete"],
   movimento: ["Movimento", "on", "mov"], aperto: ["Aperto", "on", "mov"], chiuso: ["Chiuso", "", "mov"],
+  stampa: ["Stampa", "on", "avvisi"],
 };
 const EV_MAX = 400;
 let evMonth = new Date(), evRows = [], evText = "", evSeq = 0;
@@ -3551,6 +3653,8 @@ document.addEventListener("click", e => {
     case "mmove": send({cmd: "move", id, pct: +el.dataset.pct}); break;
     case "mstop": send({cmd: "stop", id}); break;
     case "tset": thermoStep(id, +el.dataset.d); break;
+    case "pvel": printerVel(id, +el.dataset.d); break;
+    case "ppausa": send({cmd: "stampante", id, pausa: el.dataset.on === "1"}); break;
     case "tmode": send({cmd: "thermo", id, mode: el.dataset.mode}); break;
     case "jog": send({cmd: "jog", id: editId, steps: +el.dataset.steps}); break;
     case "calib": send({cmd: "calib", id: editId, what: el.dataset.what}); break;

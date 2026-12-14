@@ -305,6 +305,17 @@ bool nodeHyst(int i, float c) {
   if (isnan(c) || v < 1 || v > 50) { notify(true, "%s: isteresi fuori dai limiti (da 0,1 a 5 °C)", nodes[i].name); return false; }
   return sendCmd(i, CMD_THERMO, TC_HYST, v, newTag());
 }
+static bool printerOk(int i) {
+  if (nodes[i].type == NODE_PRINTER) return true;
+  notify(true, "%s non è una stampante", nodes[i].name);
+  return false;
+}
+bool nodePrinterSpeed(int i, int pct) {
+  if (!printerOk(i)) return false;
+  if (pct < 10 || pct > 300) { notify(true, "%s: velocità fuori dai limiti (da 10 a 300 %%)", nodes[i].name); return false; }
+  return sendCmd16(i, CMD_SPEED, pct, newTag());
+}
+bool nodePrinterPause(int i, bool pausa) { return printerOk(i) && sendCmd(i, CMD_PAUSE, 0, pausa, newTag()); }
 bool nodeThermoCool(int i, bool cool) { return thermoOk(i) && sendCmd(i, CMD_THERMO, TC_COOL, cool, newTag()); }
 bool nodeThermoSource(int i, uint16_t srcId, uint8_t kind) {
   if (!thermoOk(i)) return false;
@@ -1067,6 +1078,42 @@ void wifiDevMotion(int i, int motion) {
     r.active = motion == 1;
     Serial.printf("[nodo %u %s] %s\n", nodes[i].id, nodes[i].name, r.active ? "MOVIMENTO" : "nessun movimento");
   }
+  uiNodeChanged(i);
+}
+
+static const char* const FASI_STAMPA[] = {"niente", "stampa", "vaInPausa", "pausa", "ferma", "finita", "fermata", "errore"};
+const char* printerFaseNome(uint8_t f) { return f <= PF_ERRORE ? FASI_STAMPA[f] : "niente"; }
+uint8_t printerFaseDa(const char* nome) {
+  for (uint8_t f = 0; f <= PF_ERRORE; f++) if (!strcmp(nome, FASI_STAMPA[f])) return f;
+  return PF_NIENTE;
+}
+
+// "2 h 13 min", "45 min", "30 s"
+static String durataTesto(uint32_t s) {
+  char b[24];
+  if (s >= 3600) snprintf(b, sizeof(b), "%lu h %lu min", (unsigned long)(s / 3600), (unsigned long)(s % 3600 / 60));
+  else if (s >= 60) snprintf(b, sizeof(b), "%lu min", (unsigned long)(s / 60));
+  else snprintf(b, sizeof(b), "%lu s", (unsigned long)s);
+  return b;
+}
+
+// Stampante 3D: stato nuovo. Ai cambi di fase un evento nello storico (e quindi Telegram): iniziata, finita,
+// fermata (tipo "stampa"), interrotta da un errore (tipo "errore"). Il primo stato dopo un riavvio dell'ESP rete
+// o un ricollegamento non è un cambio (niente "stampa iniziata" a metà stampa).
+void wifiDevPrinter(int i, const PrinterRt& p) {
+  touch(i, rt[i].rssi);
+  if (nodes[i].type != NODE_PRINTER) return;
+  NodeRt& r = rt[i];
+  if (r.hasPrinter && p.fase != r.printer.fase) {
+    const char* f = p.file;
+    if (p.fase == PF_STAMPA && !printerInCorso(r.printer.fase)) storicoEvento(EV_STAMPA, i, (String("iniziata: ") + f).c_str());
+    else if (p.fase == PF_FINITA) storicoEvento(EV_STAMPA, i, (String("finita in ") + durataTesto(p.sec) + ": " + f).c_str());
+    else if (p.fase == PF_FERMATA) storicoEvento(EV_STAMPA, i, (String("fermata: ") + f).c_str());
+    else if (p.fase == PF_ERRORE) storicoEvento(EV_ERRORE, i, (String("stampa interrotta: ") + p.errore).c_str());
+    Serial.printf("[nodo %u %s] stampa: %s\n", nodes[i].id, nodes[i].name, printerFaseNome(p.fase));
+  }
+  r.printer = p;
+  r.hasPrinter = true;
   uiNodeChanged(i);
 }
 

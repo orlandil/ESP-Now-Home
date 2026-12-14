@@ -225,13 +225,14 @@ void mostraAvviso(const char* t, bool errore) {
 // ============================================================
 // Home: barra, eventi, dispositivi
 // ============================================================
-static lv_obj_t *lblOra, *lblData, *icMeteo, *lblMeteo, *icStato, *banner, *lblBanner, *lista, *agenda;
+static lv_obj_t *lblOra, *lblData, *icMeteo, *lblMeteo, *icStato, *banner, *lblBanner, *lista, *agenda, *corrente, *lblCorrente;
 // att: stato mostrato subito al tocco di un relè (vedi Attesa in ui_int.h)
 struct Tessera { uint16_t id; int8_t ch; lv_obj_t *box, *ic, *nome, *stato; Attesa att; };
 static std::vector<Tessera> tessere;
 static std::string firma;
 
 static void apriImp(lv_event_t*);
+static void apriSistema(lv_event_t*);   // impostazioni aperte sul gruppo Sistema
 static void apriCal(lv_event_t*);
 
 static void aggiornaTessera(Tessera& t);
@@ -241,6 +242,7 @@ static void tesseraClic(lv_event_t* e) {
   const Nodo* n = nodo(t->id);
   if (!n || !n->online) return;
   if (n->tipo == NODE_CAMERA) { apriFoto(fotoUrl(*n), n->nome, 120000); return; }
+  if (n->tipo == NODE_PRINTER) { dettaglioApri(n->id); return; }   // stampante: tutto nel dettaglio
   if (n->tipo == NODE_MOTOR || n->haTermo) { reteToggle(n->id); return; }
   // sensori, contatti, PIR: il tocco breve non fa nulla (il dettaglio si apre con la pressione lunga)
   if (n->haRele && t->ch >= 0) {
@@ -255,6 +257,27 @@ static void tesseraLungo(lv_event_t* e) {
   Tessera* t = (Tessera*)lv_event_get_user_data(e);
   const Nodo* n = nodo(t->id);
   if (n) dettaglioApri(n->id);
+}
+
+std::string durataTesto(int s) {
+  char b[24];
+  if (s >= 3600) snprintf(b, sizeof(b), "%d h %d min", s / 3600, s % 3600 / 60);
+  else if (s >= 60) snprintf(b, sizeof(b), "%d min", s / 60);
+  else snprintf(b, sizeof(b), "%d s", s < 0 ? 0 : s);
+  return b;
+}
+
+std::string testoStampa(const Nodo& n) {
+  const std::string& f = n.stFase;
+  if (f == "stampa") return n.stAttesa == "M109" ? "Riscalda l'ugello" : n.stAttesa == "M190" ? "Riscalda il piatto"
+                          : n.stAttesa == "G28" ? "Va a casa" : n.stAttesa == "G29" ? "Livellamento" : "Stampa in corso";
+  if (f == "vaInPausa") return "Va in pausa...";
+  if (f == "pausa") return "In pausa";
+  if (f == "ferma") return "Si ferma...";
+  if (f == "finita") return "Finita in " + durataTesto(n.stSec);
+  if (f == "fermata") return "Fermata";
+  if (f == "errore") return "Errore: " + n.stErrore;
+  return n.stRisponde ? "Pronta" : n.stUsb ? "La stampante non risponde" : "Spenta o USB staccata";
 }
 
 // Icona, testo e colore di una tessera della home secondo il tipo e lo stato del dispositivo (acceso = arancione).
@@ -295,6 +318,14 @@ static void aggiornaTessera(Tessera& t) {
       ic = n->attivo ? MDI_DOOR_OPEN : MDI_DOOR_CLOSED;
       acceso = n->attivo;
       st = n->attivo ? "Aperto" : "Chiuso";
+      break;
+    case NODE_PRINTER:
+      ic = MDI_PRINTER_3D;
+      acceso = n->stInCorso();
+      if (!n->haStampa) st = "--";
+      else if (n->stFase == "stampa" && n->stAttesa.empty()) { snprintf(b, sizeof(b), "Stampa %.0f %%", n->stPct); st = b; }
+      else if (n->stFase == "pausa") { snprintf(b, sizeof(b), "In pausa %.0f %%", n->stPct); st = b; }
+      else st = testoStampa(*n).c_str();
       break;
     case NODE_CAMERA:
       ic = MDI_CCTV;
@@ -348,7 +379,7 @@ static void costruisciLista() {
   firma = f;
   int32_t sy = lv_obj_get_scroll_y(lista);
   // tutto tranne la scheda degli eventi (la prima)
-  while (lv_obj_get_child_count(lista) > 1) lv_obj_delete(lv_obj_get_child(lista, 1));
+  while (lv_obj_get_child_count(lista) > 2) lv_obj_delete(lv_obj_get_child(lista, 2));   // 0 blackout, 1 agenda
   tessere.clear();
   tessere.reserve(v.size() * 8);  // i puntatori alle tessere sono nei callback: il vettore non deve spostarle
   std::string stanza = "\x01";
@@ -466,6 +497,41 @@ static void aggiornaStato() {
   }
 }
 
+// Blackout (alimentazione dell'ESP rete): testo della striscia rossa, "" se la corrente c'è o non si sa.
+// corto = per la schermata di riposo (una riga al posto della data).
+static String testoBlackout(bool corto) {
+  JsonObjectConst a = sistema("alim");
+  if (reteStato() != R_COLLEGATO || a.isNull() || !(a["on"] | false) || !a["corrente"].is<bool>() || a["corrente"].as<bool>()) return "";
+  String t = MDI_FLASH " ";
+  if (a["da"].is<uint32_t>()) {
+    uint32_t sec = a["da"].as<uint32_t>() + (millis() - alimRicevuto) / 1000;
+    char d[24];
+    if (sec < 90) snprintf(d, sizeof(d), "%u s", (unsigned)sec);
+    else if (sec < 5400) snprintf(d, sizeof(d), "%u min", (unsigned)((sec + 30) / 60));
+    else snprintf(d, sizeof(d), "%u ore", (unsigned)((sec + 1800) / 3600));
+    t += corto ? String("Manca la corrente da ") + d : String("Manca la corrente da ") + d + ": la centralina va a batteria";
+  } else t += corto ? "Manca la corrente" : "Manca la corrente: la centralina va a batteria";
+  if ((a["batt"] | false) && a["pct"].is<int>()) {
+    char b[48];
+    if (corto) snprintf(b, sizeof(b), " \xC2\xB7 UPS %d%%", a["pct"].as<int>());
+    else snprintf(b, sizeof(b), "\nBatteria dell'UPS ~%d%% (%.2f V)", a["pct"].as<int>(), a["vBat"] | 0.0f);
+    String bs = b;
+    if (!corto) bs.replace(".", ",");
+    t += bs;
+  }
+  return t;
+}
+
+// striscia in cima alla home: riscritta solo quando il testo cambia (ogni secondo dall'uiPoll)
+static void aggiornaCorrente() {
+  static String prima = "-";
+  String t = testoBlackout(false);
+  if (t == prima) return;
+  prima = t;
+  if (t.length()) { lv_label_set_text(lblCorrente, t.c_str()); lv_obj_remove_flag(corrente, LV_OBJ_FLAG_HIDDEN); }
+  else lv_obj_add_flag(corrente, LV_OBJ_FLAG_HIDDEN);
+}
+
 static void creaHome() {
   scrHome = schermata();
   lblOra = etichetta(scrHome, "--:--", 40);
@@ -513,6 +579,17 @@ static void creaHome() {
   lv_obj_set_style_pad_row(lista, 8, 0);
   lv_obj_set_flex_flow(lista, LV_FLEX_FLOW_COLUMN);
 
+  // striscia rossa del blackout in cima (come la pagina web), tocco = impostazioni di Sistema
+  corrente = scheda(lista, 0xC62828);
+  lv_obj_set_size(corrente, lv_pct(100), LV_SIZE_CONTENT);
+  lv_obj_add_flag(corrente, LV_OBJ_FLAG_CLICKABLE);
+  premuto(corrente);
+  lv_obj_add_event_cb(corrente, apriSistema, LV_EVENT_CLICKED, nullptr);
+  lblCorrente = etichetta(corrente, "", 22, 0xFFFFFF);
+  lv_obj_set_width(lblCorrente, lv_pct(100));
+  lv_label_set_long_mode(lblCorrente, LV_LABEL_LONG_WRAP);
+  lv_obj_add_flag(corrente, LV_OBJ_FLAG_HIDDEN);
+
   agenda = scheda(lista);
   lv_obj_set_size(agenda, lv_pct(100), LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(agenda, LV_FLEX_FLOW_COLUMN);
@@ -532,7 +609,7 @@ static void creaHome() {
 // ============================================================
 // Riposo
 // ============================================================
-static lv_obj_t *rOra, *rData, *rTemp, *rMeteo, *rEventi;
+static lv_obj_t *rOra, *rData, *rCorrente, *rTemp, *rMeteo, *rEventi;
 
 static void svegliaDaRiposo(lv_event_t*) {
   if (lv_screen_active() != scrRiposo) return;
@@ -562,6 +639,15 @@ static void aggiornaRiposo() {
     lv_label_set_text(rOra, b);
     snprintf(b, sizeof(b), "%s %d %s", GIORNI[t.tm_wday], t.tm_mday, MESI[t.tm_mon]);
     lv_label_set_text(rData, b);
+  }
+  String bo = testoBlackout(true);
+  if (bo.length()) {
+    if (strcmp(lv_label_get_text(rCorrente), bo.c_str())) lv_label_set_text(rCorrente, bo.c_str());
+    lv_obj_remove_flag(rCorrente, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(rData, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_obj_add_flag(rCorrente, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(rData, LV_OBJ_FLAG_HIDDEN);
   }
   // dentro (casa con il termometro) e fuori (sole con il termometro), ognuno con la sua umidità se il sensore ce l'ha
   auto blocco = [](const char* icona, uint16_t id) {
@@ -650,6 +736,9 @@ static void creaRiposo() {
   lv_obj_align(rOra, LV_ALIGN_TOP_MID, 0, 8);
   rData = etichetta(scrRiposo, "", 24, C_TENUE);
   lv_obj_align(rData, LV_ALIGN_TOP_MID, 0, 140);
+  rCorrente = etichetta(scrRiposo, "", 24, 0xFF6B5E);   // durante un blackout al posto della data
+  lv_obj_align(rCorrente, LV_ALIGN_TOP_MID, 0, 140);
+  lv_obj_add_flag(rCorrente, LV_OBJ_FLAG_HIDDEN);
   rTemp = etichetta(scrRiposo, "", 28, 0xDEB887);   // 28: dentro e fuori con le umidità stanno in 480 px
   lv_obj_align(rTemp, LV_ALIGN_TOP_MID, 0, 182);
   rMeteo = contenitore(scrRiposo);
@@ -1247,6 +1336,8 @@ static void impIndietro(lv_event_t*) {
   else lv_screen_load(scrHome);
 }
 
+static void apriSistema(lv_event_t*) { iRiapri = G_SISTEMA; apriImp(nullptr); }
+
 static void apriImp(lv_event_t*) {
   riempiImp();
   aggiornaInfo();
@@ -1614,6 +1705,7 @@ void uiPoll() {
   if (millis() - ultimoSec >= 1000) {
     ultimoSec = millis();
     aggiornaBarra();
+    aggiornaCorrente();
     static int giornoPrima = -1;
     struct tm t;
     if (oraValida(t) && t.tm_mday != giornoPrima) { giornoPrima = t.tm_mday; aggiornaAgenda(); }

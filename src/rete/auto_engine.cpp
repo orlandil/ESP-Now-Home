@@ -187,6 +187,21 @@ bool in_movimento(const char* n) {
   return i >= 0 && rt[i].online && rt[i].hasMotor && rt[i].motor.moving;
 }
 
+// ---------------- Stampante 3D ----------------
+static bool stampaVista(int i) { return i >= 0 && nodes[i].type == NODE_PRINTER && rt[i].online && rt[i].hasPrinter; }
+bool stampa_in_corso(const char* n) {
+  int i = find(n);
+  return stampaVista(i) && printerInCorso(rt[i].printer.fase);
+}
+float stampa_percentuale(const char* n) {
+  int i = find(n);
+  return stampaVista(i) && printerInCorso(rt[i].printer.fase) ? rt[i].printer.pct / 10.0f : NAN;
+}
+float stampa_manca(const char* n) {
+  int i = find(n);
+  return stampaVista(i) && printerInCorso(rt[i].printer.fase) && rt[i].printer.manca >= 0 ? rt[i].printer.manca / 60.0f : NAN;
+}
+
 // ---------------- Termostato ----------------
 static struct { bool valid; int16_t c10; uint32_t at; } tpend[MAX_PEERS];
 static bool thermoOkAuto(int i) {
@@ -407,6 +422,9 @@ void enh_muovi(const char* n, int pct) { muovi(n, pct); }
 void enh_ferma(const char* n) { ferma(n); }
 double enh_posizione(const char* n) { return posizione(n); }
 int enh_in_movimento(const char* n) { return in_movimento(n); }
+int enh_stampa_in_corso(const char* n) { return stampa_in_corso(n); }
+double enh_stampa_percentuale(const char* n) { return stampa_percentuale(n); }
+double enh_stampa_manca(const char* n) { return stampa_manca(n); }
 void enh_imposta_soglia(const char* n, double gradi) { imposta_soglia(n, gradi); }
 double enh_soglia(const char* n) { return soglia(n); }
 double enh_pressione(const char* n) { return pressione(n); }

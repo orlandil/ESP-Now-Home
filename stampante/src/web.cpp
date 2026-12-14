@@ -1,0 +1,591 @@
+// Pagina web, WebSocket e aggiornamento del firmware (vedi web.h).
+// I messaggi della pagina arrivano nel task di AsyncTCP: passano a loop() attraverso una coda,
+// così la USB e lo stato della stampante si toccano solo da loop().
+#include "web.h"
+#include <WiFi.h>
+#include <Update.h>
+#include <ESPAsyncWebServer.h>
+#include <ArduinoJson.h>
+#include <SD.h>
+#include <errno.h>
+#include <Preferences.h>
+#include "rete.h"
+#include "stampante.h"
+#include "stampa.h"
+#include "scheda.h"
+#include "enh.h"
+#include "pagina.h"
+#include <esp_system.h>
+#include "riavvio.h"
+
+#define CMD_MAX     1500    // la lista dei parametri cambiati può essere lunga
+#define FILE_MAX    100     // file mostrati nell'elenco
+#define TMP_CARICO  "/.carico.tmp"
+
+static AsyncWebServer server(80);
+static AsyncWebSocket ws("/ws");
+static QueueHandle_t codaCmd;     // testi JSON dalla pagina (char[CMD_MAX])
+static QueueHandle_t codaNuovi;   // id dei client appena collegati: ricevono la console
+static uint32_t consoleInviata = 0;
+static unsigned long ultimoStato = 0, ultimaConsole = 0, riavviaAlle = 0;
+static bool scansione = false;
+static uint32_t fileInviati = 0;      // versione della scheda dell'ultimo elenco mandato
+static String ultimiParametri, ultimaCopia;
+
+// ---- caricamento di un file sulla microSD (uno alla volta, nel task di AsyncTCP) ----
+static File carico;
+static AsyncWebServerRequest *caricoDi = nullptr;
+static String caricoNome, caricoErrore;
+
+static void caricoAnnulla() {
+  if (carico) carico.close();
+  SD.remove(TMP_CARICO);
+  caricoDi = nullptr;
+}
+
+static void caricoCorpo(AsyncWebServerRequest *req, const String &nomeFile, size_t index, uint8_t *data,
+                        size_t len, bool final) {
+  if (index == 0) {
+    caricoErrore = "";
+    if (caricoDi) {
+      caricoErrore = "Sto già ricevendo un altro file";
+      return;
+    }
+    if (!scheda().ok) {
+      caricoErrore = "microSD non pronta";
+      return;
+    }
+    caricoNome = schedaNomeValido(nomeFile);
+    if (!caricoNome.length()) {
+      caricoErrore = "Solo file .gcode, .gco o .g";
+      return;
+    }
+    if (req->contentLength() / (1024 * 1024) + 1 >= scheda().liberiMb) {
+      caricoErrore = "Spazio insufficiente sulla microSD";
+      return;
+    }
+    if (stampaInCorso() && stampaStato().file == caricoNome) {
+      caricoErrore = "È il file in stampa";
+      return;
+    }
+    carico = SD.open(TMP_CARICO, FILE_WRITE);
+    if (!carico) {
+      caricoErrore = "Non riesco a scrivere sulla microSD";
+      return;
+    }
+    caricoDi = req;
+    req->onDisconnect([req]() {   // trasferimento interrotto: via il file a metà
+      if (caricoDi == req) caricoAnnulla();
+    });
+  }
+  if (caricoDi != req || caricoErrore.length()) return;
+  if (len && carico.write(data, len) != len) {
+    caricoErrore = "Errore di scrittura sulla microSD";
+    caricoAnnulla();
+    schedaGuasta("errore di scrittura");
+    return;
+  }
+  if (final) {
+    carico.close();
+    String dest = "/" + caricoNome;
+    errno = 0;
+    if (SD.exists(dest) && !SD.remove(dest)) caricoErrore = String("Non riesco a sostituire il file vecchio: ") + strerror(errno);
+    else if (!SD.rename(TMP_CARICO, dest)) caricoErrore = String("Non riesco a rinominare il file: ") + strerror(errno);
+    if (caricoErrore.length()) SD.remove(TMP_CARICO);
+    caricoDi = nullptr;
+    schedaCambiata();
+  }
+}
+
+static void caricoFine(AsyncWebServerRequest *req) {
+  if (caricoErrore.length()) req->send(400, "text/plain; charset=utf-8", caricoErrore);
+  else if (caricoDi == req) req->send(400, "text/plain; charset=utf-8", "Trasferimento interrotto");
+  else req->send(200, "text/plain; charset=utf-8", "Caricato");
+}
+
+// ---- aggiornamento del firmware ----
+// Il .bin va mandato come application/octet-stream (la pagina lo fa): senza tipo, o come modulo, la libreria
+// prende il corpo per un modulo se c'è un "=" all'inizio e prova a tenerlo tutto in RAM (la scheda si pianta).
+// Mentre arriva un aggiornamento loop() non parla con la stampante (vedi webOtaInCorso()).
+// In memoria RTC (sopravvive al riavvio del watchdog) resta a che punto era: se la scheda si blocca a metà,
+// dopo il riavvio lo stato dice quanti byte erano arrivati.
+#define OTA_TRACCIA 0x4F544121u
+RTC_NOINIT_ATTR static uint32_t otaTraccia, otaTracciaByte, otaTracciaTot;
+static uint32_t otaPrimaByte = 0, otaPrimaTot = 0;   // letti all'avvio: aggiornamento interrotto
+static volatile bool otaAttivo = false;
+static volatile unsigned long otaUltimo = 0;
+static bool otaOk = false;
+static String otaErrore;
+static size_t otaMarca = 0;   // quanti caratteri della marca sono stati trovati di fila
+
+static void otaCorpo(AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total) {
+  if (index == 0) {
+    otaOk = false;
+    otaErrore = "";
+    otaMarca = 0;
+    FaseStampa f = stampaStato().fase;
+    if (f == FS_STAMPA || f == FS_VA_IN_PAUSA || f == FS_PAUSA || f == FS_FERMA) {
+      otaErrore = "Sta stampando: aggiorna alla fine della stampa";
+      return;
+    }
+    if (!len || data[0] != 0xE9) {
+      otaErrore = "Non è un firmware ESP32";
+      return;
+    }
+    if (!Update.begin(total)) {
+      otaErrore = "File troppo grande per questa scheda";
+      return;
+    }
+    otaAttivo = true;
+    otaTraccia = OTA_TRACCIA;
+    otaTracciaTot = total;
+  }
+  if (otaErrore.length()) return;
+  otaUltimo = millis();
+  otaTracciaByte = index + len;
+  const size_t lm = strlen(FW_MARCA);
+  for (size_t i = 0; i < len && otaMarca < lm; i++) {
+    if (data[i] == FW_MARCA[otaMarca]) otaMarca++;
+    else otaMarca = data[i] == FW_MARCA[0] ? 1 : 0;
+  }
+  if (Update.write(data, len) != len) {
+    otaErrore = "Errore di scrittura nella flash";
+    Update.abort();
+    return;
+  }
+  if (index + len == total) {
+    if (otaMarca < lm) {
+      otaErrore = "Non è un firmware di Stampante USB";
+      Update.abort();
+    } else if (!Update.end(true)) {
+      otaErrore = "Aggiornamento non riuscito";
+    } else {
+      otaOk = true;
+    }
+    otaAttivo = false;
+    otaTraccia = 0;
+  }
+  if (otaErrore.length()) {
+    otaAttivo = false;
+    otaTraccia = 0;
+  }
+}
+
+static void otaFine(AsyncWebServerRequest *req) {
+  if (otaOk) {
+    req->send(200, "text/plain; charset=utf-8", "Aggiornato");
+    riavviaAlle = millis() + 1000;
+  } else {
+    req->send(400, "text/plain; charset=utf-8", otaErrore.length() ? otaErrore : "Trasferimento interrotto");
+    if (Update.isRunning()) Update.abort();
+    otaAttivo = false;
+    otaTraccia = 0;
+  }
+}
+
+bool webOtaInCorso() { return otaAttivo; }
+
+static const char *motivoAvvio() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "accensione";
+    case ESP_RST_EXT: return "pulsante RST";
+    case ESP_RST_SW: return "riavvio dal firmware";
+    case ESP_RST_PANIC: return "errore del firmware";
+    case ESP_RST_INT_WDT: return "watchdog (interrupt)";
+    case ESP_RST_TASK_WDT: return "watchdog (blocco)";
+    case ESP_RST_WDT: return "watchdog RTC (anche il riavvio dopo un aggiornamento)";
+    case ESP_RST_BROWNOUT: return "calo di tensione";
+    case ESP_RST_DEEPSLEEP: return "risveglio";
+    default: return "sconosciuto";
+  }
+}
+
+// ---- stato in JSON ----
+static void numero(JsonDocument &d, const char *k, float v) {
+  if (isnan(v)) d[k] = nullptr;
+  else d[k] = roundf(v * 10) / 10;
+}
+
+static String jsonStato() {
+  const StatoStampante &s = stampante();
+  JsonDocument d;
+  d["evt"] = "stato";
+  d["usb"] = s.usb;
+  d["risponde"] = s.risponde;
+  d["firmware"] = s.firmware;
+  d["macchina"] = s.macchina;
+  numero(d, "ugello", s.ugello);
+  numero(d, "ugelloObj", s.ugelloObj);
+  numero(d, "piatto", s.piatto);
+  numero(d, "piattoObj", s.piattoObj);
+  if (s.velocita >= 0) d["velocita"] = s.velocita;
+  if (s.flusso >= 0) d["flusso"] = s.flusso;
+  numero(d, "z", s.z);
+  if (s.attesa.length()) d["attesa"] = s.attesa;
+  d["rimandate"] = s.rimandate;
+  d["okPersi"] = s.okPersi;
+  const StatoStampa &p = stampaStato();
+  JsonObject j = d["stampa"].to<JsonObject>();
+  j["fase"] = stampaFaseNome(p.fase);
+  if (p.fase != FS_NIENTE) {
+    j["file"] = p.file;
+    j["letti"] = p.byteLetti;
+    j["tot"] = p.byteTot;
+    j["righe"] = p.righe;
+    j["livella"] = p.livella;
+    j["g29File"] = p.g29NelFile;
+    j["secondi"] = p.secondi;
+    if (p.manca >= 0) j["manca"] = p.manca;
+    if (p.stimaSlicer > 0) j["stima"] = p.stimaSlicer;
+    if (p.inizio) j["inizio"] = (uint32_t)p.inizio;
+    if (p.errore.length()) j["errore"] = p.errore;
+  }
+  const InfoScheda &sd = scheda();
+  JsonObject k = d["sd"].to<JsonObject>();
+  k["ok"] = sd.ok;
+  if (sd.ok) {
+    k["mb"] = sd.mb;
+    k["liberi"] = sd.liberiMb;
+    k["tipo"] = sd.tipo;
+  } else {
+    k["errore"] = sd.errore;
+  }
+  JsonObject w = d["wifi"].to<JsonObject>();
+  w["ssid"] = reteSsid();
+  w["collegata"] = reteCollegata();
+  if (reteCollegata()) {
+    w["ip"] = WiFi.localIP().toString();
+    w["rssi"] = WiFi.RSSI();
+  }
+  if (reteConfigurazioneAccesa()) w["ap"] = reteApSsid();
+  d["versione"] = FW_VERSIONE;
+  d["id"] = FW_MARCA;
+  d["memoria"] = ESP.getFreeHeap();
+  d["avvio"] = motivoAvvio();
+  JsonObject e = d["enh"].to<JsonObject>();   // ESP-NOW Home: collegata all'ESP rete, id nel registro (0 = non abbinata)
+  e["collegata"] = enhCollegata();
+  e["id"] = enhId();
+  if (otaPrimaTot) {
+    JsonObject o = d["otaInterrotto"].to<JsonObject>();
+    o["byte"] = otaPrimaByte;
+    o["di"] = otaPrimaTot;
+  }
+  String out;
+  serializeJson(d, out);
+  return out;
+}
+
+// Righe della console dopo "dopo", a un client (id) o a tutti (id = 0)
+static uint32_t mandaConsole(uint32_t dopo, uint32_t id) {
+  static RigaConsole righe[40];
+  uint32_t ultima = dopo;
+  for (;;) {
+    int n = consoleDopo(ultima, righe, 40);
+    if (!n) break;
+    JsonDocument d;
+    d["evt"] = "console";
+    JsonArray a = d["righe"].to<JsonArray>();
+    for (int i = 0; i < n; i++) {
+      JsonArray r = a.add<JsonArray>();
+      r.add(righe[i].n);
+      r.add(String(righe[i].verso));
+      r.add(righe[i].testo);
+      ultima = righe[i].n;
+    }
+    String out;
+    serializeJson(d, out);
+    if (id) ws.text(id, out);
+    else ws.textAll(out);
+  }
+  return ultima;
+}
+
+static void messaggio(uint32_t id, const String &testo) {
+  JsonDocument d;
+  d["evt"] = "msg";
+  d["testo"] = testo;
+  String out;
+  serializeJson(d, out);
+  ws.text(id, out);
+}
+
+// Elenco dei file, a un client (id) o a tutti (id = 0)
+static void mandaFile(uint32_t id) {
+  static VoceFile v[FILE_MAX];
+  int n = schedaElenco(v, FILE_MAX);
+  JsonDocument d;
+  d["evt"] = "file";
+  JsonArray a = d["file"].to<JsonArray>();
+  for (int i = 0; i < n; i++) {
+    JsonArray r = a.add<JsonArray>();
+    r.add(v[i].nome);
+    r.add(v[i].byte);
+    r.add((uint32_t)v[i].data);
+  }
+  String out;
+  serializeJson(d, out);
+  if (id) ws.text(id, out);
+  else ws.textAll(out);
+}
+
+// I parametri letti con M503: alla pagina, e una copia sulla microSD se sono cambiati dall'ultima
+static uint32_t impronta(const String &t) {
+  uint32_t h = 2166136261u;
+  for (size_t i = 0; i < t.length(); i++) h = (h ^ (uint8_t)t[i]) * 16777619u;
+  return h;
+}
+
+static void copiaParametri(const String &testo) {
+  if (!scheda().ok || testo.length() < 20) return;
+  Preferences pr;
+  pr.begin("stampa", false);
+  uint32_t h = impronta(testo);
+  String ultimo = pr.getString("parfile", "");
+  if (pr.getUInt("parcrc", 0) == h && ultimo.length() && SD.exists(ultimo)) {
+    ultimaCopia = ultimo;
+    pr.end();
+    return;
+  }
+  char nome[48];
+  time_t t = time(nullptr);
+  if (t > 1600000000) {
+    struct tm tm;
+    localtime_r(&t, &tm);
+    strftime(nome, sizeof(nome), "/parametri/%Y-%m-%d_%H-%M-%S.txt", &tm);
+  } else {
+    snprintf(nome, sizeof(nome), "/parametri/senza-data-%lu.txt", (unsigned long)(esp_random() % 1000000));
+  }
+  File f = SD.open(nome, FILE_WRITE);
+  if (f) {
+    bool ok = f.print(testo) == testo.length();
+    f.close();
+    if (ok) {
+      pr.putUInt("parcrc", h);
+      pr.putString("parfile", nome);
+      ultimaCopia = nome;
+    } else {
+      schedaGuasta("errore di scrittura");
+    }
+  }
+  pr.end();
+}
+
+static void mandaParametri(uint32_t id) {
+  JsonDocument d;
+  d["evt"] = "parametri";
+  d["testo"] = ultimiParametri;
+  if (ultimaCopia.length()) d["copia"] = ultimaCopia;
+  String out;
+  serializeJson(d, out);
+  if (id) ws.text(id, out);
+  else ws.textAll(out);
+}
+
+// I parametri che la pagina può cambiare (e salvare con M500)
+static bool parametroModificabile(const String &g) {
+  static const char *ammessi[] = {"M92", "M203", "M201", "M204", "M205", "M206", "M851", "M301",
+                                  "M304", "M145", "M906", "M913", "M593", "M603", "M413"};
+  int sp = g.indexOf(' ');
+  String c = sp < 0 ? g : g.substring(0, sp);
+  for (const char *a : ammessi)
+    if (c == a) return sp > 0;
+  return false;
+}
+
+// Un comando dalla pagina, eseguito in loop()
+static void eseguiComando(uint32_t id, const char *testo) {
+  JsonDocument d;
+  if (deserializeJson(d, testo)) return;
+  String cmd = d["cmd"] | "";
+  if (cmd == "gcode") {
+    String g = d["g"] | "";
+    if (!stampanteComando(g)) messaggio(id, "Stampante non collegata");
+  } else if (cmd == "vel") {
+    if (!stampanteVelocita(d["v"] | 100)) messaggio(id, "Stampante non collegata");
+  } else if (cmd == "flusso") {
+    if (!stampanteFlusso(d["v"] | 100)) messaggio(id, "Stampante non collegata");
+  } else if (cmd == "stampa") {
+    String e = stampaInizia(d["n"] | "", d["livella"] | false);
+    if (e.length()) messaggio(id, e);
+  } else if (cmd == "pausa") {
+    String e = stampaPausa();
+    if (e.length()) messaggio(id, e);
+  } else if (cmd == "riprendi") {
+    String e = stampaRiprendi();
+    if (e.length()) messaggio(id, e);
+  } else if (cmd == "ferma") {
+    String e = stampaFerma();
+    if (e.length()) messaggio(id, e);
+  } else if (cmd == "prova_checksum") {   // solo per provare il Resend (console del browser)
+    stampanteRovinaChecksum();
+  } else if (cmd == "emergenza") {
+    stampaEmergenza();
+  } else if (cmd == "elimina") {
+    String n = schedaNomeValido(d["n"] | "");
+    if (!n.length()) { messaggio(id, "Nome del file non valido"); return; }
+    if (!scheda().ok) { messaggio(id, "microSD non pronta"); return; }
+    if (stampaInCorso() && stampaStato().file == n) {
+      messaggio(id, "È il file in stampa");
+      return;
+    }
+    errno = 0;
+    if (SD.remove("/" + n)) schedaCambiata();
+    else messaggio(id, String("Non riesco a cancellarlo: ") + (SD.exists("/" + n) ? strerror(errno) : "non c'è (nome diverso sulla microSD?)"));
+  } else if (cmd == "file") {
+    mandaFile(id);
+  } else if (cmd == "parametri") {
+    if (!stampanteLeggiParametri()) messaggio(id, "Stampante non collegata");
+  } else if (cmd == "parametri_salva" || cmd == "parametri_annulla") {
+    if (stampaInCorso()) {
+      messaggio(id, "Durante la stampa i parametri non si cambiano");
+      return;
+    }
+    if (!stampante().risponde) {
+      messaggio(id, "La stampante non risponde");
+      return;
+    }
+    if (cmd == "parametri_salva") {
+      JsonArray a = d["g"];
+      for (JsonVariant v : a) {
+        String g = v | "";
+        g.trim();
+        if (!parametroModificabile(g)) {
+          messaggio(id, "Parametro non ammesso: " + g);
+          return;
+        }
+      }
+      for (JsonVariant v : a) stampanteComando(v | "");
+      stampanteComando("M500");
+    } else {
+      stampanteComando("M501");
+    }
+    stampanteLeggiParametri();
+  } else if (cmd == "wifi") {
+    String s = d["ssid"] | "";
+    if (!s.length()) return;
+    reteImposta(s, d["pass"] | "");
+    messaggio(id, "Mi collego a " + s);
+  } else if (cmd == "scan") {
+    if (!scansione) {
+      WiFi.scanNetworks(true);
+      scansione = true;
+    }
+  }
+}
+
+static void eventoWs(AsyncWebSocket *s, AsyncWebSocketClient *c, AwsEventType tipo, void *arg,
+                     uint8_t *data, size_t len) {
+  if (tipo == WS_EVT_CONNECT) {
+    uint32_t id = c->id();
+    xQueueSend(codaNuovi, &id, 0);
+  } else if (tipo == WS_EVT_DATA) {
+    AwsFrameInfo *info = (AwsFrameInfo *)arg;
+    if (!info->final || info->index != 0 || info->len != len || info->opcode != WS_TEXT) return;
+    if (len + 5 > CMD_MAX) return;
+    static char buf[CMD_MAX];   // solo il task di AsyncTCP passa di qui
+    uint32_t id = c->id();   // i primi 4 byte: chi l'ha mandato
+    memcpy(buf, &id, 4);
+    memcpy(buf + 4, data, len);
+    buf[4 + len] = 0;
+    xQueueSend(codaCmd, buf, 0);
+  }
+}
+
+void webAvvia() {
+  if (otaTraccia == OTA_TRACCIA) {   // la scheda si è riavviata mentre arrivava un aggiornamento
+    otaPrimaByte = otaTracciaByte;
+    otaPrimaTot = otaTracciaTot;
+  }
+  otaTraccia = 0;
+  codaCmd = xQueueCreate(8, CMD_MAX);
+  codaNuovi = xQueueCreate(8, sizeof(uint32_t));
+  ws.onEvent(eventoWs);
+  server.addHandler(&ws);
+  server.on("/", HTTP_GET, [](AsyncWebServerRequest *r) {
+    AsyncWebServerResponse *res = r->beginResponse(200, "text/html; charset=utf-8",
+                                                   (const uint8_t *)PAGINA, strlen(PAGINA));
+    res->addHeader("Cache-Control", "no-cache");
+    r->send(res);
+  });
+  server.on("/api/stato", HTTP_GET, [](AsyncWebServerRequest *r) {
+    r->send(200, "application/json", jsonStato());
+  });
+  server.on("/api/ota", HTTP_POST, otaFine, nullptr, otaCorpo);
+  server.on("/api/carica", HTTP_POST, caricoFine, caricoCorpo);
+  // GET /api/scarica?p=nome.gcode  oppure  ?p=parametri/2026-12-14_10-00-00.txt
+  server.on("/api/scarica", HTTP_GET, [](AsyncWebServerRequest *r) {
+    String p = r->hasParam("p") ? r->getParam("p")->value() : "";
+    if (!scheda().ok) return r->send(503, "text/plain; charset=utf-8", "microSD non pronta");
+    if (!p.length() || p.indexOf("..") >= 0 || p[0] == '.' || p[0] == '/')
+      return r->send(400, "text/plain; charset=utf-8", "Percorso non valido");
+    p = "/" + p;
+    if (!SD.exists(p)) return r->send(404, "text/plain; charset=utf-8", "Non trovato");
+    r->send(SD, p, "application/octet-stream", true);
+  });
+  // captive portal: qualsiasi altro indirizzo porta alla pagina
+  server.onNotFound([](AsyncWebServerRequest *r) {
+    if (reteConfigurazioneAccesa()) r->redirect("http://" + WiFi.softAPIP().toString() + "/");
+    else r->send(404, "text/plain", "Non trovato");
+  });
+  server.begin();
+}
+
+void webPoll() {
+  unsigned long ora = millis();
+  static char buf[CMD_MAX];
+  while (xQueueReceive(codaCmd, buf, 0) == pdTRUE) {
+    uint32_t id;
+    memcpy(&id, buf, 4);
+    eseguiComando(id, buf + 4);
+  }
+  uint32_t nuovo;
+  while (xQueueReceive(codaNuovi, &nuovo, 0) == pdTRUE) {
+    ws.text(nuovo, jsonStato());
+    mandaFile(nuovo);
+    if (ultimiParametri.length()) mandaParametri(nuovo);
+    uint32_t ultima = consoleUltima();
+    mandaConsole(ultima > 100 ? ultima - 100 : 0, nuovo);
+  }
+  String par;
+  if (stampanteParametriPronti(par)) {
+    ultimiParametri = par;
+    copiaParametri(par);
+    mandaParametri(0);
+  }
+  if (schedaVersione() != fileInviati) {
+    fileInviati = schedaVersione();
+    if (ws.count()) mandaFile(0);
+  }
+  if (ora - ultimaConsole >= 200) {
+    ultimaConsole = ora;
+    if (consoleUltima() != consoleInviata) consoleInviata = mandaConsole(consoleInviata, 0);
+  }
+  if (ora - ultimoStato >= 1000) {
+    ultimoStato = ora;
+    if (ws.count()) ws.textAll(jsonStato());
+    ws.cleanupClients();
+  }
+  if (scansione) {
+    int n = WiFi.scanComplete();
+    if (n >= 0) {
+      JsonDocument d;
+      d["evt"] = "reti";
+      JsonArray a = d["reti"].to<JsonArray>();
+      for (int i = 0; i < n && i < 30; i++) {
+        JsonArray r = a.add<JsonArray>();
+        r.add(WiFi.SSID(i));
+        r.add(WiFi.RSSI(i));
+        r.add(WiFi.encryptionType(i) != WIFI_AUTH_OPEN);
+      }
+      String out;
+      serializeJson(d, out);
+      ws.textAll(out);
+      WiFi.scanDelete();
+      scansione = false;
+    } else if (n == WIFI_SCAN_FAILED) {
+      scansione = false;
+    }
+  }
+  if (otaAttivo && ora - otaUltimo > 30000) otaAttivo = false;   // trasferimento morto: torna a parlare
+  if (riavviaAlle && (long)(ora - riavviaAlle) >= 0) riavvia();
+}

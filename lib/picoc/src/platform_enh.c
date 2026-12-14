@@ -8,6 +8,7 @@
  *   int da_quanto(nome)
  *   void accendi(nome[, ch]), spegni(nome[, ch]), commuta(nome[, ch]), accendi_per(nome, secondi[, ch])
  *   void muovi(nome, pct), ferma(nome); double posizione(nome); int in_movimento(nome)   (nodo motore)
+ *   int stampa_in_corso(nome); double stampa_percentuale(nome), stampa_manca(nome)   (stampante 3D)
  *   void imposta_soglia(nome, gradi); double soglia(nome)   (termostato: accendi/spegni = automatico/spento)
  *   void avviso(formato, ...)              %d %i %u %ld %f %.1f %s %c %%
  *   int ora_valida(), ora(), minuto(), giorno_settimana(), alle(h, m), tra(h1, m1, h2, m2)
@@ -168,6 +169,9 @@ static void Cmuovi(struct ParseState *P, struct Value *R, struct Value **A, int 
 static void Cferma(struct ParseState *P, struct Value *R, struct Value **A, int N) { if (!dryRun) enh_ferma(NOME(0)); }
 static void Cposizione(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->FP = enh_posizione(NOME(0)); }
 static void Cin_movimento(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->Integer = enh_in_movimento(NOME(0)); }
+static void Cstampa_in_corso(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->Integer = enh_stampa_in_corso(NOME(0)); }
+static void Cstampa_percentuale(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->FP = enh_stampa_percentuale(NOME(0)); }
+static void Cstampa_manca(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->FP = enh_stampa_manca(NOME(0)); }
 static void Cimposta_soglia(struct ParseState *P, struct Value *R, struct Value **A, int N) { if (!dryRun) enh_imposta_soglia(NOME(0), A[1]->Val->FP); }
 static void Csoglia(struct ParseState *P, struct Value *R, struct Value **A, int N) { R->Val->FP = enh_soglia(NOME(0)); }
 static void Cspegni(struct ParseState *P, struct Value *R, struct Value **A, int N) { if (!dryRun) enh_spegni(NOME(0), OPT(1, 1, 0)); }
@@ -258,6 +262,9 @@ static struct LibraryFunction EnhFunctions[] = {
     {Cferma, "void ferma(char *);"},
     {Cposizione, "double posizione(char *);"},
     {Cin_movimento, "int in_movimento(char *);"},
+    {Cstampa_in_corso, "int stampa_in_corso(char *);"},
+    {Cstampa_percentuale, "double stampa_percentuale(char *);"},
+    {Cstampa_manca, "double stampa_manca(char *);"},
     {Cimposta_soglia, "void imposta_soglia(char *, double);"},
     {Csoglia, "double soglia(char *);"},
     {Cspegni, "void spegni(char *, ...);"},

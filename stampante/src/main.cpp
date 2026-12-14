@@ -1,0 +1,59 @@
+// Stampante via USB — S2 Mini (ESP32-S2) collegata con la sua USB alla stampante 3D.
+// Collegamento USB, temperature, velocità e flusso, console, WiFi, aggiornamento dalla pagina (fase 1);
+// microSD, stampa dei file, pausa, parametri della stampante (fase 2); dispositivo di ESP-NOW Home (fase 3, enh.cpp). Descrizione: README.it.md.
+//
+// LED (GPIO15): acceso fisso = stampante collegata e risponde; lampeggio lento = USB staccata o
+// stampante muta; lampeggio veloce = WiFi non collegata.
+#include <Arduino.h>
+#include <esp_task_wdt.h>
+#include "rete.h"
+#include "web.h"
+#include "stampante.h"
+#include "stampa.h"
+#include "scheda.h"
+#include "enh.h"
+
+#define LED_PIN 15
+
+// Il watchdog dei task, così com'è configurato nelle librerie della S2, non sorveglia nessuno: un blocco
+// lasciava la scheda ferma per sempre (successo due volte durante un aggiornamento). Qui sorveglia loop() e il
+// task idle: 15 s senza girare = riavvio.
+static void watchdog() {
+  esp_task_wdt_config_t c = {.timeout_ms = 15000, .idle_core_mask = 1, .trigger_panic = true};
+  esp_task_wdt_reconfigure(&c);
+  enableLoopWDT();
+}
+
+void setup() {
+  watchdog();
+  pinMode(LED_PIN, OUTPUT);
+  digitalWrite(LED_PIN, LOW);
+  reteAvvia();
+  schedaAvvia();
+  webAvvia();
+  stampanteAvvia();
+  stampaAvvia();
+  enhAvvia();
+}
+
+static void led() {
+  unsigned long ora = millis();
+  bool acceso;
+  if (!reteCollegata()) acceso = (ora / 150) % 2;
+  else if (!stampante().risponde) acceso = (ora / 700) % 2;
+  else acceso = true;
+  digitalWrite(LED_PIN, acceso);
+}
+
+void loop() {
+  retePoll();
+  if (!webOtaInCorso()) {   // durante un aggiornamento la USB resta zitta
+    schedaPoll();
+    stampantePoll();
+    stampaPoll();
+  }
+  webPoll();
+  enhPoll();
+  led();
+  delay(2);
+}

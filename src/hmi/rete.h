@@ -60,6 +60,13 @@ struct Nodo {
   int strada = 0;                  // scelta: 0 = automatica, -1 = diretta, id del ripetitore
   int link = -1;                   // % dei messaggi arrivati (-1 = ancora troppo pochi)
   int8_t ripete = -1;              // -1 = non può fare da ripetitore, 0/1 = lo fa
+  // stampante 3D ("stampa" del JSON)
+  bool haStampa = false, stRisponde = false, stUsb = false;
+  std::string stFase, stFile, stAttesa, stErrore;   // fase: "niente" "stampa" "vaInPausa" "pausa" "ferma" "finita" "fermata" "errore"
+  float stPct = 0;                 // %
+  int stManca = -1, stSec = 0, stVel = -1;          // secondi (manca -1 = non si sa), velocità %
+  float stU = NAN, stUo = NAN, stP = NAN, stPo = NAN;   // ugello e piatto, attuale e obiettivo
+  bool stInCorso() const { return stFase == "stampa" || stFase == "vaInPausa" || stFase == "pausa" || stFase == "ferma"; }
 };
 
 // ricerca dei dispositivi nuovi ("Aggiungi dispositivo"): evento "pair" dell'ESP rete
@@ -130,6 +137,7 @@ bool reteInvia(JsonDocument& d);     // comando qualsiasi del WebSocket (protoco
 // "sd", "alexa" (oggetti di wifiJson, casaJson, fanJson, alimJson, mqttJson, storicoJson, alexaStatusJson in src/rete)
 JsonObjectConst sistema(const char* chiave);
 extern uint32_t verSistema;
+extern uint32_t alimRicevuto;       // millis() dell'ultimo "alim" (il suo "da" conta da lì)
 extern uint32_t alexaLinkFine;       // millis() di chiusura di "Collega un Echo" (0 = chiuso)
 void reteInfo();                     // {"cmd":"info"}: risponde solo a questo pannello (impostazioni aperte)
 // cambia il PIN dell'ESP rete (vale per tutti); se riesce il pannello salva il nuovo e si ricollega
@@ -143,6 +151,8 @@ bool reteMuovi(uint16_t id, int pct);
 bool reteFerma(uint16_t id);
 bool reteSoglia(uint16_t id, float c);
 bool reteTermoModo(uint16_t id, const char* modo);  // "off" "auto" "on"
+bool reteStampaVel(uint16_t id, int pct);           // stampante 3D: velocità 10-300 %
+bool reteStampaPausa(uint16_t id, bool pausa);      // stampante 3D: true = pausa, false = riprendi
 std::string fotoUrl(const Nodo& n);  // "" se non è una telecamera collegata
 
 // WiFi

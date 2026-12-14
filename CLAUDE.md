@@ -97,7 +97,7 @@ console stay in Italian.
   already full. Release builds: `PLATFORMIO_BUILD_FLAGS="-fmacro-prefix-map=$HOME=."`, otherwise the .bin files contain
   the PC's paths (user name). 2.0 = v2.0.0 (2026-12-03), 2.1 = v2.1.0, 2.2 = v2.2.0 (2026-12-08, mesh network; the notes list what is not yet tested on hardware). The factory image of the ESP rete: `esptool merge-bin --flash-size 16MB --pad-to-size 16MB 0x0 rete-factory.bin 0xc90000 rete-page-littlefs.bin` (address before each file). reed_batt is not included (separate project, very long build).
 - Social preview `logo/social-preview.png` (English, phone with the page): GitHub has no API for it, the user uploads
-  it in Settings → Social preview. Drafts of the posts (Reddit, HA forum...) in `progetto_claude/` (not in git).
+  it in Settings → Social preview. Drafts of the posts (Reddit, HA forum...) in `privato/` (not in git).
 
 ### Logo (2026-11-28, chosen by the user)
 - Folder `logo/` (description in logo/README.md, generator `logo/genera.py` with Space Grotesk Bold as paths).
@@ -1038,14 +1038,15 @@ every month of 2026-2027 of the 3 files.
   failed for network reasons (router off in the same cut) at the head of the queue and retries it after getMe answers
   again, up to 1 hour from its birth (`TG_RIPROVA_MS`; before, it was lost). Wires also in the perfboard template notes
   and manual ch. 4. **Saving during a cut** (2026-12-11, requested by the user): WiFi without router → `WIFI_OFF`, retried every 5 min
-  for 30 s, no configuration network; power back → WiFi at once, AP not before 3 min (web.cpp `wifiRisparmio`). Fan:
+  for 30 s, no configuration network; power back → WiFi at once, AP not before 3 min (web.cpp `wifiRisparmio`). WiFi turned off only after 2 min without a connection (`BLACKOUT_ATTESA_MS`, since boot or since the loss), no configuration network during a cut: fixed on 2026-12-13, a restart on battery (otafs) turned the WiFi off 3 s after boot and the ESP rete stayed unreachable for 5 min. Fan:
   in a cut (also "always on") only above 70 °C, off below 62 (`fanJson` blackout/blackoutC). Flat battery: NVS
   sonno (default on) / soglia (3.0-3.6, default 3.3); vBat below it for 30 s → avviso, 3 s later `addormentati()`:
   radio EN held low with RTC hold on GPIO14 (mutual restart wire), fan pin held off, deep sleep with a 60 s timer;
   `alimRisveglio()` first thing in setup(): still no mains → back to sleep, otherwise holds released and event
   "Corrente tornata: centralina riaccesa dopo N minuti..." (RTC_DATA_ATTR sleep time / wake count). Reason of the
   avvio event set with storicoMotivoRiavvio. Not ext0 on GPIO4: 2.5 V from the divider is right at VIH.
-  C++ panel: section "Alimentazione" in Settings → Sistema under the fan (`sistemaAlimentazione()`, two switches, state and voltages, "Manca la corrente" in the Sistema summary; `alim` kept by rete.cpp). Page tested with the simulated ESP rete (it/en), panel builds; **not tested on hardware** (dividers to solder).
+  Page (2026-12-13, requested by the user): during a cut a red banner at the top of the home (`bannerBlackout()`: "⚡ Manca la corrente da N min: la centralina va a batteria · batteria dell'UPS ~N % (V)", Dettagli → Sistema), time counted from `da` + the time since the message, redrawn every 30 s. C++ panel (same day): the same red strip as the first item of the home list (`testoBlackout()` / `aggiornaCorrente()` in ui.cpp, tap = settings on Sistema; lista child 0 = strip, 1 = agenda) and on the rest screen a red line in place of the date ("Manca la corrente da N min · UPS N%"); `alimRicevuto` in rete.cpp. Page and panel banners checked by the user on 2026-12-13 with a real power cut: OK.
+  C++ panel: section "Alimentazione" in Settings → Sistema under the fan (`sistemaAlimentazione()`, two switches, state and voltages, "Manca la corrente" in the Sistema summary; `alim` kept by rete.cpp). Page tested with the simulated ESP rete (it/en), panel builds. **Wired by the user on 2026-12-13** (5 V input → GPIO4, UPS battery → GPIO5, 100 k + 100 k dividers): **both readings work**, and the "Manca la corrente" / "Corrente tornata" events were written to the history (checked in eventi/2026-12.csv, 17:40-17:41). The battery wire went to UPS+ by mistake (read 4.86 V on battery power): moved to B+ the same day: 4.11 V / 92 % with mains on, input 4.59 V (manual now warns about it). Not yet tried: Telegram during a cut, the deep sleep on a flat battery.
 - **Status LED** (`src/rete/led.*`, 2026-11-28, the user's choice): RGB GPIO48 at low brightness (24/255). Priority:
   OTA purple fast · configuration network blue slow · radio silent: red breathing (1.5 s, full brightness 24/255) ·
   automations disabled: yellow · pairing: light blue · all OK: green "breath" every 10 s (1 s fade, max 8/255:
@@ -1054,6 +1055,67 @@ every month of 2026-2027 of the 3 files.
   it, so the old firmware works too). Tested by the user on 2026-11-28: colours correct; behaviour after an OTA OK (2026-11-30).
 - **Heartbeat** (2026-11-28): the ESP rete sends {"evt":"hb","up"} every 5 s; the page blinks the dot at every
   message and, with no messages for 15 s, reopens the WebSocket. The HMI ignores "hb".
+
+### 3D printer over USB (`stampante/`, 2026-12-13, requested by the user after the FYSETC SD-WIFI turned out incompatible with the Ender 3 V3 SE)
+- The user's choices: **own firmware** (not ESP3D: its gcode_host has no resend, a fixed 16 s ack timeout that would
+  abort on M109/M190, pause still a TODO), **S2 Mini** (ESP32-S2) as USB host to the printer's CH340, G-code files on a
+  microSD on the S2 (SPI CLK 7 / MISO 9 / MOSI 11 / CS 12), ESP-NOW Home integration as a WiFi device (phase 3), code in
+  Italian. Pause = retract + lift 10 mm **without moving XY**; **speed (M220) always at hand** (the user changes it
+  often while printing), flow M221 too; printer parameters (M503 → grouped edit → M500, M501 = cancel, M503 backup on
+  the microSD) only when not printing. Design and phases in `stampante/README.md` / `README.it.md`.
+- Separate PlatformIO project like reed_batt (`pio run -d stampante`): the Arduino 4.0 core for the S2 lacks the
+  `usb_host` lib, so pioarduino **51.03.04** (core 3.0.4) with `core_dir = ~/.platformio-stampante` (installing it in
+  ~/.platformio replaced the 4.0 and broke the other builds). USB lib = `lib/esp32-usb-serial` (Luc Lebosse, LGPL-2.1,
+  copied from ESP3D; Espressif cdc_acm + vcp_ch34x), task on core 0 (`-DESP_USB_LIB_TASK_CORE=0`), board CDC define
+  removed with build_unflags (no USB serial monitor). Reference clone of ESP3D in riferimenti/ESP3D.
+- Printer (read from the PC, 2026-12-13): CH340 1a86:7523, 115200, no reset on open, "Marlin V1.1.0 (Apr 22 2025)",
+  checksum + `Resend:` work, AUTOREPORT_TEMP, EMERGENCY_PARSER, EEPROM; HOST_ACTION_COMMANDS/PROGRESS off.
+- **Phase 1 done and tested on 2026-12-14** (src: usb, stampante, rete, web, pagina.h): first upload with 0+RST, then
+  RST by hand; the S2 needs **its own 5 V on VBUS** (from the printer's USB alone it does not start); WiFi + open
+  configuration network "Stampante-3D-XXXX", mDNS stampante-3d.local, page with temperatures (chart), speed/flow,
+  console, WiFi and firmware upload; M115, autoreport, speed 110 → 100 read back, full M503.
+- **Phase 2 written on 2026-12-14** (microSD not wired yet): `scheda.*` (SD on FSPI, mount retried every 30 s, write
+  test, root listing with readdir+stat, /parametri), `stampa.*` (file reader, M73/slicer time estimate, pause =
+  M400 + M114 + retract 1 mm + Z+10 absolute capped at 250, resume restores Z, G90/G91, M82/M83 and the last F; stop
+  = M108 + heaters/fan off + lift + M84; M112 emergency), `stampante.cpp` now **one command in flight** with a queue
+  (order: Resend lines, queue, new file lines), file lines numbered with checksum, history of 64, missing "ok" after
+  10 s without busy (long commands wait while the printer talks, 60 s silent = error), fatal `Error:` / `start` /
+  USB unplug stop the print; M503 captured → page parses it (groups, ranges with an extra confirmation, mesh map),
+  saves only changed lines + M500, M501 to cancel, copy in /parametri when changed (NVS "stampa" parcrc). Upload
+  multipart POST /api/carica (temp file + rename), GET /api/scarica, NTP for dates. Already tried on the printer:
+  queue, M503 capture, M114, speed. Test file `stampante/prove/prova_invio.gcode`; resend test command
+  `{"cmd":"prova_checksum"}`. Next: phase 2 tests with the microSD, then phase 3 (ESP-NOW Home: new node type, card
+  with speed, history, Telegram, automations).
+- **OTA hang** (2026-12-14): three OTAs of 0.2 hung the S2 halfway (no ping, LED frozen, RST needed), also with the
+  printer off. Cause: curl sent the .bin as x-www-form-urlencoded and ESPAsyncWebServer parsed it as a form (the
+  pitfall already seen on the ESP rete), depending on the bytes of the build. Now the page sets
+  `application/octet-stream` (use it with curl too: `curl -H 'Content-Type: application/octet-stream'
+  --data-binary @firmware.bin http://<ip>/api/ota`, ~14 s). Also from 0.4: the libraries' task watchdog watched
+  nothing, now loop() and idle are watched (15 s → restart); restart with `riavvia()` (lib/protocol, `-I../lib/protocol`);
+  OTA refused while printing, USB silent during an OTA; `avvio` (reset reason) and `otaInterrotto` in /api/stato.
+- **Phase 2 tested on 2026-12-14** with a 480 MB SDSC card: upload, fake print (613 lines in ~4 s), resend (broken
+  checksum → `Resend: 162`, nothing lost), real cube with pause/resume/stop (user: OK), OTA refused while printing.
+  **Bed leveling per print** (the user's request): asked in a window when pressing Stampa (it was a checkbox until 2026-12-14; the user prefers the question), `stampa {n, livella}`: "Sì, livella" = `G29`
+  after the file's first full `G28` once the bed is hot (after the next `M190`, else before the first extruding line;
+  first version sent it right after `G28`: with a slicer that homes cold it leveled cold); none in the file: `G28`
+  first; already a `G29`: nothing added;
+  "No" = the file's `G29` becomes `M420 S1` (tested). Leveling with "Sì" still to be tried.
+  **Warm nozzle before homing** (2026-12-14, after a cold blob was pressed onto the bed; the user does not edit the
+  slicer, Creality Print does everything): if the file has no `M104/M109 S≥150` before its first `G28`, the S2
+  sends `M109 S150` before it (`UGELLO_AZZERA`). Stop during `G28`/`G29`: Marlin finishes them (only M112
+  interrupts), heaters go off afterwards; the page says so. The hotend fan keeps running until < 50 °C (Marlin).
+- **Phase 3 written and uploaded on 2026-12-14** (ESP rete, page, both C++ panels, S2 0.7; paired by the user as a
+  WiFi device; the user wants many more prints before calling it done): `NODE_PRINTER = 9`, `CMD_SPEED = 14`
+  (10-300 %, 16-bit value), `CMD_PAUSE = 15` (1 pause, 0 resume). S2 `enh.cpp` (copy of the camera's WebSocket
+  client): `dev_state {"stampa":{fase,file,pct (tenths),sec,manca,errore,attesa,u,uo,p,po (tenths °C),vel,flu,ok,usb}}`
+  at once when phase/file/speed/flow/link change, otherwise every 15 s printing / 60 s idle. ESP rete:
+  `PrinterRt` in NodeRt, `wifiDevPrinter()` → history EV_STAMPA (started / finished in D / stopped) and EV_ERRORE
+  (print interrupted), not for the first state after a reconnection; Telegram TN_STAMPA 0x100 (in the defaults),
+  /stato with phase and time left; nodeJson `stampa`; WebSocket `stampante {id, vel?, pausa?}`; automations
+  `stampa_in_corso/percentuale/manca` (also PicoC); MQTT only the model name. Page card (%, bar, file, time left
+  and end time, temperatures, speed − / + sent 0.6 s after the last tap, Pausa/Riprendi, link to the S2 page);
+  C++ panel tile + detail (MDI printer-3d icons added). Speed changed via the ESP rete and confirmed on the
+  printer; the rest still to be tested during real prints.
 
 ### Robustness review (2026-12-10, requested by the user: RAM, space, bugs under heavy use)
 - Reviewed the ESP rete (web, core, tasks, PicoC), the radio, the node receive path, OTA, cameras and the C++ panel.

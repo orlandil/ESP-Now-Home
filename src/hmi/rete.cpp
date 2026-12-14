@@ -25,7 +25,7 @@ static const size_t MAX_MESSAGE = 65536;           // fotografia con 60 disposit
 
 Impostazioni imp;
 uint32_t verNodi, verMeteo, verCal, verStato, verMsg, verSuono, verRisposto;
-uint32_t verSistema = 0, alexaLinkFine = 0;
+uint32_t verSistema = 0, alexaLinkFine = 0, alimRicevuto = 0;
 static JsonDocument sis;             // ultimi dati di sistema dell'ESP rete (vedi sistema())
 static std::string pinNuovo;         // PIN appena chiesto all'ESP rete, in attesa della sua risposta
 static const char* const SISTEMA[] = {"wifi", "casa", "fan", "alim", "mqtt", "sd", "alexa"};
@@ -36,6 +36,7 @@ static void prendiSistema(JsonDocument& d) {
     if (d[k].is<JsonObject>()) {
       sis[k] = d[k];
       cambiato = true;
+      if (!strcmp(k, "alim")) alimRicevuto = millis();   // "da" (secondi) vale da questo momento
       if (!strcmp(k, "alexa")) {
         int s = d[k]["link"] | 0;
         alexaLinkFine = s > 0 ? millis() + s * 1000UL : 0;
@@ -256,6 +257,24 @@ static void leggiNodo(JsonObjectConst o, Nodo& n) {
     n.termoRaffresca = t["cool"] | false;
     n.termoSoglia = t["set"] | NAN;
     n.termoTemp = t["srcTemp"] | NAN;
+  }
+  JsonObjectConst sp = o["stampa"];
+  n.haStampa = n.tipo == NODE_PRINTER && !sp.isNull();
+  if (n.haStampa) {
+    n.stFase = sp["fase"] | "niente";
+    n.stFile = sp["file"] | "";
+    n.stAttesa = sp["attesa"] | "";
+    n.stErrore = sp["errore"] | "";
+    n.stPct = sp["pct"] | 0.0f;
+    n.stManca = sp["manca"] | -1;
+    n.stSec = sp["sec"] | 0;
+    n.stVel = sp["vel"] | -1;
+    n.stU = sp["ugello"] | NAN;
+    n.stUo = sp["ugelloObj"] | NAN;
+    n.stP = sp["piatto"] | NAN;
+    n.stPo = sp["piattoObj"] | NAN;
+    n.stRisponde = sp["risponde"] | false;
+    n.stUsb = sp["usb"] | false;
   }
   n.haBin = o["active"].is<bool>();
   n.attivo = o["active"] | false;
@@ -856,6 +875,22 @@ bool reteSoglia(uint16_t id, float c) {
   d["cmd"] = "thermo";
   d["id"] = id;
   d["set"] = c;
+  return inviaJson(d);
+}
+
+bool reteStampaVel(uint16_t id, int pct) {
+  JsonDocument d;
+  d["cmd"] = "stampante";
+  d["id"] = id;
+  d["vel"] = pct;
+  return inviaJson(d);
+}
+
+bool reteStampaPausa(uint16_t id, bool pausa) {
+  JsonDocument d;
+  d["cmd"] = "stampante";
+  d["id"] = id;
+  d["pausa"] = pausa;
   return inviaJson(d);
 }
 

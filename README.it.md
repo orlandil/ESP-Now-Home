@@ -163,7 +163,7 @@ Tutte le decisioni, i dettagli dei protocolli e lo stato delle fasi sono in [`CL
 ## Compilare
 PlatformIO + framework Arduino (core 3.x tramite pioarduino), un ambiente per scheda in `platformio.ini`
 (`radio`, `rete`, `nodo_rele`, `nodo_esp01s`, `nodo_esp01s_sensori`, `nodo_sensori`, `nodo_motore`, `nodo_termostato`, `nodo_pir`, `nodo_contatto`, `camera_s3`, `citofono`, `hmi`, ...). Il sensore porta a
-batteria è un progetto a parte in `reed_batt/`.
+batteria è un progetto a parte in `reed_batt/`; la stampante 3D via USB (in sviluppo) in `stampante/`.
 
 ```
 pio run -e rete -t upload      # primo caricamento con il cavo

@@ -18,6 +18,7 @@ static const char* tipoNome(const std::string& t, int canali) {
   if (t == "sensori") return "Sensori";
   if (t == "motore") return "Motore passo-passo";
   if (t == "termostato") return "Termostato";
+  if (t == "stampante 3D") return "Stampante 3D";
   return t.c_str();
 }
 static const char* segnale(int rssi) {

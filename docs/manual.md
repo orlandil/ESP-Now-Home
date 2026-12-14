@@ -195,6 +195,8 @@ and measures the UPS battery:
 ```
 - Take the 5 V **before** the UPS (from its USB-C input), not from its output: the output stays at 5 V during a
   power cut.
+- Take the battery from the **cells' B+** (the + of the battery holder), not from UPS+: if *Alimentazione*
+  shows almost 5 V for the battery you are measuring the output, and the flat-battery warning will never come.
 - A 100 nF capacitor between each GPIO and GND makes the reading steadier (not required).
 
 It is turned on from **Impostazioni → Sistema → Alimentazione** (Settings → System → Power supply): **off by default**,
@@ -208,7 +210,7 @@ the history events and to **Telegram** ("Avvisi", warnings, notification). If th
 cut, the Telegram messages leave as soon as the network is back (up to one hour later).
 
 **Saving energy during a power cut** (automatic with the check turned on):
-- **WiFi**: if the router is gone, the ESP rete switches its WiFi off and retries every 5 minutes for 30 s; **no
+- **WiFi**: if the router does not answer for 2 minutes, the ESP rete switches its WiFi off and retries every 5 minutes for 30 s; **no
   configuration network** (it would transmit for nothing). When the power is back it retries the router at once and
   waits 3 minutes before turning on the configuration network, the time the router needs to start.
 - **Fan**: stopped, even when set to **Sempre accesa** (always on); it starts only above **70 °C** (off below 62 °C).
@@ -985,6 +987,7 @@ if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
 | `accendi(n)` `spegni(n)` `commuta(n)` `accendi_per(n, secondi)` | commands: switch on, off, toggle, on for N seconds (the channel is an optional second number: `accendi("Luci", 1)`) |
 | `muovi(n, pct)` `ferma(n)` `posizione(n)` `in_movimento(n)` | stepper motor: move, stop, position (0-100 %), moving |
 | `imposta_soglia(n, gradi)` `soglia(n)` | thermostat: change / read the set point (e.g. 18 °C at night). `accendi`/`spegni` = automatic/off, `acceso` = relay on now |
+| `stampa_in_corso(n)` `stampa_percentuale(n)` `stampa_manca(n)` | 3D printer over USB (`stampante/`, in progress): printing (also paused), % done, minutes left |
 | `avviso("text", ...)` | message on the page (like `printf`) |
 | `ora()` `minuto()` `giorno_settimana()` `alle(h, m)` `tra(h1, m1, h2, m2)` | time: hour, minute, weekday, at h:m, between two times |
 | `buio(min)` `giorno(min)` `dopo_alba(min)` `dopo_tramonto(min)` | sun: dark, daylight, after sunrise, after sunset (needs the location in **Impostazioni → Generali → Casa**) |

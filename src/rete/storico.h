@@ -38,6 +38,7 @@ enum EvTipo : uint8_t {
   EV_MOVIMENTO,   // PIR o telecamera
   EV_APERTO,      // contatto
   EV_CHIUSO,
+  EV_STAMPA,      // stampante 3D: iniziata, finita, fermata (testo)
 };
 
 void storicoBegin();

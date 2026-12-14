@@ -64,6 +64,7 @@ Nodi ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / pann
 | `src/hmi/` | Firmware C++ del pannello Guition 4848S040 (LVGL) | `hmi` |
 | `hmi/` | Componente esterno e pacchetti ESPHome, per i pannelli che restano su ESPHome | (compilato da ESPHome) |
 | `reed_batt/` | Progetto PlatformIO a parte per il contatto a batteria (sdkconfig speciale) | `-d reed_batt` |
+| `stampante/` | Progetto PlatformIO a parte: S2 Mini host USB verso la stampante 3D (core 3.0.4, `core_dir` suo); vedi stampante/README.it.md | `-d stampante` |
 | `tools/` | OTA, schermate, generatori di caratteri, emoji e logo del pannello | |
 | `case/` | Scatole da stampare in 3D (OpenSCAD) | |
 | `docs/` | Manuale, questa guida, schermate | |

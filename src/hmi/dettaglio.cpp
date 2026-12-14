@@ -23,6 +23,9 @@ static lv_obj_t *wModi[3], *wPw[3], *wCool[2], *wSrc, *wIst, *wRimuovi;
 static lv_obj_t *wCanale[8], *wCanaleIc[8], *wCanaleSt[8], *wCanaleNome[8];
 static Attesa canAtt[8];             // stato mostrato subito al tocco, come le tessere della home
 static lv_obj_t *tStato, *tAuto, *tFine, *tVel;
+static lv_obj_t *wStBar, *wStFile, *wStTempo, *wStTemp, *wStPausa;   // stampante 3D
+static int velVoluta = -1;           // stampante: velocità scelta con - / + (si manda 0,8 s dopo l'ultimo tocco)
+static uint32_t velQuando = 0;
 static std::vector<std::pair<uint16_t, std::string>> sorgenti;  // termostato: (nodo, "temp"|"temp2") nel menu
 static float sogliaVoluta = NAN;
 static uint32_t sogliaQuando = 0, rimuoviFino = 0;
@@ -44,6 +47,7 @@ static const char* tipoNome(const Nodo& n) {
     case NODE_SENSORS: return "Sensori";
     case NODE_MOTOR: return "Motore passo-passo";
     case NODE_THERMO: return "Termostato";
+    case NODE_PRINTER: return "Stampante 3D";
   }
   return "Dispositivo";
 }
@@ -181,6 +185,18 @@ static void sogliaPiuMeno(lv_event_t* e) {
   sogliaVoluta = constrain(base + (lv_event_get_user_data(e) ? 0.5f : -0.5f), -20.0f, 90.0f);
   sogliaQuando = millis();
   lv_label_set_text(wSet, gradi(sogliaVoluta).c_str());
+}
+static void velPiuMeno(lv_event_t* e) {
+  const Nodo* n = nd();
+  if (!n || n->stVel < 0) return;
+  int base = velVoluta >= 0 ? velVoluta : n->stVel;
+  velVoluta = constrain(base + (lv_event_get_user_data(e) ? 10 : -10), 10, 300);
+  velQuando = millis();
+  lv_label_set_text(wSet, (std::to_string(velVoluta) + " %").c_str());
+}
+static void pausaClic(lv_event_t*) {
+  const Nodo* n = nd();
+  if (n && (n->stFase == "stampa" || n->stFase == "pausa")) reteStampaPausa(did, n->stFase == "stampa");
 }
 static void modoClic(lv_event_t* e) { reteTermoModo(did, MODI[(int)(intptr_t)lv_event_get_user_data(e)]); }
 static void sliderRilascio(lv_event_t*) { reteMuovi(did, lv_slider_get_value(wSlider)); }
@@ -425,6 +441,34 @@ static void comando(const Nodo& n) {
     scelta(s, NOMI, 3, wModi, modoClic);
     return;
   }
+  if (n.tipo == NODE_PRINTER) {
+    // stampante 3D: avanzamento, file, tempo, temperature, velocità - / +, pausa. File, parametri e console stanno
+    // nella pagina della stampante (indirizzo nelle informazioni)
+    lv_obj_t* s = riquadro(nullptr);
+    lv_obj_t* r = riga(s);
+    wVal = etichetta(r, "", 44);
+    wStato = etichetta(r, "", 20, C_TENUE);
+    wStBar = lv_bar_create(s);
+    lv_obj_set_size(wStBar, lv_pct(100), 14);
+    lv_bar_set_range(wStBar, 0, 1000);
+    lv_obj_set_style_bg_color(wStBar, lv_color_hex(C_SCHEDA2), 0);
+    lv_obj_set_style_bg_color(wStBar, lv_color_hex(C_ACCESO), LV_PART_INDICATOR);
+    wStFile = etichetta(s, "", 18);
+    lv_label_set_long_mode(wStFile, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(wStFile, lv_pct(100));
+    wStTempo = etichetta(s, "", 18, C_TENUE);
+    wStTemp = etichetta(s, "", 18, C_TENUE);
+    etichetta(s, "Velocit\xC3\xA0", 16, C_TENUE);
+    r = riga(s);
+    lv_obj_t* m = bottone(r, MDI_MINUS, velPiuMeno, (void*)0, 32);
+    lv_obj_set_size(m, 96, 64);
+    wSet = etichetta(r, "", 40);
+    lv_obj_t* p = bottone(r, MDI_PLUS, velPiuMeno, (void*)1, 32);
+    lv_obj_set_size(p, 96, 64);
+    wStPausa = bottone(s, MDI_PAUSE "  Pausa", pausaClic, nullptr, 22);
+    lv_obj_set_size(wStPausa, lv_pct(100), 60);
+    return;
+  }
   if (n.tipo == NODE_MOTOR) {
     lv_obj_t* s = riquadro(nullptr);
     lv_obj_t* r = riga(s);
@@ -580,6 +624,7 @@ static void costruisci() {
   lv_obj_clean(scr);
   wSotto = wVal = wStato = wSet = wSlider = wMisure = wBinIc = wBin = wAlexa = wMqtt = wTermoInfo = wSrc = wIst = nullptr;
   wStrada = wRipete = nullptr;
+  wStBar = wStFile = wStTempo = wStTemp = wStPausa = nullptr;
   memset(wModi, 0, sizeof(wModi));
   memset(wPw, 0, sizeof(wPw));
   memset(wCool, 0, sizeof(wCool));
@@ -664,6 +709,39 @@ static void aggiornaValori() {
       snprintf(b, sizeof(b), "Si accende a %s e si spegne a %s.", gradi(on).c_str(), gradi(n->termoSoglia).c_str());
       lv_label_set_text(wTermoInfo, b);
     }
+  } else if (n->tipo == NODE_PRINTER && wStBar) {
+    bool inCorso = n->stInCorso();
+    if (inCorso || n->stFase == "finita") snprintf(b, sizeof(b), "%.1f %%", n->stPct);
+    else b[0] = 0;
+    for (char* c = b; *c; c++) if (*c == '.') *c = ',';
+    lv_label_set_text(wVal, b);
+    lv_label_set_text(wStato, !n->online ? "Offline" : !n->haStampa ? "In attesa dello stato" : testoStampa(*n).c_str());
+    lv_obj_set_style_text_color(wStato, lv_color_hex(inCorso && n->online ? C_ACCESO : C_TENUE), 0);
+    lv_bar_set_value(wStBar, (int32_t)(n->stPct * 10), LV_ANIM_OFF);
+    lv_label_set_text(wStFile, n->stFase == "niente" ? "" : n->stFile.c_str());
+    std::string tempo;
+    if (inCorso && n->stManca >= 0) {
+      time_t fine = time(nullptr) + n->stManca;
+      struct tm t;
+      localtime_r(&fine, &t);
+      char h[8];
+      strftime(h, sizeof(h), "%H:%M", &t);
+      tempo = "Manca " + durataTesto(n->stManca) + " \xC2\xB7 fine verso le " + h;
+    } else if (inCorso) tempo = "Trascorso " + durataTesto(n->stSec);
+    lv_label_set_text(wStTempo, tempo.c_str());
+    auto t = [](float v, float o) {
+      if (isnan(v)) return std::string("--");
+      char x[24];
+      if (!isnan(o) && o > 0) snprintf(x, sizeof(x), "%.0f/%.0f\xC2\xB0", v, o);
+      else snprintf(x, sizeof(x), "%.0f\xC2\xB0", v);
+      return std::string(x);
+    };
+    lv_label_set_text(wStTemp, ("Ugello " + t(n->stU, n->stUo) + " \xC2\xB7 piatto " + t(n->stP, n->stPo)).c_str());
+    if (velVoluta < 0) lv_label_set_text(wSet, n->stVel >= 0 ? (std::to_string(n->stVel) + " %").c_str() : "--");
+    bool pausa = n->stFase == "pausa";
+    lv_label_set_text(lv_obj_get_child(wStPausa, 0), pausa ? MDI_PLAY "  Riprendi" : MDI_PAUSE "  Pausa");
+    if ((n->stFase == "stampa" || pausa) && n->online) lv_obj_remove_state(wStPausa, LV_STATE_DISABLED);
+    else lv_obj_add_state(wStPausa, LV_STATE_DISABLED);
   } else if (n->tipo == NODE_MOTOR) {
     if (n->pos < 0) lv_label_set_text(wVal, "--");
     else { snprintf(b, sizeof(b), "%d %%", n->pos); lv_label_set_text(wVal, b); }
@@ -699,6 +777,7 @@ void dettaglioApri(uint16_t id) {
   if (!scr) scr = schermata();
   did = id;
   sogliaVoluta = NAN;
+  velVoluta = -1;
   corpo = nullptr;
   costruisci();
   aggiornaValori();
@@ -731,6 +810,11 @@ void dettaglioPoll() {
   if (!isnan(sogliaVoluta) && millis() - sogliaQuando > 800) {
     if (did) reteSoglia(did, sogliaVoluta);
     sogliaVoluta = NAN;
+  }
+  // velocità della stampante: come la soglia
+  if (velVoluta >= 0 && millis() - velQuando > 800) {
+    if (did) reteStampaVel(did, velVoluta);
+    velVoluta = -1;
   }
   static uint32_t ultimoAtt = 0;
   if (millis() - ultimoAtt >= 200) {   // finito il tempo fermo dopo un tocco: si guarda lo stato vero

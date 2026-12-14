@@ -113,6 +113,7 @@ static const char* typeModel(uint8_t t) {
     case NODE_SENSORS: return "Sensori";
     case NODE_MOTOR: return "Motore";
     case NODE_THERMO: return "Termostato";
+    case NODE_PRINTER: return "Stampante 3D";
     default: return "?";
   }
 }

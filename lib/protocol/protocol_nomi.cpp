@@ -12,6 +12,7 @@ const char* nodeTypeName(uint8_t t) {
     case NODE_SENSORS: return "sensori";
     case NODE_MOTOR: return "motore";
     case NODE_THERMO: return "termostato";
+    case NODE_PRINTER: return "stampante 3D";
     default: return "?";
   }
 }

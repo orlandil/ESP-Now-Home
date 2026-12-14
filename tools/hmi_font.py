@@ -25,7 +25,7 @@ weather-cloudy-alert umbrella help-circle refresh stop arrow-up arrow-down molec
 air-filter volume-high server-network backspace-outline keyboard-return eye eye-off account-voice
 phone-hangup microphone image-off arrow-right-thin dots-horizontal pencil delete chart-line battery
 information-outline chevron-double-left chevron-double-right flash play thermometer-probe tune history
-home-thermometer sun-thermometer""".split()
+home-thermometer sun-thermometer printer-3d printer-3d-nozzle pause""".split()
 
 # testo (Nunito, solo i caratteri che ha): latino con le estensioni (lettere dell'Europa dell'est), greco,
 # punteggiatura, apici, valute, lettere e numeri speciali, operatori matematici

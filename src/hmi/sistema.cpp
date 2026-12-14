@@ -257,8 +257,8 @@ void sistemaAlimentazione(lv_obj_t* c) {
   lv_obj_t* l = testoLungo(s);
   lv_label_set_text(l, "Avvisa quando manca la corrente e quando torna, anche su Telegram. Servono due resistenze da "
                        "100 k\xCE\xA9: dal 5 V in ingresso all'UPS al GPIO4 dell'ESP rete, e dal GPIO4 a GND. Per la batteria "
-                       "lo stesso partitore dal + delle celle al GPIO5. Durante il blackout il WiFi si spegne e si riprova "
-                       "ogni 5 minuti e la ventola si ferma (salvo sopra 70 \xC2\xB0" "C). Sotto la soglia la radio si spegne "
+                       "lo stesso partitore dal + delle celle al GPIO5. Durante il blackout, se il router non risponde "
+                       "per 2 minuti, il WiFi si spegne e si riprova ogni 5 minuti e la ventola si ferma (salvo sopra 70 \xC2\xB0" "C). Sotto la soglia la radio si spegne "
                        "(filo GPIO14 \xE2\x86\x92 EN) e l'ESP rete dorme: riparte da sola quando torna la corrente.");
 }
 

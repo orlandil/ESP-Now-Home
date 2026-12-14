@@ -37,6 +37,25 @@ enum NodeOpts : uint8_t {
   OPT_NO_REPEAT = 0x04,  // nodo che non fa da ripetitore della rete a maglia (CMD_REPEATER 0)
 };
 
+// ---------------- Stampante 3D (NODE_PRINTER, progetto stampante/) ----------------
+enum PrinterFase : uint8_t { PF_NIENTE, PF_STAMPA, PF_VA_IN_PAUSA, PF_PAUSA, PF_FERMA, PF_FINITA, PF_FERMATA, PF_ERRORE };
+#define PR_NONE INT16_MIN   // temperatura non nota
+struct PrinterRt {
+  uint8_t  fase;           // PrinterFase
+  uint16_t pct;            // decimi di %
+  int32_t  manca;          // secondi che mancano, -1 = non si sa
+  uint32_t sec;            // secondi di stampa (senza le pause); a stampa finita = durata
+  int16_t  u, uo, p, po;   // ugello e piatto, attuale e obiettivo, decimi di °C (PR_NONE = non nota)
+  int16_t  vel, flu;       // % (-1 = non letta)
+  bool     ok, usb;        // la stampante risponde; il cavo USB è collegato
+  char     file[64];
+  char     attesa[8];      // comando lungo in corso ("M109", "G29"...)
+  char     errore[80];     // perché si è fermata (PF_ERRORE)
+};
+const char* printerFaseNome(uint8_t f);   // "stampa", "pausa"... come la pagina della stampante
+uint8_t printerFaseDa(const char* nome);
+inline bool printerInCorso(uint8_t f) { return f >= PF_STAMPA && f <= PF_FERMA; }
+
 // ---------------- Stato in RAM ----------------
 struct NodeRt {
   uint32_t   lastSeen;   // millis dell'ultimo contatto (0 = mai dall'avvio)
@@ -72,6 +91,8 @@ struct NodeRt {
   uint32_t   sdMb, sdUsataMb, sdDal, sdLogKb;   // sdDal = primo giorno dell'archivio AAAAMMGG (0 = vuoto)
   uint16_t   sdGiorni;
   char       sdTipo[12], sdErr[40];
+  bool       hasPrinter; // stampante 3D: stato dal dev_state "stampa"
+  PrinterRt  printer;
 };
 
 struct Candidate { uint8_t mac[6]; HelloPayload hello; int8_t rssi; int known; /* indice nel registro o -1 */
@@ -112,6 +133,9 @@ bool nodeHyst(int i, float c);                 // isteresi in °C (0,1-5)
 bool nodeThermoCool(int i, bool cool);         // false = riscalda, true = raffresca
 bool nodeThermoSource(int i, uint16_t srcId, uint8_t kind);  // sensore di riferimento (0 = nessuno)
 float thermoSourceTemp(int i);                 // temperatura del sensore scelto, NAN se non disponibile
+// stampante 3D (NODE_PRINTER)
+bool nodePrinterSpeed(int i, int pct);         // velocità di stampa 10-300 %
+bool nodePrinterPause(int i, bool pausa);      // true = pausa, false = riprendi
 bool nodeRemove(int i);
 void nodeEdit(int i, const char* name, const char* room);
 void nodeSetAlexa(int i, bool visible);
@@ -161,6 +185,7 @@ int  nodeByMac(const uint8_t mac[6]);
 void wifiDevSetIp(int i, uint32_t ip);
 void wifiDevState(int i, const RelayState& s);
 void wifiDevSensors(int i, const SensorsState& s);   // NODE_SENSORS via WiFi
+void wifiDevPrinter(int i, const PrinterRt& p);   // stampante 3D: stato nuovo (eventi nello storico ai cambi di fase)
 void wifiDevMotion(int i, int motion);  // telecamera: 1 movimento, 0 fermo, -1 rilevamento spento
 bool wifiDevRing(int i);                // citofono (telecamera con pulsante): false se ignorato (troppo vicino al precedente)
 void wifiDevAlive(int i, int8_t rssi);

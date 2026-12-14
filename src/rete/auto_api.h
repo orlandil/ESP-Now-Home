@@ -79,6 +79,11 @@ void  ferma(const char* nome);
 float posizione(const char* nome);          // 0-100, NAN se non disponibile
 bool  in_movimento(const char* nome);
 
+// stampante 3D
+bool  stampa_in_corso(const char* nome);    // sta stampando (anche in pausa)
+float stampa_percentuale(const char* nome); // 0-100, NAN se non stampa o non è raggiungibile
+float stampa_manca(const char* nome);       // minuti che mancano, NAN se non si sa
+
 // termostato: accendi = automatico, spegni = spento; acceso() dice se il relè sta scaldando (o raffrescando)
 void  imposta_soglia(const char* nome, float gradi);   // non rimanda il comando se la soglia è già quella
 float soglia(const char* nome);             // °C, NAN se non disponibile

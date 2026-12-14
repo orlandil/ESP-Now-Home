@@ -43,6 +43,9 @@ nodes = [
   dict(id=11, name="Abat-jour", room="Studio", type="rele", typeId=1, channels=1, status="offline", alexa=True),
   dict(id=13, name="Termosifone", room="Soggiorno", type="termostato", typeId=8, channels=1, status="online", rssi=-57, ago=20, alexa=True,
        thermo=dict(src=3, kind="temp", srcTemp=21.4, on=True, mode="auto", cool=False, tempOk=True, temp=21.4, set=21.5, hyst=0.5)),
+  dict(id=14, name="Stampante 3D", room="Studio", type="stampante 3D", typeId=9, channels=0, status="online", rssi=-54, ago=10, wifi=True, ip="192.168.1.53",
+       stampa=dict(fase="stampa", file="supporto_telefono.gcode", pct=37.4, sec=2710, manca=4380, ugello=215.2, ugelloObj=215, piatto=60.1, piattoObj=60,
+                   vel=100, flu=100, risponde=True, usb=True)),
 ]
 for n in nodes: n["mac"] = mac(n["id"])
 # rete a maglia: i nodi radio a corrente ripetono, le luci del giardino passano dalle luci della cucina
@@ -229,6 +232,11 @@ def ws_handler(ws):
             for k in ("mode", "set", "hyst", "cool", "src", "kind"):
                 if k in c: t[k] = c[k]
             t["on"] = t["mode"] == "on" or (t["mode"] == "auto" and t["temp"] < t["set"])
+            ws.send(json.dumps(dict(evt="node", node=n)))
+        elif c.get("cmd") == "stampante":   # stampante 3D: velocità e pausa
+            n = next(x for x in nodes if x["id"] == c["id"]); st = n["stampa"]
+            if "vel" in c: st["vel"] = c["vel"]
+            if "pausa" in c: st["fase"] = "pausa" if c["pausa"] else "stampa"
             ws.send(json.dumps(dict(evt="node", node=n)))
         elif c.get("cmd") == "storico_cancella":   # eventi dello storico: finta cancellazione, esito con l'evento "sd"
             canc = snapshot["sd"]["cancella"]; canc.update(righe=3, fatte=canc["fatte"] + 1)

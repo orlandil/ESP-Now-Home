@@ -17,7 +17,7 @@
 // (da = nome del pannello se è un dispositivo WiFi, altrimenti quello mandato dalla pagina; "" = sconosciuto): chiudono
 // la finestra del citofono. Solo la prima risposta entro 3 minuti dallo squillo conta.
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
-// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), alim {"on","batt","sonno","soglia"} (alimentazione.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), telegram {"on","token","notif"} / telegram_link / telegram_link_stop / telegram_forget {"chat"} / telegram_test (telegram.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), ha {"on","host","port","token"} / ha_elenco / ha_aggiungi {"entity","name","room","to"} / ha_togli {"entity"} (ha.h), ordine {"disp","stanze"} (ordine.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}, mqtt_dev {"id","visible"}, route {"id","via"}, repeater {"id","on"} (rete a maglia),
+// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), stampante {"id","vel","pausa"} (stampante 3D), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), alim {"on","batt","sonno","soglia"} (alimentazione.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), telegram {"on","token","notif"} / telegram_link / telegram_link_stop / telegram_forget {"chat"} / telegram_test (telegram.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), ha {"on","host","port","token"} / ha_elenco / ha_aggiungi {"entity","name","room","to"} / ha_togli {"entity"} (ha.h), ordine {"disp","stanze"} (ordine.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}, mqtt_dev {"id","visible"}, route {"id","via"}, repeater {"id","on"} (rete a maglia),
 // sd_ripristina (dispositivi dalla copia sulla microSD, poi riavvio), storico_cancella {"periodo":"ora|oggi|settimana|tutto"}
 // (eventi dello storico sulla microSD; l'esito arriva con l'evento "sd" → cancella)
 // (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Previsioni del tempo: {"evt":"meteo","meteo":{...}}
@@ -38,6 +38,8 @@
 //   -> {"cmd":"dev_state","mask":1,"channels":1,"powerOn":2}        stato dei relè (dopo ogni cambio)
 //   -> {"cmd":"dev_state","motion":1}                               telecamera: 1 movimento, 0 fermo, -1 rilevamento spento
 //   -> {"cmd":"dev_state","ring":1}                                 citofono: hanno premuto il pulsante
+//   -> {"cmd":"dev_state","stampa":{"fase","file","pct","manca","sec","u","uo","p","po","vel","flu","ok","usb"}}
+//      stampante 3D (progetto stampante/, enh.cpp): pct in decimi di %, temperature in decimi di °C
 //   -> {"cmd":"dev_state","meas":[{"k":1,"c":1,"v":2190},..]}       sensori (NODE_SENSORS, es. AHT10 del pannello HMI):
 //      k = MeasKind, c = SensorChip, v = valore nell'unità di MeasKind (protocol.h)
 //   -> {"cmd":"dev_hb","rssi":-60}                                  ogni 60 s (offline dopo 3 mancati)
@@ -118,6 +120,9 @@
 // Blackout (alimentazione.h): senza router il WiFi si spegne e si riprova ogni 5 min per 30 s, niente rete di
 // configurazione (trasmetterebbe a vuoto consumando la batteria dell'UPS). Tornata la corrente: subito il WiFi di
 // casa, e la rete di configurazione non prima di 3 min (il router impiega un po' a ripartire).
+// Il WiFi si spegne solo dopo 2 min senza collegamento (dall'avvio o da quando si è perso): prima di questa
+// attesa, un riavvio a batteria (aggiornamento, OTA) spegneva il WiFi dopo 3 s, prima che si collegasse.
+#define BLACKOUT_ATTESA_MS   120000
 #define BLACKOUT_RIPROVA_MS  300000
 #define BLACKOUT_PROVA_MS    30000
 #define DOPO_BLACKOUT_AP_MS  180000
@@ -317,6 +322,27 @@ static void nodeJson(JsonObject o, int i) {
   } else if (n.type == NODE_SENSORS && n.measKinds) {   // prima del primo STATE dopo un riavvio: solo i tipi
     JsonArray kinds = o["kinds"].to<JsonArray>();
     for (uint8_t k = 1; k < M_COUNT; k++) if (n.measKinds & (1 << k)) kinds.add(measKey(k));
+  }
+  if (rt[i].hasPrinter) {   // stampante 3D
+    const PrinterRt& p = rt[i].printer;
+    JsonObject j = o["stampa"].to<JsonObject>();
+    j["fase"] = printerFaseNome(p.fase);
+    if (p.fase != PF_NIENTE) {
+      j["file"] = (const char*)p.file;
+      j["pct"] = p.pct / 10.0;
+      j["sec"] = p.sec;
+      if (p.manca >= 0) j["manca"] = p.manca;
+      if (p.fase == PF_ERRORE) j["errore"] = (const char*)p.errore;
+    }
+    if (p.attesa[0]) j["attesa"] = (const char*)p.attesa;
+    if (p.u != PR_NONE) j["ugello"] = p.u / 10.0;
+    if (p.uo != PR_NONE) j["ugelloObj"] = p.uo / 10.0;
+    if (p.p != PR_NONE) j["piatto"] = p.p / 10.0;
+    if (p.po != PR_NONE) j["piattoObj"] = p.po / 10.0;
+    if (p.vel >= 0) j["vel"] = p.vel;
+    if (p.flu >= 0) j["flu"] = p.flu;
+    j["risponde"] = p.ok;
+    j["usb"] = p.usb;
   }
   if (rt[i].hasBin) {
     o["active"] = rt[i].active;
@@ -698,7 +724,7 @@ static void serviceWifi() {
 
   // ---- blackout: risparmio del WiFi ----
   bool blackout = alimCorrente() == 0;
-  if (blackout && !conn && ssid.length()) {
+  if (blackout && !conn && ssid.length() && (wifiRisparmio || millis() - staLostAt > BLACKOUT_ATTESA_MS)) {
     if (apOn && WiFi.softAPgetStationNum() == 0) stopAp();
     if (!apOn) {
       if (!wifiRisparmio) {
@@ -742,7 +768,7 @@ static void serviceWifi() {
 
   if (!ssid.length()) {
     if (!apOn) startAp();
-  } else if (!conn && !apOn && millis() - staLostAt > STA_FALLBACK_MS && (!apNonPrima || passed(apNonPrima))) {
+  } else if (!conn && !apOn && !blackout && millis() - staLostAt > STA_FALLBACK_MS && (!apNonPrima || passed(apNonPrima))) {
     startAp();
   } else if (!conn && apOn && passed(apRetryAt)) {
     apRetryAt = millis() + AP_RETRY_MS;
@@ -917,6 +943,25 @@ static void handleDevCmd(uint32_t client, const char* cmd, JsonDocument& d) {
     }
     s.batt_mV = d["batt"] | 0;
     wifiDevSensors(i, s);
+  } else if (!strcmp(cmd, "dev_state") && d["stampa"].is<JsonObjectConst>()) {   // stampante 3D
+    JsonObjectConst j = d["stampa"];
+    PrinterRt p = {};
+    p.fase = printerFaseDa(j["fase"] | "");
+    p.pct = j["pct"] | 0;
+    p.manca = j["manca"] | -1;
+    p.sec = j["sec"] | 0;
+    p.u = j["u"] | (int)PR_NONE;
+    p.uo = j["uo"] | (int)PR_NONE;
+    p.p = j["p"] | (int)PR_NONE;
+    p.po = j["po"] | (int)PR_NONE;
+    p.vel = j["vel"] | -1;
+    p.flu = j["flu"] | -1;
+    p.ok = j["ok"] | false;
+    p.usb = j["usb"] | false;
+    strlcpy(p.file, j["file"] | "", sizeof(p.file));
+    strlcpy(p.attesa, j["attesa"] | "", sizeof(p.attesa));
+    strlcpy(p.errore, j["errore"] | "", sizeof(p.errore));
+    wifiDevPrinter(i, p);
   } else if (!strcmp(cmd, "dev_state") && d["motion"].is<int>()) {
     wifiDevMotion(i, d["motion"].as<int>());
   } else if (!strcmp(cmd, "dev_state")) {
@@ -1112,6 +1157,11 @@ static void handleCmd(uint32_t client, const char* text) {
              : !strcmp(w, "reset") ? CAL_RESET : !strcmp(w, "ends") ? CAL_ENDS : !strcmp(w, "auto") ? CAL_AUTO
              : !strcmp(w, "reverse") ? CAL_REVERSE : -1;
     if (i >= 0 && what >= 0) nodeCalib(i, what, d["value"] | 0);
+  } else if (!strcmp(cmd, "stampante")) {     // stampante 3D: {"id", "vel"? (%), "pausa"? (true = pausa, false = riprendi)}
+    int i = nodeFromJson(client, d);
+    if (i < 0) return;
+    if (d["vel"].is<int>()) nodePrinterSpeed(i, d["vel"].as<int>());
+    if (d["pausa"].is<bool>()) nodePrinterPause(i, d["pausa"].as<bool>());
   } else if (!strcmp(cmd, "thermo")) {        // termostato: {"id", "mode"?, "set"?, "hyst"?, "cool"?, "src"?, "kind"?}
     int i = nodeFromJson(client, d);
     if (i < 0) return;
