@@ -2,6 +2,7 @@
 #include "stampante.h"
 #include "usb.h"
 #include <deque>
+#include <Preferences.h>
 
 #define RIGA_MAX       256      // righe ricevute più lunghe vengono troncate
 #define CONSOLE_RIGHE  150      // righe tenute per la pagina
@@ -13,8 +14,9 @@
 #define STORIA         64       // righe numerate tenute per i Resend (potenza di 2)
 #define RESEND_MAX     5        // la stessa riga chiesta di nuovo tante volte: c'è qualcosa che non va
 #define PARAM_MAX      8192     // byte massimi di una risposta a M503
+#define N_IMPOSSIBILE  2000000000UL   // numero di riga che la stampante non può aspettarsi
 
-enum Tipo : uint8_t { T_UTENTE, T_INTERNO, T_CATTURA, T_FILE };
+enum Tipo : uint8_t { T_UTENTE, T_INTERNO, T_CATTURA, T_FILE, T_NUMERO };
 
 struct Cmd {
   String testo;
@@ -140,6 +142,11 @@ static void prossimo() {
   if (!coda.empty()) {
     Cmd c = coda.front();
     coda.pop_front();
+    if (c.tipo == T_NUMERO) {          // la stampante la rifiuta dicendo l'ultima riga ricevuta
+      if (!mandaNumerata(N_IMPOSSIBILE, c.testo)) return;
+      parti(c.testo, c.tipo);
+      return;
+    }
     if (!scrivi(c.testo)) return;
     if (c.tipo == T_UTENTE) aggiungiConsole('>', c.testo);
     parti(c.testo, c.tipo);
@@ -234,6 +241,10 @@ static bool interpreta(const char *r) {
   // Resend: N (dopo un "Error:checksum mismatch" o "Line Number is not Last Line Number+1")
   if (!strncmp(r, "Resend:", 7) || !strncmp(r, "rs ", 3)) {
     uint32_t n = strtoul(r + (r[0] == 'R' ? 7 : 3), nullptr, 10);
+    if (inVolo && voloTipo == T_NUMERO) {   // risposta a stampanteChiediUltimaRiga()
+      if (n > 0) st.ultimaRiga = n - 1;
+      return true;
+    }
     if (n == ultimoResend) resendUguali++;
     else resendUguali = 0;
     ultimoResend = n;
@@ -248,6 +259,7 @@ static bool interpreta(const char *r) {
     return false;
   }
   if (!strncmp(r, "Error:", 6)) {
+    if (inVolo && voloTipo == T_NUMERO) return true;   // "Line Number is not Last Line Number+1": voluto
     if (erroreGrave(r)) avvisa(EV_ERRORE, String(r + 6));
     return false;
   }
@@ -282,6 +294,8 @@ static bool interpreta(const char *r) {
     st.x = numeroDopo(r, "X:");
     st.y = numeroDopo(r, " Y:");
     st.z = numeroDopo(r, " Z:");
+    st.e = strstr(r, " E:") ? numeroDopo(r, " E:") : NAN;
+    st.posizioni++;
     return interno;
   }
   // Velocità: "FR:110%"
@@ -314,7 +328,17 @@ static bool interpreta(const char *r) {
   return nascondi;
 }
 
-void stampanteAvvia() { usbAvvia(); }
+static int flussoManuale = 0;   // scelto dall'utente, vale per tutte le stampe (NVS "stampa"/"flusso"); 0 = nessuno
+
+void stampanteAvvia() {
+  Preferences p;
+  p.begin("stampa", true);
+  flussoManuale = p.getInt("flusso", 0);
+  p.end();
+  usbAvvia();
+}
+
+int stampanteFlussoManuale() { return flussoManuale; }
 const StatoStampante &stampante() { return st; }
 void stampanteAscolta(AscoltoStampante f) { ascolto = f; }
 void stampanteFornitore(FornitoreRighe f) { fornitore = f; }
@@ -410,9 +434,15 @@ bool stampanteInterno(const String &gcode) {
   return true;
 }
 
+static int velocitaManuale = 0;   // scelta dall'utente (0 = nessuna, o tornato al 100 %)
+
+int stampanteVelocitaManuale() { return velocitaManuale; }
+void stampanteVelocitaManualeAzzera() { velocitaManuale = 0; }
+
 bool stampanteVelocita(int p) {
   if (!st.usb) return false;
   p = constrain(p, 10, 500);
+  velocitaManuale = p == 100 ? 0 : p;
   // davanti agli altri: durante la stampa si vede subito (dopo la riga in viaggio)
   accoda("M220 S" + String(p), T_INTERNO, true);
   st.velocita = p;
@@ -423,6 +453,14 @@ bool stampanteVelocita(int p) {
 bool stampanteFlusso(int p) {
   if (!st.usb) return false;
   p = constrain(p, 10, 300);
+  int m = p == 100 ? 0 : p;
+  if (m != flussoManuale) {   // scritto solo quando cambia
+    flussoManuale = m;
+    Preferences n;
+    n.begin("stampa", false);
+    n.putInt("flusso", m);
+    n.end();
+  }
   accoda("M221 S" + String(p), T_INTERNO, true);
   st.flusso = p;
   aggiungiConsole('>', "M221 S" + String(p));
@@ -455,6 +493,13 @@ void stampanteNumeraDaCapo() {
   resendUguali = 0;
   ultimoResend = 0;
   accoda("M110 N0", T_INTERNO);
+}
+
+uint32_t stampanteProssimoN() { return prossimoN; }
+
+void stampanteChiediUltimaRiga() {
+  st.ultimaRiga = -1;
+  accoda("M105", T_NUMERO);
 }
 
 bool stampanteLeggiParametri() {

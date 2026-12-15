@@ -8,6 +8,9 @@
 #include <ArduinoJson.h>
 #include <SD.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <MD5Builder.h>
 #include <Preferences.h>
 #include "rete.h"
 #include "stampante.h"
@@ -33,14 +36,66 @@ static uint32_t fileInviati = 0;      // versione della scheda dell'ultimo elenc
 static String ultimiParametri, ultimaCopia;
 
 // ---- caricamento di un file sulla microSD (uno alla volta, nel task di AsyncTCP) ----
-static File carico;
+// Con open/write/fsync (restituiscono gli errori; File::flush() di Arduino no). Una scheda vecchia o i cavetti
+// lunghi a volte sbagliano una scrittura, e dopo un errore si perde anche quello che FatFs teneva ancora in
+// memoria (l'inizio del settore in corso): per questo i byte non ancora confermati da un fsync restano in
+// `pend` e, dopo un errore, si riscrivono tutti dall'ultimo punto sicuro. Alla fine loop() rilegge il file
+// e lo confronta con l'MD5 calcolato durante l'arrivo (verificaPoll): un file rovinato viene cancellato.
+#define CARICO_PATH   "/sd" TMP_CARICO
+#define PEND_SYNC     (12 * 1024)    // ogni quanto si fa fsync
+#define PEND_MAX      (20 * 1024)    // PEND_SYNC + il pezzo più grande che arriva da AsyncTCP
+
+static int caricoFd = -1;
 static AsyncWebServerRequest *caricoDi = nullptr;
 static String caricoNome, caricoErrore;
+static uint8_t *pend = nullptr;
+static size_t pendLen = 0, salvato = 0, caricoTot = 0;
+static MD5Builder caricoMd5;
+static uint32_t caricoRiprese = 0;   // scritture riuscite al secondo tentativo (da quando è accesa)
+
+// controllo del file appena caricato, fatto da loop() a pezzi
+static volatile bool verificaPronta = false;
+static String verificaNome, verificaMd5;
+static size_t verificaTot = 0;
+
+static void caricoChiudi() {
+  if (caricoFd >= 0) close(caricoFd);
+  caricoFd = -1;
+  free(pend);
+  pend = nullptr;
+}
 
 static void caricoAnnulla() {
-  if (carico) carico.close();
+  caricoChiudi();
   SD.remove(TMP_CARICO);
   caricoDi = nullptr;
+}
+
+static bool scriviTutto(const uint8_t *p, size_t n) {
+  while (n) {
+    ssize_t w = write(caricoFd, p, n);
+    if (w <= 0) return false;
+    p += w;
+    n -= w;
+  }
+  return true;
+}
+
+// dopo un errore: riapre il file e riscrive tutto quello che non era ancora sicuro
+static bool caricoRiprendi() {
+  for (int prova = 0; prova < 3; prova++) {
+    if (caricoFd >= 0) close(caricoFd);
+    delay(200);
+    caricoFd = open(CARICO_PATH, O_WRONLY);
+    if (caricoFd >= 0 && lseek(caricoFd, salvato, SEEK_SET) == (off_t)salvato && scriviTutto(pend, pendLen) &&
+        fsync(caricoFd) == 0) {
+      salvato += pendLen;
+      pendLen = 0;
+      caricoRiprese++;
+      return true;
+    }
+  }
+  return false;
 }
 
 static void caricoCorpo(AsyncWebServerRequest *req, const String &nomeFile, size_t index, uint8_t *data,
@@ -68,30 +123,73 @@ static void caricoCorpo(AsyncWebServerRequest *req, const String &nomeFile, size
       caricoErrore = "È il file in stampa";
       return;
     }
-    carico = SD.open(TMP_CARICO, FILE_WRITE);
-    if (!carico) {
-      caricoErrore = "Non riesco a scrivere sulla microSD";
+    if (verificaPronta) {
+      caricoErrore = "Sto ancora controllando il file di prima";
       return;
     }
+    pend = (uint8_t *)ps_malloc(PEND_MAX);
+    if (!pend) pend = (uint8_t *)malloc(PEND_MAX);
+    caricoFd = pend ? open(CARICO_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644) : -1;
+    if (caricoFd < 0) {
+      caricoErrore = pend ? "Non riesco a scrivere sulla microSD" : "Memoria insufficiente";
+      caricoChiudi();
+      return;
+    }
+    pendLen = salvato = caricoTot = 0;
+    caricoMd5.begin();
     caricoDi = req;
     req->onDisconnect([req]() {   // trasferimento interrotto: via il file a metà
       if (caricoDi == req) caricoAnnulla();
     });
   }
   if (caricoDi != req || caricoErrore.length()) return;
-  if (len && carico.write(data, len) != len) {
-    caricoErrore = "Errore di scrittura sulla microSD";
-    caricoAnnulla();
-    schedaGuasta("errore di scrittura");
-    return;
+  if (len) {
+    if (pendLen + len > PEND_MAX) {   // non succede: AsyncTCP passa pezzi di pochi KB
+      caricoErrore = "Pezzo troppo grande";
+      caricoAnnulla();
+      return;
+    }
+    memcpy(pend + pendLen, data, len);
+    pendLen += len;
+    caricoTot += len;
+    caricoMd5.add(data, len);
+    bool ok = scriviTutto(data, len);
+    if (ok && pendLen >= PEND_SYNC) {
+      ok = fsync(caricoFd) == 0;
+      if (ok) {
+        salvato += pendLen;
+        pendLen = 0;
+      }
+    }
+    if (!ok && !caricoRiprendi()) {
+      caricoErrore = "Errore di scrittura sulla microSD (a " + String(salvato / 1024) + " KB)";
+      caricoAnnulla();
+      schedaGuasta("errore di scrittura");
+      return;
+    }
   }
   if (final) {
-    carico.close();
+    bool ok = ftruncate(caricoFd, caricoTot) == 0 && fsync(caricoFd) == 0;
+    if (!ok) ok = caricoRiprendi() && ftruncate(caricoFd, caricoTot) == 0 && fsync(caricoFd) == 0;
+    caricoChiudi();
+    if (!ok) {
+      caricoErrore = "Errore di scrittura sulla microSD (a " + String(salvato / 1024) + " KB)";
+      SD.remove(TMP_CARICO);
+      caricoDi = nullptr;
+      return;
+    }
+    caricoMd5.calculate();
     String dest = "/" + caricoNome;
     errno = 0;
     if (SD.exists(dest) && !SD.remove(dest)) caricoErrore = String("Non riesco a sostituire il file vecchio: ") + strerror(errno);
     else if (!SD.rename(TMP_CARICO, dest)) caricoErrore = String("Non riesco a rinominare il file: ") + strerror(errno);
     if (caricoErrore.length()) SD.remove(TMP_CARICO);
+    else {
+      verificaNome = caricoNome;
+      verificaMd5 = caricoMd5.toString();
+      verificaTot = caricoTot;
+      verificaPronta = true;
+    }
     caricoDi = nullptr;
     schedaCambiata();
   }
@@ -101,6 +199,46 @@ static void caricoFine(AsyncWebServerRequest *req) {
   if (caricoErrore.length()) req->send(400, "text/plain; charset=utf-8", caricoErrore);
   else if (caricoDi == req) req->send(400, "text/plain; charset=utf-8", "Trasferimento interrotto");
   else req->send(200, "text/plain; charset=utf-8", "Caricato");
+}
+
+bool webVerificaInCorso(const String &nome) { return verificaPronta && verificaNome == nome; }
+
+static void mandaControllo(const String &nome, bool ok, const String &testo);
+
+// loop(): rilegge il file appena caricato a pezzi di 4 KB e lo confronta con l'MD5 dell'arrivo
+static void verificaPoll() {
+  static int fd = -1;
+  static size_t letti = 0;
+  static MD5Builder md5;
+  static uint8_t buf[4096];
+  if (!verificaPronta) return;
+  String p = "/sd/" + verificaNome;
+  if (fd < 0) {
+    fd = open(p.c_str(), O_RDONLY);
+    letti = 0;
+    md5.begin();
+    if (fd < 0) {
+      verificaPronta = false;
+      mandaControllo(verificaNome, false, "non riesco a rileggerlo");
+      return;
+    }
+  }
+  ssize_t n = read(fd, buf, sizeof(buf));
+  if (n > 0) {
+    md5.add(buf, n);
+    letti += n;
+    return;
+  }
+  close(fd);
+  fd = -1;
+  md5.calculate();
+  bool ok = n == 0 && letti == verificaTot && md5.toString() == verificaMd5;
+  if (!ok) {
+    SD.remove("/" + verificaNome);
+    schedaCambiata();
+  }
+  verificaPronta = false;
+  mandaControllo(verificaNome, ok, ok ? "" : n < 0 ? "errore di lettura" : "rovinato sulla microSD");
 }
 
 // ---- aggiornamento del firmware ----
@@ -123,8 +261,7 @@ static void otaCorpo(AsyncWebServerRequest *req, uint8_t *data, size_t len, size
     otaOk = false;
     otaErrore = "";
     otaMarca = 0;
-    FaseStampa f = stampaStato().fase;
-    if (f == FS_STAMPA || f == FS_VA_IN_PAUSA || f == FS_PAUSA || f == FS_FERMA) {
+    if (stampaInCorso()) {
       otaErrore = "Sta stampando: aggiorna alla fine della stampa";
       return;
     }
@@ -224,6 +361,7 @@ static String jsonStato() {
   if (s.attesa.length()) d["attesa"] = s.attesa;
   d["rimandate"] = s.rimandate;
   d["okPersi"] = s.okPersi;
+  d["sdRiprese"] = caricoRiprese;
   const StatoStampa &p = stampaStato();
   JsonObject j = d["stampa"].to<JsonObject>();
   j["fase"] = stampaFaseNome(p.fase);
@@ -307,6 +445,18 @@ static void messaggio(uint32_t id, const String &testo) {
   String out;
   serializeJson(d, out);
   ws.text(id, out);
+}
+
+// esito del controllo di un file appena caricato, a tutti
+static void mandaControllo(const String &nome, bool ok, const String &testo) {
+  JsonDocument d;
+  d["evt"] = "controllo";
+  d["n"] = nome;
+  d["ok"] = ok;
+  if (!ok) d["errore"] = testo;
+  String out;
+  serializeJson(d, out);
+  ws.textAll(out);
 }
 
 // Elenco dei file, a un client (id) o a tutti (id = 0)
@@ -405,6 +555,7 @@ static void eseguiComando(uint32_t id, const char *testo) {
   } else if (cmd == "flusso") {
     if (!stampanteFlusso(d["v"] | 100)) messaggio(id, "Stampante non collegata");
   } else if (cmd == "stampa") {
+    if (webVerificaInCorso(d["n"] | "")) { messaggio(id, "Sto ancora controllando il file"); return; }
     String e = stampaInizia(d["n"] | "", d["livella"] | false);
     if (e.length()) messaggio(id, e);
   } else if (cmd == "pausa") {
@@ -552,6 +703,7 @@ void webPoll() {
     copiaParametri(par);
     mandaParametri(0);
   }
+  verificaPoll();
   if (schedaVersione() != fileInviati) {
     fileInviati = schedaVersione();
     if (ws.count()) mandaFile(0);

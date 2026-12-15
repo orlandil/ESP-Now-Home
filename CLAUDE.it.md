@@ -1131,6 +1131,39 @@ tutti i mesi 2026-2027 dei 3 file.
   slicer, Creality Print fa tutto da sé): se il file non ha `M104/M109 S≥150` prima del primo `G28`, la S2 manda
   prima `M109 S150` (`UGELLO_AZZERA`). Ferma durante `G28`/`G29`: Marlin li finisce (li interrompe solo M112), i
   riscaldatori si spengono dopo; la pagina lo dice. La ventola del dissipatore gira finché l'ugello è sopra 50 °C.
+- **Scatola** (2026-12-15, chiesta dall'utente con le foto: S2 Mini, scheda Deek-Robot 8122 microSD + DS1307 con
+  pettine a 90°, alimentatore da breadboard con jack 7-12 V, tutto collegato con cavetti Dupont): `case/Printer
+  box/printer_box.scad`, 72 × 87 × 38. USB-C e jack nella parete davanti, fessura della microSD (con incavo per il dito)
+  nella parete sinistra; la Deek-Robot su 4 colonnine rialzata a z 16 (M2.5) così i suoi cavetti passano sopra
+  l'alimentatore; S2 su 2 colonnine con i pioli nei suoi fori + tassello sotto la USB-C + dito del coperchio;
+  alimentatore tenuto dall'apertura del jack, un tassello, un fermo dietro e una guida di fianco; finestre nel fondo
+  sotto i pulsanti 0/RST; coperchio con 4 viti M3 × 10, uscite d'aria sopra il regolatore, logo inciso. Molte misure
+  sono stime dalle foto (elenco in cima al file); 3MF non ancora esportati.
+- **Caricamenti controllati** (2026-12-15, il G-code di 10 MB dell'utente falliva con "microSD non pronta"): la
+  microSD (vecchia SDSC da 480 MB su cavetti Dupont) sbaglia ogni tanto una scrittura; una scrittura fallita perdeva
+  anche i byte che FatFs teneva ancora per quel settore (la prima copia aveva 4 settori di dati a caso). Ora SPI a
+  10 MHz, caricamento con open/write/fsync: i byte non ancora confermati da un fsync (ogni 12 KB) restano in RAM e
+  dopo un errore si riscrivono dall'ultimo punto sicuro (3 tentativi, `sdRiprese` in /api/stato); MD5 calcolato
+  durante l'arrivo, poi loop() rilegge il file (`verificaPoll`, 4 KB per giro) e lo cancella se diverso; evento
+  `controllo {n, ok, errore}`, stampa rifiutata nel frattempo. Il file di 10 MB: 6 riscritture, controllato (stesso
+  MD5 dell'originale). FW 0.8.
+- **Velocità manuale** (2026-12-15, regola dell'utente): una velocità impostata a mano (pagina, ESP-NOW Home,
+  pannello) vale per la stampa in corso (non per le successive: azzerata da stampaInizia) finché l'utente non torna al 100 %; nel frattempo
+  ogni `M220` del file (Creality Print mette "M220 S100 ;Reset Feedrate" all'inizio) parte come `M220 S<manuale>`;
+  al 100 % valgono gli M220 del file. `stampanteVelocitaManuale()`. **Pausa parcheggiata** (2026-12-15, il PETG colava in pausa e la goccia finiva spalmata sul pezzo; idea dell'utente: strisciare sul piatto): ritrae 4 mm, alza di 10, parcheggia a X −2,2 Y 155 (bordo sinistro, dietro le linee di spurgo di Creality Print); ripresa = Z 0,3 lì, rimette il filo, striscia di 30 mm fino a Y 185 + pulizia fino a 190, ritrae 0,8, si alza, torna sopra X/Y di M114, scende, rimette il filo; con la E assoluta `G92 E<E di M114>`. Sostituisce "senza muovere XY". Il **flusso** invece (stesso giorno, scelta dell'utente) vale per tutte le stampe:
+  salvato in NVS "stampa"/"flusso" (anche dopo un riavvio), mandato a ogni inizio stampa e al posto degli `M221` del
+  file, finché l'utente non torna al 100 % (`stampanteFlussoManuale()`). FW 0.9.
+- **Ripresa dopo lo spegnimento della sola S2** (2026-12-15, chiesta dall'utente; nella 0.9, non provata sulla
+  stampante): ogni 20 s e a ogni pausa un record `Ripresa` va nella NVS "stampa"/"ripresa" (file, offset, numero
+  della prossima riga, X/Y/Z/E seguiti sul file come li conta Marlin: float, `strtof`, E sommata con M83;
+  temperature, modi, F, velocità a mano, tempi); cancellato a inizio/fine/stop/errore. All'avvio `FS_RIPRENDE`
+  ("riprende" sulla pagina della S2, "stampa" verso ESP-NOW Home): aspetta microSD e stampante (2 min),
+  `stampanteChiediUltimaRiga()` (una riga col numero 2000000000: Marlin risponde "Last Line: N" + "Resend: N+1"),
+  M110 N0, M400 + M114, poi salta esattamente alla riga dopo N; la posizione deve tornare (±0,05, altrimenti
+  errore: stampante riavviata o ugello spostato). Senza numero di riga: ricerca dalla posizione (±0,006, anche E,
+  poi solo X Y Z); sul G-code della scatola 4988/5000 giusti, gli sbagli sono strati identici (punto dello Z-hop =
+  strato dopo). Poi come una pausa parcheggiata (riscalda se la stampante ha spento); se era in pausa resta in
+  pausa. Simulazione: sim_ripresa.py nello scratchpad (non tenuta).
 - **Fase 3 scritta e caricata il 2026-12-14** (ESP rete, pagina, entrambi i pannelli C++, S2 0.7; abbinata
   dall'utente come dispositivo WiFi; l'utente vuole molte altre stampe prima di darla per finita): `NODE_PRINTER = 9`,
   `CMD_SPEED = 14` (10-300 %, valore a 16 bit), `CMD_PAUSE = 15` (1 pausa, 0 riprendi). S2 `enh.cpp` (copia del

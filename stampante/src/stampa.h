@@ -8,6 +8,14 @@
 // Stop: niente più righe, M108 (esce da un'attesa di riscaldamento), ugello e piatto spenti, ventola
 // spenta, ugello su di 10 mm (se non era già in pausa), motori spenti.
 // Stop d'emergenza: M112, la stampante si blocca e va spenta e riaccesa.
+//
+// Ripresa dopo uno spegnimento della sola S2 (la stampante resta accesa, finisce i movimenti che ha e aspetta):
+// ogni 20 s, e a ogni pausa, il punto del file a cui la stampante è arrivata va nella NVS ("stampa"/"ripresa"),
+// con la posizione che il file ha dato all'ugello (X Y Z E seguiti riga per riga, come li conta Marlin). Quando la S2
+// si riaccende chiede alla stampante dov'è (M400 + M114) e rilegge il file da quel punto finché la posizione
+// coincide: lì si era fermata, al millimetro. Poi come dopo una pausa: ritrae, si alza, va sul bordo del piatto
+// (riscalda se la stampante ha spento), striscia, torna sul pezzo e continua. Se la stampante si è riavviata
+// anche lei (posizione persa) o non risponde entro 2 minuti, la stampa finisce in errore.
 #pragma once
 #include <Arduino.h>
 
@@ -19,7 +27,8 @@ enum FaseStampa : uint8_t {
   FS_FERMA,        // spegne e alza dopo uno stop
   FS_FINITA,
   FS_FERMATA,
-  FS_ERRORE
+  FS_ERRORE,
+  FS_RIPRENDE      // la S2 si è riavviata durante una stampa: cerca dove era arrivata e riparte
 };
 
 struct StatoStampa {

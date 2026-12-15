@@ -50,6 +50,11 @@ reach the printer's CH340. Never put 5 V on the 3V3 pin.
 **Cable**: from the S2 Mini's USB-C to the printer's USB socket (USB-C ↔ USB-C, or an OTG adapter if
 the printer has another socket).
 
+**Enclosure** (first version, to be tested): `case/Printer box/printer_box.scad` (OpenSCAD), 72 × 87 × 38 mm, for
+the S2 Mini, the Deek-Robot 8122 (microSD) and the breadboard power supply wired with Dupont jumpers. USB-C and the
+7-12 V jack in the front wall, microSD slot on the left. Many sizes are estimates from photos: the list of those to
+check is at the top of the file.
+
 **LED** (GPIO15): fast blink = no WiFi, slow blink = the printer does not answer, steady = all OK.
 
 ## What it does
@@ -82,17 +87,34 @@ home WiFi password.
 - comments and empty lines removed before sending;
 - progress = bytes of the file read; estimated time from the real pace (or from the time written by
   the slicer in the file, if present);
-- **pause**: waits for the queued moves, retracts a little filament and lifts the nozzle 10 mm
-  **without moving it sideways**; temperatures stay. **Resume**: lowers it, primes, continues;
+- **pause**: waits for the queued moves, retracts 4 mm of filament, lifts the nozzle 10 mm and parks
+  it on the left edge of the bed (X −2.2, Y 155, behind the slicer's purge lines), so what oozes does
+  not fall on the part; temperatures stay. **Resume**: goes down onto the bed there, primes, draws a
+  30 mm strip and wipes the tip (the ooze stays there: remove the strip after the print), lifts,
+  returns above the exact point (read with `M114`), goes down and continues. Until 2026-12-15 the
+  nozzle stayed above the part and the PETG that oozed during the pause was smeared on it;
 - **speed always at hand** (the user changes it often while printing): slider and − / + buttons always
   visible (`M220 S<percent>`), the same for the flow (`M221`). If the speed is changed from the
   printer's knob, the page reads it (`M220` without a value, every few seconds). The remaining time
-  follows the real pace, so it accounts for the speed. Note: the printer applies the change after the
+  accounts for the speed: the slicer's time (`M73`, computed at 100 %) is divided by the speed;
+  without `M73` it follows the real pace. Note: the printer applies the change after the
   moves already queued (a moment);
 - **stop**: stops sending, turns off nozzle and bed, lifts the nozzle, turns off the motors;
 - **emergency stop**: `M112` (the printer halts and must be power-cycled).
 - If the USB is unplugged during a print: print interrupted, warning. The printer stops by itself (it
   gets no more lines); automatic recovery is not planned.
+- **if only the S2 loses power** (2026-12-15, being tested): the printer finishes the moves it has and waits.
+  Every 20 s, and at every pause, the S2 saves in its memory (NVS) the point reached in the file, the line number
+  and the nozzle position according to the file. When it comes back it asks the printer for the last line
+  received: it sends a line with an impossible number, Marlin rejects it and answers "Last Line: N". Then it asks
+  where the nozzle is (`M400` + `M114`) and reads the file again from the saved point up to that line. The
+  position is the check: if it does not match, the printer restarted or someone moved the nozzle, and the print
+  ends with an error. If the printer does not report the last line, the point is searched from the position
+  (X Y Z and E counted as Marlin does). Tried on the box G-code at 5000 random points: right in 4988, but on walls
+  with identical layers it can mix up two layers, which is why the line number comes first. Once found, it
+  resumes as after a pause: retracts, lifts, goes to the edge of the bed, heats up again if the printer had
+  switched off, wipes and goes back to the part. If it was paused it stays paused. No printer or microSD within
+  2 minutes: error.
 
 **Printer parameters** (only when not printing):
 - the page reads them with `M503` and shows them in groups, editable: steps/mm (`M92`), max feedrates

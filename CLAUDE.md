@@ -1104,6 +1104,36 @@ every month of 2026-2027 of the 3 files.
   slicer, Creality Print does everything): if the file has no `M104/M109 S≥150` before its first `G28`, the S2
   sends `M109 S150` before it (`UGELLO_AZZERA`). Stop during `G28`/`G29`: Marlin finishes them (only M112
   interrupts), heaters go off afterwards; the page says so. The hotend fan keeps running until < 50 °C (Marlin).
+- **Enclosure** (2026-12-15, requested by the user with photos: S2 Mini, Deek-Robot 8122 microSD + DS1307 board with a
+  right-angle header, breadboard power supply 7-12 V jack, all wired with Dupont jumpers): `case/Printer box/printer_box.scad`,
+  72 × 87 × 38. USB-C and jack in the front wall, microSD slot (with fingernail recess) in the left wall; the Deek-Robot
+  on 4 posts raised to z 16 (M2.5) so its jumpers pass over the power board; S2 on 2 posts with pins in its holes + a
+  pad under the USB-C + a lid finger; power board held by the jack cutout, a pad, a back stop and a side rail; floor
+  windows under the 0/RST buttons; lid with 4 M3 × 10 screws, vents over the regulator, engraved logo. Many sizes are
+  estimates from the photos (listed at the top of the file); 3MF not exported yet.
+- **Uploads checked** (2026-12-15, the user's 10 MB G-code failed with "microSD non pronta"): the microSD
+  (old 480 MB SDSC on Dupont jumpers) gets occasional write errors; one failed write also lost the bytes FatFs still
+  held for that sector (the first copy had 4 sectors of garbage). Now SPI at 10 MHz, upload with open/write/fsync:
+  bytes not yet confirmed by an fsync (every 12 KB) stay in RAM and after an error are rewritten from the last safe
+  point (3 attempts, `sdRiprese` in /api/stato); MD5 computed while receiving, then loop() reads the file back
+  (`verificaPoll`, 4 KB per round) and deletes it if different; event `controllo {n, ok, errore}`, printing refused
+  meanwhile. The 10 MB file: 6 rewrites, verified (same MD5 as the original). FW 0.8.
+- **Manual speed** (2026-12-15, the user's rule): a speed set by hand (page, ESP-NOW Home, panel) holds for the
+  print in progress (not the next ones: reset by stampaInizia) until the user goes back to 100 %; meanwhile every `M220` of the file (Creality
+  Print puts "M220 S100 ;Reset Feedrate" at the start) is sent as `M220 S<manual>`; at 100 % the file's M220 apply.
+  `stampanteVelocitaManuale()`. **Pause parked** (2026-12-15, the PETG oozed during a pause and the blob was smeared on the part; the user's idea: wipe on the bed): retract 4 mm, lift 10, park at X −2.2 Y 155 (left edge, behind Creality Print's purge lines); resume = Z 0.3 there, prime, 30 mm strip to Y 185 + wipe to 190, retract 0.8, lift, back above the M114 X/Y, down, unretract; with absolute E `G92 E<M114 E>`. Replaces "without moving XY". **Flow** instead (same day, the user's choice) holds for every print: saved in NVS
+  "stampa"/"flusso" (also across restarts), sent at each print start and in place of the file's `M221`, until the
+  user goes back to 100 % (`stampanteFlussoManuale()`). FW 0.9.
+- **Resume after the S2 alone loses power** (2026-12-15, requested by the user; in 0.9, not tried on the printer):
+  every 20 s and at every pause a `Ripresa` record goes to NVS "stampa"/"ripresa" (file, offset, next line number,
+  X/Y/Z/E followed from the file as Marlin counts them: float, `strtof`, E summed with M83; temperatures, modes, F,
+  manual speed, times); cleared at start/end/stop/error. At boot `FS_RIPRENDE` ("riprende" on the S2 page,
+  "stampa" towards ESP-NOW Home): waits for microSD and printer (2 min), `stampanteChiediUltimaRiga()` (a line
+  numbered 2000000000: Marlin answers "Last Line: N" + "Resend: N+1"), M110 N0, M400 + M114, then skips exactly to
+  the line after N; the position must match (±0.05, else error: printer restarted or nozzle moved). Without the
+  line number: search by position (±0.006, E too, then X Y Z only); on the box G-code 4988/5000 right, the misses
+  are identical layers (Z-hop point = next layer). Then like a parked pause (reheats if the printer switched off);
+  if it was paused it stays paused. Simulation: scratchpad sim_ripresa.py (not kept).
 - **Phase 3 written and uploaded on 2026-12-14** (ESP rete, page, both C++ panels, S2 0.7; paired by the user as a
   WiFi device; the user wants many more prints before calling it done): `NODE_PRINTER = 9`, `CMD_SPEED = 14`
   (10-300 %, 16-bit value), `CMD_PAUSE = 15` (1 pause, 0 resume). S2 `enh.cpp` (copy of the camera's WebSocket

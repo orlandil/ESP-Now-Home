@@ -171,21 +171,36 @@ const EN={"Stampante 3D":"3D printer","Non collegata":"Not connected","Collegata
 "Non è in pausa":"Not paused","È il file in stampa":"It is the file being printed","Non riesco a cancellarlo":"Cannot delete it",
 "Durante la stampa i parametri non si cambiano":"Parameters cannot be changed while printing","Sto già ricevendo un altro file":"Already receiving another file",
 "Solo file .gcode, .gco o .g":"Only .gcode, .gco or .g files","Spazio insufficiente sulla microSD":"Not enough space on the microSD",
-"Non riesco a scrivere sulla microSD":"Cannot write to the microSD","Errore di scrittura sulla microSD":"microSD write error",
+"Non riesco a scrivere sulla microSD":"Cannot write to the microSD","Errore di scrittura sulla microSD":"microSD write error","a {0} KB":"at {0} KB",
+"Caricato {0}, lo controllo...":"Uploaded {0}, checking it...","{0} caricato e controllato":"{0} uploaded and checked",
+"{0} non è integro ({1}): l'ho cancellato, caricalo di nuovo":"{0} is not intact ({1}): deleted, upload it again",
+"non riesco a rileggerlo":"cannot read it back","errore di lettura":"read error","rovinato sulla microSD":"damaged on the microSD",
+"Sto ancora controllando il file di prima":"Still checking the previous file","Sto ancora controllando il file":"Still checking the file",
+"Memoria insufficiente":"Not enough memory","Pezzo troppo grande":"Chunk too large",
 "Non riesco a rinominare il file":"Cannot rename the file","Caricato":"Uploaded",
 "nessuna scheda, o non formattata FAT32":"no card, or not FAT32","non scrive (rovinata o protetta)":"does not write (damaged or protected)",
 "scheda tolta o non risponde":"card removed or not answering","errore di lettura":"read error","errore di scrittura":"write error",
 "la stampante si è riavviata":"the printer restarted","USB staccata":"USB unplugged","la stampante non risponde più":"the printer stopped answering",
-"errore di lettura della microSD":"microSD read error","stop d'emergenza: spegni e riaccendi la stampante":"emergency stop: switch the printer off and on"};
+"errore di lettura della microSD":"microSD read error",
+"La S2 si è riavviata durante la stampa: cerco il punto e riparto...":"The S2 restarted during the print: finding the point and resuming...",
+"dopo il riavvio della S2 la microSD non è pronta":"after the S2 restarted the microSD is not ready",
+"dopo il riavvio della S2 la stampante non risponde":"after the S2 restarted the printer does not answer",
+"la stampante non dice dov'è l'ugello":"the printer does not say where the nozzle is",
+"il file in stampa non c'è più o è cambiato":"the file being printed is gone or has changed",
+"non si riprende: la stampante si è riavviata anche lei":"cannot resume: the printer restarted too",
+"non si riprende: la stampante si è riavviata anche lei o l'ugello è stato spostato":"cannot resume: the printer restarted too or the nozzle was moved",
+"non si riprende: il file finisce prima della riga detta dalla stampante":"cannot resume: the file ends before the line reported by the printer","stop d'emergenza: spegni e riaccendi la stampante":"emergency stop: switch the printer off and on"};
 const it=(localStorage.lang||navigator.language||'it').startsWith('it');
 function T(s,...a){let r=it?s.split('|')[0]:(EN[s]||s.split('|')[0]);a.forEach((v,i)=>r=r.replace('{'+i+'}',v));return r}
 // messaggi del firmware con una parte variabile
 const SRV=[[/^Mi collego a (.*)$/,'Mi collego a {0}'],[/^Parametro non ammesso: (.*)$/,'Parametro non ammesso: {0}'],
  [/^la stampante segnala: (.*)$/,'la stampante segnala: {0}'],[/^la stampante chiede la riga (\d+), che non c'è più$/,"la stampante chiede la riga {0}, che non c'è più"],
- [/^la riga (\d+) non arriva giusta neanche dopo (\d+) tentativi$/,'la riga {0} non arriva giusta neanche dopo {1} tentativi']];
+ [/^la riga (\d+) non arriva giusta neanche dopo (\d+) tentativi$/,'la riga {0} non arriva giusta neanche dopo {1} tentativi'],
+ [/^non si riprende: l'ugello non è dove dovrebbe \((.*)\)$/,"non si riprende: l'ugello non è dove dovrebbe ({0})"]];
 Object.assign(EN,{"Parametro non ammesso: {0}":"Parameter not allowed: {0}","la stampante segnala: {0}":"the printer reports: {0}",
  "la stampante chiede la riga {0}, che non c'è più":"the printer asks for line {0}, which is no longer available",
- "la riga {0} non arriva giusta neanche dopo {1} tentativi":"line {0} still arrives wrong after {1} attempts"});
+ "la riga {0} non arriva giusta neanche dopo {1} tentativi":"line {0} still arrives wrong after {1} attempts",
+ "non si riprende: l'ugello non è dove dovrebbe ({0})":"cannot resume: the nozzle is not where it should be ({0})"});
 function tr(s){for(const [re,k] of SRV){const m=re.exec(s);if(m)return T(k,...m.slice(1))}return T(s)}
 function $(i){return document.getElementById(i)}
 if(!it){document.documentElement.lang='en';document.querySelectorAll('[data-t]').forEach(e=>e.textContent=T(e.textContent.trim()));
@@ -196,7 +211,8 @@ function manda(o){if(ws&&ws.readyState==1)ws.send(JSON.stringify(o))}
 function apri(){ws=new WebSocket('ws://'+location.host+'/ws');
  ws.onmessage=e=>{const d=JSON.parse(e.data);
   if(d.evt=='stato')stato(d);else if(d.evt=='console')righe(d.righe);else if(d.evt=='file')elenco(d.file);
-  else if(d.evt=='parametri')parametri(d);else if(d.evt=='reti')reti(d.reti);else if(d.evt=='msg')msg(tr(d.testo))};
+  else if(d.evt=='parametri')parametri(d);else if(d.evt=='reti')reti(d.reti);else if(d.evt=='msg')msg(tr(d.testo));else if(d.evt=='controllo')controllo(d)};
+function controllo(d){const t=d.ok?T('{0} caricato e controllato',d.n):T('{0} non è integro ({1}): l\'ho cancellato, caricalo di nuovo',d.n,T(d.errore));$('mc').textContent=t;msg(t)}
  ws.onclose=()=>{$('usb').textContent=T('Connessione persa');$('usb').className='chip no';setTimeout(apri,2000)}}
 // un'azione pericolosa: il primo tocco chiede "Sicuro?", il secondo (entro 4 s) la fa
 let daStampare='';
@@ -209,11 +225,11 @@ function gradi(v){return v==null?'–':v.toFixed(1)+'°'}
 function durata(s){if(s==null||s<0)return'–';s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);
  return h?h+' h '+String(m).padStart(2,'0')+' min':m?m+' min':s+' s'}
 function ora(t){return t.toLocaleTimeString(it?'it-IT':'en-GB',{hour:'2-digit',minute:'2-digit'})}
-const IN_CORSO=['stampa','vaInPausa','pausa','ferma'];
+const IN_CORSO=['stampa','vaInPausa','pausa','ferma','riprende'];
 function stampa(d){const p=d.stampa||{},f=p.fase||'niente',inCorso=IN_CORSO.includes(f);let t;
  if(f=='stampa')t=d.attesa=='M109'?T("Riscalda l'ugello"):d.attesa=='M190'?T('Riscalda il piatto'):d.attesa=='G28'?T('Va a casa'):
   d.attesa=='G29'?T('Livellamento'):T('Stampa in corso');
- else if(f=='vaInPausa')t=T('Va in pausa...');else if(f=='pausa')t=T('In pausa');else if(f=='ferma')t=d.attesa=='G29'||d.attesa=='G28'?T('Si ferma: finisce il {0} (non si interrompe), poi spegne tutto',d.attesa):T('Si ferma...');
+ else if(f=='vaInPausa')t=T('Va in pausa...');else if(f=='riprende')t=T('La S2 si è riavviata durante la stampa: cerco il punto e riparto...');else if(f=='pausa')t=T('In pausa');else if(f=='ferma')t=d.attesa=='G29'||d.attesa=='G28'?T('Si ferma: finisce il {0} (non si interrompe), poi spegne tutto',d.attesa):T('Si ferma...');
  else if(f=='finita')t=T('Finita in {0}',durata(p.secondi));else if(f=='fermata')t=T('Fermata');
  else if(f=='errore')t=T('Errore: {0}',tr(p.errore||''));else t=T('Nessuna stampa');
  $('fase').textContent=t;$('fase').className=f=='errore'?'err':'';
@@ -223,7 +239,7 @@ function stampa(d){const p=d.stampa||{},f=p.fase||'niente',inCorso=IN_CORSO.incl
  $('tras').textContent=durata(p.secondi);$('manca').textContent=inCorso?durata(p.manca):'–';
  $('fine').textContent=inCorso&&p.manca!=null&&f!='pausa'?ora(new Date(Date.now()+p.manca*1000)):'–';
  $('bottoni').hidden=!inCorso;$('bPausa').textContent=T(f=='pausa'?'Riprendi':'Pausa');
- $('bPausa').disabled=f=='vaInPausa'||f=='ferma';$('bFerma').disabled=f=='ferma';
+ $('bPausa').disabled=f=='vaInPausa'||f=='ferma'||f=='riprende';$('bFerma').disabled=f=='ferma';
  document.querySelectorAll('.bStampa').forEach(b=>b.disabled=inCorso||!d.risponde);
  bloccaPar(inCorso)}
 function pausaRiprendi(){manda({cmd:S.stampa.fase=='pausa'?'riprendi':'pausa'})}
@@ -287,11 +303,12 @@ function evidenzia(){const n=IN_CORSO.includes(S.stampa.fase)?S.stampa.file:'';
 function scarica(b){location.href='/api/scarica?p='+encodeURIComponent(b.closest('tr').dataset.n)}
 const daCaricare=[];let caricando=false;
 function carica(files){for(const f of files)daCaricare.push(f);if(!caricando)prossimoCarico()}
+function trCarico(t){const m=t.match(/^(.*) \(a (\d+) KB\)$/);return m?T(m[1])+' ('+T('a {0} KB',m[2])+')':T(t)}
 function prossimoCarico(){const f=daCaricare.shift();if(!f){caricando=false;$('prc').hidden=true;return}
  caricando=true;const fd=new FormData();fd.append('file',f,f.name);const x=new XMLHttpRequest();x.open('POST','/api/carica');
  $('prc').hidden=false;$('prc').value=0;$('mc').textContent=T('Carico {0}...',f.name);
  x.upload.onprogress=e=>{if(e.lengthComputable)$('prc').value=e.loaded*100/e.total};
- x.onload=()=>{$('mc').textContent=x.status==200?T('Caricato {0}',f.name):T('Non caricato {0}: {1}',f.name,T(x.responseText.trim()));prossimoCarico()};
+ x.onload=()=>{$('mc').textContent=x.status==200?T('Caricato {0}, lo controllo...',f.name):T('Non caricato {0}: {1}',f.name,trCarico(x.responseText.trim()));prossimoCarico()};
  x.onerror=()=>{$('mc').textContent=T('Non caricato {0}: {1}',f.name,T('Trasferimento interrotto'));prossimoCarico()};x.send(fd)}
 $('scegli').addEventListener('change',e=>{carica(e.target.files);e.target.value=''});
 const zona=$('zona');['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();zona.classList.add('su')}));

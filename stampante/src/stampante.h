@@ -23,7 +23,9 @@ struct StatoStampante {
   float piatto = NAN, piattoObj = NAN;
   int velocita = -1;         // % (M220), -1 = non ancora letta
   int flusso = -1;           // % (M221)
-  float x = NAN, y = NAN, z = NAN;   // ultima posizione letta con M114
+  float x = NAN, y = NAN, z = NAN, e = NAN;   // ultima posizione letta con M114
+  uint32_t posizioni = 0;    // quante risposte a M114 sono arrivate (per sapere se quella letta è nuova)
+  int32_t ultimaRiga = -1;   // numero dell'ultima riga ricevuta dalla stampante (stampanteChiediUltimaRiga), -1 = non si sa
   String attesa;             // comando lungo in corso ("M109", "G28"...), "" = nessuno
   uint32_t rimandate = 0;    // righe rimandate su richiesta (Resend) da quando è collegata
   uint32_t okPersi = 0;      // "ok" non arrivati (si è andati avanti lo stesso)
@@ -59,6 +61,14 @@ bool stampanteComando(const String &gcode);
 bool stampanteInterno(const String &gcode);
 // Velocità e flusso in percento (M220 / M221), limitati a valori sensati; passano davanti agli altri
 bool stampanteVelocita(int percento);
+// La velocità scelta a mano (pagina, ESP-NOW Home, pannello) vale per la stampa in corso finché non si torna al 100 %:
+// gli M220 del file (es. "M220 S100 ;Reset Feedrate" all'inizio) la rimettono uguale. 0 = nessuna.
+// Ogni stampa nuova riparte da zero (stampaInizia chiama ...Azzera).
+int stampanteVelocitaManuale();
+void stampanteVelocitaManualeAzzera();
+// Il flusso scelto a mano invece vale per tutte le stampe (salvato, anche dopo un riavvio) finché non si torna al 100 %:
+// a ogni stampa si rimanda e gli M221 del file lo rimettono uguale. 0 = nessuno.
+int stampanteFlussoManuale();
 bool stampanteFlusso(int percento);
 // M112 subito, senza coda (la stampante lo esegue appena lo legge); svuota la coda
 void stampanteEmergenza();
@@ -70,6 +80,12 @@ void stampanteSvuota();
 bool stampanteLibera();
 // Riparte con i numeri di riga (M110 N0): da chiamare prima di una stampa
 void stampanteNumeraDaCapo();
+// Il numero che avrà la prossima riga del file
+uint32_t stampanteProssimoN();
+// Chiede alla stampante il numero dell'ultima riga che ha ricevuto (dopo un riavvio della S2): una riga con un numero
+// impossibile, Marlin risponde "Error:Line Number is not Last Line Number+1, Last Line: N" e "Resend: N+1".
+// Il risultato va in stampante().ultimaRiga (resta -1 se non risponde così). Da chiamare prima di stampanteNumeraDaCapo().
+void stampanteChiediUltimaRiga();
 
 // Parametri: manda M503 e raccoglie tutte le righe fino all'"ok"
 bool stampanteLeggiParametri();

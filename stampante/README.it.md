@@ -51,6 +51,11 @@ della USB-C, quindi i 5 V arrivano anche al CH340 della stampante. Mai i 5 V sul
 **Cavo**: dalla USB-C della S2 Mini alla porta USB della stampante (USB-C ↔ USB-C, oppure adattatore OTG
 se la stampante ha un'altra presa).
 
+**Scatola** (prima versione, da provare): `case/Printer box/printer_box.scad` (OpenSCAD), 72 × 87 × 38 mm, per la
+S2 Mini, la Deek-Robot 8122 (microSD) e l'alimentatore da breadboard collegati con i cavetti Dupont. USB-C e jack
+7-12 V nella parete davanti, fessura della microSD a sinistra. Molte misure sono stime dalle foto: l'elenco di quelle
+da controllare è in cima al file.
+
 **LED** (GPIO15): lampeggio veloce = niente WiFi, lento = la stampante non risponde, fisso = tutto a posto.
 
 ## Cosa fa
@@ -82,18 +87,35 @@ di casa.
 - commenti e righe vuote tolti prima dell'invio;
 - avanzamento = byte letti del file; tempo stimato dal ritmo reale (o dal tempo scritto dallo slicer
   nel file, se c'è);
-- **pausa**: aspetta che finiscano i movimenti in corso, ritrae un po' di filo e alza l'ugello di
-  10 mm **senza spostarlo** (scelta dell'utente); le temperature restano. **Riprendi**: riabbassa,
-  rimette il filo, continua;
+- **pausa**: aspetta che finiscano i movimenti in corso, ritrae 4 mm di filo, alza l'ugello di
+  10 mm e lo parcheggia sul bordo sinistro del piatto (X −2,2, Y 155, dietro le linee di spurgo
+  dello slicer), così quello che cola non cade sul pezzo; le temperature restano. **Riprendi**:
+  scende sul piatto lì, rimette il filo, tira una striscia di 30 mm e pulisce la punta (la colatura
+  resta lì: la striscia si stacca a fine stampa), si rialza, torna sopra il punto esatto (letto con
+  `M114`), riscende e continua. Fino al 2026-12-15 l'ugello restava sopra il pezzo e il PETG colato
+  durante la pausa ci veniva spalmato sopra;
 - **velocità sempre a portata di mano** (l'utente la cambia spesso durante la stampa): cursore e
   pulsanti − / + sempre visibili nella pagina (`M220 S<percento>`), e lo stesso per il flusso
   (`M221`). Se la velocità viene cambiata dalla manopola della stampante, la pagina la legge
-  (`M220` senza numero, ogni pochi secondi). Il tempo che manca segue il ritmo reale, quindi tiene
-  conto della velocità. Nota: la stampante applica il cambio dopo i movimenti già in coda (un attimo);
+  (`M220` senza numero, ogni pochi secondi). Il tempo che manca tiene conto della velocità: quello
+  scritto dallo slicer (`M73`, calcolato al 100 %) viene diviso per la velocità, senza `M73` segue il
+  ritmo reale. Nota: la stampante applica il cambio dopo i movimenti già in coda (un attimo);
 - **ferma**: smette di mandare, spegne ugello e piatto, alza l'ugello, spegne i motori;
 - **stop d'emergenza**: `M112` (la stampante si blocca, va spenta e riaccesa).
 - Se la USB si stacca durante una stampa: stampa interrotta, avviso. La stampante si ferma da sola
   (non riceve più righe); la ripresa automatica non è prevista.
+- **se si spegne solo la S2** (2026-12-15, in prova): la stampante finisce i movimenti che ha e aspetta. Ogni
+  20 s, e a ogni pausa, la S2 salva nella sua memoria (NVS) il punto del file raggiunto, il numero della riga e
+  la posizione dell'ugello secondo il file. Quando si riaccende chiede alla stampante l'ultima riga ricevuta: le
+  manda una riga con un numero impossibile, Marlin la rifiuta e risponde "Last Line: N". Poi chiede dov'è
+  l'ugello (`M400` + `M114`) e rilegge il file dal punto salvato fino a quella riga. La posizione fa da
+  controllo: se non torna, la stampante si è riavviata o qualcuno ha mosso l'ugello, e la stampa finisce in
+  errore. Se la stampante non dice l'ultima riga, il punto si cerca dalla posizione (X Y Z ed E contati come
+  Marlin). Provato sul G-code della scatola in 5000 punti a caso: giusto in 4988, ma sulle pareti con strati
+  identici può confondere due strati; per questo si usa prima il numero di riga. Trovato il punto si riparte
+  come dopo una pausa: ritrae, si alza, va sul bordo del piatto, riscalda se la stampante aveva spento,
+  striscia e torna sul pezzo. Se era in pausa resta in pausa. Senza stampante o microSD entro 2 minuti:
+  errore.
 
 **Parametri della stampante** (richiesta dell'utente; solo quando non stampa):
 - la pagina li legge con `M503` e li mostra a gruppi, modificabili: passi/mm (`M92`), velocità massime

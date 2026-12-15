@@ -8,7 +8,7 @@
 #define PUNTO_MONTAGGIO "/sd"
 #define RIPROVA_MS      30000UL
 #define CONTROLLO_MS    5000UL      // ogni quanto si controlla che la scheda ci sia ancora
-#define SD_HZ           20000000
+#define SD_HZ           10000000    // 20 MHz sui cavetti Dupont dava errori di scrittura
 
 static SPIClass spi(FSPI);
 static InfoScheda info;

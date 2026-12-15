@@ -323,7 +323,7 @@ void enhPoll() {
   static unsigned long ultimo = 0;
   const StatoStampante &st = stampante();
   const StatoStampa &sp = stampaStato();
-  String f = String(stampaFaseNome(sp.fase)) + "|" + sp.file + "|" + st.velocita + "|" + st.flusso + "|" + st.risponde +
+  String f = String(stampaFaseNome(sp.fase == FS_RIPRENDE ? FS_STAMPA : sp.fase)) + "|" + sp.file + "|" + st.velocita + "|" + st.flusso + "|" + st.risponde +
              "|" + st.usb + "|" + st.attesa;
   unsigned long ora = millis();
   unsigned long ogni = stampaInCorso() ? STATO_STAMPA_MS : STATO_FERMA_MS;
@@ -335,7 +335,8 @@ void enhPoll() {
   JsonDocument d;
   d["cmd"] = "dev_state";
   JsonObject s = d["stampa"].to<JsonObject>();
-  s["fase"] = stampaFaseNome(sp.fase);
+  // la ripresa dopo uno spegnimento della S2 per ESP-NOW Home è la stampa che continua
+  s["fase"] = stampaFaseNome(sp.fase == FS_RIPRENDE ? FS_STAMPA : sp.fase);
   if (sp.fase != FS_NIENTE) {
     s["file"] = sp.file;
     s["pct"] = sp.byteTot ? (uint32_t)((uint64_t)sp.byteLetti * 1000 / sp.byteTot) : 0;
