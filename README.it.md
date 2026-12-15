@@ -186,4 +186,5 @@ copyright. Le parti di altri mantengono la loro licenza: l'interprete PicoC in `
 licenza](lib/picoc/src/LICENSE)), le librerie scaricate da PlatformIO (ArduinoJson, ESPAsyncWebServer, Adafruit, ...)
 hanno le loro, e le lettere del logo sono disegnate dal font Space Grotesk (SIL Open Font License); il pannello C++
 contiene i font Nunito e Noto Emoji (SIL Open Font License, `src/hmi/OFL*.txt`), le Material Design Icons (Apache 2.0)
-e i simboli di DejaVu Sans (licenza Bitstream Vera, `src/hmi/LICENSE-DejaVu.txt`).
+e i simboli di DejaVu Sans (licenza Bitstream Vera, `src/hmi/LICENSE-DejaVu.txt`); il firmware della stampante usa la libreria USB
+`stampante/lib/esp32-usb-serial` di Luc Lebosse (LGPL-2.1, [la sua licenza](stampante/lib/esp32-usb-serial/LICENSE)).

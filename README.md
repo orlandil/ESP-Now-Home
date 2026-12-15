@@ -189,4 +189,5 @@ keep their own licenses: the PicoC interpreter in `lib/picoc` is BSD-3-Clause ([
 the libraries downloaded by PlatformIO (ArduinoJson, ESPAsyncWebServer, Adafruit, ...) have theirs, and the logo
 lettering is drawn from the Space Grotesk font (SIL Open Font License); the C++ panel embeds the Nunito and Noto Emoji
 fonts (SIL Open Font License, `src/hmi/OFL*.txt`), Material Design Icons (Apache 2.0) and the symbols of DejaVu Sans
-(Bitstream Vera license, `src/hmi/LICENSE-DejaVu.txt`).
+(Bitstream Vera license, `src/hmi/LICENSE-DejaVu.txt`); the printer firmware uses the USB library
+`stampante/lib/esp32-usb-serial` by Luc Lebosse (LGPL-2.1, [its license](stampante/lib/esp32-usb-serial/LICENSE)).
