@@ -47,7 +47,7 @@ obiettivo = "normale"; // [normale, grandangolo]
 // Modulo normale: [lato del supporto quadrato, altezza dal retro del flat alla faccia del supporto, diametro dell'obiettivo]
 modulo_normale     = [8.5, 4.0, 6.5];
 // Modulo grandangolo: stesse tre misure
-modulo_grandangolo = [8.5, 4.0, 7.5];
+modulo_grandangolo = [14.0, 17.0, 14.0];
 
 /* [Antenna e logo] */
 // Orecchia per un'antenna esterna (SMA da pannello) e passaggio sfondabile per il cavetto
@@ -113,12 +113,12 @@ use <../Common/antenna_mount.scad>
 module tondo(x0, y0, x1, y1, r) { translate([x0 + r, y0 + r]) offset(r = r) square([x1 - x0 - 2 * r, y1 - y0 - 2 * r]); }
 
 // ---------------- Attacco GoPro (2 dita, come il retro di Le_zap) ----------------
-// dita spesse 3 mm a ±1,5..4,5 dall'asse, larghe 15, foro Ø 5 a 11,4 mm dalla piastra, estremità tonda R 7,5
+// dita spesse 3 mm a ±1,5..4,5 dall'asse, larghe 15, foro Ø 5 a 12,9 mm dalla piastra, estremità tonda R 7,5
 module dita() {
   for (s = [-1, 1]) translate([0, s * 3, 0]) rotate([90, 0, 0]) translate([0, 0, -1.5])
     linear_extrude(3) difference() {
-      hull() { translate([-7.5, 0]) square([15, 0.01]); translate([0, 11.4]) circle(r = 7.5); }
-      translate([0, 11.4]) circle(d = 5.2);
+      hull() { translate([-7.5, 0]) square([15, 0.01]); translate([0, 12.9]) circle(r = 7.5); }
+      translate([0, 12.9]) circle(d = 5.2);
     }
 }
 
