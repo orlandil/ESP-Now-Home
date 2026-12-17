@@ -10,6 +10,7 @@
 #include "web.h"
 #include "stampante.h"
 #include "stampa.h"
+#include "azioni.h"
 #include "scheda.h"
 #include "enh.h"
 
@@ -51,6 +52,7 @@ void loop() {
     schedaPoll();
     stampantePoll();
     stampaPoll();
+    azioniPoll();
   }
   webPoll();
   enhPoll();

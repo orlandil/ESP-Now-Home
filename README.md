@@ -43,6 +43,12 @@ different trade-off: a small, self-contained system where **the hub is itself an
 - **Home Assistant devices** (optional): lights, switches and sensors already in Home Assistant (Zigbee, Tuya,
   Shelly…) show up on the page and the panels and can be used in the automations, through Home Assistant's WebSocket
   API (no broker).
+- **3D printer over USB** (Ender 3 V3 SE, other Marlin printers): a €3 ESP32-S2 Mini plugged into the printer's USB
+  port is a small OctoPrint-style print server without a Raspberry Pi. Upload G-code from the browser to its microSD,
+  print, pause (the nozzle parks off the part), change speed and flow live, preheat, run a full bed calibration, edit
+  the printer's parameters; it resumes by itself if the ESP32 loses power mid-print. It also shows up in ESP-NOW Home
+  (card, panel, history, Telegram "print finished", automations). Some functions are still being tested.
+  [Details](stampante/README.md).
 
 If you already run Home Assistant you can keep it: the system does not need it, but with MQTT the devices appear in
 it by themselves ([manual, chapter 15](docs/manual.md#mqtt-home-assistant-node-red-openhab)), and it does not get in the way
@@ -168,7 +174,7 @@ All design decisions, protocol details and the status of each phase are in [`CLA
 ## Building
 PlatformIO + Arduino framework (core 3.x through pioarduino), one environment per board in `platformio.ini`
 (`radio`, `rete`, `nodo_rele`, `nodo_esp01s`, `nodo_esp01s_sensori`, `nodo_sensori`, `nodo_motore`, `nodo_termostato`, `nodo_pir`,
-`nodo_contatto`, `camera_s3`, `citofono`, `hmi`, ...). The battery door sensor is a separate project in `reed_batt/`; the 3D printer over USB (in progress) in `stampante/`.
+`nodo_contatto`, `camera_s3`, `citofono`, `hmi`, ...). The battery door sensor is a separate project in `reed_batt/`; the 3D printer over USB (ESP32-S2 print server for Marlin printers) in `stampante/`.
 
 ```
 pio run -e rete -t upload      # first upload, with the cable

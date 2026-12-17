@@ -1127,6 +1127,12 @@ tutti i mesi 2026-2027 dei 3 file.
   preferisce la domanda), `stampa {n, livella}`: con "Sì, livella" `G29` dopo il primo `G28` completo del file, a piatto caldo (dopo l'`M190`
   seguente, altrimenti prima della prima riga che estrude; la prima versione lo mandava subito dopo il `G28` e con
   uno slicer che azzera a freddo livellava a freddo); senza `G28` nel file lo manda la S2; se c'è già un `G29`: niente; con "No" il `G29` del file diventa `M420 S1` (provato). Da provare con "Sì".
+  **Corretto nella 0.10** (2026-12-17, l'utente ha visto uscire plastica mentre l'ugello andava all'inizio dello
+  spurgo): il G29 aggiunto arrivava dopo il "move to start position" + M190 di Creality Print, quindi la linea di
+  spurgo ("G1 X-2.1 Y145 Z0.28 E15") partiva dall'ultimo punto misurato estrudendo in diagonale, e l'M104 S220 del
+  file scaldava l'ugello durante la misura. Ora con un G29 in attesa un M104/M109 del file sopra 150 diventa S150
+  (obiettivo tenuto) e dopo il G29 `dopoG29()` aggiunge G1 Z5 → G1 X Y → G1 Z (la posizione del file, mx/my/mz) →
+  M109 S<obiettivo> (G90/G91/M82 rispettati). Non ancora provato sulla stampante.
   **Ugello tiepido prima di azzerare** (2026-12-14, dopo un grumo freddo schiacciato sul piano; l'utente non tocca lo
   slicer, Creality Print fa tutto da sé): se il file non ha `M104/M109 S≥150` prima del primo `G28`, la S2 manda
   prima `M109 S150` (`UGELLO_AZZERA`). Ferma durante `G28`/`G29`: Marlin li finisce (li interrompe solo M112), i
@@ -1164,6 +1170,20 @@ tutti i mesi 2026-2027 dei 3 file.
   poi solo X Y Z); sul G-code della scatola 4988/5000 giusti, gli sbagli sono strati identici (punto dello Z-hop =
   strato dopo). Poi come una pausa parcheggiata (riscalda se la stampante ha spento); se era in pausa resta in
   pausa. Simulazione: sim_ripresa.py nello scratchpad (non tenuta).
+- **Tetto all'accelerazione della Y** (2026-12-17, l'utente vuole un piatto più dolce; FW 0.10): NVS "stampa"/"accy",
+  WebSocket `acc_y {v}` (0 = nessuno, 100-10000), stato `accY`; `tettoAccY()` in stampa.cpp abbassa la Y di ogni
+  `M201` del file sopra il tetto (e ricorda la Y del file: rimandata quando il tetto si toglie), `M201 Y<tetto>` anche
+  a ogni inizio stampa e subito quando lo si imposta. Creality Print: M201 X5000 Y5000 all'inizio, poi M204 P350-1200
+  per tipo di linea, T1200.
+- **Preriscaldamento e calibrazione del piatto** (2026-12-17, richiesta dell'utente; FW 0.10, compilato, pagina
+  provata con un WebSocket finto it/en, non ancora provato sulla stampante): `azioni.*`. WebSocket `preriscalda
+  {u, p}` (M104/M140 senza aspettare, 0 = spento; pulsanti PLA 200/60, PETG 240/70, valori a scelta in localStorage
+  "prerisc") e `calibra {p}` (piatto 60/70/80 o 0 = freddo): M140+M104 S150 → M190 → M109 S150 → G28 → G29 → M500 +
+  M420 S1 → spegne → M503 riletto; un passo alla volta quando `stampanteLibera()`; se cambia
+  `StatoStampante.guasti` (contatore di avvisa(): errore, riavvio, USB, muta) = interrotta. `calibra_annulla` =
+  svuota + M108 + spegne (un G28/G29 partito finisce). Durante la calibrazione: niente stampa, parametri, OTA.
+  JSON di stato `azione {fase calibra/finita/annullata/errore, passo, passi, testo, piatto, secondi, errore}`. Non
+  ancora in ESP-NOW Home (pagina/pannello).
 - **Fase 3 scritta e caricata il 2026-12-14** (ESP rete, pagina, entrambi i pannelli C++, S2 0.7; abbinata
   dall'utente come dispositivo WiFi; l'utente vuole molte altre stampe prima di darla per finita): `NODE_PRINTER = 9`,
   `CMD_SPEED = 14` (10-300 %, valore a 16 bit), `CMD_PAUSE = 15` (1 pausa, 0 riprendi). S2 `enh.cpp` (copia del
@@ -1315,7 +1335,7 @@ conversazione vera col citofono dal telefono (serve HTTPS), cancellazione di reg
   sullo stesso lato lungo, 2 fori di fissaggio. Manca il tipo di batteria.
 - **Scatole dei relè ESP-01S** (2026-12-17, richiesta dell'utente con le foto delle sue due basette e il righello;
   DISEGNATE, `case/ESP-01S relay/esp01s_relay.scad`, Customizer `scheda` = `esp01s` ("ESP-01S Relay" con i morsetti a
-  vite, 56,5 × 35,5 × 29) o `lc` (basetta più lunga con il microcontrollore STC e il pettine a 4 pin, 63 × 37 × 27:
+  vite, 54,5 × 35 × 28) o `lc` (basetta più lunga con il microcontrollore STC e il pettine a 4 pin, 66 × 38 × 29:
   comanda il relè con comandi seriali, quindi nodo_esp01s non ci funziona), file `esp01s_relay_<scheda>_print.3mf`):
   **misure delle basette stimate dalle foto (± 1 mm), da controllare con il calibro**, tabella `basette()`. Basetta su
   due binari sotto i lati corti (saldature libere), 3 dentini, piolo del coperchio a 0,5 mm dal relè; morsetti verso la
@@ -1323,6 +1343,13 @@ conversazione vera col citofono dal telefono (serve HTTPS), cancellazione di reg
   distano 0,6 mm), linguette del coperchio che le chiudono fino ai fili, "230 V" / "5 V" incisi sul coperchio, occhielli
   per le fascette fuori; foro per il tasto RST a destra (esp01s); 4 M3 × 10, alette Ø 4. Controlli: `parte="urto"`,
   assert su colonnine delle viti contro feritoie e angoli della basetta. Manuale cap. 5 ("La scatola").
+  **esp01s misurata con il calibro dall'utente** (2026-12-17, `misure_basette.md` con misure_esp01s/lc.png, solo in
+  locale): circuito 36,5 × 25 × 1,0, morsetti 0,5-11 e 13,5-21 (ora due feritoie), relè 0-20 × 8,5-25 alto 16,
+  ESP-01S 21-36,5 su tutta la larghezza (y 0-25), z 12,5-17 (non sporge), RST
+  sul lato destro y 12 z 3, foro di fissaggio Ø 4,3 in (30, 21) → piolo dal fondo (campi nuovi della tabella:
+  spessore, zoccolo, fori). Il pettine sotto l'ESP (2 × 4, all'estremità davanti) è stimato. **Misurata anche la `lc`** (stesso giorno):
+  circuito 48 × 27,7, morsetti 1-16 e 34,5-44, relè 0,5-15,5 × 9-27,7 alto 17, ESP-01S 16-40,5 × 11-25,4 z 13-15,
+  pettine a 4 pin 20,5-30 alto 10, niente fori di fissaggio; stimati spessore del circuito, zoccolo dell'ESP e chip STC.
 - **Scatola del nodo motore** (richiesta dell'utente 2026-11-29; DISEGNATA lo stesso giorno, `case/Motor node/
   motor_node.scad`, 73 × 49 × 33, da approvare): C3 sulla base di espansione con LiPo sotto (l'utente ha provato
   più volte che la base con la batteria alimenta bene scheda e motore: nessuna modifica) + ULN2003 (35,1 × 31,5, fori
@@ -1333,6 +1360,14 @@ conversazione vera col citofono dal telefono (serve HTTPS), cancellazione di reg
   per i finecorsa; 4 viti M3 × 10. Urti: solo i perni nei fori del modulo (voluti).
 - **Logo anche sulla scatolina della ESP32-CAM AI-Thinker** (richiesta dell'utente 2026-11-29): è lo STL di Le_zap con
   l'orecchia dell'antenna dell'utente (case/ESP32-Cam tripod): import() + logo inciso, file solo locale.
+  **Ridisegnata in OpenSCAD** (2026-12-15, richiesta dell'utente): `case/ESP32-Cam tripod/esp32_cam.scad` (solo locale,
+  la cartella è esclusa da git: il disegno è di Le_zap), guscio con prese d'aria + retro a incastro con le dita GoPro +
+  orecchia dell'antenna dell'utente + simbolo inciso; confrontata sezione per sezione con gli STL (stesse pareti, fori,
+  nervatura e incastri entro ~0,1 mm); `dita_foro` 7,5 come l'originale (12,9 sulla scatola S3). File di stampa
+  esp32_cam_print.3mf accanto. Anche il treppiede (stesso giorno): `treppiede.scad` = base a 3 gambe, braccio (2 + 3
+  dita), vite "M5" stampata (passo 1,25, sdraiata) e pomello zigrinato col filetto interno (va bene anche una vite M5
+  vera); parti curve unite da sezioni misurate ogni 4-10 mm, entro pochi decimi dagli STL; `treppiede_print.3mf`
+  (tutti i pezzi, 2 viti e 2 pomelli).
 - Altri case stampati in 3D (nodi, motore, telecamera): inventario in CLAUDE.local.md, misure e foto in case/;
   modelli STEP delle schede in case/models/ (solo sul PC, fonti nel README). OpenSCAD → 3MF/STL; la prima stampa
   di ogni case è una prova.

@@ -1,4 +1,4 @@
-# Stampante via USB
+# Stampante via USB: server di stampa ESP32-S2 per stampanti Marlin (Ender 3 V3 SE)
 
 🇬🇧 [English](README.md) · 🇮🇹 Italiano
 
@@ -9,6 +9,14 @@ Codice, commenti e testi della pagina in italiano come il resto del progetto.
 Una S2 Mini (ESP32-S2) collegata con un cavo USB alla Ender 3 V3 SE: si caricano i file G-code dal
 browser sulla sua microSD e lei li manda alla stampante riga per riga, come fa OctoPrint. Niente più
 schede da spostare.
+
+In breve: un server di stampa WiFi, alternativa a OctoPrint, che gira su una ESP32-S2 Mini da 3 € invece che su un
+Raspberry Pi. Numeri di riga con checksum e resend, pausa con l'ugello parcheggiato lontano dal pezzo, velocità e
+flusso al volo, preriscaldamento, livellamento completo del piatto (G29) a richiesta, parametri di Marlin (M503 / M500)
+dalla pagina, ripresa automatica se l'ESP32 si spegne, e integrazione con ESP-NOW Home (card, pannello touch,
+storico, Telegram, automazioni). Provata su una Creality Ender 3 V3 SE (CH340, Marlin); il driver USB gestisce anche
+CP210x, FTDI e CDC-ACM, quindi altre stampanti Marlin (Ender 3 / 5, tipo Prusa, schede SKR...) dovrebbero funzionare
+ma non sono state provate.
 
 **Stato: in prova.** Le fasi 1 e 2 sono provate sulla stampante, la fase 3 è scritta e caricata; servono
 ancora molte stampe prima di darla per finita (vedi *Fasi e prove*).
@@ -68,10 +76,24 @@ da controllare è in cima al file.
   richiesta dell'utente): con **Sì, livella** la S2 manda `G29` dopo il primo `G28` del file, appena il piatto è in temperatura (subito dopo l'`M190`
   che segue; se il file non lo aspetta, prima della prima riga che estrude; senza `G28` nel file lo manda lei
   all'inizio; se il file ha già un `G29` non ne aggiunge); con **No, usa quella salvata** un `G29` del file
-  diventa `M420 S1` (la mesh salvata nella stampante);
+  diventa `M420 S1` (la mesh salvata nella stampante). Con "Sì" (0.10): durante il `G29` l'ugello resta a
+  150 °C (un `M104` più caldo del file si rimanda a dopo, altrimenti cola sul piano mentre misura) e dopo il
+  `G29` la S2 riporta l'ugello dove il file l'aveva messo (su a 5 mm, sopra il punto, giù alla sua Z) e lo scalda
+  con `M109`: prima la linea di spurgo partiva dall'ultimo punto misurato ed estrudeva in diagonale sul piano;
 - prima del primo `G28` del file la S2 scalda l'ugello a 150 °C, se il file non lo fa già: un grumo di plastica
   fredda sulla punta non viene schiacciato sul piano (niente da cambiare nello slicer);
 - durante la stampa: **Pausa**, **Riprendi**, **Ferma**, **Stop d'emergenza**;
+- **accelerazione del piatto (Y)** (0.10, richiesta dell'utente): un tetto in mm/s² salvato per tutte le stampe
+  finché non si toglie; la S2 lo manda (`M201 Y`) e abbassa ogni `M201` del file con una Y più alta (Creality
+  Print mette `M201 X5000 Y5000` all'inizio, quindi cambiarlo nei parametri della stampante non basterebbe; stampa
+  poi con `M204 P350`–`P1200`, quindi il tetto si sente da ~800 in giù). Togli = torna la Y del file;
+- fuori dalla stampa (0.10, richiesta dell'utente): **Preriscalda** (PLA 200°/60°, PETG 240°/70°, valori a scelta,
+  Spegni: `M104`/`M140` senza aspettare) e **Calibra il piatto** = livellamento completo come dal menu della
+  stampante: piatto alla temperatura scelta (60/70/80 o freddo) e ugello a 150 °C, `G28`, `G29`, `M500` +
+  `M420 S1`, tutto spento e parametri riletti (la mesh nuova si vede in Parametri). I passi partono uno alla
+  volta (`azioni.cpp`); stato e passo sulla pagina; **Annulla** toglie i passi non partiti, `M108` per uscire da
+  un riscaldamento e spegne (un `G28`/`G29` già partito la stampante lo finisce). Durante la calibrazione
+  niente stampa, parametri né aggiornamento; un errore, un riavvio o la USB staccata la interrompono;
 - console: per mandare un comando a mano e vedere le risposte;
 - impostazioni: WiFi, nome, ESP-NOW Home; aggiornamento del firmware dalla pagina.
 

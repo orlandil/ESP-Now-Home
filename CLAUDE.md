@@ -1099,7 +1099,12 @@ every month of 2026-2027 of the 3 files.
   after the file's first full `G28` once the bed is hot (after the next `M190`, else before the first extruding line;
   first version sent it right after `G28`: with a slicer that homes cold it leveled cold); none in the file: `G28`
   first; already a `G29`: nothing added;
-  "No" = the file's `G29` becomes `M420 S1` (tested). Leveling with "Sì" still to be tried.
+  "No" = the file's `G29` becomes `M420 S1` (tested). **Fixed in 0.10** (2026-12-17, the user saw plastic coming
+  out while the nozzle went to the purge start): the added G29 came after Creality Print's "move to start
+  position" + M190, so the purge line ("G1 X-2.1 Y145 Z0.28 E15") started from the last probed point and extruded
+  diagonally, and the file's M104 S220 heated the nozzle during the probing. Now while a G29 is pending a file
+  M104/M109 above 150 becomes S150 (target kept), and after the G29 `dopoG29()` adds G1 Z5 → G1 X Y → G1 Z (the
+  file's position, mx/my/mz) → M109 S<target> (G90/G91/M82 kept). Not yet tried on the printer. Leveling with "Sì" still to be tried.
   **Warm nozzle before homing** (2026-12-14, after a cold blob was pressed onto the bed; the user does not edit the
   slicer, Creality Print does everything): if the file has no `M104/M109 S≥150` before its first `G28`, the S2
   sends `M109 S150` before it (`UGELLO_AZZERA`). Stop during `G28`/`G29`: Marlin finishes them (only M112
@@ -1134,6 +1139,18 @@ every month of 2026-2027 of the 3 files.
   line number: search by position (±0.006, E too, then X Y Z only); on the box G-code 4988/5000 right, the misses
   are identical layers (Z-hop point = next layer). Then like a parked pause (reheats if the printer switched off);
   if it was paused it stays paused. Simulation: scratchpad sim_ripresa.py (not kept).
+- **Y acceleration cap** (2026-12-17, the user wants a gentler bed; FW 0.10): NVS "stampa"/"accy", WebSocket
+  `acc_y {v}` (0 = none, 100-10000), state `accY`; `tettoAccY()` in stampa.cpp lowers the Y of every file `M201`
+  above the cap (and remembers the file's Y: sent back when the cap is removed), `M201 Y<cap>` also at each print
+  start and at once when set. Creality Print: M201 X5000 Y5000 at the start, then M204 P350-1200 per feature, T1200.
+- **Preheat and bed calibration** (2026-12-17, requested by the user; FW 0.10, built, page tested with a fake
+  WebSocket it/en, not yet tried on the printer): `azioni.*`. WebSocket `preriscalda {u, p}` (M104/M140 without
+  waiting, 0 = off; buttons PLA 200/60, PETG 240/70, custom values in localStorage "prerisc") and `calibra {p}`
+  (bed 60/70/80 or 0 = cold): M140+M104 S150 → M190 → M109 S150 → G28 → G29 → M500 + M420 S1 → heaters off →
+  M503 read again; one step at a time when `stampanteLibera()`; `StatoStampante.guasti` (counter of avvisa():
+  error, restart, USB, silent) changing = interrupted. `calibra_annulla` = svuota + M108 + heaters off (a running
+  G28/G29 finishes). While calibrating: no print, no parameters, no OTA. State JSON `azione {fase calibra/finita/
+  annullata/errore, passo, passi, testo, piatto, secondi, errore}`. Not yet in ESP-NOW Home (page/panel).
 - **Phase 3 written and uploaded on 2026-12-14** (ESP rete, page, both C++ panels, S2 0.7; paired by the user as a
   WiFi device; the user wants many more prints before calling it done): `NODE_PRINTER = 9`, `CMD_SPEED = 14`
   (10-300 %, 16-bit value), `CMD_PAUSE = 15` (1 pause, 0 resume). S2 `enh.cpp` (copy of the camera's WebSocket
@@ -1279,7 +1296,7 @@ from the phone (needs HTTPS), deleting camera recordings and log and the ESP ret
   female headers (top at 18.4 mm), USB-C and battery JST on the same long side, 2 mounting holes. Battery type missing.
 - **ESP-01S relay boxes** (2026-12-17, requested by the user with photos of their two boards and a ruler; DRAWN,
   `case/ESP-01S relay/esp01s_relay.scad`, Customizer `scheda` = `esp01s` ("ESP-01S Relay" with screw terminals,
-  56.5 × 35.5 × 29) or `lc` (longer board with the STC microcontroller and the 4-pin header, 63 × 37 × 27: it drives
+  54.5 × 35 × 28) or `lc` (longer board with the STC microcontroller and the 4-pin header, 66 × 38 × 29: it drives
   the relay with serial commands, so nodo_esp01s does not work on it), files `esp01s_relay_<scheda>_print.3mf`):
   **board sizes estimated from the photos (±1 mm), to be checked with a caliper**, table `basette()`. Board on two
   rails under the short edges (solder points free), 3 locating tabs, a lid peg 0.5 mm above the relay; terminals face
@@ -1287,6 +1304,13 @@ from the phone (needs HTTPS), deleting camera recordings and log and the ESP ret
   terminals are 0.6 mm apart), lid tongues close them down to the wires, "230 V" / "5 V" engraved on the lid, cable-tie
   loops outside; RST hole on the right (esp01s); 4 M3 × 10, side tabs Ø 4. Checks: `parte="urto"`, asserts for the
   screw posts vs slots and board corners. Manual ch. 5 ("The box").
+  **esp01s measured with a caliper by the user** (2026-12-17, `misure_basette.md` with misure_esp01s/lc.png, local):
+  PCB 36.5 × 25 × 1.0, terminals 0.5-11 and 13.5-21 (two slots now), relay 0-20 × 8.5-25 h 16, ESP-01S 21-36.5
+  across the whole width (y 0-25), z 12.5-17 (no overhang), RST right side y 12
+  z 3, mounting hole Ø 4.3 at (30, 21) → a peg from the floor (new table fields: spessore, zoccolo, fori). The
+  header under the ESP (2 × 4, front end) is estimated. **`lc` measured too** (same day): PCB 48 × 27.7, terminals 1-16
+  and 34.5-44, relay 0.5-15.5 × 9-27.7 h 17, ESP-01S 16-40.5 × 11-25.4 z 13-15, 4-pin header 20.5-30 h 10, no
+  mounting holes; PCB thickness, ESP header and STC chip estimated.
 - **Motor node box** (user's request 2026-11-29; DRAWN the same day, `case/Motor node/motor_node.scad`,
   73 × 49 × 33, to be approved): C3 on the expansion board with the LiPo underneath (the user has tested several times
   that the board with the battery powers board and motor well: no changes) + ULN2003 (35.1 × 31.5, Ø3 holes at
@@ -1297,6 +1321,13 @@ from the phone (needs HTTPS), deleting camera recordings and log and the ESP ret
   module's holes (intended).
 - **Logo on the ESP32-CAM AI-Thinker box too** (user's request 2026-11-29): it is Le_zap's STL with the user's
   antenna ear (case/ESP32-Cam tripod): import() + engraved logo, local file only.
+  **Redrawn in OpenSCAD** (2026-12-15, requested by the user): `case/ESP32-Cam tripod/esp32_cam.scad` (local only, the
+  folder is ignored by git: Le_zap's design), shell with vents + snap-in back with the GoPro fingers + the user's
+  antenna ear + engraved symbol; checked section by section against the STLs (same walls, holes, rib and snaps
+  within ~0.1 mm); `dita_foro` 7.5 as the original (12.9 on the S3 box). Print file esp32_cam_print.3mf next to it.
+  Also the tripod (same day): `treppiede.scad` = 3-leg base, arm (2 + 3 fingers), printed "M5" bolt (pitch 1.25,
+  lies flat) and knurled knob with internal thread (a real M5 bolt also fits); curved parts lofted from sections
+  measured every 4-10 mm, within a few tenths of the STLs; `treppiede_print.3mf` (all parts, 2 bolts and 2 knobs).
 - Other 3D-printed enclosures (nodes, motor, camera): inventory in CLAUDE.local.md, measurements and photos in case/;
   STEP models of the boards in case/models/ (PC only, sources in its README). OpenSCAD → 3MF/STL; the first print of
   every enclosure is a test.

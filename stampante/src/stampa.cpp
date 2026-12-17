@@ -47,7 +47,10 @@ static uint8_t g29Stato = 0;
 // verrebbe schiacciato sul piano (molti slicer azzerano e scendono prima di scaldare)
 #define UGELLO_AZZERA 150
 static bool ugelloPronto = false;
-static String aggiunte[2];                 // righe da mandare prima di leggere ancora il file
+static String aggiunte[10];                // righe da mandare prima di leggere ancora il file
+// Durante il G29 aggiunto da noi l'ugello resta a UGELLO_AZZERA: un M104/M109 più caldo del file prima del G29
+// (Creality Print scalda l'ugello mentre aspetta il piatto) si rimanda a dopo, altrimenti cola sul piano mentre misura
+static float ugelloDopoG29 = NAN;
 static uint8_t nAggiunte = 0, aggiunta = 0;
 
 // ---- ripresa dopo uno spegnimento della S2 (vedi stampa.h) ----
@@ -274,6 +277,53 @@ static void salvaRipresa(const Punto &p, bool pausa) {
   ripresaMs = millis();
 }
 
+// M201 del file: la sua Y si ricorda; sopra il tetto scelto dall'utente diventa il tetto (il resto della riga uguale)
+static String tettoAccY(const String &r) {
+  float y = parametro(r, 'Y');
+  if (isnan(y)) return r;
+  stampanteAccYFile((int)y);
+  int tetto = stampanteAccY();
+  if (!tetto || y <= tetto) return r;
+  String out;
+  int i = 0;
+  while (i < (int)r.length()) {
+    int sp = r.indexOf(' ', i);
+    if (sp < 0) sp = r.length();
+    String t = r.substring(i, sp);
+    if (t.length() && (t[0] == 'Y' || t[0] == 'y')) t = "Y" + String(tetto);
+    if (t.length()) out += (out.length() ? " " : "") + t;
+    i = sp + 1;
+  }
+  return out;
+}
+
+static String mm(float v) { return String(v, 3); }
+
+// Il G29 aggiunto da noi lascia l'ugello sull'ultimo punto misurato, ma il file continua da dove l'aveva messo lui
+// (Creality Print: X-2.1 Y20 Z0.28, poi "Draw the first line" con E15): senza tornarci la prima linea di spurgo
+// partirebbe da lì estrudendo in diagonale sul piano. Quindi dopo il G29: su, sopra il punto del file, giù alla sua
+// Z, poi l'ugello alla temperatura del file (con M109: lì cola come senza G29, sull'inizio dello spurgo). g29Primo: il G29 va tra le aggiunte (altrimenti lo manda chi chiama);
+// poi = una riga del file da mandare alla fine.
+static void dopoG29(bool g29Primo, const String &poi) {
+  nAggiunte = aggiunta = 0;
+  if (g29Primo) aggiunte[nAggiunte++] = "G29";
+  bool xy = !isnan(mx) && !isnan(my);
+  if (xy || !isnan(mz)) {
+    if (xyzRelativi) aggiunte[nAggiunte++] = "G90";
+    aggiunte[nAggiunte++] = "G1 Z" + mm(isnan(mz) || mz < 5 ? 5 : mz) + " F3000";
+    if (xy) aggiunte[nAggiunte++] = "G1 X" + mm(mx) + " Y" + mm(my) + " F5000";
+    if (!isnan(mz) && mz < 5) aggiunte[nAggiunte++] = "G1 Z" + mm(mz) + " F3000";
+    if (xyzRelativi) {
+      aggiunte[nAggiunte++] = "G91";                    // in Marlin rimette relativo anche E
+      if (!eRelativo) aggiunte[nAggiunte++] = "M82";
+    }
+  }
+  // aspettando (M109): se il file non lo fa, la riga dopo estruderebbe con l'ugello a 150 °C (Marlin la rifiuta)
+  if (!isnan(ugelloDopoG29)) aggiunte[nAggiunte++] = "M109 S" + String((int)lroundf(ugelloDopoG29));
+  ugelloDopoG29 = NAN;
+  if (poi.length()) aggiunte[nAggiunte++] = poi;
+}
+
 // Fornisce a stampante.cpp la prossima riga da mandare
 static bool fornisciRiga(String &riga) {
   if (s.fase != FS_STAMPA || !f) return false;
@@ -298,6 +348,7 @@ static bool fornisciRiga(String &riga) {
       r = "M220 S" + String(stampanteVelocitaManuale());
     if (stampanteFlussoManuale() && codice(r) == "M221")     // vale il flusso scelto a mano
       r = "M221 S" + String(stampanteFlussoManuale());
+    if (codice(r) == "M201") r = tettoAccY(r);
     if (!ugelloPronto) {
       String c = codice(r);
       float t = parametro(r, 'S');
@@ -313,20 +364,24 @@ static bool fornisciRiga(String &riga) {
         return true;
       }
     }
+    if (g29Stato) {   // ugello più caldo chiesto dal file prima del G29: a UGELLO_AZZERA fino a dopo
+      String c = codice(r);
+      float t = parametro(r, 'S');
+      if ((c == "M104" || c == "M109") && !isnan(t) && t > UGELLO_AZZERA) {
+        ugelloDopoG29 = t;
+        r = c + " S" + String(UGELLO_AZZERA);
+      }
+    }
     if (g29Stato == 1 && g28ConZ(r)) g29Stato = 2;
     else if (g29Stato == 2) {
       String c = codice(r);
       bool estrude = (c == "G0" || c == "G1" || c == "G2" || c == "G3") && !isnan(parametro(r, 'E')) && parametro(r, 'E') > 0;
       if (c == "M190") {            // piatto in temperatura: si livella subito dopo
         g29Stato = 0;
-        aggiunte[0] = "G29";
-        nAggiunte = 1;
-        aggiunta = 0;
+        dopoG29(true, "");
       } else if (estrude) {         // il file non aspetta il piatto: G29 prima di estrudere, poi questa riga
         g29Stato = 0;
-        aggiunte[0] = r;
-        nAggiunte = 1;
-        aggiunta = 0;
+        dopoG29(false, r);
         r = "G29";
       }
     }
@@ -477,6 +532,7 @@ String stampaInizia(const String &nome, bool livella) {
   nAggiunte = aggiunta = 0;
   g29Stato = 0;
   ugelloPronto = false;
+  ugelloDopoG29 = NAN;
   if (livella && !s.g29NelFile) {
     if (g28Inizio) g29Stato = 1;        // aspetta il G28 del file, poi il piatto caldo
     else {                              // il file non azzera gli assi: lo facciamo noi, poi come sopra
@@ -502,6 +558,7 @@ String stampaInizia(const String &nome, bool livella) {
   stampanteNumeraDaCapo();
   stampanteVelocitaManualeAzzera();   // la velocità a mano vale solo per la stampa in cui la si sceglie
   if (stampanteFlussoManuale()) stampanteFlusso(stampanteFlussoManuale());   // il flusso a mano vale per ogni stampa
+  if (stampanteAccY()) stampanteInterno("M201 Y" + String(stampanteAccY()));  // il tetto della Y, anche senza M201 nel file
   s.fase = FS_STAMPA;
   consoleScrivi("stampa di " + n + (!livella ? (s.g29NelFile ? " (G29 del file sostituito da M420 S1: mesh salvata)" : "")
                                              : s.g29NelFile ? " (livella: il G29 è già nel file)"

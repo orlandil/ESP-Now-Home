@@ -1,4 +1,4 @@
-# 3D printer over USB
+# 3D printer over USB: an ESP32-S2 print server for Marlin printers (Ender 3 V3 SE)
 
 🇬🇧 English · 🇮🇹 [Italiano](README.it.md)
 
@@ -8,6 +8,13 @@ Code, comments and page texts are in Italian like the rest of the project (*stam
 An S2 Mini (ESP32-S2) connected with a USB cable to an Ender 3 V3 SE: G-code files are uploaded from
 the browser to its microSD and it sends them to the printer line by line, like OctoPrint does. No more
 moving cards around.
+
+In short: a WiFi print server and OctoPrint alternative that runs on a €3 ESP32-S2 Mini instead of a Raspberry Pi.
+Line numbers with checksum and resend, pause with the nozzle parked off the part, live speed and flow, preheat, full
+bed leveling (G29) on demand, Marlin parameters (M503 / M500) from the page, automatic resume after the ESP32 loses
+power, and integration with ESP-NOW Home (card, touch panel, history, Telegram, automations). Tested on a Creality
+Ender 3 V3 SE (CH340, Marlin); the USB driver also handles CP210x, FTDI and CDC-ACM boards, so other Marlin printers
+(Ender 3 / 5, Prusa-style, SKR boards...) should work but have not been tried.
 
 **Status: in progress.** Phases 1 and 2 have been tested on the printer, phase 3 is written and running;
 many more prints are needed before it can be called finished (see *Phases and tests*).
@@ -68,10 +75,25 @@ check is at the top of the file.
   the S2 sends `G29` after the file's first `G28`, as soon as the bed is up to temperature (right after the
   `M190` that follows; if the file does not wait for it, before the first extruding line; with no `G28` in the
   file it sends one first; if the file already has a `G29` none is added); with **No, use the saved one** a `G29` in the file
-  becomes `M420 S1` (the mesh saved in the printer);
+  becomes `M420 S1` (the mesh saved in the printer). With "Yes" (0.10): during the `G29` the nozzle stays at
+  150 °C (a hotter `M104` of the file is postponed, otherwise it oozes on the bed while probing) and after the
+  `G29` the S2 puts the nozzle back where the file had left it (up to 5 mm, above the point, down to its Z) and
+  heats it with `M109`: before, the purge line started from the last probed point and extruded diagonally across
+  the bed;
 - before the file's first `G28` the S2 heats the nozzle to 150 °C, unless the file already does: a blob of cold
   plastic on the tip is not pressed onto the bed (nothing to change in the slicer);
 - while printing: **Pause**, **Resume**, **Stop**, **Emergency stop**;
+- **bed acceleration (Y)** (0.10, the user's request): a cap in mm/s² saved for every print until removed; the S2
+  sends it (`M201 Y`) and lowers every `M201` of the file with a higher Y (Creality Print puts `M201 X5000 Y5000`
+  at the start, so changing it in the printer's parameters would not last; it then prints with `M204 P350`–`P1200`,
+  so the cap is felt from ~800 down). Remove = the file's Y again;
+- when not printing (0.10, the user's request): **Preheat** (PLA 200°/60°, PETG 240°/70°, custom values, Turn
+  off: `M104`/`M140` without waiting) and **Calibrate the bed** = full leveling as from the printer's menu: bed at
+  the chosen temperature (60/70/80 or cold) and nozzle at 150 °C, `G28`, `G29`, `M500` + `M420 S1`, everything off
+  and the parameters read again (the new mesh shows in Parameters). The steps start one at a time
+  (`azioni.cpp`); state and step on the page; **Cancel** drops the steps not yet started, sends `M108` to leave a
+  heat-up and turns the heaters off (a `G28`/`G29` already started is finished by the printer). During the
+  calibration no print, parameters or update; an error, a restart or an unplugged USB stop it;
 - console: send a command by hand and see the answers;
 - settings: WiFi, name, ESP-NOW Home; firmware update from the page.
 

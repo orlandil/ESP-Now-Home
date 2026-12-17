@@ -86,7 +86,26 @@ table{border-collapse:collapse;width:100%}
  <input type="range" id="vr" min="50" max="200" step="5" value="100">
  <h2 style="margin-top:14px" data-t>Flusso</h2>
  <div class="vel"><button onclick="flu(-1)">−1</button><span class="val" id="f" style="font-size:24px">–</span>
- <button onclick="flu(1)">+1</button><button onclick="fluA(100)">100 %</button></div></section>
+ <button onclick="flu(1)">+1</button><button onclick="fluA(100)">100 %</button></div>
+ <h2 style="margin-top:14px" data-t>Accelerazione del piatto (Y)</h2>
+ <div class="riga"><input type="number" id="accY" min="100" max="10000" step="100" style="width:100px"> <span class="nota">mm/s²</span>
+  <button onclick="manda({cmd:'acc_y',v:+$('accY').value})" data-t>Applica</button>
+  <button onclick="manda({cmd:'acc_y',v:0})" data-t>Togli</button></div>
+ <div class="nota" id="accYst" style="margin-top:6px"></div></section>
+<section class="card largo" id="cardAz"><h2 data-t>Preriscalda</h2>
+ <div class="riga"><button class="az pri" onclick="prerisc(200,60)">PLA 200° / 60°</button>
+  <button class="az pri" onclick="prerisc(240,70)">PETG 240° / 70°</button>
+  <button class="az" onclick="prerisc(0,0)" data-t>Spegni</button></div>
+ <div class="riga"><label class="nota" data-t>Ugello</label><input type="number" id="azU" min="0" max="280" step="5" style="width:80px">
+  <label class="nota" data-t>Piatto</label><input type="number" id="azP" min="0" max="110" step="5" style="width:80px">
+  <button class="az" onclick="prerisc(+$('azU').value,+$('azP').value)" data-t>Scalda</button></div>
+ <h2 style="margin-top:16px" data-t>Calibrazione del piatto</h2>
+ <div class="nota" data-t>Livellamento automatico completo: scalda il piatto (e l'ugello a 150°, senza farlo colare), azzera gli assi, misura il piano in tutti i punti, salva la mesh nella stampante e spegne. Togli prima eventuali residui dal piatto e dall'ugello.</div>
+ <div class="riga"><label class="nota" data-t>Piatto a</label><select id="calP" style="width:auto"><option value="60">60°</option><option value="70">70°</option>
+  <option value="80">80°</option><option value="0" data-t>freddo</option></select>
+  <button id="bCal" class="az pri" onclick="sicuro(this,()=>manda({cmd:'calibra',p:+$('calP').value}))" data-t>Calibra il piatto</button>
+  <button id="bCalNo" onclick="manda({cmd:'calibra_annulla'})" hidden data-t>Annulla</button></div>
+ <div id="calSt" class="nota" style="margin-top:6px"></div><progress id="calPr" max="1" hidden></progress></section>
 <section class="card largo" id="cardFile"><h2 data-t>File</h2>
  <div id="sdst" class="nota"></div>
  <div id="zona"><span data-t>Trascina qui i file .gcode, oppure</span> <button onclick="$('scegli').click()" data-t>Scegli i file</button>
@@ -143,7 +162,19 @@ const EN={"Stampante 3D":"3D printer","Non collegata":"Not connected","Collegata
 "Stampa":"Print","Fatto":"Done","Trascorso":"Elapsed","Manca":"Remaining","Fine verso le":"Ends around","Pausa":"Pause",
 "Riprendi":"Resume","Ferma":"Stop","Stop d'emergenza":"Emergency stop","Sicuro?":"Sure?","Nessuna stampa":"No print",
 "Stampa in corso":"Printing","Riscalda l'ugello":"Heating the nozzle","Riscalda il piatto":"Heating the bed",
-"Va a casa":"Homing","Livellamento":"Bed leveling","Aspetta i movimenti":"Waiting for the moves","Va in pausa...":"Pausing...",
+"Va a casa":"Homing","Accelerazione del piatto (Y)":"Bed acceleration (Y)","Applica":"Apply","Togli":"Remove",
+"Tetto: {0} mm/s² per tutte le stampe (gli M201 del file più alti vengono abbassati). Creality Print stampa a 350-1200: da 800 in giù si sente.":"Cap: {0} mm/s² for every print (the file's higher M201 values are lowered). Creality Print prints at 350-1200: you notice it from 800 down.",
+"Nessun tetto: decide il file (Creality Print: fino a 1200 mm/s², limite 5000). Per un piatto più dolce prova 800.":"No cap: the file decides (Creality Print: up to 1200 mm/s², limit 5000). For a gentler bed try 800.","Preriscalda":"Preheat","Spegni":"Turn off","Scalda":"Heat","Calibrazione del piatto":"Bed calibration",
+"Livellamento automatico completo: scalda il piatto (e l'ugello a 150°, senza farlo colare), azzera gli assi, misura il piano in tutti i punti, salva la mesh nella stampante e spegne. Togli prima eventuali residui dal piatto e dall'ugello.":"Full automatic leveling: heats the bed (and the nozzle to 150°, without oozing), homes the axes, probes the whole bed, saves the mesh in the printer and turns everything off. Clean any residue off the bed and the nozzle first.",
+"Piatto a":"Bed at","freddo":"cold","Calibra il piatto":"Calibrate the bed",
+"Scaldo piatto e ugello":"Heating bed and nozzle","Scaldo il piatto":"Heating the bed","Scaldo l'ugello":"Heating the nozzle",
+"Azzero gli assi":"Homing the axes","Misuro il piano":"Probing the bed","Salvo la mesh":"Saving the mesh","Spengo":"Turning off",
+"{0} (passo {1} di {2}) · {3}":"{0} (step {1} of {2}) · {3}","Calibrazione finita in {0}: mesh salvata":"Calibration done in {0}: mesh saved",
+"Calibrazione annullata":"Calibration cancelled","Calibrazione interrotta: {0}":"Calibration stopped: {0}",
+"Sta calibrando il piatto":"Calibrating the bed","Sta già calibrando":"Already calibrating","Non sta calibrando":"Not calibrating",
+"Sta stampando":"Printing","Temperatura non valida":"Invalid temperature","USB staccata":"USB unplugged",
+"La stampante si è fermata o riavviata":"The printer stopped or restarted","Bloccati durante la calibrazione":"Locked during the calibration",
+"Sta calibrando il piatto: aggiorna alla fine":"Calibrating the bed: update when it is done","Livellamento":"Bed leveling","Aspetta i movimenti":"Waiting for the moves","Va in pausa...":"Pausing...",
 "In pausa":"Paused","Si ferma...":"Stopping...","Si ferma: finisce il {0} (non si interrompe), poi spegne tutto":"Stopping: the printer finishes {0} (it cannot be interrupted), then switches everything off","Finita in {0}":"Finished in {0}","Fermata":"Stopped","Errore: {0}":"Error: {0}",
 "File":"Files","Trascina qui i file .gcode, oppure":"Drop .gcode files here, or","Scegli i file":"Choose files","Livella il piano (G29) prima di stampare":"Level the bed (G29) before printing",
 "Annulla":"Cancel","Livello il piano prima di stampare?":"Level the bed before printing?","Sì: un G29 con il piatto in temperatura. No: usa la mesh salvata nella stampante.":"Yes: a G29 with the bed up to temperature. No: the mesh saved in the printer is used.","No, usa quella salvata":"No, use the saved one","Sì, livella":"Yes, level","Stampa {0}":"Print {0}","livella il piano":"bed leveling",
@@ -241,7 +272,20 @@ function stampa(d){const p=d.stampa||{},f=p.fase||'niente',inCorso=IN_CORSO.incl
  $('bottoni').hidden=!inCorso;$('bPausa').textContent=T(f=='pausa'?'Riprendi':'Pausa');
  $('bPausa').disabled=f=='vaInPausa'||f=='ferma'||f=='riprende';$('bFerma').disabled=f=='ferma';
  document.querySelectorAll('.bStampa').forEach(b=>b.disabled=inCorso||!d.risponde);
- bloccaPar(inCorso)}
+ const a=d.azione||{},cal=a.fase=='calibra';azioni(a,inCorso);
+ if(cal)document.querySelectorAll('.bStampa').forEach(b=>b.disabled=true);
+ bloccaPar(inCorso||cal);if(cal&&PAR.length)$('parst').textContent=T('Bloccati durante la calibrazione')}
+function azioni(a,inCorso){const cal=a.fase=='calibra',st=$('calSt');
+ document.querySelectorAll('.az').forEach(b=>b.disabled=inCorso||cal||!S.risponde);
+ $('bCalNo').hidden=!cal;$('calPr').hidden=!cal;
+ if(cal){$('calPr').value=a.passi?a.passo/a.passi:0;st.textContent=T('{0} (passo {1} di {2}) · {3}',T(a.testo),a.passo+1,a.passi,durata(a.secondi));st.className='nota'}
+ else if(a.fase=='finita'){st.textContent=T('Calibrazione finita in {0}: mesh salvata',durata(a.secondi));st.className='nota'}
+ else if(a.fase=='annullata'){st.textContent=T('Calibrazione annullata');st.className='nota'}
+ else if(a.fase=='errore'){st.textContent=T('Calibrazione interrotta: {0}',T(a.errore||''));st.className='nota err'}
+ else st.textContent=''}
+function prerisc(u,p){if(!(u>=0&&u<=280&&p>=0&&p<=110)){msg(T('Temperatura non valida'));return}
+ manda({cmd:'preriscalda',u,p});$('azU').value=u;$('azP').value=p;localStorage.prerisc=JSON.stringify([u,p])}
+try{const v=JSON.parse(localStorage.prerisc||'[200,60]');$('azU').value=v[0];$('azP').value=v[1]}catch(e){}
 function pausaRiprendi(){manda({cmd:S.stampa.fase=='pausa'?'riprendi':'pausa'})}
 function stato(d){const prima=S.stampa&&S.stampa.file;S=d;const u=$('usb');
  if(!d.usb){u.textContent=T('Non collegata');u.className='chip no'}
@@ -253,6 +297,9 @@ function stato(d){const prima=S.stampa&&S.stampa.file;S=d;const u=$('usb');
  $('v').textContent=d.velocita!=null?d.velocita+' %':'–';
  if(d.velocita!=null&&!trascina)$('vr').value=d.velocita;
  $('f').textContent=d.flusso!=null?d.flusso+' %':'–';
+ if(document.activeElement!=$('accY')&&d.accY)$('accY').value=d.accY;
+ $('accYst').textContent=d.accY?T('Tetto: {0} mm/s² per tutte le stampe (gli M201 del file più alti vengono abbassati). Creality Print stampa a 350-1200: da 800 in giù si sente.',d.accY):
+  T('Nessun tetto: decide il file (Creality Print: fino a 1200 mm/s², limite 5000). Per un piatto più dolce prova 800.');
  stampa(d);if(prima!=(d.stampa&&d.stampa.file))evidenzia();
  const sd=d.sd||{};$('sdst').textContent=sd.ok?T('microSD {0} · {1} libera su {2}',sd.tipo,mb(sd.liberi),mb(sd.mb)):T('microSD non pronta: {0}',T(sd.errore||''));
  $('sdst').className=sd.ok?'nota':'nota err';

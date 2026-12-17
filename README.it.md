@@ -37,6 +37,12 @@ diversa: un sistema piccolo e autonomo in cui **la centrale è anch'essa un ESP3
 - **Dispositivi di Home Assistant** (facoltativo): luci, interruttori e sensori che stanno già in Home Assistant
   (Zigbee, Tuya, Shelly…) compaiono sulla pagina e sui pannelli e si usano nelle automazioni, con l'API WebSocket di
   Home Assistant (niente broker).
+- **Stampante 3D via USB** (Ender 3 V3 SE, altre stampanti Marlin): una ESP32-S2 Mini da 3 € collegata alla USB della
+  stampante fa da piccolo server di stampa come OctoPrint, senza Raspberry Pi. Si caricano i G-code dal browser sulla
+  sua microSD, si stampa, si mette in pausa (l'ugello si parcheggia lontano dal pezzo), si cambiano velocità e flusso
+  al volo, si preriscalda, si calibra il piatto, si modificano i parametri della stampante; se l'ESP32 si spegne a metà
+  stampa riprende da sola. Compare anche in ESP-NOW Home (card, pannello, storico, Telegram "stampa finita",
+  automazioni). Alcune funzioni sono ancora in prova. [Dettagli](stampante/README.it.md).
 
 Se usi già Home Assistant puoi tenerlo: il sistema non ne ha bisogno, ma con MQTT i dispositivi ci compaiono da soli
 ([manuale, capitolo 15](docs/manual.it.md#mqtt-home-assistant-node-red-openhab)), e non lo intralcia (l'accesso da fuori, in
@@ -163,7 +169,7 @@ Tutte le decisioni, i dettagli dei protocolli e lo stato delle fasi sono in [`CL
 ## Compilare
 PlatformIO + framework Arduino (core 3.x tramite pioarduino), un ambiente per scheda in `platformio.ini`
 (`radio`, `rete`, `nodo_rele`, `nodo_esp01s`, `nodo_esp01s_sensori`, `nodo_sensori`, `nodo_motore`, `nodo_termostato`, `nodo_pir`, `nodo_contatto`, `camera_s3`, `citofono`, `hmi`, ...). Il sensore porta a
-batteria è un progetto a parte in `reed_batt/`; la stampante 3D via USB (in sviluppo) in `stampante/`.
+batteria è un progetto a parte in `reed_batt/`; la stampante 3D via USB (server di stampa ESP32-S2 per stampanti Marlin) in `stampante/`.
 
 ```
 pio run -e rete -t upload      # primo caricamento con il cavo

@@ -15,6 +15,7 @@
 #include "rete.h"
 #include "stampante.h"
 #include "stampa.h"
+#include "azioni.h"
 #include "scheda.h"
 #include "enh.h"
 #include "pagina.h"
@@ -265,6 +266,10 @@ static void otaCorpo(AsyncWebServerRequest *req, uint8_t *data, size_t len, size
       otaErrore = "Sta stampando: aggiorna alla fine della stampa";
       return;
     }
+    if (azioneInCorso()) {
+      otaErrore = "Sta calibrando il piatto: aggiorna alla fine";
+      return;
+    }
     if (!len || data[0] != 0xE9) {
       otaErrore = "Non è un firmware ESP32";
       return;
@@ -357,6 +362,7 @@ static String jsonStato() {
   numero(d, "piattoObj", s.piattoObj);
   if (s.velocita >= 0) d["velocita"] = s.velocita;
   if (s.flusso >= 0) d["flusso"] = s.flusso;
+  d["accY"] = stampanteAccY();
   numero(d, "z", s.z);
   if (s.attesa.length()) d["attesa"] = s.attesa;
   d["rimandate"] = s.rimandate;
@@ -377,6 +383,17 @@ static String jsonStato() {
     if (p.stimaSlicer > 0) j["stima"] = p.stimaSlicer;
     if (p.inizio) j["inizio"] = (uint32_t)p.inizio;
     if (p.errore.length()) j["errore"] = p.errore;
+  }
+  const StatoAzione &a = azione();
+  if (a.fase.length()) {
+    JsonObject z = d["azione"].to<JsonObject>();
+    z["fase"] = a.fase;
+    z["passo"] = a.passo;
+    z["passi"] = a.passi;
+    z["testo"] = a.testo;
+    z["piatto"] = a.piatto;
+    z["secondi"] = a.attiva ? (millis() - a.inizio) / 1000 : a.durata;
+    if (a.errore.length()) z["errore"] = a.errore;
   }
   const InfoScheda &sd = scheda();
   JsonObject k = d["sd"].to<JsonObject>();
@@ -556,6 +573,7 @@ static void eseguiComando(uint32_t id, const char *testo) {
     if (!stampanteFlusso(d["v"] | 100)) messaggio(id, "Stampante non collegata");
   } else if (cmd == "stampa") {
     if (webVerificaInCorso(d["n"] | "")) { messaggio(id, "Sto ancora controllando il file"); return; }
+    if (azioneInCorso()) { messaggio(id, "Sta calibrando il piatto"); return; }
     String e = stampaInizia(d["n"] | "", d["livella"] | false);
     if (e.length()) messaggio(id, e);
   } else if (cmd == "pausa") {
@@ -566,6 +584,17 @@ static void eseguiComando(uint32_t id, const char *testo) {
     if (e.length()) messaggio(id, e);
   } else if (cmd == "ferma") {
     String e = stampaFerma();
+    if (e.length()) messaggio(id, e);
+  } else if (cmd == "acc_y") {
+    stampanteImpostaAccY(d["v"] | 0);
+  } else if (cmd == "preriscalda") {
+    String e = azionePreriscalda(d["u"] | 0, d["p"] | 0);
+    if (e.length()) messaggio(id, e);
+  } else if (cmd == "calibra") {
+    String e = azioneCalibra(d["p"] | 60);
+    if (e.length()) messaggio(id, e);
+  } else if (cmd == "calibra_annulla") {
+    String e = azioneAnnulla();
     if (e.length()) messaggio(id, e);
   } else if (cmd == "prova_checksum") {   // solo per provare il Resend (console del browser)
     stampanteRovinaChecksum();
@@ -589,6 +618,10 @@ static void eseguiComando(uint32_t id, const char *testo) {
   } else if (cmd == "parametri_salva" || cmd == "parametri_annulla") {
     if (stampaInCorso()) {
       messaggio(id, "Durante la stampa i parametri non si cambiano");
+      return;
+    }
+    if (azioneInCorso()) {
+      messaggio(id, "Sta calibrando il piatto");
       return;
     }
     if (!stampante().risponde) {
