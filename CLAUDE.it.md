@@ -1313,6 +1313,16 @@ conversazione vera col citofono dal telefono (serve HTTPS), cancellazione di reg
   in case/models (Sketchfab, CC-BY-SA, scala 1 unità = 5,40 mm): base 22,8 × 37,8 × 1,6, pettini G-V-S maschi ai
   due capi (8,8 mm sopra la base), C3 di traverso su pettini femmina (cima a 18,4 mm), USB-C e JST della batteria
   sullo stesso lato lungo, 2 fori di fissaggio. Manca il tipo di batteria.
+- **Scatole dei relè ESP-01S** (2026-12-17, richiesta dell'utente con le foto delle sue due basette e il righello;
+  DISEGNATE, `case/ESP-01S relay/esp01s_relay.scad`, Customizer `scheda` = `esp01s` ("ESP-01S Relay" con i morsetti a
+  vite, 56,5 × 35,5 × 29) o `lc` (basetta più lunga con il microcontrollore STC e il pettine a 4 pin, 63 × 37 × 27:
+  comanda il relè con comandi seriali, quindi nodo_esp01s non ci funziona), file `esp01s_relay_<scheda>_print.3mf`):
+  **misure delle basette stimate dalle foto (± 1 mm), da controllare con il calibro**, tabella `basette()`. Basetta su
+  due binari sotto i lati corti (saldature libere), 3 dentini, piolo del coperchio a 0,5 mm dal relè; morsetti verso la
+  parete davanti, feritoie aperte in alto (la basetta entra con i fili già avvitati; una sola per esp01s, i cui morsetti
+  distano 0,6 mm), linguette del coperchio che le chiudono fino ai fili, "230 V" / "5 V" incisi sul coperchio, occhielli
+  per le fascette fuori; foro per il tasto RST a destra (esp01s); 4 M3 × 10, alette Ø 4. Controlli: `parte="urto"`,
+  assert su colonnine delle viti contro feritoie e angoli della basetta. Manuale cap. 5 ("La scatola").
 - **Scatola del nodo motore** (richiesta dell'utente 2026-11-29; DISEGNATA lo stesso giorno, `case/Motor node/
   motor_node.scad`, 73 × 49 × 33, da approvare): C3 sulla base di espansione con LiPo sotto (l'utente ha provato
   più volte che la base con la batteria alimenta bene scheda e motore: nessuna modifica) + ULN2003 (35,1 × 31,5, fori

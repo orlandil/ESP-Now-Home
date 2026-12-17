@@ -1277,6 +1277,16 @@ from the phone (needs HTTPS), deleting camera recordings and log and the ESP ret
   case/photos/esp32 mini: coloured G-V-S headers, B+/B− pads). 3D model in case/models (Sketchfab, CC-BY-SA, scale
   1 unit = 5.40 mm): base 22.8 × 37.8 × 1.6, male G-V-S headers at both ends (8.8 mm above the base), C3 crosswise on
   female headers (top at 18.4 mm), USB-C and battery JST on the same long side, 2 mounting holes. Battery type missing.
+- **ESP-01S relay boxes** (2026-12-17, requested by the user with photos of their two boards and a ruler; DRAWN,
+  `case/ESP-01S relay/esp01s_relay.scad`, Customizer `scheda` = `esp01s` ("ESP-01S Relay" with screw terminals,
+  56.5 × 35.5 × 29) or `lc` (longer board with the STC microcontroller and the 4-pin header, 63 × 37 × 27: it drives
+  the relay with serial commands, so nodo_esp01s does not work on it), files `esp01s_relay_<scheda>_print.3mf`):
+  **board sizes estimated from the photos (±1 mm), to be checked with a caliper**, table `basette()`. Board on two
+  rails under the short edges (solder points free), 3 locating tabs, a lid peg 0.5 mm above the relay; terminals face
+  the front wall, slots open at the top (board goes in with the wires screwed in; one slot for the esp01s, whose
+  terminals are 0.6 mm apart), lid tongues close them down to the wires, "230 V" / "5 V" engraved on the lid, cable-tie
+  loops outside; RST hole on the right (esp01s); 4 M3 × 10, side tabs Ø 4. Checks: `parte="urto"`, asserts for the
+  screw posts vs slots and board corners. Manual ch. 5 ("The box").
 - **Motor node box** (user's request 2026-11-29; DRAWN the same day, `case/Motor node/motor_node.scad`,
   73 × 49 × 33, to be approved): C3 on the expansion board with the LiPo underneath (the user has tested several times
   that the board with the battery powers board and motor well: no changes) + ULN2003 (35.1 × 31.5, Ø3 holes at

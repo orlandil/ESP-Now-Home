@@ -400,6 +400,23 @@ dedicato, ambiente `nodo_esp01s`. Sulla pagina compaiono come un normale relè a
   con quelle questo firmware non funziona.
 - Solo alimentazione da rete: l'ESP-01S non può dormire a batteria.
 
+#### La scatola
+
+`case/ESP-01S relay/esp01s_relay.scad`, file `esp01s_relay_esp01s_print.3mf` (la basetta "ESP-01S Relay" con i
+morsetti a vite, 56,5 × 35,5 × 29 mm) e `esp01s_relay_lc_print.3mf` (la basetta più lunga con il microcontrollore
+STC, 63 × 37 × 27 mm). Nel Customizer `scheda` sceglie la basetta. La basetta appoggia su due binari (sotto restano
+libere le saldature) e la tiene giù un piolo del coperchio: niente viti nella basetta. I morsetti guardano la parete
+davanti: le feritoie sono aperte in alto, così la basetta si cala dentro con i fili già avvitati, e il coperchio ha
+delle linguette che chiudono le feritoie fino ai fili. Sotto ogni feritoia, fuori, un occhiello per una fascetta che
+tiene i fili. Sulla "ESP-01S Relay" un foro sul fianco destro arriva al tasto RST con uno stuzzicadenti. Coperchio con
+4 viti autofilettanti M3 × 10, alette laterali con foro Ø 4 per fissarla.
+
+> ⚠️ **230 V** sui morsetti del relè: stampala in PETG (o ABS/ASA), chiudi sempre il coperchio prima di dare corrente
+> e mettila dove non si tocca (per esempio dentro una scatola di derivazione).
+
+Le misure delle basette sono **stimate dalle foto**: controllale con il calibro prima di stampare (la tabella
+`basette()` in cima al .scad). La prima stampa è una prova.
+
 ### Sensori su ESP-01S (ESP8266)
 
 Un ESP-01S con un sensore (per esempio i termometri fatti prima con ESPHome) diventa un **nodo sensori** come

@@ -406,6 +406,23 @@ environment `nodo_esp01s`. On the page they appear as a normal single-channel re
   firmware does not work with those.
 - Mains power only: the ESP-01S cannot sleep on battery.
 
+#### The box
+
+`case/ESP-01S relay/esp01s_relay.scad`, files `esp01s_relay_esp01s_print.3mf` (the "ESP-01S Relay" board with screw
+terminals, 56.5 × 35.5 × 29 mm) and `esp01s_relay_lc_print.3mf` (the longer board with the STC microcontroller,
+63 × 37 × 27 mm). In the Customizer, `scheda` picks the board. The board rests on two rails (the solder points stay
+free underneath) and a peg under the lid keeps it down: no screws in the board. The terminals face the front wall:
+the slots are open at the top, so the board goes in with the wires already screwed in, and the lid has tongues that
+close the slots down to the wires. Under each slot, outside, a loop for a cable tie that holds the wires. On the
+"ESP-01S Relay" a hole in the right side reaches the RST button with a toothpick. Lid with 4 M3 × 10 self-tapping
+screws, side tabs with a Ø 4 hole to fix it.
+
+> ⚠️ **230 V** on the relay terminals: print it in PETG (or ABS/ASA), always close the lid before switching on and
+> put the box where nobody touches it (for example inside a junction box).
+
+The board measurements are **estimated from photos**: check them with a caliper before printing (the `basette()`
+table at the top of the .scad). The first print is a test.
+
 ### Sensors on an ESP-01S (ESP8266)
 
 An ESP-01S with a sensor (for example thermometers made earlier with ESPHome) becomes a **sensors node** like the

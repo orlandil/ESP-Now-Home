@@ -143,7 +143,7 @@ Le schermate e la GIF animata si rifanno con `python3 tools/screenshot.py . docs
   meteo, calendario, schermata di riposo, il sensore di temperatura del pannello come dispositivo, citofono con
   l'audio. Oppure componente esterno per pannelli ESPHome (cartella `hmi/`).
 - **Contenitori** stampabili in 3D (`case/`, OpenSCAD parametrico): scatola principale per ESP rete, radio, ventola e
-  UPS 18650; nodo C3 (USB e a batteria), nodo motore, telecamera S3.
+  UPS 18650; nodo C3 (USB e a batteria), nodo motore, telecamera S3, relè ESP-01S (due basette).
 
 <p align="center">
   <img src="case/overview.it.png" alt="I contenitori stampabili in 3D, tutti alla stessa scala" width="800">
