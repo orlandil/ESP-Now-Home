@@ -403,8 +403,8 @@ dedicato, ambiente `nodo_esp01s`. Sulla pagina compaiono come un normale relè a
 #### La scatola
 
 `case/ESP-01S relay/esp01s_relay.scad`, file `esp01s_relay_esp01s_print.3mf` (la basetta "ESP-01S Relay" con i
-morsetti a vite, 56,5 × 35,5 × 29 mm) e `esp01s_relay_lc_print.3mf` (la basetta più lunga con il microcontrollore
-STC, 63 × 37 × 27 mm). Nel Customizer `scheda` sceglie la basetta. La basetta appoggia su due binari (sotto restano
+morsetti a vite, 54,5 × 35 × 28 mm) e `esp01s_relay_lc_print.3mf` (la basetta più lunga con il microcontrollore
+STC, 66 × 38 × 29 mm). Nel Customizer `scheda` sceglie la basetta. La basetta appoggia su due binari (sotto restano
 libere le saldature) e la tiene giù un piolo del coperchio: niente viti nella basetta. I morsetti guardano la parete
 davanti: le feritoie sono aperte in alto, così la basetta si cala dentro con i fili già avvitati, e il coperchio ha
 delle linguette che chiudono le feritoie fino ai fili. Sotto ogni feritoia, fuori, un occhiello per una fascetta che

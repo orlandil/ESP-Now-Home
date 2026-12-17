@@ -2,7 +2,7 @@
 // ESP-NOW Home — SCATOLA DEI MODULI RELÈ ESP-01S
 // Due basette diverse con lo stesso ESP-01S innestato sopra, scelte con "scheda" (richiesta dell'utente 2026-12-17):
 //   "esp01s" = basetta "ESP-01S Relay" con i morsetti a vite (relè su GPIO0, tasto RST sul lato corto, ESP-01S su
-//              uno zoccolo alto che sporge oltre il lato corto): è quella del firmware nodo_esp01s.
+//              uno zoccolo alto sul lato destro; misurata con il calibro): è quella del firmware nodo_esp01s.
 //   "lc"     = basetta più lunga con il microcontrollore STC, il pettine a 4 pin e i morsetti grandi (tipo "LC
 //              Technology ESP-01 Relay"): comanda il relè con comandi seriali, quindi con il firmware nodo_esp01s
 //              NON funziona (vedi il manuale); la scatola va bene lo stesso (per esempio con ESPHome).
@@ -52,8 +52,6 @@ parte = "assemblato"; // [assemblato, fondo, coperchio, stampa, urto]
 mostra_scheda = true;
 
 /* [Misure comuni] */
-// Spessore del circuito delle basette
-pcb_s = 1.6;
 // Altezza dei binari sotto la basetta (sotto sporgono le punte delle saldature, ~2,5 mm)
 sotto = 4;
 // Gioco attorno alla basetta
@@ -63,7 +61,7 @@ spazio_fili = 3;
 // Diametro dei fili con l'isolante (1,5 mm² ≈ 3 mm): altezza delle feritoie
 filo_d = 3.4;
 // Altezza del centro dell'ingresso dei fili sopra la basetta (morsetti a vite da 10 mm)
-filo_z = 3.8;
+filo_z = 4;
 // Spazio libero sopra il componente più alto
 sopra = 2;
 // Spessore delle pareti
@@ -99,30 +97,42 @@ use <../Logo/logo_enh.scad>
 //   piolo    = [x, y] del piolo del coperchio (sopra il relè, lontano dall'ESP-01S)
 //   rst      = [y, z sopra il circuito] del tasto RST sul lato destro, oppure [] se non c'è
 //   feritoie = [[x0, x1], ...] delle feritoie dei fili nella parete davanti (morsetti vicini = una sola)
+//   spessore = spessore del circuito
+//   zoccolo  = [x0, y0, x1, y1] del pettine femmina su cui è innestato l'ESP-01S (alto fino alla faccia sotto dell'ESP)
+//   fori     = [[x, y, diametro], ...] fori di fissaggio del circuito: dal fondo sale un piolo che ci entra
 function basette(s) = s == "lc" ? [
-    [44, 27],                                   // pcb
-    [0.5, 8, 16, 27, 15.3],                     // relè (SRD-05VDC, 15,5 × 19 × 15,3)
-    [17.5, 9, 43, 23.5, 9.5, 12.5],             // ESP-01S coricato sullo zoccolo
-    [[-1.2, 15.7, 3, "230 V"], [32.8, 43.6, 2, "5 V"]],   // morsetti: relè (NC COM NO) e alimentazione 5 V
-    [[21.5, 1, 31.5, 3.5, 11.5], [20, 4, 30, 9, 2]],   // pettino a 4 pin, chip STC
-    [8, 7, 2.5],                                // margini (morsetti quasi sui bordi: le colonnine vanno oltre)
-    [8.2, 20],                                  // piolo
+    // MISURATA con il calibro dall'utente il 2026-12-17 (spessore del circuito, zoccolo e chip STC stimati)
+    [48, 27.7],                                 // pcb
+    [0.5, 9, 15.5, 27.7, 17],                   // relè (SRD-05VDC)
+    [16, 11, 40.5, 25.4, 13, 15],               // ESP-01S coricato sullo zoccolo
+    [[1, 16, 3, "230 V"], [34.5, 44, 2, "5 V"]],          // morsetti: relè (NC COM NO) e alimentazione 5 V
+    [[20.5, 1, 30, 3.5, 10], [20, 4, 30, 9, 2]],          // pettine a 4 pin, chip STC (sotto l'ESP-01S)
+    [7, 7, 2.5],                                // margini (le colonnine delle viti non devono toccare gli angoli)
+    [8, 20],                                    // piolo
     [],                                         // niente tasto RST
-    [[-1.2, 15.7], [32.8, 43.6]]                // feritoie: una per morsetto
+    [[1, 16], [34.5, 44]],                      // feritoie: una per morsetto
+    1.6,                                        // spessore del circuito (stimato)
+    [16.5, 13.1, 21.5, 23.3],                   // zoccolo 2 × 4 sotto l'estremità sinistra dell'ESP-01S (stimato)
+    []                                          // niente fori di fissaggio
   ] : [
-    [37, 25.5],                                 // pcb
-    [0, 7.5, 19, 23, 15.3],                     // relè
-    [21, 6, 43.7, 20.5, 14.5, 17.5],            // ESP-01S su zoccolo alto, sporge 6,7 a destra
-    [[0.6, 13.5, 3, "230 V"], [14.1, 24.2, 2, "5 V"]],    // morsetti: relè e alimentazione 5 V
-    [[30, 4, 36, 10, 3.5]],                     // tasto RST (sul bordo destro)
-    [7, 8.5, 2.5],                              // margini (a destra l'ESP-01S sporge di 6,7)
+    // MISURATA con il calibro dall'utente il 2026-12-17
+    [36.5, 25],                                 // pcb
+    [0, 8.5, 20, 25, 16],                       // relè
+    [21, 0, 36.5, 25, 12.5, 17],                // ESP-01S rialzato sullo zoccolo, lungo tutta la larghezza
+    [[0.5, 11, 3, "230 V"], [13.5, 21, 2, "5 V"]],        // morsetti: relè e alimentazione 5 V
+    [[31, 9, 37, 15, 5]],                       // tasto RST sul bordo destro (centro a y 12, alto 3)
+    [7, 7, 2.5],                                // margini (le colonnine delle viti non devono toccare gli angoli)
     [6, 17],                                    // piolo
-    [7, 1.8],                                   // tasto RST: y, z
-    [[0.6, 24.2]]                               // feritoie: una sola (tra i morsetti ci sono solo 0,6 mm)
+    [12, 3],                                    // tasto RST: y, z
+    [[0.5, 11], [13.5, 21]],                    // feritoie: una per morsetto (2,5 mm tra i due)
+    1.0,                                        // spessore del circuito
+    [23.7, 0.8, 33.8, 6.5],                     // zoccolo 2 × 4 sotto l'estremità davanti dell'ESP-01S (stimato dalla foto)
+    [[30, 21, 4.3]]                             // foro di fissaggio Ø 4,3
   ];
 
 B = basette(scheda);
 pcb = B[0]; rele = B[1]; esp = B[2]; morsetti = B[3]; altri = B[4]; marg = B[5]; piolo = B[6]; rst = B[7]; feritoie = B[8];
+pcb_s = B[9]; zoccolo = B[10]; fori = B[11];
 z_pcb = sotto;                                  // faccia sotto del circuito
 z_su = sotto + pcb_s;                           // faccia sopra del circuito
 alto_max = max([rele[4], esp[5], 10, for (a = altri) a[4]]);
@@ -169,7 +179,11 @@ module fondo() {
       // 3 dentini che la tengono in posizione: a sinistra, a destra, dietro (fino a 1 mm sopra il circuito)
       g = gioco_pcb / 2;
       rett([-g - 1.5, pcb[1] / 2 - 3], [-g, pcb[1] / 2 + 3], 0, z_su + 1);
-      rett([pcb[0] + g, pcb[1] / 2 + 2], [pcb[0] + g + 1.5, pcb[1] / 2 + 8], 0, z_su + 1);
+      // (quello a destra lontano dal tasto RST)
+      yd = len(rst) == 2 ? rst[0] + 4 : pcb[1] / 2 + 2;
+      rett([pcb[0] + g, yd], [pcb[0] + g + 1.5, yd + 6], 0, z_su + 1);
+      // pioli nei fori di fissaggio del circuito (0,5 più stretti), fino a 1 mm sopra il circuito
+      for (f = fori) translate([f[0], f[1], 0]) cylinder(d = f[2] - 0.5, h = z_su + 1);
       rett([pcb[0] / 2 - 3, pcb[1] + g], [pcb[0] / 2 + 3, pcb[1] + g + 1.5], 0, z_su + 1);
       // occhielli fuori, sotto ogni feritoia, per la fascetta dei fili
       for (m = feritoie) translate([(m[0] + m[1]) / 2 - 3, Y0 - parete - 3.5, -fondo_s])
@@ -227,12 +241,24 @@ module coperchio() {
 }
 
 // ---------------- Basetta (solo per controllare, non si stampa) ----------------
+// Il circuito con i suoi fori di fissaggio
+module circuito() {
+  difference() { rett([0, 0], pcb, z_pcb, z_su); for (f = fori) translate([f[0], f[1], z_pcb - 1]) cylinder(d = f[2], h = pcb_s + 2); }
+}
+// Le punte delle saldature sotto (nessuna attorno ai fori di fissaggio)
+module saldature() {
+  difference() {
+    rett([1.5, 1.5], [pcb[0] - 1.5, pcb[1] - 1.5], z_pcb - 2.5, z_pcb);
+    for (f = fori) translate([f[0], f[1], z_pcb - 3]) cylinder(d = f[2] + 2, h = 4);
+  }
+}
+
 module scheda_3d() {
-  color("royalblue") rett([0, 0], pcb, z_pcb, z_su);                                                   // circuito
-  color("silver") rett([1.5, 1.5], [pcb[0] - 1.5, pcb[1] - 1.5], z_pcb - 2.5, z_pcb);                 // punte delle saldature
+  color("royalblue") circuito();                                                                      // circuito
+  color("silver") saldature();                                                                        // punte delle saldature
   color("dodgerblue") rett([rele[0], rele[1]], [rele[2], rele[3]], z_su, z_su + rele[4]);             // relè
   color("black") rett([esp[0], esp[1]], [esp[2], esp[3]], z_su + esp[4], z_su + esp[5]);              // ESP-01S
-  color("dimgray") rett([esp[0] + 1, esp[1] + 1], [esp[0] + 8, esp[3] - 1], z_su, z_su + esp[4]);    // zoccolo
+  color("dimgray") rett([zoccolo[0], zoccolo[1]], [zoccolo[2], zoccolo[3]], z_su, z_su + esp[4]);   // zoccolo
   for (m = morsetti) color("mediumseagreen") rett([m[0], -0.5], [m[1], 7], z_su, z_su + 10);          // morsetti
   for (a = altri) color("gold") rett([a[0], a[1]], [a[2], a[3]], z_su, z_su + a[4]);                  // altro
   for (m = morsetti) color("orange") rett([m[0] + 0.8, Y0 - parete - 8], [m[1] - 0.8, -0.5], fer_z0, fer_z1);   // fili
@@ -240,10 +266,10 @@ module scheda_3d() {
 
 // La basetta senza i fili (per il controllo delle collisioni)
 module scheda_solida() {
-  rett([0, 0], pcb, z_pcb, z_su); rett([1.5, 1.5], [pcb[0] - 1.5, pcb[1] - 1.5], z_pcb - 2.5, z_pcb);
+  circuito(); saldature();
   rett([rele[0], rele[1]], [rele[2], rele[3]], z_su, z_su + rele[4]);
   rett([esp[0], esp[1]], [esp[2], esp[3]], z_su + esp[4], z_su + esp[5]);
-  rett([esp[0] + 1, esp[1] + 1], [esp[0] + 8, esp[3] - 1], z_su, z_su + esp[4]);
+  rett([zoccolo[0], zoccolo[1]], [zoccolo[2], zoccolo[3]], z_su, z_su + esp[4]);
   for (m = morsetti) rett([m[0], -0.5], [m[1], 7], z_su, z_su + 10);
   for (a = altri) rett([a[0], a[1]], [a[2], a[3]], z_su, z_su + a[4]);
 }
