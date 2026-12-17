@@ -107,6 +107,9 @@ console stay in Italian.
   text #14272A.
 - Consistent web page: favicon/apple-touch-icon in `data/`, symbol in the header, full logo on the login, neutrals
   leaning to petrol blue, orange = on, petrol blue = main buttons.
+- Enclosures picture `case/overview.png` / `overview.it.png` (README): `tools/scatole.py` (2026-12-17, the user's request:
+  printer box and ESP-01S relays added) renders every box with OpenSCAD (ortho, same distance = same scale, colour
+  scheme "Panoramica" written to ~/.config/OpenSCAD) and lays them out with Playwright. A new box: add it to VISTE and T.
 - README screenshots in `docs/screenshot/`, made by `tools/screenshot.py`: Playwright + Chromium with a
   **simulated** ESP rete (fake WebSocket and camera photos, example devices): no real data, no tokens used on the
   real ESP rete. Redo them when the page changes visibly.
@@ -1139,10 +1142,12 @@ every month of 2026-2027 of the 3 files.
   line number: search by position (±0.006, E too, then X Y Z only); on the box G-code 4988/5000 right, the misses
   are identical layers (Z-hop point = next layer). Then like a parked pause (reheats if the printer switched off);
   if it was paused it stays paused. Simulation: scratchpad sim_ripresa.py (not kept).
-- **Y acceleration cap** (2026-12-17, the user wants a gentler bed; FW 0.10): NVS "stampa"/"accy", WebSocket
-  `acc_y {v}` (0 = none, 100-10000), state `accY`; `tettoAccY()` in stampa.cpp lowers the Y of every file `M201`
-  above the cap (and remembers the file's Y: sent back when the cap is removed), `M201 Y<cap>` also at each print
-  start and at once when set. Creality Print: M201 X5000 Y5000 at the start, then M204 P350-1200 per feature, T1200.
+- **Machine limits kept** (2026-12-17, the user's choice after a Y-only cap was proposed and dropped): the file's
+  `M201`/`M203` lines are skipped (Creality Print: M201 X5000 Y5000 and M203 X500 Y500 Z30 E100 at the start, which
+  overrode what the user saved in the Parameters) and `M501` at each print start; one console note per print. Only
+  with the box "Usa questi limiti anche nelle stampe" (top of Parametri; NVS "stampa"/"limiti", default on; WebSocket
+  `limiti {on}`, state `limiti`, the user's request: choose between the printer's and the slicer's).
+  M204/M205 (per feature, thousands of times) stay the file's, capped by M201. Not yet uploaded (printing).
 - **Preheat and bed calibration** (2026-12-17, requested by the user; FW 0.10, built, page tested with a fake
   WebSocket it/en, not yet tried on the printer): `azioni.*`. WebSocket `preriscalda {u, p}` (M104/M140 without
   waiting, 0 = off; buttons PLA 200/60, PETG 240/70, custom values in localStorage "prerisc") and `calibra {p}`

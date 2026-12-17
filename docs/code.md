@@ -243,6 +243,7 @@ For panels that stay on ESPHome:
 |---|---|
 | `ota.py` | PlatformIO custom targets `ota` / `otafs`: chooses the destination from the environment and uploads through the ESP rete (radio, nodes) or directly (cameras, panel). |
 | `screenshot.py` | Screenshots and the README GIF with Playwright and a simulated ESP rete. |
+| `scatole.py` | `case/overview.png` / `overview.it.png`: every enclosure at the same scale (OpenSCAD views + Playwright). |
 | `hmi_font.py`, `hmi_emoji.py`, `hmi_logo.py` | Generate the panel's fonts, emoji and logo as C arrays. |
 
 ## 13. How a command travels

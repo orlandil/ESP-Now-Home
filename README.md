@@ -155,7 +155,7 @@ data).
   like the page (Alexa and MQTT on/off, fan, PIN), camera live view, weather, calendar, rest screen, the panel's
   temperature sensor as a device, doorbell with audio. Or an external component for ESPHome panels (`hmi/` folder).
 - **Enclosures**, 3D-printable (`case/`, parametric OpenSCAD): main box for ESP rete, radio, fan and 18650 UPS;
-  C3 node (USB and battery), motor node, S3 camera, ESP-01S relays (two boards).
+  C3 node (USB and battery), motor node, S3 camera, ESP-01S relays (two boards), 3D printer box.
 
 <p align="center">
   <img src="case/overview.png" alt="The 3D-printable enclosures, all at the same scale" width="800">

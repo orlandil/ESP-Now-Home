@@ -219,6 +219,7 @@ Per i pannelli che restano su ESPHome:
 |---|---|
 | `ota.py` | Target `ota` / `otafs` di PlatformIO: sceglie la destinazione dall'ambiente e carica tramite l'ESP rete (radio, nodi) o direttamente (telecamere, pannello). |
 | `screenshot.py` | Schermate e GIF del README con Playwright e un'ESP rete simulata. |
+| `scatole.py` | `case/overview.png` / `overview.it.png`: tutte le scatole alla stessa scala (viste OpenSCAD + Playwright). |
 | `hmi_font.py`, `hmi_emoji.py`, `hmi_logo.py` | Generano caratteri, emoji e logo del pannello come array C. |
 
 ## 13. Il viaggio di un comando

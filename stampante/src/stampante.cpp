@@ -330,36 +330,17 @@ static bool interpreta(const char *r) {
 }
 
 static int flussoManuale = 0;   // scelto dall'utente, vale per tutte le stampe (NVS "stampa"/"flusso"); 0 = nessuno
-static int accY = 0;            // tetto all'accelerazione della Y (piatto), NVS "stampa"/"accy"; 0 = nessuno
-static int accYFile = 0;        // l'ultimo M201 Y chiesto dal file: rimandato quando il tetto si toglie
 
 void stampanteAvvia() {
   Preferences p;
   p.begin("stampa", true);
   flussoManuale = p.getInt("flusso", 0);
-  accY = p.getInt("accy", 0);
   p.end();
   usbAvvia();
 }
 
 int stampanteFlussoManuale() { return flussoManuale; }
-int stampanteAccY() { return accY; }
-void stampanteAccYFile(int v) { accYFile = v; }
 
-bool stampanteImpostaAccY(int v) {
-  v = v <= 0 ? 0 : constrain(v, ACC_Y_MIN, ACC_Y_MAX);
-  if (v != accY) {   // scritto solo quando cambia
-    accY = v;
-    Preferences n;
-    n.begin("stampa", false);
-    n.putInt("accy", v);
-    n.end();
-  }
-  if (!st.usb) return true;   // vale dalla prossima stampa
-  if (v) accoda("M201 Y" + String(v), T_UTENTE);
-  else if (accYFile) accoda("M201 Y" + String(accYFile), T_UTENTE);   // quello del file in stampa
-  return true;
-}
 const StatoStampante &stampante() { return st; }
 void stampanteAscolta(AscoltoStampante f) { ascolto = f; }
 void stampanteFornitore(FornitoreRighe f) { fornitore = f; }

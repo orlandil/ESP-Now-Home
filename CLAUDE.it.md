@@ -104,6 +104,10 @@ HMI e console seriale restano in italiano.
   simbolo **all'inizio** della scritta. Colori: blu petrolio #0E7C86 (scuro #3FB8C1), arancio #F28C28, testo #14272A.
 - Pagina web coerente: favicon/apple-touch-icon in `data/`, simbolo nell'intestazione, logo completo nell'accesso,
   neutri tendenti al blu petrolio, arancio = acceso, blu petrolio = pulsanti principali.
+- Immagine delle scatole `case/overview.png` / `overview.it.png` (README): `tools/scatole.py` (2026-12-17, richiesta
+  dell'utente: aggiunte scatola della stampante e relè ESP-01S) fa le viste di ogni scatola con OpenSCAD (ortografiche,
+  stessa distanza = stessa scala, schema di colori "Panoramica" scritto in ~/.config/OpenSCAD) e le impagina con
+  Playwright. Una scatola nuova: aggiungila a VISTE e a T.
 - Schermate del README in `docs/screenshot/`, fatte da `tools/screenshot.py`: Playwright + Chromium con un ESP rete
   **simulato** (WebSocket e foto della telecamera finti, dispositivi di esempio): niente dati reali, niente token
   consumati sull'ESP rete vero. Da rifare quando la pagina cambia in modo visibile.
@@ -1170,11 +1174,13 @@ tutti i mesi 2026-2027 dei 3 file.
   poi solo X Y Z); sul G-code della scatola 4988/5000 giusti, gli sbagli sono strati identici (punto dello Z-hop =
   strato dopo). Poi come una pausa parcheggiata (riscalda se la stampante ha spento); se era in pausa resta in
   pausa. Simulazione: sim_ripresa.py nello scratchpad (non tenuta).
-- **Tetto all'accelerazione della Y** (2026-12-17, l'utente vuole un piatto più dolce; FW 0.10): NVS "stampa"/"accy",
-  WebSocket `acc_y {v}` (0 = nessuno, 100-10000), stato `accY`; `tettoAccY()` in stampa.cpp abbassa la Y di ogni
-  `M201` del file sopra il tetto (e ricorda la Y del file: rimandata quando il tetto si toglie), `M201 Y<tetto>` anche
-  a ogni inizio stampa e subito quando lo si imposta. Creality Print: M201 X5000 Y5000 all'inizio, poi M204 P350-1200
-  per tipo di linea, T1200.
+- **Limiti della macchina mantenuti** (2026-12-17, scelta dell'utente dopo che un tetto sulla sola Y era stato proposto
+  e poi tolto): le righe `M201`/`M203` del file vengono saltate (Creality Print: M201 X5000 Y5000 e M203 X500 Y500 Z30
+  E100 all'inizio, che sovrascrivevano quanto salvato dall'utente nei Parametri) e `M501` a ogni inizio stampa; una
+  nota in console per stampa. Solo con la spunta "Usa questi limiti anche nelle stampe" (in cima ai Parametri; NVS
+  "stampa"/"limiti", predefinita accesa; WebSocket `limiti {on}`, stato `limiti`; richiesta dell'utente: scegliere tra
+  quelli della stampante e quelli dello slicer). M204/M205 (per tipo di linea, migliaia di volte) restano quelli del file, limitati da
+  M201. Non ancora caricato (stava stampando).
 - **Preriscaldamento e calibrazione del piatto** (2026-12-17, richiesta dell'utente; FW 0.10, compilato, pagina
   provata con un WebSocket finto it/en, non ancora provato sulla stampante): `azioni.*`. WebSocket `preriscalda
   {u, p}` (M104/M140 senza aspettare, 0 = spento; pulsanti PLA 200/60, PETG 240/70, valori a scelta in localStorage

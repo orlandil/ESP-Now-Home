@@ -83,10 +83,12 @@ da controllare è in cima al file.
 - prima del primo `G28` del file la S2 scalda l'ugello a 150 °C, se il file non lo fa già: un grumo di plastica
   fredda sulla punta non viene schiacciato sul piano (niente da cambiare nello slicer);
 - durante la stampa: **Pausa**, **Riprendi**, **Ferma**, **Stop d'emergenza**;
-- **accelerazione del piatto (Y)** (0.10, richiesta dell'utente): un tetto in mm/s² salvato per tutte le stampe
-  finché non si toglie; la S2 lo manda (`M201 Y`) e abbassa ogni `M201` del file con una Y più alta (Creality
-  Print mette `M201 X5000 Y5000` all'inizio, quindi cambiarlo nei parametri della stampante non basterebbe; stampa
-  poi con `M204 P350`–`P1200`, quindi il tetto si sente da ~800 in giù). Togli = torna la Y del file;
+- **limiti della macchina dai Parametri** (0.10, richiesta dell'utente): con la spunta **Usa questi limiti anche
+  nelle stampe** (in cima ai Parametri, accesa di serie, salvata) velocità e accelerazioni massime per asse (`M203`,
+  `M201`) sono quelle salvate nella stampante; senza, quelle dello slicer. Con la spunta le righe `M201`/`M203` del file vengono saltate (Creality
+  Print mette `M201 X5000 Y5000` e `M203 X500 Y500 Z30 E100` all'inizio di ogni file: senza, un valore cambiato dai
+  Parametri varrebbe solo fino alla stampa successiva) e a ogni inizio stampa un `M501` rimette in uso i parametri
+  salvati. `M204`/`M205` (accelerazione e jerk per tipo di linea) restano quelli del file, sempre limitati da `M201`;
 - fuori dalla stampa (0.10, richiesta dell'utente): **Preriscalda** (PLA 200°/60°, PETG 240°/70°, valori a scelta,
   Spegni: `M104`/`M140` senza aspettare) e **Calibra il piatto** = livellamento completo come dal menu della
   stampante: piatto alla temperatura scelta (60/70/80 o freddo) e ugello a 150 °C, `G28`, `G29`, `M500` +

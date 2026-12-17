@@ -362,7 +362,7 @@ static String jsonStato() {
   numero(d, "piattoObj", s.piattoObj);
   if (s.velocita >= 0) d["velocita"] = s.velocita;
   if (s.flusso >= 0) d["flusso"] = s.flusso;
-  d["accY"] = stampanteAccY();
+  d["limiti"] = stampaLimitiStampante();
   numero(d, "z", s.z);
   if (s.attesa.length()) d["attesa"] = s.attesa;
   d["rimandate"] = s.rimandate;
@@ -585,8 +585,8 @@ static void eseguiComando(uint32_t id, const char *testo) {
   } else if (cmd == "ferma") {
     String e = stampaFerma();
     if (e.length()) messaggio(id, e);
-  } else if (cmd == "acc_y") {
-    stampanteImpostaAccY(d["v"] | 0);
+  } else if (cmd == "limiti") {
+    stampaImpostaLimiti(d["on"] | true);
   } else if (cmd == "preriscalda") {
     String e = azionePreriscalda(d["u"] | 0, d["p"] | 0);
     if (e.length()) messaggio(id, e);

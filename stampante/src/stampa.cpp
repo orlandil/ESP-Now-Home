@@ -51,6 +51,8 @@ static String aggiunte[10];                // righe da mandare prima di leggere 
 // Durante il G29 aggiunto da noi l'ugello resta a UGELLO_AZZERA: un M104/M109 più caldo del file prima del G29
 // (Creality Print scalda l'ugello mentre aspetta il piatto) si rimanda a dopo, altrimenti cola sul piano mentre misura
 static float ugelloDopoG29 = NAN;
+static bool limitiDetti = false;   // già scritto in console che M201/M203 del file sono saltati
+static bool limitiStampante = true;   // vedi stampaLimitiStampante()
 static uint8_t nAggiunte = 0, aggiunta = 0;
 
 // ---- ripresa dopo uno spegnimento della S2 (vedi stampa.h) ----
@@ -277,26 +279,6 @@ static void salvaRipresa(const Punto &p, bool pausa) {
   ripresaMs = millis();
 }
 
-// M201 del file: la sua Y si ricorda; sopra il tetto scelto dall'utente diventa il tetto (il resto della riga uguale)
-static String tettoAccY(const String &r) {
-  float y = parametro(r, 'Y');
-  if (isnan(y)) return r;
-  stampanteAccYFile((int)y);
-  int tetto = stampanteAccY();
-  if (!tetto || y <= tetto) return r;
-  String out;
-  int i = 0;
-  while (i < (int)r.length()) {
-    int sp = r.indexOf(' ', i);
-    if (sp < 0) sp = r.length();
-    String t = r.substring(i, sp);
-    if (t.length() && (t[0] == 'Y' || t[0] == 'y')) t = "Y" + String(tetto);
-    if (t.length()) out += (out.length() ? " " : "") + t;
-    i = sp + 1;
-  }
-  return out;
-}
-
 static String mm(float v) { return String(v, 3); }
 
 // Il G29 aggiunto da noi lascia l'ugello sull'ultimo punto misurato, ma il file continua da dove l'aveva messo lui
@@ -348,7 +330,14 @@ static bool fornisciRiga(String &riga) {
       r = "M220 S" + String(stampanteVelocitaManuale());
     if (stampanteFlussoManuale() && codice(r) == "M221")     // vale il flusso scelto a mano
       r = "M221 S" + String(stampanteFlussoManuale());
-    if (codice(r) == "M201") r = tettoAccY(r);
+    // Limiti della macchina (accelerazioni e velocità massime per asse): valgono quelli salvati nella stampante
+    // (Parametri della pagina). Creality Print mette "M201 X5000 Y5000" e "M203 X500 Y500 Z30 E100" all'inizio di
+    // ogni file: senza saltarli, un valore cambiato dall'utente varrebbe solo fino alla stampa successiva.
+    if (limitiStampante && (codice(r) == "M201" || codice(r) == "M203")) {
+      if (!limitiDetti) consoleScrivi("limiti del file ignorati (" + r + "): valgono quelli della stampante");
+      limitiDetti = true;
+      continue;
+    }
     if (!ugelloPronto) {
       String c = codice(r);
       float t = parametro(r, 'S');
@@ -469,7 +458,24 @@ static int32_t stimaSlicer() {
 
 // ---- comandi ----
 
+bool stampaLimitiStampante() { return limitiStampante; }
+
+void stampaImpostaLimiti(bool v) {
+  if (v == limitiStampante) return;
+  limitiStampante = v;
+  Preferences n;
+  n.begin("stampa", false);
+  n.putBool("limiti", v);
+  n.end();
+}
+
 void stampaAvvia() {
+  {
+    Preferences n;
+    n.begin("stampa", true);
+    limitiStampante = n.getBool("limiti", true);
+    n.end();
+  }
   stampanteFornitore(fornisci);
   stampanteAscolta([](EventoStampante e, const String &t) {
     switch (e) {
@@ -558,7 +564,10 @@ String stampaInizia(const String &nome, bool livella) {
   stampanteNumeraDaCapo();
   stampanteVelocitaManualeAzzera();   // la velocità a mano vale solo per la stampa in cui la si sceglie
   if (stampanteFlussoManuale()) stampanteFlusso(stampanteFlussoManuale());   // il flusso a mano vale per ogni stampa
-  if (stampanteAccY()) stampanteInterno("M201 Y" + String(stampanteAccY()));  // il tetto della Y, anche senza M201 nel file
+  limitiDetti = false;
+  // i parametri salvati nella stampante (Parametri della pagina): una stampa fatta prima, o un comando dalla console,
+  // può aver lasciato altri limiti in uso
+  if (limitiStampante) stampanteInterno("M501");
   s.fase = FS_STAMPA;
   consoleScrivi("stampa di " + n + (!livella ? (s.g29NelFile ? " (G29 del file sostituito da M420 S1: mesh salvata)" : "")
                                              : s.g29NelFile ? " (livella: il G29 è già nel file)"

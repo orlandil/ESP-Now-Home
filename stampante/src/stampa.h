@@ -56,6 +56,11 @@ bool stampaInCorso();
 // livella = true: G29 subito dopo il primo G28 del file (se il file non ha già un G29);
 // livella = false: i G29 del file diventano M420 S1 (usa la mesh salvata nella stampante)
 String stampaInizia(const String &nome, bool livella);
+// Limiti della macchina (M201 accelerazioni massime, M203 velocità massime): true = valgono quelli salvati nella
+// stampante (le righe M201/M203 del file si saltano e a ogni inizio stampa M501 li rimette in uso), false = quelli
+// dello slicer. Scelto dalla pagina, salvato (NVS "stampa"/"limiti"), predefinito true.
+bool stampaLimitiStampante();
+void stampaImpostaLimiti(bool stampante);
 String stampaPausa();
 String stampaRiprendi();
 String stampaFerma();

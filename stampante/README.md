@@ -83,10 +83,12 @@ check is at the top of the file.
 - before the file's first `G28` the S2 heats the nozzle to 150 °C, unless the file already does: a blob of cold
   plastic on the tip is not pressed onto the bed (nothing to change in the slicer);
 - while printing: **Pause**, **Resume**, **Stop**, **Emergency stop**;
-- **bed acceleration (Y)** (0.10, the user's request): a cap in mm/s² saved for every print until removed; the S2
-  sends it (`M201 Y`) and lowers every `M201` of the file with a higher Y (Creality Print puts `M201 X5000 Y5000`
-  at the start, so changing it in the printer's parameters would not last; it then prints with `M204 P350`–`P1200`,
-  so the cap is felt from ~800 down). Remove = the file's Y again;
+- **machine limits from the Parameters** (0.10, the user's request): with the **Use these limits for prints too**
+  box (at the top of the Parameters, ticked by default, saved) maximum speeds and accelerations per axis (`M203`,
+  `M201`) are the ones saved in the printer; unticked, the slicer's. When ticked, the file's `M201`/`M203` lines are skipped (Creality Print puts
+  `M201 X5000 Y5000` and `M203 X500 Y500 Z30 E100` at the start of every file: without this, a value changed in the
+  Parameters would last only until the next print) and at every print start an `M501` puts the saved parameters back
+  in use. `M204`/`M205` (acceleration and jerk per line type) stay the file's, always capped by `M201`;
 - when not printing (0.10, the user's request): **Preheat** (PLA 200°/60°, PETG 240°/70°, custom values, Turn
   off: `M104`/`M140` without waiting) and **Calibrate the bed** = full leveling as from the printer's menu: bed at
   the chosen temperature (60/70/80 or cold) and nozzle at 150 °C, `G28`, `G29`, `M500` + `M420 S1`, everything off

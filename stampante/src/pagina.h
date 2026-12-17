@@ -87,11 +87,7 @@ table{border-collapse:collapse;width:100%}
  <h2 style="margin-top:14px" data-t>Flusso</h2>
  <div class="vel"><button onclick="flu(-1)">−1</button><span class="val" id="f" style="font-size:24px">–</span>
  <button onclick="flu(1)">+1</button><button onclick="fluA(100)">100 %</button></div>
- <h2 style="margin-top:14px" data-t>Accelerazione del piatto (Y)</h2>
- <div class="riga"><input type="number" id="accY" min="100" max="10000" step="100" style="width:100px"> <span class="nota">mm/s²</span>
-  <button onclick="manda({cmd:'acc_y',v:+$('accY').value})" data-t>Applica</button>
-  <button onclick="manda({cmd:'acc_y',v:0})" data-t>Togli</button></div>
- <div class="nota" id="accYst" style="margin-top:6px"></div></section>
+</section>
 <section class="card largo" id="cardAz"><h2 data-t>Preriscalda</h2>
  <div class="riga"><button class="az pri" onclick="prerisc(200,60)">PLA 200° / 60°</button>
   <button class="az pri" onclick="prerisc(240,70)">PETG 240° / 70°</button>
@@ -125,6 +121,8 @@ table{border-collapse:collapse;width:100%}
  <label class="nota"><input type="checkbox" id="auto" checked> <span data-t>scorri in fondo</span></label></section>
 <section class="card largo"><details id="par"><summary data-t>Parametri della stampante</summary>
  <p class="nota" data-t>Valori salvati nella memoria della stampante (M503). Si cambiano solo quando non stampa; prima di salvare vedi l'elenco delle modifiche.</p>
+ <label class="nota" style="display:block;margin:8px 0"><input type="checkbox" id="limiti" onchange="manda({cmd:'limiti',on:this.checked})"> <b data-t>Usa questi limiti anche nelle stampe</b><br>
+ <span data-t>Velocità e accelerazioni massime (M203, M201) restano quelle salvate qui: le righe che lo slicer scrive nel file vengono saltate. Senza la spunta valgono quelle dello slicer.</span></label>
  <div class="riga"><button onclick="leggiPar()" data-t>Leggi dalla stampante</button><span id="parst" class="nota"></span></div>
  <div id="gruppi"></div>
  <div id="salva" hidden><ul id="modifiche"></ul>
@@ -162,10 +160,7 @@ const EN={"Stampante 3D":"3D printer","Non collegata":"Not connected","Collegata
 "Stampa":"Print","Fatto":"Done","Trascorso":"Elapsed","Manca":"Remaining","Fine verso le":"Ends around","Pausa":"Pause",
 "Riprendi":"Resume","Ferma":"Stop","Stop d'emergenza":"Emergency stop","Sicuro?":"Sure?","Nessuna stampa":"No print",
 "Stampa in corso":"Printing","Riscalda l'ugello":"Heating the nozzle","Riscalda il piatto":"Heating the bed",
-"Va a casa":"Homing","Accelerazione del piatto (Y)":"Bed acceleration (Y)","Applica":"Apply","Togli":"Remove",
-"Tetto: {0} mm/s² per tutte le stampe (gli M201 del file più alti vengono abbassati). Creality Print stampa a 350-1200: da 800 in giù si sente.":"Cap: {0} mm/s² for every print (the file's higher M201 values are lowered). Creality Print prints at 350-1200: you notice it from 800 down.",
-"Nessun tetto: decide il file (Creality Print: fino a 1200 mm/s², limite 5000). Per un piatto più dolce prova 800.":"No cap: the file decides (Creality Print: up to 1200 mm/s², limit 5000). For a gentler bed try 800.","Preriscalda":"Preheat","Spegni":"Turn off","Scalda":"Heat","Calibrazione del piatto":"Bed calibration",
-"Livellamento automatico completo: scalda il piatto (e l'ugello a 150°, senza farlo colare), azzera gli assi, misura il piano in tutti i punti, salva la mesh nella stampante e spegne. Togli prima eventuali residui dal piatto e dall'ugello.":"Full automatic leveling: heats the bed (and the nozzle to 150°, without oozing), homes the axes, probes the whole bed, saves the mesh in the printer and turns everything off. Clean any residue off the bed and the nozzle first.",
+"Va a casa":"Homing","Livellamento automatico completo: scalda il piatto (e l'ugello a 150°, senza farlo colare), azzera gli assi, misura il piano in tutti i punti, salva la mesh nella stampante e spegne. Togli prima eventuali residui dal piatto e dall'ugello.":"Full automatic leveling: heats the bed (and the nozzle to 150°, without oozing), homes the axes, probes the whole bed, saves the mesh in the printer and turns everything off. Clean any residue off the bed and the nozzle first.",
 "Piatto a":"Bed at","freddo":"cold","Calibra il piatto":"Calibrate the bed",
 "Scaldo piatto e ugello":"Heating bed and nozzle","Scaldo il piatto":"Heating the bed","Scaldo l'ugello":"Heating the nozzle",
 "Azzero gli assi":"Homing the axes","Misuro il piano":"Probing the bed","Salvo la mesh":"Saving the mesh","Spengo":"Turning off",
@@ -183,6 +178,8 @@ const EN={"Stampante 3D":"3D printer","Non collegata":"Not connected","Collegata
 "Non caricato {0}: {1}":"Not uploaded {0}: {1}","Parametri della stampante":"Printer parameters",
 "Valori salvati nella memoria della stampante (M503). Si cambiano solo quando non stampa; prima di salvare vedi l'elenco delle modifiche.":
 "Values saved in the printer's memory (M503). They can be changed only when it is not printing; before saving you see the list of changes.",
+"Usa questi limiti anche nelle stampe":"Use these limits for prints too",
+"Velocità e accelerazioni massime (M203, M201) restano quelle salvate qui: le righe che lo slicer scrive nel file vengono saltate. Senza la spunta valgono quelle dello slicer.":"Maximum speeds and accelerations (M203, M201) stay the ones saved here: the lines the slicer writes in the file are skipped. Unticked, the slicer's apply.",
 "Leggi dalla stampante":"Read from the printer","Leggo...":"Reading...","Letti alle {0}":"Read at {0}",
 "Copia sulla microSD: {0}":"Copy on the microSD: {0}","Bloccati durante la stampa":"Locked while printing",
 "Sì, i valori fuori dal solito sono giusti":"Yes, the unusual values are right","Salva nella stampante":"Save to the printer",
@@ -297,9 +294,7 @@ function stato(d){const prima=S.stampa&&S.stampa.file;S=d;const u=$('usb');
  $('v').textContent=d.velocita!=null?d.velocita+' %':'–';
  if(d.velocita!=null&&!trascina)$('vr').value=d.velocita;
  $('f').textContent=d.flusso!=null?d.flusso+' %':'–';
- if(document.activeElement!=$('accY')&&d.accY)$('accY').value=d.accY;
- $('accYst').textContent=d.accY?T('Tetto: {0} mm/s² per tutte le stampe (gli M201 del file più alti vengono abbassati). Creality Print stampa a 350-1200: da 800 in giù si sente.',d.accY):
-  T('Nessun tetto: decide il file (Creality Print: fino a 1200 mm/s², limite 5000). Per un piatto più dolce prova 800.');
+ if(d.limiti!=null)$('limiti').checked=d.limiti;
  stampa(d);if(prima!=(d.stampa&&d.stampa.file))evidenzia();
  const sd=d.sd||{};$('sdst').textContent=sd.ok?T('microSD {0} · {1} libera su {2}',sd.tipo,mb(sd.liberi),mb(sd.mb)):T('microSD non pronta: {0}',T(sd.errore||''));
  $('sdst').className=sd.ok?'nota':'nota err';

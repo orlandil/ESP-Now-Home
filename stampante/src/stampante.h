@@ -71,15 +71,6 @@ void stampanteVelocitaManualeAzzera();
 // a ogni stampa si rimanda e gli M221 del file lo rimettono uguale. 0 = nessuno.
 int stampanteFlussoManuale();
 bool stampanteFlusso(int percento);
-// Tetto all'accelerazione della Y (il piatto avanti/indietro), in mm/s², per tutte le stampe (salvato) finché non lo si
-// toglie (0): ogni M201 del file con una Y più alta viene riscritto con il tetto (Creality Print mette "M201 X5000
-// Y5000" all'inizio, quindi cambiarlo solo nella memoria della stampante non basterebbe). Mandato subito anche alla
-// stampante; tolto, si rimanda la Y dell'ultimo M201 del file.
-#define ACC_Y_MIN 100
-#define ACC_Y_MAX 10000
-int stampanteAccY();
-bool stampanteImpostaAccY(int mm_s2);
-void stampanteAccYFile(int mm_s2);   // la Y chiesta dal file (stampa.cpp)
 // M112 subito, senza coda (la stampante lo esegue appena lo legge); svuota la coda
 void stampanteEmergenza();
 // M108 subito, senza coda: fa uscire la stampante da un'attesa di riscaldamento (M109/M190)
