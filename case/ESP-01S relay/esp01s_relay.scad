@@ -30,6 +30,8 @@
 //   Apri con OpenSCAD, Finestra → Customizer, scegli "scheda" e "parte", F6, File → Export (3MF o STL):
 //     "fondo" (sul piatto così com'è) · "coperchio" (già girato a faccia in giù) · "stampa" (tutti e due) ·
 //     "assemblato" (per controllare, con la basetta colorata) · "urto" (solo le parti che si toccano: deve essere vuoto).
+//   La basetta si vede in tutte le viste tranne "stampa" e "urto": per esportare solo "fondo" o solo "coperchio" togli
+//   prima la spunta a mostra_scheda, se no finisce nel file.
 //   I valori cambiati nel Customizer non vengono scritti nel file: quelli giusti vanno riportati qui sotto.
 //
 // SISTEMA DI RIFERIMENTO
@@ -48,7 +50,7 @@
 scheda = "esp01s"; // [esp01s, lc]
 // Cosa disegnare: assemblato = per controllare; fondo / coperchio = un pezzo da esportare; stampa = tutti e due; urto = collisioni
 parte = "assemblato"; // [assemblato, fondo, coperchio, stampa, urto]
-// Solo in "assemblato": mostra la basetta (colorata, non si stampa)
+// Mostra la basetta colorata in tutte le viste tranne "stampa" e "urto" (per esportare un pezzo da solo: togli la spunta)
 mostra_scheda = true;
 
 /* [Misure comuni] */
@@ -80,6 +82,10 @@ r_spigolo = 3;
 alette = true;
 // Logo inciso sul coperchio
 logo = true;
+// Larghezza del logo (simbolo + scritta): se è più di quella che ci sta viene ridotta (la console dice il massimo)
+logo_largo = 46; // [20:1:100]
+// Profondità dell'incisione (pareti e coperchi sono spessi 2): più profonda si vede di più
+logo_prof = 0.6; // [0.2:0.1:1.2]
 // Numero di lati dei cerchi
 $fn = 36;
 
@@ -208,6 +214,11 @@ module fondo() {
   }
 }
 
+// Il logo più largo che ci sta sul coperchio (tra gli spigoli tondi, tra le scritte davanti e le viti dietro)
+logo_max = floor(min(L_in + 2 * parete - 2 * r_spigolo, 5.28 * (W_in - 2 * 8)));
+logo_l = min(logo_largo, logo_max);          // larghezza usata davvero
+if (logo) echo(str("Logo: largo ", logo_l, " mm, alto ", logo_l / 5.28, " (massimo ", logo_max, "), inciso ", logo_prof));
+
 // ---------------- Coperchio ----------------
 // Disegnato al suo posto (piastra da H_in a H_in + coperchio_s); bordino, linguette e piolo scendono verso il basso.
 module coperchio() {
@@ -231,9 +242,9 @@ module coperchio() {
       translate([v[0], v[1], H_in - 1]) cylinder(d = vite_d + 0.4, h = coperchio_s + 2);
       translate([v[0], v[1], H_in + coperchio_s - 1.2]) cylinder(d1 = vite_d + 0.4, d2 = vite_d + 3.6, h = 1.21);
     }
-    // logo inciso 0,6 mm sulla faccia di sopra (il coperchio si stampa a faccia in giù)
-    if (logo) translate([(X0 + X1) / 2, (Y0 + Y1) / 2, H_in + coperchio_s - 0.6]) linear_extrude(1)
-      logo_enh(min(L_in - 8, 46));
+    // logo inciso sulla faccia di sopra (il coperchio si stampa a faccia in giù)
+    if (logo) translate([(X0 + X1) / 2, (Y0 + Y1) / 2, H_in + coperchio_s - logo_prof]) linear_extrude(logo_prof + 1)
+      logo_enh(logo_l);
     // sopra ogni morsetto cosa ci va (230 V = rete sul relè, 5 V = alimentazione), vicino alla parete davanti
     for (m = morsetti) translate([(m[0] + m[1]) / 2, Y0 + 2.5, H_in + coperchio_s - 0.6]) linear_extrude(1)
       text(m[3], size = 3, halign = "center", valign = "center", font = "Liberation Sans:style=Bold");
@@ -279,12 +290,13 @@ if (parte == "assemblato") {
   color("whitesmoke") fondo(); color("lightblue", 0.5) coperchio();
   if (mostra_scheda) scheda_3d();
 } else if (parte == "fondo") {
-  translate([0, 0, fondo_s]) fondo();
+  translate([0, 0, fondo_s]) { fondo(); if (mostra_scheda) scheda_3d(); }
 } else if (parte == "coperchio") {
-  translate([0, 0, H_in + coperchio_s]) mirror([0, 0, 1]) coperchio();
+  // girato con rotate(), non con mirror(): fino al 2026-12-18 il coperchio usciva speculare (scritte e aperture)
+  translate([0, Y0 + Y1, H_in + coperchio_s]) rotate([180, 0, 0]) { coperchio(); if (mostra_scheda) scheda_3d(); }
 } else if (parte == "stampa") {
   translate([0, 0, fondo_s]) fondo();
-  translate([0, W_in + 2 * parete + 12, H_in + coperchio_s]) mirror([0, 0, 1]) coperchio();
+  translate([0, Y0 + Y1 + W_in + 2 * parete + 12, H_in + coperchio_s]) rotate([180, 0, 0]) coperchio();
 } else if (parte == "urto") {
   // tutto ciò che si compenetra (a parte i fili nelle feritoie): deve uscire vuoto
   intersection() { union() { fondo(); coperchio(); } scheda_solida(); }

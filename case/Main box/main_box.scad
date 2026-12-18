@@ -18,6 +18,8 @@
 //                       millefori 1:1 con i fori dove saldare i pettini
 //        "assemblato" → tutto montato con le schede colorate in trasparenza: serve solo per controllare
 //        "urto"       → controllo del coperchio che si apre (vedi "apertura"): se non disegna niente, non urta
+//      Le schede si vedono in tutte le viste tranne "stampa", "dima" e "urto": per esportare solo "scatola" o solo
+//      "coperchio" togli prima la spunta a mostra_componenti, se no finiscono nel file.
 //   4. Guarda la console (in basso): stampa le misure esterne della scatola e, se qualcosa non sta, un errore rosso
 //      "Assertion ... failed" con una frase che dice cosa tocca cosa (vedi "CONTROLLI AUTOMATICI" più sotto).
 //
@@ -85,7 +87,7 @@
 parte = "assemblato"; // [assemblato, scatola, coperchio, stampa, dima, urto]
 // Solo in "assemblato": mostra il coperchio (trasparente)
 mostra_coperchio = true;
-// Solo in "assemblato": mostra schede, UPS, ventola... (colorati e trasparenti, non si stampano)
+// Mostra schede, UPS, ventola... (colorati e trasparenti) in tutte le viste tranne "stampa", "dima" e "urto" (per esportare un pezzo da solo: togli la spunta)
 mostra_componenti = true;
 // Solo in "assemblato": taglia via la metà dietro per vedere dentro
 sezione = false;
@@ -275,7 +277,7 @@ logo = "inciso"; // [inciso, rilievo, nessuno]
 // Larghezza di simbolo + scritta
 logo_largo = 95;
 // Profondità (o altezza) del logo: 3 strati da 0,2
-logo_prof  = 0.6;
+logo_prof  = 0.8;
 // Centro del logo dal bordo davanti (parte libera: la ventola e il LED sono dietro)
 logo_y     = 38;
 
@@ -663,9 +665,10 @@ if (parte == "assemblato") {
   if (mostra_componenti) componenti();
 } else if (parte == "scatola") {
   scatola();
+  if (mostra_componenti) componenti();
 } else if (parte == "coperchio") {
-  // girato a faccia in giù, come si stampa
-  rotate([180, 0, 0]) coperchio();
+  // girato a faccia in giù, come si stampa (i componenti abbassati di int_z: nel montato il coperchio sta lassù)
+  rotate([180, 0, 0]) { coperchio(); if (mostra_componenti) translate([0, 0, -int_z]) componenti(); }
 } else if (parte == "urto") {
   // controllo: quello che il coperchio, aperto di "apertura" gradi, compenetra nella scatola (vuoto = nessun urto)
   intersection() { scatola(); coperchio_montato(apertura); }

@@ -673,7 +673,8 @@ end stop it fixes itself at power-on (slowly), otherwise repeat the calibration.
 ### The box
 
 `case/Motor node/motor_node.scad`, files `motor_node_bottom.3mf` and `motor_node_lid.3mf` (lid face down).
-Inside: the C3 on its expansion board with the LiPo underneath and the ULN2003 module, which rests on 4 printed feet
+Inside: the C3 on its expansion board with the LiPo underneath (at most about 18 × 34 × 5 mm, or 25 × 31 × 5),
+set between 4 corner guides and on 2 pins in its holes, and the ULN2003 module, which rests on 4 printed feet
 (no standoffs) and is held down by the lid. Wiring with female-female Dupont wires: GPIO4, 5, 6, 7 → IN1, IN2, IN3,
 IN4; V and G of the board → + and − of the module. The motor plug goes in through the **notch** at the top left (hold
 it from the side through the cut in the wall); the limit switch wires come out of the knock-out passage. Lid with 4

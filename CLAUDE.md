@@ -1249,7 +1249,14 @@ from the phone (needs HTTPS), deleting camera recordings and log and the ESP ret
   0/10; SD header column 1, j 18-23 (moved from column 0 on 2026-12-12: the card stuck out of the wall too far; `sd_scheda_sporge` raised to 2.5, still an estimate; asserts); status LED hole from `led_da_usb` 13.5 / `led_spost` 8.3, found on 2026-12-12 by looking through the hole of the lid printed with 10 / 4. parte="dima" → `main_box_template.pdf/svg`
   (centred on A4, dots cleared under the labels, 50 mm ruler, wiring notes). Design **approved by the user on 2026-11-29** (first print = test). Fan moved inside the
   lid's rim (it overlapped it by 1 mm). Print files:
-  `openscad -o "case/Main box/main_box_<part>.3mf" -D 'parte="scatola"'` (or coperchio).
+  `openscad -o "case/Main box/main_box_<part>.3mf" -D 'parte="scatola"' -D mostra_componenti=false` (or coperchio). Since 2026-12-18
+  (the user's request) every box shows the boards in all views except "stampa" (and dima/urto): to export a single
+  part set `mostra_schede` / `mostra_scheda` / `mostra_componenti` = false.
+  **Logo size** (2026-12-18, the user's request: hard to see when printed): `logo_largo` and `logo_prof` in every box
+  (S3 camera also `simbolo_largo`), reduced to what fits (`logo_max`, printed on the console). **Mirrored lids fixed**
+  (same day, reported by the user on the printed sensors box): "coperchio"/"stampa" used mirror([0,0,1]), a reflection,
+  so text and openings came out mirrored (C3 node, motor, printer, ESP-01S relay, local ESP32-CAM); now
+  rotate([180,0,0]). Never mirror() to turn a part over. The `_print.3mf` files were exported again the same day.
 - **MiCS-5524** (CO/VOC gas sensor; it is the "mcs5524" asked for at the start, mistaken for the SCD40/41): **done in
   software on 2026-11-30, the user does not have the sensor yet** (to be tested). Enabled with `-DMICS_PIN=0` (commented
   line in [env:nodo_sensori]; not detectable), CHIP_MICS5524 = 15, reported as **M_GAS** like the BME680 (sensor
@@ -1324,6 +1331,11 @@ from the phone (needs HTTPS), deleting camera recordings and log and the ESP ret
   (cut in the wall + lid: Dupont plugs on the pins reach ~22 mm, the connector 12, so no well). Dupont F-F: GPIO4-7 →
   IN1-4, V/G → +/−; knock-out passage for the limit switches; 4 M3 × 10 screws. Collisions: only the pins in the
   module's holes (intended).
+  **Seat for the C3 base** (2026-12-18, requested by the user: nothing held it in place): `alloggio_base()`, 4 corner
+  guides (`gioco_base` 0.3, lead-in on top) + 2 pins Ø 1.8 in its 2 holes (`base_fori`: 2.44 mm from the edge opposite
+  the USB, 10.04 apart, from the 3D model and checked on the photo, not with a caliper). The pins' support takes 4.3 mm
+  from the battery: room 18 × 34 × 5, or 25 × 31 (it may stick out under the JST); `perni_base = false` removes them.
+  To be printed.
 - **Logo on the ESP32-CAM AI-Thinker box too** (user's request 2026-11-29): it is Le_zap's STL with the user's
   antenna ear (case/ESP32-Cam tripod): import() + engraved logo, local file only.
   **Redrawn in OpenSCAD** (2026-12-15, requested by the user): `case/ESP32-Cam tripod/esp32_cam.scad` (local only, the

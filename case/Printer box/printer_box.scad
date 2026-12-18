@@ -26,6 +26,8 @@
 //     "coperchio"  → 3MF/STL, già girato a faccia in giù
 //     "stampa"     → fondo e coperchio affiancati
 //     "assemblato" → tutto montato, con le schede e i cavetti colorati: solo per controllare (con "sezione" si taglia)
+//   Le schede si vedono in tutte le viste tranne "stampa": per esportare solo "fondo" o solo "coperchio" togli
+//   prima la spunta a mostra_schede, se no finiscono nel file.
 //   I valori cambiati nel Customizer non vengono scritti nel file: quelli giusti vanno riportati qui sotto.
 //   La console stampa le misure esterne della scatola. PETG o PLA (dentro si sta sui 40 °C al massimo).
 //
@@ -48,7 +50,7 @@
 /* [Cosa disegnare] */
 // Cosa disegnare: assemblato = per controllare; fondo / coperchio = un pezzo da esportare; stampa = tutti e due
 parte = "assemblato"; // [assemblato, fondo, coperchio, stampa]
-// Solo in "assemblato": mostra le schede e i cavetti (colorati, non si stampano)
+// Mostra le schede e i cavetti colorati in tutte le viste tranne "stampa" (per esportare un pezzo da solo: togli la spunta)
 mostra_schede = true;
 // Solo in "assemblato": mostra il coperchio
 mostra_coperchio = true;
@@ -126,6 +128,10 @@ vite_d = 3;
 r_spigolo = 3;
 // Logo inciso sul coperchio
 logo = true;
+// Larghezza del logo (simbolo + scritta): se è più di quella che ci sta viene ridotta (la console dice il massimo)
+logo_largo = 44; // [20:1:100]
+// Profondità dell'incisione (pareti e coperchi sono spessi 2): più profonda si vede di più
+logo_prof = 0.6; // [0.2:0.1:1.2]
 // Scritte incise accanto alle aperture
 scritte = true;
 // Numero di lati dei cerchi
@@ -151,6 +157,11 @@ sd_z = deek_z + deek[2] + 1.0;                          // la scheda sta ~1 mm s
 // Viti del coperchio: negli angoli
 viti = [[3.6, 3.6], [IN_X - 3.6, 3.6], [3.6, IN_Y - 3.6], [IN_X - 3.6, IN_Y - 3.6]];   // un po' dentro le pareti (se le toccassero di striscio il solido non sarebbe valido)
 echo(str("Scatola: ", IN_X + 2 * parete, " × ", IN_Y + 2 * parete, " × ", altezza + fondo_s + coperchio_s, " mm"));
+
+// Il logo più largo che ci sta sul coperchio (tra gli spigoli tondi, davanti alle viti dietro)
+logo_max = floor(min(IN_X + 2 * parete - 2 * r_spigolo, 5.28 * 2 * (18 - 8)));
+logo_l = min(logo_largo, logo_max);          // larghezza usata davvero
+if (logo) echo(str("Logo: largo ", logo_l, " mm, alto ", logo_l / 5.28, " (massimo ", logo_max, "), inciso ", logo_prof));
 
 // Rettangolo 2D con gli angoli arrotondati di raggio r, dall'angolo a all'angolo b
 module tondo(a, b, r) { translate(a + [r, r]) offset(r = r) square(b - a - [2 * r, 2 * r]); }
@@ -236,8 +247,8 @@ module coperchio() {
     }
     // uscite d'aria sopra l'alimentatore (4 fessure 1,6 × 30)
     for (k = [0 : 3]) translate([alim_x + 1.5 + k * 2.6, alim_y0 + 8, altezza - 1]) cube([1.6, 30, coperchio_s + 2]);
-    // logo inciso 0,6 mm
-    if (logo) translate([(alim_x - 2) / 2, IN_Y - 18, z_cop - 0.6]) linear_extrude(1) logo_enh(min(44, alim_x - 6));
+    // logo inciso, al centro dietro le uscite d'aria
+    if (logo) translate([IN_X / 2, IN_Y - 18, z_cop - logo_prof]) linear_extrude(logo_prof + 1) logo_enh(logo_l);
   }
 }
 
@@ -282,10 +293,11 @@ if (parte == "assemblato") {
   }
   if (mostra_schede) schede();
 } else if (parte == "fondo") {
-  translate([0, 0, fondo_s]) fondo();
+  translate([0, 0, fondo_s]) { fondo(); if (mostra_schede) schede(); }
 } else if (parte == "coperchio") {
-  translate([0, 0, z_cop]) mirror([0, 0, 1]) coperchio();
+  // girato con rotate(), non con mirror(): fino al 2026-12-18 il coperchio usciva speculare (scritte e aperture)
+  translate([0, IN_Y, z_cop]) rotate([180, 0, 0]) { coperchio(); if (mostra_schede) schede(); }
 } else if (parte == "stampa") {
   translate([0, 0, fondo_s]) fondo();
-  translate([0, IN_Y + 2 * parete + 10, z_cop]) mirror([0, 0, 1]) coperchio();
+  translate([0, IN_Y + IN_Y + 2 * parete + 10, z_cop]) rotate([180, 0, 0]) coperchio();
 }

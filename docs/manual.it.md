@@ -666,7 +666,8 @@ finecorsa del chiuso si risistema da solo all'accensione (piano), altrimenti rif
 ### La scatola
 
 `case/Motor node/motor_node.scad`, file `motor_node_bottom.3mf` e `motor_node_lid.3mf` (coperchio a faccia
-in giù). Dentro: la C3 sulla base di espansione con la LiPo sotto e il modulo ULN2003, che appoggia su 4 piedini
+in giù). Dentro: la C3 sulla base di espansione con la LiPo sotto (al massimo circa 18 × 34 × 5 mm, oppure
+25 × 31 × 5), infilata tra 4 angolari e su 2 pernini nei suoi fori, e il modulo ULN2003, che appoggia su 4 piedini
 stampati (niente distanziali) e viene tenuto giù dal coperchio. Collegamenti con cavetti Dupont femmina-femmina:
 GPIO4, 5, 6, 7 → IN1, IN2, IN3, IN4; V e G della base → + e − del modulo. La spina del motore si infila dallo
 **scasso** in alto a sinistra (prendila di lato dall'intaglio nella parete); i fili dei finecorsa escono dal

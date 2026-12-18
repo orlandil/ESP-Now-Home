@@ -28,6 +28,8 @@
 //     "stampa"     → fondo e coperchio affiancati
 //     "dima"       → disegno 2D della millefori 1:1 con i fori da usare: esporta in SVG/PDF e stampa al 100 %
 //     "assemblato" → tutto montato, con le schede colorate: solo per controllare (con "sezione" si taglia a metà)
+//   Le schede si vedono in tutte le viste tranne "stampa" e "dima": per esportare solo "fondo" o solo "coperchio" togli
+//   prima la spunta a mostra_schede, se no finiscono nel file.
 //   I valori cambiati nel Customizer non vengono scritti nel file: quelli giusti vanno riportati qui sotto.
 //   La console stampa le misure esterne della scatola.
 //   PLA va bene (la C3 scalda poco).
@@ -50,7 +52,7 @@
 // Cosa disegnare: assemblato = per controllare; fondo / coperchio = un pezzo da esportare; stampa = tutti e due;
 // dima = millefori 1:1 da stampare su carta
 parte = "assemblato"; // [assemblato, fondo, coperchio, stampa, dima]
-// Solo in "assemblato": mostra le schede (colorate, non si stampano)
+// Mostra le schede colorate in tutte le viste tranne "stampa" e "dima" (per esportare un pezzo da solo: togli la spunta)
 mostra_schede = true;
 // Solo in "assemblato": taglia a metà per vedere dentro
 sezione = false;
@@ -90,6 +92,10 @@ vite_d = 3;
 r_spigolo = 3;
 // Logo inciso sul fianco sì / no
 logo = true;
+// Larghezza del logo (simbolo + scritta): se è più di quella che ci sta viene ridotta (la console dice il massimo)
+logo_largo = 60; // [20:1:100]
+// Profondità dell'incisione (pareti e coperchi sono spessi 2): più profonda si vede di più
+logo_prof = 0.5; // [0.2:0.1:1.2]
 // Numero di lati dei cerchi
 $fn = 36;
 
@@ -116,6 +122,11 @@ prese = [   // [colonna i, primo foro j, n. pin, etichetta incisa sul coperchio]
   [12, 4, 4, "I2C"], [15, 4, 4, "I2C"], [18, 4, 4, "I2C"],
   [21, 1, 3, "1W"], [21, 5, 3, "MIC"], [21, 9, 3, "PIR"]];
 echo(str("Scatola: ", in_max[0] - in_min[0] + 2 * parete, " × ", in_max[1] - in_min[1] + 2 * parete, " × ", z_cop + fondo_s, " mm"));
+
+// Il logo più largo che ci sta sul fianco dietro (tra gli spigoli tondi, sopra le prese d'aria che arrivano a z 9,5)
+logo_max = floor(min(in_max[0] - in_min[0] + 2 * parete - 2 * r_spigolo, 5.28 * (z_muro - 9.5 - 2)));
+logo_l = min(logo_largo, logo_max);          // larghezza usata davvero
+if (logo) echo(str("Logo: largo ", logo_l, " mm, alto ", logo_l / 5.28, " (massimo ", logo_max, "), inciso ", logo_prof));
 
 // Centro del foro i, j
 function pt(i, j) = [i * passo, j * passo];
@@ -145,9 +156,9 @@ module fondo() {
     // prese d'aria in basso: 5 sulla testata (x = 0) e 3 per fianco, dal lato della C3
     for (k = [0 : 4]) translate([in_min[0] - parete - 1, 4 + k * 5, 1.5]) cube([parete + 2, 2, 8]);
     for (y = [in_min[1] - parete - 1, in_max[1] - 1], k = [0 : 2]) translate([5 + k * 5, y, 1.5]) cube([2, parete + 2, 8]);
-    // logo inciso 0,5 mm sul fianco dal lato dell'antenna
-    if (logo) translate([(in_min[0] + in_max[0]) / 2 + 6, in_max[1] + parete - 0.5, (z_muro - fondo_s) / 2]) rotate([90, 0, 180])
-      linear_extrude(1) logo_enh(45);
+    // logo inciso sul fianco dietro, al centro sopra le prese d'aria
+    if (logo) translate([(in_min[0] + in_max[0]) / 2, in_max[1] + parete - logo_prof, (9.5 + z_muro) / 2]) rotate([90, 0, 180])
+      linear_extrude(logo_prof + 1) logo_enh(logo_l);
   }
 }
 
@@ -226,13 +237,14 @@ if (parte == "assemblato") {
   if (mostra_schede) schede();
 } else if (parte == "fondo") {
   // alzato di fondo_s, così il fondo sta sul piatto (z = 0)
-  translate([0, 0, fondo_s]) fondo();
+  translate([0, 0, fondo_s]) { fondo(); if (mostra_schede) schede(); }
 } else if (parte == "coperchio") {
   // capovolto: la faccia esterna sul piatto
-  translate([0, 0, z_cop]) mirror([0, 0, 1]) coperchio();
+  // girato con rotate(), non con mirror(): fino al 2026-12-18 il coperchio usciva speculare (scritte e aperture)
+  translate([0, in_min[1] + in_max[1], z_cop]) rotate([180, 0, 0]) { coperchio(); if (mostra_schede) schede(); }
 } else if (parte == "stampa") {
   translate([0, 0, fondo_s]) fondo();
-  translate([0, in_max[1] - in_min[1] + 2 * parete + 10, z_cop]) mirror([0, 0, 1]) coperchio();
+  translate([0, in_min[1] + in_max[1] + in_max[1] - in_min[1] + 2 * parete + 10, z_cop]) rotate([180, 0, 0]) coperchio();
 } else if (parte == "dima") {
   dima();
 }

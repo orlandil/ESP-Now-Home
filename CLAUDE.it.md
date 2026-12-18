@@ -1287,7 +1287,15 @@ conversazione vera col citofono dal telefono (serve HTTPS), cancellazione di reg
   file `rete_j` 14/24; radio file 0/10; pettine della SD colonna 1, j 18-23 (spostato dalla colonna 0 il 2026-12-12: la scheda usciva troppo dalla parete; `sd_scheda_sporge` portato a 2,5, ancora stimato; assert); foro del LED di stato da `led_da_usb` 13,5 / `led_spost` 8,3, trovati il 2026-12-12 guardando dal foro del coperchio stampato con 10 / 4.
   parte="dima" → `main_box_template.pdf/svg` (centrata sull'A4, pallini tolti sotto le scritte, righello da 50 mm, note
   sui collegamenti). Disegno **approvato dall'utente il 2026-11-29** (prima stampa = prova). Ventola
-  spostata dentro il bordo del coperchio (prima lo toccava di 1 mm). File da stampare: `openscad -o "case/Main box/main_box_<parte>.3mf" -D 'parte="scatola"'` (o coperchio).
+  spostata dentro il bordo del coperchio (prima lo toccava di 1 mm). File da stampare: `openscad -o "case/Main box/main_box_<parte>.3mf" -D 'parte="scatola"' -D mostra_componenti=false` (o coperchio). Dal 2026-12-18
+  (richiesta dell'utente) tutte le scatole mostrano le schede in ogni vista tranne "stampa" (e dima/urto): per
+  esportare un pezzo da solo serve `mostra_schede` / `mostra_scheda` / `mostra_componenti` = false.
+  **Dimensione del logo** (2026-12-18, richiesta dell'utente: stampato si vede poco): `logo_largo` e `logo_prof` in ogni
+  scatola (telecamera S3 anche `simbolo_largo`), ridotti a quello che ci sta (`logo_max`, scritto nella console).
+  **Coperchi speculari corretti** (stesso giorno, visto dall'utente sulla scatola dei sensori stampata):
+  "coperchio"/"stampa" usavano mirror([0,0,1]), che è una riflessione: scritte e aperture uscivano allo specchio (nodo
+  C3, motore, stampante, relè ESP-01S, ESP32-CAM locale); ora rotate([180,0,0]). Mai mirror() per girare un pezzo. I
+  file `_print.3mf` sono stati riesportati lo stesso giorno.
 - **MiCS-5524** (sensore di gas CO/VOC; è il "mcs5524" chiesto all'inizio, scambiato per l'SCD40/41): **fatto nel
   software il 2026-11-30, l'utente non ha ancora il sensore** (da provare). Si attiva con `-DMICS_PIN=0` (riga commentata
   in [env:nodo_sensori]; non si riconosce da solo), CHIP_MICS5524 = 15, inviato come **M_GAS** come il BME680
@@ -1364,6 +1372,11 @@ conversazione vera col citofono dal telefono (serve HTTPS), cancellazione di reg
   coperchio. Spina del motore da uno scasso ad angolo (intaglio nella parete + coperchio: i Dupont sui pin arrivano a
   ~22 mm, il connettore a 12, quindi niente pozzo). Dupont F-F: GPIO4-7 → IN1-4, V/G → +/−; passaggio sfondabile
   per i finecorsa; 4 viti M3 × 10. Urti: solo i perni nei fori del modulo (voluti).
+  **Alloggio della base della C3** (2026-12-18, richiesta dell'utente: niente la teneva in sede): `alloggio_base()`, 4
+  angolari (`gioco_base` 0,3, invito in cima) + 2 pernini Ø 1,8 nei suoi 2 fori (`base_fori`: 2,44 mm dal bordo opposto
+  alla USB, interasse 10,04, dal modello 3D e controllati sulla foto, non con il calibro). Il sostegno dei pernini toglie
+  4,3 mm alla batteria: posto 18 × 34 × 5, oppure 25 × 31 (può sporgere sotto la JST); `perni_base = false` li toglie.
+  Da stampare.
 - **Logo anche sulla scatolina della ESP32-CAM AI-Thinker** (richiesta dell'utente 2026-11-29): è lo STL di Le_zap con
   l'orecchia dell'antenna dell'utente (case/ESP32-Cam tripod): import() + logo inciso, file solo locale.
   **Ridisegnata in OpenSCAD** (2026-12-15, richiesta dell'utente): `case/ESP32-Cam tripod/esp32_cam.scad` (solo locale,

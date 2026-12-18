@@ -18,6 +18,8 @@
 //     "retro"  → già orientato: lato interno sul piatto, dita in alto (la tasca larga 24 mm del lato interno si
 //                stampa a ponte: la Ender la fa senza supporti)
 //     "stampa" → tutti e due · "assemblato" → per controllare (scheda e camera in trasparenza; "sezione" taglia a metà)
+//   Le schede si vedono in tutte le viste tranne "stampa": per esportare solo "guscio" o solo "retro" togli
+//   prima la spunta a mostra_scheda, se no finiscono nel file.
 //   I valori cambiati nel Customizer non vengono scritti nel file: quelli giusti vanno riportati qui sotto.
 //
 // SISTEMA DI RIFERIMENTO
@@ -35,7 +37,7 @@
 /* [Cosa disegnare] */
 // Cosa disegnare: assemblato = per controllare; guscio / retro = un pezzo da esportare; stampa = tutti e due
 parte = "assemblato"; // [assemblato, guscio, retro, stampa]
-// Solo in "assemblato": mostra scheda e camera (colorate, non si stampano)
+// Mostra scheda e camera colorate in tutte le viste tranne "stampa" (per esportare un pezzo da solo: togli la spunta)
 mostra_scheda = true;
 // Solo in "assemblato": taglia a metà per vedere dentro
 sezione = false;
@@ -54,6 +56,12 @@ modulo_grandangolo = [14.0, 17.0, 14.0];
 antenna = true;
 // Logo intero inciso sul fianco e simbolo sul davanti
 logo = true;
+// Larghezza del logo (simbolo + scritta): se è più di quella che ci sta viene ridotta (la console dice il massimo)
+logo_largo = 45; // [20:1:100]
+// Profondità dell'incisione (pareti e coperchi sono spessi 2): più profonda si vede di più
+logo_prof = 0.5; // [0.2:0.1:1.2]
+// Larghezza del simbolo sul davanti (massimo 26)
+simbolo_largo = 13; // [8:1:26]
 
 /* [Misure] */
 // Circuito della scheda: lungo, largo
@@ -106,6 +114,11 @@ x_col  = [r_col + 0.5, L_in - r_col - 0.5];       // x delle colonnine (ai due c
 L_out = L_in + 2 * parete; W_out = 2 * (mezzo + parete);
 echo(str("Scatola: ", L_out, " × ", W_out, " × ", z_fuori, " mm (più l'attacco)"));
 
+// Il logo più largo che ci sta sul fianco (tra gli spigoli tondi, 1 mm dai bordi)
+logo_max = floor(min(L_out - 2 * r_spigolo, 5.28 * (z_dietro - 2)));
+logo_l = min(logo_largo, logo_max);          // larghezza usata davvero
+if (logo) echo(str("Logo: largo ", logo_l, " mm, alto ", logo_l / 5.28, " (massimo ", logo_max, "), inciso ", logo_prof));
+
 use <../Logo/logo_enh.scad>
 use <../Common/antenna_mount.scad>
 
@@ -154,11 +167,11 @@ module guscio() {
     translate([L_in - 1, usb_y[0] - 6, z_pcb - usb_z - 4]) cube([parete + 2, usb_y[1] - usb_y[0] + 12, z_dietro]);
     // passaggio sfondabile per il cavetto dell'antenna (pellicola da 0,4 mm verso fuori)
     if (antenna) translate([12, mezzo - 1, fronte + 1]) cube([3.5, parete + 1 - 0.4, 3.5]);
-    // logo: intero inciso 0,5 sul fianco, il simbolo inciso 0,6 sul davanti (ruotato lungo la scatola)
+    // logo: intero inciso sul fianco, il simbolo sul davanti (ruotato lungo la scatola)
     if (logo) {
-      translate([L_in / 2, -mezzo - parete + 0.5, z_dietro / 2]) rotate([90, 0, 0]) linear_extrude(1) logo_enh(45);
+      translate([L_in / 2, -mezzo - parete + logo_prof, z_dietro / 2]) rotate([90, 0, 0]) linear_extrude(logo_prof + 1) logo_enh(logo_l);
       translate([x_pcb + pcb[0] - 16, 0, -0.01]) multmatrix([[0, -1, 0, 0], [-1, 0, 0, 0], [0, 0, 1, 0]])
-        linear_extrude(0.6) logo_enh_simbolo(13);
+        linear_extrude(logo_prof + 0.01) logo_enh_simbolo(simbolo_largo);
     }
   }
 }
@@ -204,10 +217,11 @@ if (parte == "assemblato") {
   if (mostra_scheda) scheda();
 } else if (parte == "guscio") {
   guscio();
+  if (mostra_scheda) scheda();
 } else if (parte == "retro") {
   // abbassato così il lato interno (che comincia a z_pcb + pcb_s) sta sul piatto e le dita vanno in alto
   // (fino al 2026-12-12 c'era un mirror() che lo capovolgeva: dita in basso)
-  translate([0, 0, -(z_pcb + pcb_s)]) retro();
+  translate([0, 0, -(z_pcb + pcb_s)]) { retro(); if (mostra_scheda) scheda(); }
 } else if (parte == "stampa") {
   guscio();
   translate([0, W_out + 12, -(z_pcb + pcb_s)]) retro();

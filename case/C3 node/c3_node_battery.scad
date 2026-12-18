@@ -19,6 +19,8 @@
 //   Apri con OpenSCAD, Finestra → Customizer, scegli "parte", F6, File → Export (3MF o STL):
 //     "fondo" (sul piatto così com'è) · "coperchio" (con la cornice sul piatto: il tetto del ponte, ~33 mm, si
 //     stampa a ponte) · "stampa" (tutti e due) · "assemblato" (per controllare, con le schede colorate).
+//   Le schede si vedono in tutte le viste tranne "stampa": per esportare solo "fondo" o solo "coperchio" togli
+//   prima la spunta a mostra_schede, se no finiscono nel file.
 //   I valori cambiati nel Customizer non vengono scritti nel file: quelli giusti vanno riportati qui sotto.
 //
 // SISTEMA DI RIFERIMENTO
@@ -37,7 +39,7 @@
 /* [Cosa disegnare] */
 // Cosa disegnare: assemblato = per controllare; fondo / coperchio = un pezzo da esportare; stampa = tutti e due
 parte = "assemblato"; // [assemblato, fondo, coperchio, stampa]
-// Solo in "assemblato": mostra base, C3, batteria (colorate, non si stampano)
+// Mostra base, C3 e batteria colorate in tutte le viste tranne "stampa" (per esportare un pezzo da solo: togli la spunta)
 mostra_schede = true;
 
 /* [Misure] */
@@ -75,6 +77,10 @@ vite_d = 3;
 r_spigolo = 3;
 // Logo inciso sul fianco sì / no
 logo = true;
+// Larghezza del logo (simbolo + scritta): se è più di quella che ci sta viene ridotta (la console dice il massimo)
+logo_largo = 34; // [20:1:100]
+// Profondità dell'incisione (pareti e coperchi sono spessi 2): più profonda si vede di più
+logo_prof = 0.5; // [0.2:0.1:1.2]
 // Numero di lati dei cerchi
 $fn = 36;
 
@@ -94,6 +100,11 @@ gvs2 = [[gvs[0][0], base[1] - gvs[1][1]], [gvs[1][0], base[1] - gvs[0][1]]];   /
 // Misure esterne in pianta
 L_out = in_max[0] - in_min[0] + 2 * parete; W_out = in_max[1] - in_min[1] + 2 * parete;
 echo(str("Scatola: ", L_out, " × ", W_out, " × ", z_tetto + tetto_s + fondo_s, " mm"));
+
+// Il logo più largo che ci sta sul fianco sinistro (tra gli spigoli tondi, 0,5 mm dal bordo sopra)
+logo_max = floor(min(W_out - 2 * r_spigolo, 5.28 * (z_corn - 1)));
+logo_l = min(logo_largo, logo_max);          // larghezza usata davvero
+if (logo) echo(str("Logo: largo ", logo_l, " mm, alto ", logo_l / 5.28, " (massimo ", logo_max, "), inciso ", logo_prof));
 
 // Rettangolo 2D con gli angoli arrotondati di raggio r, dall'angolo a all'angolo b
 module tondo(a, b, r) { translate(a + [r, r]) offset(r = r) square(b - a - [2 * r, 2 * r]); }
@@ -115,9 +126,9 @@ module fondo() {
     }
     // fori delle viti (vite_d - 0,5 per l'autofilettante), chiusi sotto per 2 mm
     for (v = viti) translate([v[0], v[1], 2]) cylinder(d = vite_d - 0.5, h = z_corn);
-    // logo inciso 0,5 mm sul fianco sinistro
-    if (logo) translate([in_min[0] - parete + 0.5, (in_min[1] + in_max[1]) / 2, z_corn / 2]) rotate([90, 0, -90])
-      linear_extrude(1) logo_enh(34);
+    // logo inciso sul fianco sinistro
+    if (logo) translate([in_min[0] - parete + logo_prof, (in_min[1] + in_max[1]) / 2, z_corn / 2]) rotate([90, 0, -90])
+      linear_extrude(logo_prof + 1) logo_enh(logo_l);
   }
 }
 
@@ -167,10 +178,10 @@ if (parte == "assemblato") {
   if (mostra_schede) schede();
 } else if (parte == "fondo") {
   // alzato di fondo_s, così il fondo sta sul piatto (z = 0)
-  translate([0, 0, fondo_s]) fondo();
+  translate([0, 0, fondo_s]) { fondo(); if (mostra_schede) schede(); }
 } else if (parte == "coperchio") {
   // abbassato: la cornice sul piatto, il ponte verso l'alto
-  translate([0, 0, -z_corn]) coperchio();
+  translate([0, 0, -z_corn]) { coperchio(); if (mostra_schede) schede(); }
 } else if (parte == "stampa") {
   translate([0, 0, fondo_s]) fondo();
   translate([0, W_out + 10, -z_corn]) coperchio();
