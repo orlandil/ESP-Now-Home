@@ -1308,7 +1308,7 @@ conversazione vera col citofono dal telefono (serve HTTPS), cancellazione di reg
   almeno 45 mm di larghezza) con `case/Logo/logo_text.svg`; per altri CAD `case/Logo/logo_enh_2d.svg` / `.dxf` (100 mm).
 - **Cartella case/** (ordinata dall'utente il 2026-11-29): una sottocartella per disegno (`Main box/`, poi
   `S3 camera/`, nodi...), `Logo/`, `Common/` (parti riusabili), `models/` (modelli STEP di altri, fuori da git),
-  `ESP32-Cam tripod/` (treppiede Le_zap per la AI-Thinker, con l'orecchia per l'antenna dell'utente; fuori da git),
+  `ESP32-Cam tripod/` (treppiede Le_zap per la AI-Thinker, con l'orecchia per l'antenna dell'utente; CC BY, crediti nel suo README; fuori da git solo gli originali in Le_zap/),
   `photos/`, measurements.xlsx. I disegni usano `use <../Logo/...>`. Riordino del 2026-11-29 (con il permesso
   dell'utente): cancellati "3D Schede" e "3D Componenti" (file pieni di zeri: copiati da una cartella sincronizzata
   senza scaricarli) e i doppioni del modello dell'UPS in foto/ups. Mancano quindi ESP-01S e motore dell'utente.
@@ -1379,14 +1379,19 @@ conversazione vera col citofono dal telefono (serve HTTPS), cancellazione di reg
   Da stampare.
 - **Logo anche sulla scatolina della ESP32-CAM AI-Thinker** (richiesta dell'utente 2026-11-29): è lo STL di Le_zap con
   l'orecchia dell'antenna dell'utente (case/ESP32-Cam tripod): import() + logo inciso, file solo locale.
-  **Ridisegnata in OpenSCAD** (2026-12-15, richiesta dell'utente): `case/ESP32-Cam tripod/esp32_cam.scad` (solo locale,
-  la cartella è esclusa da git: il disegno è di Le_zap), guscio con prese d'aria + retro a incastro con le dita GoPro +
+  **Ridisegnata in OpenSCAD** (2026-12-15, richiesta dell'utente): `case/ESP32-Cam tripod/esp32_cam.scad` (derivata
+  da "ESP32-CAM with tripod" di le_zap, CC BY, licenza vista dall'utente su Thingiverse il 2026-12-18), guscio con prese d'aria + retro a incastro con le dita GoPro +
   orecchia dell'antenna dell'utente + simbolo inciso; confrontata sezione per sezione con gli STL (stesse pareti, fori,
   nervatura e incastri entro ~0,1 mm); `dita_foro` 7,5 come l'originale (12,9 sulla scatola S3). File di stampa
   esp32_cam_print.3mf accanto. Anche il treppiede (stesso giorno): `treppiede.scad` = base a 3 gambe, braccio (2 + 3
   dita), vite "M5" stampata (passo 1,25, sdraiata) e pomello zigrinato col filetto interno (va bene anche una vite M5
   vera); parti curve unite da sezioni misurate ogni 4-10 mm, entro pochi decimi dagli STL; `treppiede_print.3mf`
   (tutti i pezzi, 2 viti e 2 pomelli).
+  **Staffa a muro** (2026-12-18, richiesta dell'utente; da stampare): `staffa_muro.scad` + `staffa_muro_print.3mf`:
+  placchetta 60 × 60 con 4 fori svasati (viti Ø 4, passo 46) e le 3 dita della base, più uno
+  "snodo" corto con i due perni a 90° (i due snodi del braccio sono paralleli: senza, a muro non si gira a
+  destra/sinistra); scatola, braccio, viti e pomelli invariati, 3 viti e 3 pomelli in tutto. Escursioni controllate con
+  i solidi: destra/sinistra ±90°, braccio ±105°, scatola −90…+88°.
 - Altri case stampati in 3D (nodi, motore, telecamera): inventario in CLAUDE.local.md, misure e foto in case/;
   modelli STEP delle schede in case/models/ (solo sul PC, fonti nel README). OpenSCAD → 3MF/STL; la prima stampa
   di ogni case è una prova.

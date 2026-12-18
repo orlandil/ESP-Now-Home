@@ -193,4 +193,5 @@ licenza](lib/picoc/src/LICENSE)), le librerie scaricate da PlatformIO (ArduinoJs
 hanno le loro, e le lettere del logo sono disegnate dal font Space Grotesk (SIL Open Font License); il pannello C++
 contiene i font Nunito e Noto Emoji (SIL Open Font License, `src/hmi/OFL*.txt`), le Material Design Icons (Apache 2.0)
 e i simboli di DejaVu Sans (licenza Bitstream Vera, `src/hmi/LICENSE-DejaVu.txt`); il firmware della stampante usa la libreria USB
-`stampante/lib/esp32-usb-serial` di Luc Lebosse (LGPL-2.1, [la sua licenza](stampante/lib/esp32-usb-serial/LICENSE)).
+`stampante/lib/esp32-usb-serial` di Luc Lebosse (LGPL-2.1, [la sua licenza](stampante/lib/esp32-usb-serial/LICENSE)); la scatola e il
+treppiede della ESP32-CAM sono adattati da "ESP32-CAM with tripod" di le_zap (CC BY 4.0, [crediti](case/ESP32-Cam%20tripod/README.it.md)).

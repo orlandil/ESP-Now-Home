@@ -34,7 +34,8 @@ case/**/*.3mf
 !case/**/*_print*.3mf
 case/*.xlsx
 case/**/*.stl
-case/ESP32-Cam tripod/
+# gli originali di le_zap (CC BY): su git solo i ridisegni, con i crediti nel README della cartella
+case/ESP32-Cam tripod/Le_zap/
 
 # file del programma di stampa (slicer): solo sul PC
 case/**/*.gcode

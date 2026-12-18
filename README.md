@@ -196,4 +196,5 @@ the libraries downloaded by PlatformIO (ArduinoJson, ESPAsyncWebServer, Adafruit
 lettering is drawn from the Space Grotesk font (SIL Open Font License); the C++ panel embeds the Nunito and Noto Emoji
 fonts (SIL Open Font License, `src/hmi/OFL*.txt`), Material Design Icons (Apache 2.0) and the symbols of DejaVu Sans
 (Bitstream Vera license, `src/hmi/LICENSE-DejaVu.txt`); the printer firmware uses the USB library
-`stampante/lib/esp32-usb-serial` by Luc Lebosse (LGPL-2.1, [its license](stampante/lib/esp32-usb-serial/LICENSE)).
+`stampante/lib/esp32-usb-serial` by Luc Lebosse (LGPL-2.1, [its license](stampante/lib/esp32-usb-serial/LICENSE)); the ESP32-CAM box and tripod
+are adapted from "ESP32-CAM with tripod" by le_zap (CC BY 4.0, [credits](case/ESP32-Cam%20tripod/README.md)).

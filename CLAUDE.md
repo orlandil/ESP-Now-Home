@@ -1268,7 +1268,7 @@ from the phone (needs HTTPS), deleting camera recordings and log and the ESP ret
   at least 45 mm wide) with `case/Logo/logo_text.svg`; for other CAD programs `case/Logo/logo_enh_2d.svg` / `.dxf` (100 mm).
 - **case/ folder** (organised by the user on 2026-11-29): one subfolder per design (`Main box/`, then
   `S3 camera/`, nodes...), `Logo/`, `Common/` (reusable parts), `models/` (other authors' STEP models, kept out
-  of git), `ESP32-Cam tripod/` (Le_zap tripod for the AI-Thinker, with the user's antenna ear; kept out of git),
+  of git), `ESP32-Cam tripod/` (Le_zap tripod for the AI-Thinker, with the user's antenna ear; CC BY, credits in its README; only the originals in Le_zap/ stay out of git),
   `photos/`, measurements.xlsx. Designs use `use <../Logo/...>`. Clean-up on 2026-11-29 (with the user's
   permission): deleted "3D Schede" and "3D Componenti" (zero-filled files: copied from a synced folder without being
   downloaded) and the duplicates of the UPS model in foto/ups. So the ESP-01S and the user's motor model are missing.
@@ -1338,13 +1338,18 @@ from the phone (needs HTTPS), deleting camera recordings and log and the ESP ret
   To be printed.
 - **Logo on the ESP32-CAM AI-Thinker box too** (user's request 2026-11-29): it is Le_zap's STL with the user's
   antenna ear (case/ESP32-Cam tripod): import() + engraved logo, local file only.
-  **Redrawn in OpenSCAD** (2026-12-15, requested by the user): `case/ESP32-Cam tripod/esp32_cam.scad` (local only, the
-  folder is ignored by git: Le_zap's design), shell with vents + snap-in back with the GoPro fingers + the user's
+  **Redrawn in OpenSCAD** (2026-12-15, requested by the user): `case/ESP32-Cam tripod/esp32_cam.scad` (derived
+  from le_zap's "ESP32-CAM with tripod", CC BY, license seen by the user on Thingiverse on 2026-12-18), shell with vents + snap-in back with the GoPro fingers + the user's
   antenna ear + engraved symbol; checked section by section against the STLs (same walls, holes, rib and snaps
   within ~0.1 mm); `dita_foro` 7.5 as the original (12.9 on the S3 box). Print file esp32_cam_print.3mf next to it.
   Also the tripod (same day): `treppiede.scad` = 3-leg base, arm (2 + 3 fingers), printed "M5" bolt (pitch 1.25,
   lies flat) and knurled knob with internal thread (a real M5 bolt also fits); curved parts lofted from sections
   measured every 4-10 mm, within a few tenths of the STLs; `treppiede_print.3mf` (all parts, 2 bolts and 2 knobs).
+  **Wall mount** (2026-12-18, requested by the user; to be printed): `staffa_muro.scad` + `staffa_muro_print.3mf`:
+  60 × 60 plate with 4 countersunk holes (Ø 4 screws, 46 apart) and the base's 3 fingers, plus a short
+  "snodo" with two perpendicular axes (the arm's two joints are parallel: without it no left/right on a wall); box,
+  arm, bolts and knobs unchanged, 3 bolts and 3 knobs in all. Ranges checked with the solids: pan ±90°, arm ±105°, box
+  −90…+88°.
 - Other 3D-printed enclosures (nodes, motor, camera): inventory in CLAUDE.local.md, measurements and photos in case/;
   STEP models of the boards in case/models/ (PC only, sources in its README). OpenSCAD → 3MF/STL; the first print of
   every enclosure is a test.
