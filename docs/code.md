@@ -224,6 +224,7 @@ tasks and hand results over through PSRAM buffers.
 | `sistema.cpp` | ESP rete settings (integrations, fan, power, PIN). |
 | `storico.cpp` | Charts and events from the ESP rete's microSD. |
 | `ordine.cpp` | Ordering of rooms and devices. |
+| `info.cpp` | Rest screen's information of choice (menu entries and text). |
 | `finestre.cpp` | Keyboard and PIN windows. |
 | `foto.*` | Camera photos and MJPEG live view (JPEG decoded in a task). |
 | `audio.*` | Doorbell audio: speaker on the NS4168, optional microphone with echo cancellation. |

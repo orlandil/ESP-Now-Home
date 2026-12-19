@@ -548,7 +548,11 @@ HMI e console seriale restano in italiano.
   **Schermata di riposo** (2026-12-08, richieste dell'utente): tocco sempre attivo, si sveglia al primo contatto (PRESSED)
   in qualsiasi punto (un giorno del meteo apre il suo dettaglio, rifatti solo quando cambia il meteo) e `lv_indev_wait_release()`
   perché lo stesso dito non prema niente nella home (aveva comandato un relè). Agenda in basso a sinistra accanto al
-  logo: eventi di oggi non ancora finiti (o di domani), barretta col colore del calendario, max 4 righe.
+  logo: eventi di oggi non ancora finiti (o di domani), barretta col colore del calendario, max 3 righe.
+  **Informazione a scelta sopra il logo** (2026-12-19, richiesta dell'utente; `src/hmi/info.cpp`): NVS "hmi"/"info" =
+  "<id>/<cosa>" (temp, una misura, stato, stato<canale>, stampa = solo durante una stampa, 0/ups), menu in Schermo →
+  Schermata di riposo. Meteo compattato (pad_row 2): l'agenda finiva sulla riga della pioggia (foto dell'utente).
+  Riposo dalle schermate da leggere dopo almeno 5 min (`RIPOSO_LETTURA_S`), home col tempo scelto, impostazioni mai. Caricato sui 2 pannelli: provato dall'utente, OK.
   **Impostazioni sul pannello** (`sistema.cpp`, 2026-12-08, fase 3 di "l'HMI sostituisce la pagina"): Casa in sola
   lettura, Collegamenti (Alexa e MQTT accesi/spenti col PIN, "Collega un Echo" col conto alla rovescia / "Basta così",
   Echo autorizzati con "Dimentica"; MQTT rimanda host/porta/utente/prefisso e mai la password), Ventola (modo + soglie),

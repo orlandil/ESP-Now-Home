@@ -16,6 +16,7 @@
 
 #define TESSERA_L  148
 #define TESSERA_A  124
+#define RIPOSO_LETTURA_S 300   // riposo dalle schermate da leggere: almeno 5 minuti
 
 static const char* const GIORNI[] = {"Domenica", "Luned\xC3\xAC", "Marted\xC3\xAC", "Mercoled\xC3\xAC", "Gioved\xC3\xAC",
                                      "Venerd\xC3\xAC", "Sabato"};
@@ -270,7 +271,7 @@ std::string durataTesto(int s) {
 std::string testoStampa(const Nodo& n) {
   const std::string& f = n.stFase;
   if (f == "stampa") return n.stAttesa == "M109" ? "Riscalda l'ugello" : n.stAttesa == "M190" ? "Riscalda il piatto"
-                          : n.stAttesa == "G28" ? "Va a casa" : n.stAttesa == "G29" ? "Livellamento" : "Stampa in corso";
+                          : n.stAttesa == "G28" ? "Homing" : n.stAttesa == "G29" ? "Livellamento" : "Stampa in corso";
   if (f == "vaInPausa") return "Va in pausa...";
   if (f == "pausa") return "In pausa";
   if (f == "ferma") return "Si ferma...";
@@ -609,7 +610,7 @@ static void creaHome() {
 // ============================================================
 // Riposo
 // ============================================================
-static lv_obj_t *rOra, *rData, *rCorrente, *rTemp, *rMeteo, *rEventi;
+static lv_obj_t *rOra, *rData, *rCorrente, *rTemp, *rMeteo, *rEventi, *rInfo, *rInfoSotto;
 
 static void svegliaDaRiposo(lv_event_t*) {
   if (lv_screen_active() != scrRiposo) return;
@@ -660,6 +661,11 @@ static void aggiornaRiposo() {
   if (imp.interno) s += blocco(MDI_HOME_THERMOMETER, imp.interno);
   if (imp.esterno) s += String(s.length() ? "    " : "") + blocco(MDI_SUN_THERMOMETER, imp.esterno);
   lv_label_set_text(rTemp, s.c_str());
+  // informazione a scelta sopra il logo (una stampa 3D si vede solo mentre va)
+  String ig, ip;
+  if (!infoTesto(imp.info, ig, ip)) ig = ip = "";
+  if (strcmp(lv_label_get_text(rInfo), ig.c_str())) lv_label_set_text(rInfo, ig.c_str());
+  if (strcmp(lv_label_get_text(rInfoSotto), ip.c_str())) lv_label_set_text(rInfoSotto, ip.c_str());
   // meteo: 3 giorni, rifatti solo quando cambiano (rifarli ogni secondo faceva perdere i tocchi che li colpivano)
   static uint32_t vMeteoRip = 0xFFFFFFFF;
   if (vMeteoRip != verMeteo) {
@@ -670,6 +676,7 @@ static void aggiornaRiposo() {
       lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE);   // il tocco arriva a scrRiposo, che sveglia (e apre questo giorno)
       lv_obj_set_size(c, 130, LV_SIZE_CONTENT);
       lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
+      lv_obj_set_style_pad_row(c, 2, 0);   // compatto: sotto ci stanno l'agenda e l'informazione a scelta
       lv_obj_set_flex_align(c, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
       etichetta(c, nomeGiorno(g.data).c_str(), 20, C_TENUE);
       icona(c, iconaMeteo(g.cond), 40, C_BLU);
@@ -678,7 +685,7 @@ static void aggiornaRiposo() {
     }
   }
   // prossimi eventi di oggi
-  // agenda in basso a sinistra, accanto al logo: eventi di oggi (o di domani se oggi non c'è niente), max 4 righe
+  // agenda in basso a sinistra, accanto al logo: eventi di oggi (o di domani se oggi non c'è niente), max 3 righe
   int oggi = oggiNelMese();
   std::vector<const Evento*> ev;
   bool domani = false;
@@ -702,7 +709,7 @@ static void aggiornaRiposo() {
   int righe = 0;
   if (domani) { etichetta(rEventi, "Domani", 18, C_TENUE); righe++; }
   for (auto e : ev) {
-    if (righe++ == 4) break;
+    if (righe++ == 3) break;
     lv_obj_t* r = contenitore(rEventi);
     lv_obj_remove_flag(r, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_size(r, lv_pct(100), LV_SIZE_CONTENT);
@@ -725,6 +732,7 @@ static void aggiornaRiposo() {
   }
 }
 
+#define RIP_ALTO 88   // fascia in fondo: 3 righe di agenda a sinistra, informazione a scelta e logo a destra
 static void creaRiposo() {
   scrRiposo = schermata();
   lv_obj_set_style_bg_color(scrRiposo, lv_color_hex(0), 0);
@@ -744,14 +752,14 @@ static void creaRiposo() {
   rMeteo = contenitore(scrRiposo);
   lv_obj_remove_flag(rMeteo, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_set_size(rMeteo, 420, LV_SIZE_CONTENT);
-  lv_obj_align(rMeteo, LV_ALIGN_TOP_MID, 0, 222);
+  lv_obj_align(rMeteo, LV_ALIGN_TOP_MID, 0, 228);
   lv_obj_set_flex_flow(rMeteo, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(rMeteo, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
   // agenda sotto il meteo, a sinistra del logo (chiesto dall'utente: più spazio per i dettagli)
   rEventi = contenitore(scrRiposo);
   lv_obj_remove_flag(rEventi, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_set_size(rEventi, 252, 116);
-  lv_obj_align(rEventi, LV_ALIGN_BOTTOM_LEFT, 16, -4);
+  lv_obj_set_size(rEventi, 240, RIP_ALTO);
+  lv_obj_align(rEventi, LV_ALIGN_BOTTOM_LEFT, 16, -12);
   lv_obj_set_flex_flow(rEventi, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(rEventi, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
   lv_obj_set_style_pad_row(rEventi, 2, 0);
@@ -761,6 +769,17 @@ static void creaRiposo() {
   lv_obj_set_style_image_opa(logo, LV_OPA_70, 0);
   lv_obj_remove_flag(logo, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_align(logo, LV_ALIGN_BOTTOM_RIGHT, -14, -12);
+  // informazione a scelta, centrata sul logo
+  auto riga = [](int px, uint32_t col, int y) {
+    lv_obj_t* l = etichetta(scrRiposo, "", px, col);
+    lv_obj_set_size(l, 200, lv_font_get_line_height(testo(px)));
+    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(l, LV_ALIGN_BOTTOM_RIGHT, -14, y);
+    return l;
+  };
+  rInfoSotto = riga(16, C_TENUE, -52);
+  rInfo = riga(24, 0xDEB887, -72);
 }
 
 // ============================================================
@@ -1138,8 +1157,9 @@ static void pollFoto() {
 // ============================================================
 // Impostazioni
 // ============================================================
-static lv_obj_t *iTastiera, *iHost, *iPin, *iWifi, *iInfo, *iLuce, *iLuceRip, *iRiposo, *iRot, *iInt, *iEst;
+static lv_obj_t *iTastiera, *iHost, *iPin, *iWifi, *iInfo, *iLuce, *iLuceRip, *iRiposo, *iRot, *iInt, *iEst, *iInfoR;
 static std::vector<uint16_t> idTemp;  // nodi con la temperatura, nell'ordine dei menu
+static std::vector<std::string> chiaviInfo;   // scelte di "Sopra il logo", nell'ordine del menu
 
 static void apriWifi(lv_event_t*);
 
@@ -1222,6 +1242,8 @@ static void salvaSchermo(lv_event_t*) {
   uint32_t a = lv_dropdown_get_selected(iInt), b = lv_dropdown_get_selected(iEst);
   imp.interno = a && a <= idTemp.size() ? idTemp[a - 1] : 0;
   imp.esterno = b && b <= idTemp.size() ? idTemp[b - 1] : 0;
+  uint32_t c = lv_dropdown_get_selected(iInfoR);
+  imp.info = c && c <= chiaviInfo.size() ? chiaviInfo[c - 1].c_str() : "";
   impSalva();
   schermoLuce(imp.luce);
 }
@@ -1256,6 +1278,21 @@ static void riempiImp() {
     if (idTemp[i] == imp.interno) lv_dropdown_set_selected(iInt, i + 1);
     if (idTemp[i] == imp.esterno) lv_dropdown_set_selected(iEst, i + 1);
   }
+  // informazione sopra il logo; quella scelta resta nel menu anche se adesso il suo dispositivo non c'è
+  chiaviInfo.clear();
+  opz = "Niente";
+  uint32_t sel = 0;
+  auto scelte = infoScelte();
+  bool trovata = !imp.info.length();
+  for (auto& s : scelte) if (imp.info == s.chiave.c_str()) trovata = true;
+  if (!trovata) scelte.push_back({imp.info.c_str(), "Scelta attuale (ora non disponibile)"});
+  for (auto& s : scelte) {
+    chiaviInfo.push_back(s.chiave);
+    opz += String("\n") + s.nome.c_str();
+    if (imp.info == s.chiave.c_str()) sel = chiaviInfo.size();
+  }
+  lv_dropdown_set_options(iInfoR, opz.c_str());
+  lv_dropdown_set_selected(iInfoR, sel);
 }
 
 static void aggiornaInfo() {
@@ -1445,6 +1482,7 @@ static void creaImp() {
   s = sezione(iGr[G_SCHERMO], "Schermata di riposo");
   iInt = menu(s, MDI_HOME_THERMOMETER " Dentro casa (temperatura e umidit\xC3\xA0)", "Nessuno");
   iEst = menu(s, MDI_SUN_THERMOMETER " Fuori (temperatura e umidit\xC3\xA0)", "Nessuno");
+  iInfoR = menu(s, MDI_INFORMATION_OUTLINE " Sopra il logo (la stampa 3D si vede solo mentre va)", "Niente");
   s = sezione(iGr[G_SCHERMO], "Ordine di stanze e dispositivi");
   lv_obj_t* no = etichetta(s, "Lo stesso ordine della pagina: vale per tutti.", 16, C_TENUE);
   lv_obj_set_width(no, lv_pct(100));
@@ -1720,9 +1758,12 @@ void uiPoll() {
   if (avviso && avvisoFino && (int32_t)(millis() - avvisoFino) > 0) { lv_obj_add_flag(avviso, LV_OBJ_FLAG_HIDDEN); avvisoFino = 0; }
   pollFoto();
   pollWifi();
-  // riposo dopo imp.riposoS secondi senza tocchi (non durante foto, impostazioni e WiFi)
+  // riposo dopo imp.riposoS secondi senza tocchi (mai durante foto, impostazioni e WiFi); dove c'è da leggere
+  // (dettaglio, stampa, grafici, eventi, calendario, meteo) almeno RIPOSO_LETTURA_S (chiesto dall'utente il 2026-12-19)
   lv_obj_t* a = lv_screen_active();
-  if (imp.riposoS && (a == scrHome || a == scrCal || a == scrMeteo || dettaglioAttivo() || storicoAttivo()) && schermoInattivo() > (uint32_t)imp.riposoS * 1000) {
+  bool lettura = a == scrCal || a == scrMeteo || dettaglioAttivo() || storicoAttivo();
+  uint32_t attesaS = lettura ? std::max(imp.riposoS, RIPOSO_LETTURA_S) : imp.riposoS;
+  if (imp.riposoS && (a == scrHome || lettura) && schermoInattivo() > attesaS * 1000) {
     storicoChiudi();
     dettaglioChiudi();
     aggiornaRiposo();

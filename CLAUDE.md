@@ -546,7 +546,11 @@ console stay in Italian.
   **Rest screen** (2026-12-08, the user's requests): touch always active, wakes at the first contact (PRESSED) anywhere
   (a weather day opens its detail, rebuilt only when the weather changes) and `lv_indev_wait_release()` so the same finger
   presses nothing on the home (it had switched a relay). Agenda bottom left beside the logo: today's events not yet
-  ended (or tomorrow's), calendar colour bar, max 4 rows.
+  ended (or tomorrow's), calendar colour bar, max 3 rows.
+  **Information of choice above the logo** (2026-12-19, requested by the user; `src/hmi/info.cpp`): NVS "hmi"/"info" =
+  "<id>/<what>" (temp, a measurement, stato, stato<channel>, stampa = only while printing, 0/ups), menu in Schermo →
+  Schermata di riposo. Weather made compact (pad_row 2): the agenda ended up over the rain line (the user's photo).
+  Rest from the screens meant for reading after at least 5 min (`RIPOSO_LETTURA_S`), home with the chosen time, settings never. Uploaded to both panels: tested by the user, OK.
   **Settings on the panel** (`sistema.cpp`, 2026-12-08, phase 3 of "the HMI replaces the page"): Casa read-only, Collegamenti
   (Alexa and MQTT on/off with the PIN, "Collega un Echo" with the countdown / "Basta così", authorised Echos with
   "Dimentica"; MQTT keeps host/port/user/prefix and never sends the password), Ventola (mode + thresholds), "Cambia il

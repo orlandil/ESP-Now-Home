@@ -930,11 +930,14 @@ automazioni e la configurazione delle integrazioni (broker MQTT, calendari, tele
 - **+** in alto (accanto all'ingranaggio) = **Aggiungi dispositivo**: col PIN l'ESP rete ascolta per 60 s, i dispositivi
   trovati compaiono con tipo e segnale; se ne tocca uno, si dà nome e stanza.
 - **Riposo**: dopo il tempo scelto senza tocchi: ora grande, temperatura di casa ed esterna, meteo e, in basso a
-  sinistra, gli eventi di oggi non ancora finiti (o di domani). Il tocco resta attivo: un tocco in qualsiasi punto lo
+  sinistra, gli eventi di oggi non ancora finiti (o di domani), al massimo tre righe. Sopra il logo si può mettere
+  un'**informazione a scelta**: un sensore, lo stato di un dispositivo, la batteria dell'UPS o la **stampa 3D**
+  (percentuale e tempo che manca; si vede solo durante una stampa). Dalle schermate da leggere (dettaglio, stampa, grafici,
+  eventi, calendario, meteo) il riposo arriva dopo almeno 5 minuti; dalle impostazioni mai. Il tocco resta attivo: un tocco in qualsiasi punto lo
   sveglia, e quel tocco non preme niente nella home; un tocco su uno dei giorni del meteo lo sveglia direttamente sul
   dettaglio di quel giorno.
 - **Impostazioni** (ingranaggio), a gruppi come la pagina, ognuno con un riassunto sotto il nome:
-  **Schermo** (luminosità, luminosità e tempo del riposo, orientamento 0°/90°/180°/270° di schermo e tocco insieme: il nuovo va confermato con il pulsante al centro entro 12 s, altrimenti torna com'era; temperature del riposo: "Dentro casa" con l'icona della casa con il termometro e "Fuori" con quella del sole con il termometro, ognuna con la sua umidità se il sensore ce l'ha; ordine di stanze e dispositivi) ·
+  **Schermo** (luminosità, luminosità e tempo del riposo, orientamento 0°/90°/180°/270° di schermo e tocco insieme: il nuovo va confermato con il pulsante al centro entro 12 s, altrimenti torna com'era; temperature del riposo: "Dentro casa" con l'icona della casa con il termometro e "Fuori" con quella del sole con il termometro, ognuna con la sua umidità se il sensore ce l'ha; "Sopra il logo" = l'informazione a scelta; ordine di stanze e dispositivi) ·
   **Generali** (posizione della casa in sola lettura; **cambio del PIN dell'ESP rete**: PIN attuale, nuovo due volte:
   cambia per la pagina e per tutti i pannelli) · **Rete** (WiFi del pannello; indirizzo dell'ESP rete e PIN con cui il
   pannello entra: qui il pannello *impara* il PIN, non lo cambia) · **Collegamenti** (Alexa e MQTT accesi/spenti col

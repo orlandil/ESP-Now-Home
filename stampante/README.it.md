@@ -118,8 +118,8 @@ di casa.
   resta lì: la striscia si stacca a fine stampa), si rialza, torna sopra il punto esatto (letto con
   `M114`), riscende e continua. Fino al 2026-12-15 l'ugello restava sopra il pezzo e il PETG colato
   durante la pausa ci veniva spalmato sopra;
-- **velocità sempre a portata di mano** (l'utente la cambia spesso durante la stampa): cursore e
-  pulsanti − / + sempre visibili nella pagina (`M220 S<percento>`), e lo stesso per il flusso
+- **velocità sempre a portata di mano** (l'utente la cambia spesso durante la stampa): pulsanti − / +
+  e 50/80/90/100 % sempre visibili nella pagina (`M220 S<percento>`), e lo stesso per il flusso
   (`M221`). Se la velocità viene cambiata dalla manopola della stampante, la pagina la legge
   (`M220` senza numero, ogni pochi secondi). Il tempo che manca tiene conto della velocità: quello
   scritto dallo slicer (`M73`, calcolato al 100 %) viene diviso per la velocità, senza `M73` segue il

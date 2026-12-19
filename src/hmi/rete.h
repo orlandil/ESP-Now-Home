@@ -92,6 +92,7 @@ struct Impostazioni {
   int rotazione = 180;               // orientamento di schermo e tocco: 0, 90, 180, 270 (orario)
   uint16_t esterno = 0;              // nodo con la temperatura esterna (0 = nessuno)
   uint16_t interno = 0xFFFF;         // nodo con la temperatura interna (0 = nessuno, 0xFFFF = sensore del pannello)
+  String info;                       // informazione sopra il logo a riposo, "<id>/<cosa>" (info.cpp), "" = niente
 };
 
 extern Impostazioni imp;

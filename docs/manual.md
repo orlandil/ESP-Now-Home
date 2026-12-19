@@ -938,10 +938,13 @@ integrations (MQTT broker, calendars, cameras of other systems) stay on the page
 - **+** at the top (next to the cog) = **Aggiungi dispositivo**: with the PIN the ESP rete listens for 60 s, the
   devices found appear with type and signal; tap one, give it a name and a room.
 - **Rest**: after the chosen time without touches: big clock, home and outdoor temperature, weather and, bottom left,
-  the events of today not yet ended (or of tomorrow). The touch stays active: one touch anywhere wakes it, and that
+  the events of today not yet ended (or of tomorrow), three rows at most. Above the logo you can put **a piece of
+  information of your choice**: a sensor, a device's state, the UPS battery or the **3D print** (percentage and time
+  left; shown only while printing). From the screens meant for reading (detail, print, charts, events, calendar,
+  weather) the rest screen comes after at least 5 minutes; from the settings never. The touch stays active: one touch anywhere wakes it, and that
   touch presses nothing on the home; a touch on one of the weather days wakes it straight onto that day's detail.
 - **Settings** (cog), in groups like the page, each with a summary under its name:
-  **Schermo** (brightness, rest brightness and delay, orientation 0°/90°/180°/270° of screen and touch together: the new one must be confirmed with the button in the middle within 12 s, otherwise it goes back; temperatures of the rest screen: "Dentro casa" with the house-and-thermometer icon and "Fuori" with the sun-and-thermometer icon, each with its humidity when the sensor has it; order of rooms and devices) ·
+  **Schermo** (brightness, rest brightness and delay, orientation 0°/90°/180°/270° of screen and touch together: the new one must be confirmed with the button in the middle within 12 s, otherwise it goes back; temperatures of the rest screen: "Dentro casa" with the house-and-thermometer icon and "Fuori" with the sun-and-thermometer icon, each with its humidity when the sensor has it; "Sopra il logo" = the information above the logo; order of rooms and devices) ·
   **Generali** (home position read-only; **change the ESP rete PIN**: current PIN, new PIN twice: it changes for the page
   and every panel) · **Rete** (the panel's WiFi; address of the ESP rete and the PIN the panel uses to enter: here the
   panel *learns* the PIN, it does not change it) · **Collegamenti** (Alexa and MQTT on/off with the PIN, "Collega un

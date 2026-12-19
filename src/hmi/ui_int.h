@@ -32,6 +32,9 @@ std::string testoStampa(const struct Nodo& n);             // stampante 3D: "Sta
 std::string durataTesto(int secondi);                      // "2 h 13 min", "45 min", "30 s"
 float tempDi(uint16_t id);                                // temperatura di un nodo (0xFFFF = sensore del pannello)
 float umidDi(uint16_t id);
+struct InfoMisura { const char* chiave; const char* ic; const char* nome; };   // "press", icona, "Pressione"
+const std::vector<InfoMisura>& misureNote();               // tutte le misure conosciute (dettaglio.cpp)
+String valoreMisura(const std::string& k, float v);       // "1013.2 hPa", "21.4°"
 void mostraAvviso(const char* t, bool errore);
 void apriFoto(const std::string& url, const std::string& titolo, uint32_t durataMs, uint16_t citofono = 0);
 void premuto(lv_obj_t* o);                                // si scurisce mentre lo si preme (senza cambiare colore)
@@ -68,6 +71,11 @@ void sistemaPoll(bool aperte);          // ogni giro di loop()
 void ordineApri();           // dalle impostazioni (gruppo Schermo)
 void ordinePoll();
 void impRiapri(int gruppo);  // torna alle impostazioni sul gruppo (ui.cpp)
+
+// ---- informazione a scelta della schermata di riposo (info.cpp) ----
+struct InfoScelta { std::string chiave, nome; };          // "12/press", "Soggiorno: Pressione"
+std::vector<InfoScelta> infoScelte();                     // voci del menu delle impostazioni
+bool infoTesto(const String& scelta, String& grande, String& piccola);   // false = niente da mostrare adesso
 
 // ---- scheda di dettaglio di un dispositivo (dettaglio.cpp) ----
 void dettaglioApri(uint16_t id);

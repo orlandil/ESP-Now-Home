@@ -200,6 +200,7 @@ girano in task e passano i risultati in buffer in PSRAM.
 | `sistema.cpp` | Impostazioni dell'ESP rete (collegamenti, ventola, alimentazione, PIN). |
 | `storico.cpp` | Grafici ed eventi dalla microSD dell'ESP rete. |
 | `ordine.cpp` | Ordine di stanze e dispositivi. |
+| `info.cpp` | Informazione a scelta della schermata di riposo (voci del menu e testo). |
 | `finestre.cpp` | Finestre della tastiera e del PIN. |
 | `foto.*` | Foto e diretta MJPEG delle telecamere (JPEG decodificato in un task). |
 | `audio.*` | Audio del citofono: altoparlante sull'NS4168, microfono facoltativo con cancellazione d'eco. |

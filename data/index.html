@@ -1060,7 +1060,7 @@ const EN = {
   "Relè {0} canali": "{0}-channel relay", "Relè": "Relay", "Temperatura e umidità": "Temperature and humidity", "Sensori": "Sensors",
   "Termostato": "Thermostat", "In attesa dello stato": "Waiting for the state",
   "Stampante 3D": "3D printer", "Stampa": "Print", "Riscalda l'ugello": "Heating the nozzle", "Riscalda il piatto": "Heating the bed",
-  "Va a casa": "Homing", "Livellamento": "Leveling", "Stampa in corso": "Printing", "Va in pausa...": "Pausing...", "In pausa": "Paused",
+  "Livellamento": "Leveling", "Stampa in corso": "Printing", "Va in pausa...": "Pausing...", "In pausa": "Paused",
   "Si ferma...": "Stopping...", "Finita in {0}": "Finished in {0}", "Fermata": "Stopped", "Errore: {0}": "Error: {0}", "Pronta": "Ready",
   "La stampante non risponde": "The printer does not answer", "Stampante spenta o USB staccata": "Printer off or USB unplugged",
   "{0} h {1} min": "{0} h {1} min", "Manca {0} · fine verso le {1}": "{0} left · done around {1}", "Trascorso {0}": "Elapsed {0}",
@@ -1975,7 +1975,7 @@ const IN_STAMPA = ["stampa", "vaInPausa", "pausa", "ferma"];
 function printerFase(p) {
   const f = p.fase;
   if (f === "stampa") return p.attesa === "M109" ? T("Riscalda l'ugello") : p.attesa === "M190" ? T("Riscalda il piatto")
-    : p.attesa === "G28" ? T("Va a casa") : p.attesa === "G29" ? T("Livellamento") : T("Stampa in corso");
+    : p.attesa === "G28" ? "Homing" : p.attesa === "G29" ? T("Livellamento") : T("Stampa in corso");
   return {vaInPausa: T("Va in pausa..."), pausa: T("In pausa"), ferma: T("Si ferma..."), finita: T("Finita in {0}", durataS(p.sec)),
           fermata: T("Fermata"), errore: T("Errore: {0}", tr(p.errore || ""))}[f] || (p.risponde ? T("Pronta") : p.usb ? T("La stampante non risponde") : T("Stampante spenta o USB staccata"));
 }

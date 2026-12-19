@@ -117,8 +117,8 @@ home WiFi password.
   30 mm strip and wipes the tip (the ooze stays there: remove the strip after the print), lifts,
   returns above the exact point (read with `M114`), goes down and continues. Until 2026-12-15 the
   nozzle stayed above the part and the PETG that oozed during the pause was smeared on it;
-- **speed always at hand** (the user changes it often while printing): slider and − / + buttons always
-  visible (`M220 S<percent>`), the same for the flow (`M221`). If the speed is changed from the
+- **speed always at hand** (the user changes it often while printing): − / + and 50/80/90/100 % buttons
+  always visible (`M220 S<percent>`), the same for the flow (`M221`). If the speed is changed from the
   printer's knob, the page reads it (`M220` without a value, every few seconds). The remaining time
   accounts for the speed: the slicer's time (`M73`, computed at 100 %) is divided by the speed;
   without `M73` it follows the real pace. Note: the printer applies the change after the

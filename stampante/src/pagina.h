@@ -35,7 +35,6 @@ button.pic{padding:4px 9px;font-size:13px}
 dialog{border:1px solid var(--bordo);border-radius:12px;background:var(--sf);color:var(--tx);padding:18px;max-width:420px}
 dialog::backdrop{background:#0008}
 dialog .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;justify-content:flex-end}
-input[type=range]{width:100%;margin:12px 0 4px;accent-color:var(--aranc)}
 input[type=text],input[type=password],input[type=number],select{font:inherit;width:100%;padding:8px;border:1px solid var(--bordo);border-radius:8px;background:var(--sf);color:var(--tx);min-width:0}
 .riga{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
 #log{height:260px;overflow:auto;background:var(--sf);border-radius:8px;padding:8px;font:12px/1.35 ui-monospace,monospace;white-space:pre-wrap;word-break:break-all}
@@ -82,8 +81,9 @@ table{border-collapse:collapse;width:100%}
 <section class="card"><h2 data-t>Velocità</h2>
  <div class="vel"><button onclick="vel(-10)">−10</button><button onclick="vel(-5)">−5</button>
  <span class="val" id="v">–</span><button onclick="vel(5)">+5</button><button onclick="vel(10)">+10</button>
- <button onclick="velA(100)">100 %</button></div>
- <input type="range" id="vr" min="50" max="200" step="5" value="100">
+ </div>
+ <div class="vel" style="margin-top:8px"><button onclick="velA(50)">50 %</button><button onclick="velA(80)">80 %</button>
+ <button onclick="velA(90)">90 %</button><button onclick="velA(100)">100 %</button></div>
  <h2 style="margin-top:14px" data-t>Flusso</h2>
  <div class="vel"><button onclick="flu(-1)">−1</button><span class="val" id="f" style="font-size:24px">–</span>
  <button onclick="flu(1)">+1</button><button onclick="fluA(100)">100 %</button></div>
@@ -160,7 +160,7 @@ const EN={"Stampante 3D":"3D printer","Non collegata":"Not connected","Collegata
 "Stampa":"Print","Fatto":"Done","Trascorso":"Elapsed","Manca":"Remaining","Fine verso le":"Ends around","Pausa":"Pause",
 "Riprendi":"Resume","Ferma":"Stop","Stop d'emergenza":"Emergency stop","Sicuro?":"Sure?","Nessuna stampa":"No print",
 "Stampa in corso":"Printing","Riscalda l'ugello":"Heating the nozzle","Riscalda il piatto":"Heating the bed",
-"Va a casa":"Homing","Livellamento automatico completo: scalda il piatto (e l'ugello a 150°, senza farlo colare), azzera gli assi, misura il piano in tutti i punti, salva la mesh nella stampante e spegne. Togli prima eventuali residui dal piatto e dall'ugello.":"Full automatic leveling: heats the bed (and the nozzle to 150°, without oozing), homes the axes, probes the whole bed, saves the mesh in the printer and turns everything off. Clean any residue off the bed and the nozzle first.",
+"Livellamento automatico completo: scalda il piatto (e l'ugello a 150°, senza farlo colare), azzera gli assi, misura il piano in tutti i punti, salva la mesh nella stampante e spegne. Togli prima eventuali residui dal piatto e dall'ugello.":"Full automatic leveling: heats the bed (and the nozzle to 150°, without oozing), homes the axes, probes the whole bed, saves the mesh in the printer and turns everything off. Clean any residue off the bed and the nozzle first.",
 "Piatto a":"Bed at","freddo":"cold","Calibra il piatto":"Calibrate the bed",
 "Scaldo piatto e ugello":"Heating bed and nozzle","Scaldo il piatto":"Heating the bed","Scaldo l'ugello":"Heating the nozzle",
 "Azzero gli assi":"Homing the axes","Misuro il piano":"Probing the bed","Salvo la mesh":"Saving the mesh","Spengo":"Turning off",
@@ -234,7 +234,7 @@ function $(i){return document.getElementById(i)}
 if(!it){document.documentElement.lang='en';document.querySelectorAll('[data-t]').forEach(e=>e.textContent=T(e.textContent.trim()));
  document.title=T('Stampante 3D');$('ssid').placeholder=T('Nome della rete')}
 function msg(s){const m=$('msg');m.textContent=s;m.style.display='block';clearTimeout(m.t);m.t=setTimeout(()=>m.style.display='none',4000)}
-let ws,S={stampa:{}},ultimaRiga=0,trascina=false;const storia=[];
+let ws,S={stampa:{}},ultimaRiga=0;const storia=[];
 function manda(o){if(ws&&ws.readyState==1)ws.send(JSON.stringify(o))}
 function apri(){ws=new WebSocket('ws://'+location.host+'/ws');
  ws.onmessage=e=>{const d=JSON.parse(e.data);
@@ -255,7 +255,7 @@ function durata(s){if(s==null||s<0)return'–';s=Math.round(s);const h=Math.floo
 function ora(t){return t.toLocaleTimeString(it?'it-IT':'en-GB',{hour:'2-digit',minute:'2-digit'})}
 const IN_CORSO=['stampa','vaInPausa','pausa','ferma','riprende'];
 function stampa(d){const p=d.stampa||{},f=p.fase||'niente',inCorso=IN_CORSO.includes(f);let t;
- if(f=='stampa')t=d.attesa=='M109'?T("Riscalda l'ugello"):d.attesa=='M190'?T('Riscalda il piatto'):d.attesa=='G28'?T('Va a casa'):
+ if(f=='stampa')t=d.attesa=='M109'?T("Riscalda l'ugello"):d.attesa=='M190'?T('Riscalda il piatto'):d.attesa=='G28'?"Homing":
   d.attesa=='G29'?T('Livellamento'):T('Stampa in corso');
  else if(f=='vaInPausa')t=T('Va in pausa...');else if(f=='riprende')t=T('La S2 si è riavviata durante la stampa: cerco il punto e riparto...');else if(f=='pausa')t=T('In pausa');else if(f=='ferma')t=d.attesa=='G29'||d.attesa=='G28'?T('Si ferma: finisce il {0} (non si interrompe), poi spegne tutto',d.attesa):T('Si ferma...');
  else if(f=='finita')t=T('Finita in {0}',durata(p.secondi));else if(f=='fermata')t=T('Fermata');
@@ -292,7 +292,6 @@ function stato(d){const prima=S.stampa&&S.stampa.file;S=d;const u=$('usb');
  $('tu').textContent=gradi(d.ugello);$('tuo').textContent=d.ugelloObj?'→ '+d.ugelloObj.toFixed(0)+'°':'';
  $('tp').textContent=gradi(d.piatto);$('tpo').textContent=d.piattoObj?'→ '+d.piattoObj.toFixed(0)+'°':'';
  $('v').textContent=d.velocita!=null?d.velocita+' %':'–';
- if(d.velocita!=null&&!trascina)$('vr').value=d.velocita;
  $('f').textContent=d.flusso!=null?d.flusso+' %':'–';
  if(d.limiti!=null)$('limiti').checked=d.limiti;
  stampa(d);if(prima!=(d.stampa&&d.stampa.file))evidenzia();
@@ -323,12 +322,10 @@ function righe(a){const l=$('log');let h='';a.forEach(r=>{if(r[0]<=ultimaRiga)re
  if($('auto').checked)l.scrollTop=l.scrollHeight}
 function invia(){const c=$('cmd'),g=c.value.trim();if(!g)return;manda({cmd:'gcode',g});c.value=''}
 $('cmd').addEventListener('keydown',e=>{if(e.key=='Enter')invia()});
-function velA(v){v=Math.max(10,Math.min(500,v));manda({cmd:'vel',v});$('v').textContent=v+' %';$('vr').value=v}
-function vel(d){velA((S.velocita!=null?S.velocita:100)+d);S.velocita=(S.velocita!=null?S.velocita:100)+d}
+function velA(v){v=Math.max(10,Math.min(500,v));manda({cmd:'vel',v});$('v').textContent=v+' %';S.velocita=v}
+function vel(d){velA((S.velocita!=null?S.velocita:100)+d)}
 function fluA(v){v=Math.max(10,Math.min(300,v));manda({cmd:'flusso',v});$('f').textContent=v+' %'}
 function flu(d){fluA((S.flusso!=null?S.flusso:100)+d);S.flusso=(S.flusso!=null?S.flusso:100)+d}
-const vr=$('vr');vr.addEventListener('input',()=>{trascina=true;$('v').textContent=vr.value+' %'});
-vr.addEventListener('change',()=>{trascina=false;velA(+vr.value)});
 // ---- file ----
 let FILE=[];
 function dim(b){return b>=1048576?(b/1048576).toFixed(1)+' MB':Math.ceil(b/1024)+' KB'}

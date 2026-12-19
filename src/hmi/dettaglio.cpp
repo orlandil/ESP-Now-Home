@@ -53,13 +53,13 @@ static const char* tipoNome(const Nodo& n) {
 }
 
 // ---- misure: icona, nome, testo del valore ----
-struct InfoMisura { const char* chiave; const char* ic; const char* nome; };
-static const InfoMisura MISURE[] = {
+static const std::vector<InfoMisura> MISURE = {
   {"temp", MDI_THERMOMETER, "Temperatura"}, {"hum", MDI_WATER_PERCENT, "Umidit\xC3\xA0"},
   {"temp2", MDI_THERMOMETER_PROBE, "Sonda"}, {"press", MDI_GAUGE, "Pressione"}, {"lux", MDI_BRIGHTNESS_6, "Luce"},
   {"co2", MDI_MOLECULE_CO2, "CO2"}, {"sound", MDI_VOLUME_HIGH, "Rumore"}, {"gas", MDI_AIR_FILTER, "Aria"},
 };
-static String valoreMisura(const std::string& k, float v) {
+const std::vector<InfoMisura>& misureNote() { return MISURE; }
+String valoreMisura(const std::string& k, float v) {
   char b[24];
   if (k == "temp" || k == "temp2") return gradi(v);
   if (k == "hum") snprintf(b, sizeof(b), "%d %%", (int)lroundf(v));

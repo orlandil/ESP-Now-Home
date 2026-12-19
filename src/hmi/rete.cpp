@@ -93,6 +93,7 @@ static void impCarica() {
   imp.rotazione = prefs.getInt("rotaz", SCHERMO_180 ? 180 : 0);
   imp.esterno = prefs.getUShort("esterno", 0);
   imp.interno = prefs.getUShort("interno", 0xFFFF);  // di serie il sensore del pannello (ID_PANNELLO)
+  imp.info = prefs.getString("info", "");
 }
 
 void impSalva() {
@@ -106,6 +107,7 @@ void impSalva() {
   if (prefs.getInt("rotaz", SCHERMO_180 ? 180 : 0) != imp.rotazione) prefs.putInt("rotaz", imp.rotazione);
   if (prefs.getUShort("esterno", 0) != imp.esterno) prefs.putUShort("esterno", imp.esterno);
   if (prefs.getUShort("interno", 0xFFFF) != imp.interno) prefs.putUShort("interno", imp.interno);
+  if (prefs.getString("info", "") != imp.info) prefs.putString("info", imp.info);
 }
 
 // ============================================================
