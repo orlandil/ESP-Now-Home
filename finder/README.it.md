@@ -22,7 +22,9 @@ la stampante**, senza il resto del sistema: niente indirizzi IP da cercare nel r
    | Linux (Raspberry Pi a 64 bit) | `esp-now-home-finder-linux-arm64` |
 
 2. Aprilo: nel browser compare una pagina con i dispositivi trovati (di solito in una decina di secondi).
-3. Premi **Apri** sul tuo dispositivo e salva la pagina nei preferiti.
+3. Premi **Apri** sul tuo dispositivo e salva la pagina nei preferiti. Telecamere, citofono e stampante mostrano anche il
+   nome fisso (`http://….local`, con le ultime 4 cifre del MAC). Le telecamere abbinate all'ESP rete si aprono nella sua
+   pagina, che ha la loro chiave (e chiede il PIN).
 
 Il programma non è firmato, quindi la prima volta il sistema chiede conferma:
 - **Windows**: *Ulteriori informazioni* → *Esegui comunque*.

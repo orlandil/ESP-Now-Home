@@ -1186,6 +1186,9 @@ every month of 2026-2027 of the 3 files.
 - Tried on 2026-12-19 from the user's PC (Linux) with the old firmware: 6 devices in 7 s. **Not tested on Windows and Mac** (neither the
   program nor the instructions to open it). New firmware uploaded the same day to the ESP rete, Telecamera Sala, Cam_Giardino, doorbell, C++
   panels and printer: all found with their names.
+- "Apri" on every camera and the `.local` name in the list (2026-12-19, requested by the user): a paired camera opens the ESP
+  rete page at `#cam=<MAC>` (`camDaIndirizzo()` in data/index.html: its window opens by itself), because only that page has the
+  key. With the previous page it opens the home. Tested with simulated pages; needs otafs.
 
 ### Fixed name and QR label (2026-12-19, the user's choice; camera, doorbell and 3D printer)
 - `annuncio.h`: `annuncioNomi()` / `annuncioPoll()` publish `<base>-<4 MAC digits>.local` and the name of choice (NVS

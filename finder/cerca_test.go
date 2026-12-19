@@ -41,9 +41,10 @@ func TestRiconosci(t *testing.T) {
 		ok       bool
 		vuole    Dispositivo
 	}{
-		{"nuovo", map[string]string{"/enh.json": `{"enh":1,"tipo":"camera","nome":"Giardino","mac":"AA","versione":"v","chiusa":true,"wifi":true,"ip":"6.6.6.6"}`}, nil, true,
-			Dispositivo{Tipo: "camera", Nome: "Giardino", Mac: "AA", Versione: "v", Chiusa: true, Wifi: true}},
+		{"nuovo", map[string]string{"/enh.json": `{"enh":1,"tipo":"camera","nome":"Giardino","mac":"AA","versione":"v","chiusa":true,"wifi":true,"ip":"6.6.6.6","indirizzo":"esp-now-home-cam-a1b2.local"}`}, nil, true,
+			Dispositivo{Tipo: "camera", Nome: "Giardino", Mac: "AA", Versione: "v", Chiusa: true, Wifi: true, Indirizzo: "esp-now-home-cam-a1b2.local"}},
 		{"nuovo da configurare", map[string]string{"/enh.json": `{"enh":1,"tipo":"citofono","wifi":false}`}, nil, true, Dispositivo{Tipo: "citofono"}},
+		{"indirizzo inventato", map[string]string{"/enh.json": `{"enh":1,"tipo":"camera","wifi":true,"indirizzo":"evil.com/x.local"}`}, nil, true, Dispositivo{Tipo: "camera", Wifi: true}},
 		{"tipo inventato", map[string]string{"/enh.json": `{"enh":1,"tipo":"<b>"}`}, nil, false, Dispositivo{}},
 		{"telecamera vecchia libera", map[string]string{"*": cam, "/api/stato": `{"wifi":true}`}, nil, true, Dispositivo{Tipo: "camera", Wifi: true}},
 		{"telecamera vecchia abbinata", map[string]string{"*": cam, "/api/stato": "chiave non valida"}, map[string]int{"/api/stato": 401}, true, Dispositivo{Tipo: "camera", Wifi: true, Chiusa: true}},

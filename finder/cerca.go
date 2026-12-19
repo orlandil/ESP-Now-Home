@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -29,18 +30,22 @@ const (
 	maxHost     = 1024                   // reti più grandi di una /22: solo la /24 di questo computer
 )
 
+var nomeLocale = regexp.MustCompile(`^[a-z0-9-]{1,63}\.local$`)
+
 // Servizio mDNS dei nostri dispositivi (variabile per le prove)
 var servizio = "_esp-now-home._tcp.local"
 
 // Dispositivo trovato, come va alla pagina.
 type Dispositivo struct {
-	IP       string `json:"ip"`
-	Tipo     string `json:"tipo"` // rete, camera, citofono, stampante, hmi
-	Nome     string `json:"nome"`
-	Mac      string `json:"mac"`
-	Versione string `json:"versione"`
-	Chiusa   bool   `json:"chiusa"` // abbinata all'ESP rete: la pagina vuole la chiave, si apre da lì
-	Wifi     bool   `json:"wifi"`   // false = raggiunto dalla sua rete di configurazione: manca la WiFi di casa
+	IP   string `json:"ip"`
+	Tipo string `json:"tipo"` // rete, camera, citofono, stampante, hmi
+	Nome string `json:"nome"`
+	// nome .local fisso, con le ultime 4 cifre del MAC (telecamere, citofono, stampante)
+	Indirizzo string `json:"indirizzo"`
+	Mac       string `json:"mac"`
+	Versione  string `json:"versione"`
+	Chiusa    bool   `json:"chiusa"` // abbinata all'ESP rete: la pagina vuole la chiave, si apre da lì
+	Wifi      bool   `json:"wifi"`   // false = raggiunto dalla sua rete di configurazione: manca la WiFi di casa
 }
 
 type StatoRicerca struct {
@@ -203,6 +208,9 @@ func riconosci(ip string) (Dispositivo, bool) {
 	}
 	if codice == 200 && json.Unmarshal(b, &a) == nil && a.Enh > 0 && tipoNoto(a.Tipo) {
 		a.Dispositivo.IP = ip
+		if !nomeLocale.MatchString(a.Indirizzo) { // finisce in un collegamento della pagina
+			a.Indirizzo = ""
+		}
 		return a.Dispositivo, true
 	}
 

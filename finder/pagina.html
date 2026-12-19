@@ -13,7 +13,7 @@ button:disabled{opacity:.5;cursor:default}:focus-visible{outline:3px solid var(-
 #stato{color:var(--tx2);margin:14px 0 6px}progress{width:100%;height:6px;accent-color:var(--blu)}progress.no{visibility:hidden}
 #lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin:14px 0 24px}
 .d{background:var(--card);border:1px solid var(--bordo);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}
-.d img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:#000}
+.d p a{color:inherit}.d img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:#000}
 .d h2{font-size:17px;margin:0}.d p{margin:0;color:var(--tx2);font-size:14px}.d .az{margin-top:auto;padding-top:8px;display:flex;gap:8px;flex-wrap:wrap}
 details{background:var(--card);border:1px solid var(--bordo);border-radius:14px;padding:12px 16px}summary{cursor:pointer;font-weight:600}li{margin:8px 0}
 </style></head><body><main>
@@ -28,7 +28,7 @@ const TT={it:{titolo:"Dispositivi in casa",cerca:"Cerca di nuovo",chiudi:"Chiudi
  chiuso:"Programma chiuso: puoi chiudere questa pagina.",perso:"Il programma si è chiuso. Riaprilo per cercare di nuovo.",
  apri:"Apri",wifi:"Scegli il WiFi di casa",copia:"Copia l'indirizzo",copiato:"Copiato",
  tipo:{rete:"ESP-NOW Home (centrale)",camera:"Telecamera",citofono:"Citofono",stampante:"Stampante 3D",hmi:"Pannello touch"},
- chiusa:"Fa parte di ESP-NOW Home: si apre dalla pagina della centrale.",daCollegare:"Da collegare al WiFi di casa.",hmiNota:"Si usa dal suo schermo.",
+ chiusa:"Fa parte di ESP-NOW Home: si apre nella pagina della centrale, che ha la sua chiave.",senzaCentrale:"Fa parte di ESP-NOW Home, ma non trovo la centrale: senza, la sua pagina chiede la chiave.",daCollegare:"Da collegare al WiFi di casa.",hmiNota:"Si usa dal suo schermo.",
  consigli:["Il dispositivo è acceso? Dopo averlo acceso aspetta un minuto, poi cerca di nuovo.",
  "Il computer deve stare nella stessa rete del dispositivo: non nella rete WiFi per gli ospiti, e con la VPN spenta.",
  "È la prima volta che lo usi, o hai cambiato router? Allora non conosce ancora il tuo WiFi e ne crea uno suo: si chiama «ESP-NOW-Home-Cam», «ESP-NOW-Home-Citofono» o «Stampante-3D-…». Collega il computer a quella rete (la password, se la chiede, è sull'etichetta o te la dice chi ti ha dato il dispositivo), poi cerca di nuovo e premi «Scegli il WiFi di casa».",
@@ -39,7 +39,7 @@ en:{titolo:"Devices at home",cerca:"Search again",chiudi:"Quit",aiuto:"Can't fin
  chiuso:"Program closed: you can close this page.",perso:"The program has closed. Open it again to search.",
  apri:"Open",wifi:"Choose your home WiFi",copia:"Copy address",copiato:"Copied",
  tipo:{rete:"ESP-NOW Home (hub)",camera:"Camera",citofono:"Doorbell",stampante:"3D printer",hmi:"Touch panel"},
- chiusa:"Part of ESP-NOW Home: open it from the hub's page.",daCollegare:"Not connected to your home WiFi yet.",hmiNota:"Use it from its own screen.",
+ chiusa:"Part of ESP-NOW Home: it opens in the hub's page, which has its key.",senzaCentrale:"Part of ESP-NOW Home, but the hub was not found: without it, its page asks for the key.",daCollegare:"Not connected to your home WiFi yet.",hmiNota:"Use it from its own screen.",
  consigli:["Is the device powered on? Wait a minute after switching it on, then search again.",
  "The computer must be on the same network as the device: not the guest WiFi, and with any VPN turned off.",
  "First time using it, or a new router? Then it does not know your WiFi yet and creates its own, called “ESP-NOW-Home-Cam”, “ESP-NOW-Home-Citofono” or “Stampante-3D-…”. Connect the computer to that network (the password, if asked, is on the label or comes from whoever gave you the device), then search again and press “Choose your home WiFi”.",
@@ -49,21 +49,24 @@ document.documentElement.lang=L;document.title="ESP-NOW Home · "+T.titolo;
 document.querySelectorAll("[data-t]").forEach(e=>e.textContent=T[e.dataset.t]);
 T.consigli.forEach(c=>{const l=document.createElement("li");l.textContent=c;$("#consigli").append(l)});
 const el=(t,x,c)=>{const e=document.createElement(t);if(x)e.textContent=x;if(c)e.className=c;return e};
+const apriDa=(d,centrale)=>"http://"+centrale.ip+"/#cam="+encodeURIComponent(d.mac);
 let firma="",errori=0,spento=false,timer;
-function card(d){
+// Una telecamera abbinata vuole la chiave, che ha solo la centrale: si apre lì, già sulla sua finestra (#cam=MAC)
+function card(d,centrale){
  const c=el("div","","d"),u="http://"+d.ip+"/",cam=d.tipo=="camera"||d.tipo=="citofono";
  if(cam&&d.wifi&&!d.chiusa){const i=el("img");i.alt="";i.src="foto/"+d.ip;i.onerror=()=>i.remove();c.append(i)}
  c.append(el("h2",d.nome||T.tipo[d.tipo]));if(d.nome)c.append(el("p",T.tipo[d.tipo]));
  c.append(el("p",d.ip+(d.mac?" · "+d.mac:"")));
- const nota=d.chiusa?T.chiusa:!d.wifi?T.daCollegare:d.tipo=="hmi"?T.hmiNota:"";if(nota)c.append(el("p",nota));
- if(!d.chiusa&&d.tipo!="hmi"){const z=el("div","","az"),a=el("a",d.wifi?T.apri:T.wifi,"apri"),b=el("button",T.copia);
-  a.href=u+(cam&&!d.wifi?"wifi":"");a.target="_blank";a.rel="noreferrer";
+ if(d.indirizzo&&d.wifi){const p=el("p"),a=el("a",d.indirizzo);a.href=d.chiusa&&centrale?apriDa(d,centrale):"http://"+d.indirizzo+"/";a.target="_blank";a.rel="noreferrer";p.append(a);c.append(p)}
+ const nota=d.chiusa?centrale?T.chiusa:T.senzaCentrale:!d.wifi?T.daCollegare:d.tipo=="hmi"?T.hmiNota:"";if(nota)c.append(el("p",nota));
+ if(d.tipo!="hmi"){const z=el("div","","az"),a=el("a",d.wifi?T.apri:T.wifi,"apri"),b=el("button",T.copia);
+  a.href=d.chiusa&&centrale?apriDa(d,centrale):u+(cam&&!d.wifi?"wifi":"");a.target="_blank";a.rel="noreferrer";
   b.onclick=()=>navigator.clipboard.writeText(u).then(()=>{b.textContent=T.copiato;setTimeout(()=>b.textContent=T.copia,1500)});z.append(a,b);c.append(z)}
  return c}
 async function giro(){clearTimeout(timer);if(spento)return;let s;
  try{s=await(await fetch("stato")).json();errori=0}catch(e){if(++errori>2){$("#stato").textContent=T.perso;$("#barra").className="no";$("#cerca").disabled=true;return}timer=setTimeout(giro,1000);return}
  const n=s.dispositivi.length,f=JSON.stringify(s.dispositivi);
- if(f!=firma){firma=f;$("#lista").replaceChildren(...s.dispositivi.map(card))}
+ if(f!=firma){firma=f;$("#lista").replaceChildren(...s.dispositivi.map(d=>card(d,s.dispositivi.find(x=>x.tipo=="rete"))))}
  $("#stato").textContent=s.inCorso?T.corso(n):!s.reti.length?T.noRete:n?T.fine(n):T.zero;
  $("#barra").max=s.totale||1;$("#barra").value=s.fatti;$("#barra").className=s.inCorso?"":"no";$("#cerca").disabled=s.inCorso;
  if(!s.inCorso&&!n)$("#aiuto").open=true;

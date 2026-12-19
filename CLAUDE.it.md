@@ -1220,6 +1220,9 @@ tutti i mesi 2026-2027 dei 3 file.
 - Provato il 2026-12-19 dal PC dell'utente (Linux) con i firmware vecchi: 6 dispositivi in 7 s. **Non provato su Windows e
   Mac** (né il programma né le istruzioni per aprirlo). Firmware nuovi caricati lo stesso giorno su ESP rete, Telecamera
   Sala, Cam_Giardino, citofono, pannelli C++ e stampante: tutti trovati con il loro nome.
+- "Apri" su ogni telecamera e nome `.local` nell'elenco (2026-12-19, chiesto dall'utente): una telecamera abbinata apre la
+  pagina dell'ESP rete con `#cam=<MAC>` (`camDaIndirizzo()` in data/index.html: la sua finestra si apre da sola), perché la
+  chiave ce l'ha solo quella pagina. Con la pagina precedente si apre la home. Provato con pagine simulate; serve otafs.
 
 ### Nome fisso ed etichetta con QR (2026-12-19, scelti dall'utente; telecamera, citofono e stampante 3D)
 - `annuncio.h`: `annuncioNomi()` / `annuncioPoll()` pubblicano come nomi mDNS delegati `<base>-<4 cifre MAC>.local` e il

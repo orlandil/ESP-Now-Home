@@ -22,7 +22,9 @@ printer**, without the rest of the system: no IP addresses to look up in the rou
    | Linux (64-bit Raspberry Pi) | `esp-now-home-finder-linux-arm64` |
 
 2. Open it: a page with the devices found appears in your browser (usually within about ten seconds).
-3. Press **Open** on your device and bookmark its page.
+3. Press **Open** on your device and bookmark its page. Cameras, doorbell and printer also show their fixed name
+   (`http://….local`, with the last 4 digits of the MAC). Cameras paired with the ESP rete open in its page, which has
+   their key (and asks for the PIN).
 
 The program is not signed, so the system asks for confirmation the first time:
 - **Windows**: *More info* → *Run anyway*.

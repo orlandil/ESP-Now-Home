@@ -972,6 +972,7 @@ const EN = {
   "Anteprima e diretta di telecamere già in rete (per esempio ESPHome con esp32_camera_web_server). Le legge il browser, solo con la pagina aperta.":
     "Preview and live view of cameras already on the network (for example ESPHome with esp32_camera_web_server). The browser reads them, only while the page is open.",
   "Non raggiungibile": "Not reachable", "Altro sistema": "Other system", "Collegamento alla diretta…": "Connecting to the live view…",
+  "Telecamera non collegata": "Camera not connected",
   "Telecamera": "Camera", "Diretta": "Live", "Ferma diretta": "Stop live", "Archivio e impostazioni ›": "Archive and settings ›",
   "Diretta non disponibile: forse la sta già guardando qualcun altro": "Live view not available: maybe someone else is already watching",
   "Suonano al citofono: {0}": "Someone is at the door: {0}", "Suonano": "Doorbell",
@@ -1490,6 +1491,7 @@ const handlers = {
     renderAll();
     // primo avvio senza WiFi: impostazioni subito aperte
     if (!S.wifi.configured && !$("#setDlg").open) openSettings("rete");
+    camDaIndirizzo();
   },
   node(m) {
     const n = m.node;
@@ -2733,6 +2735,15 @@ function camUrl(n, path, t) {
   }
   const port = path === "/stream" ? ":81" : "";
   return `http://${n.ip}${port}${path}?k=${encodeURIComponent(n.camKey)}${t ? "&t=" + t : ""}`;
+}
+// Indirizzo con #cam=<MAC> (programma "Trova dispositivi"): apre subito la finestra di quella telecamera, una volta sola
+function camDaIndirizzo() {
+  const m = /^#cam=([0-9A-F:%]+)$/i.exec(location.hash);
+  if (!m) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  const mac = decodeURIComponent(m[1]).toUpperCase(), n = [...S.nodes.values()].find(x => x.mac === mac && x.camKey);
+  if (n && n.ip) openCam(n.id);
+  else toast(T("Telecamera non collegata"), true);
 }
 function openCam(id) {
   const n = camNode(id);
