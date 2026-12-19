@@ -8,6 +8,9 @@ la stampante**, senza il resto del sistema: niente indirizzi IP da cercare nel r
 
 ## Come si usa
 
+> **Finora provato solo su Linux (Ubuntu).** Le versioni per Windows e Mac si compilano, ma non le ha ancora provate
+> nessuno: se lo fai, apri una segnalazione e racconta com'è andata.
+
 1. Scarica il file del tuo sistema. Non c'è niente da installare.
 
    | Sistema | File |

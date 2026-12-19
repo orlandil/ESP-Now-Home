@@ -108,6 +108,11 @@ Copia, altrimenti dice perché e non cambia niente. In Impostazioni → *Indiriz
 (`http://stampante-3d-xxxx.local`), un nome a scelta e l'**etichetta da stampare** con due QR (collega alla rete di
 configurazione, apre la stampante). Non tutti i browser aprono i nomi `.local`: l'IP funziona sempre.
 
+**Impostazioni di fabbrica** (0.15): RST 5 volte di fila, una ogni 2 secondi circa (il LED lampeggia a ogni pressione, 6
+volte alla quinta), oppure Impostazioni → *Impostazioni di fabbrica* → Ripristina. Cancella WiFi, nome, abbinamento,
+flusso e scelta dei limiti; restano firmware, file sulla microSD e parametri salvati nella stampante. Non durante una
+stampa: con una stampa da riprendere le pressioni di RST non contano.
+
 **Invio dei file** (la parte delicata):
 - ogni riga con numero e checksum (`N123 G1 X10*45`), una alla volta, la successiva solo dopo `ok`;
 - `Resend: N` → si rimanda dalla riga N (le ultime righe restano in memoria);

@@ -43,7 +43,7 @@ diversa: un sistema piccolo e autonomo in cui **la centrale è anch'essa un ESP3
   al volo, si preriscalda, si calibra il piatto, si modificano i parametri della stampante; se l'ESP32 si spegne a metà
   stampa riprende da sola. Compare anche in ESP-NOW Home (card, pannello, storico, Telegram "stampa finita",
   automazioni). Alcune funzioni sono ancora in prova. [Dettagli](stampante/README.it.md).
-- **Trova dispositivi**: un piccolo programma per Windows, Mac e Linux che trova in rete telecamere, stampante e
+- **Trova dispositivi**: un piccolo programma per Windows, Mac e Linux (finora provato solo su Linux) che trova in rete telecamere, stampante e
   pannelli e ne apre la pagina, utile anche a chi ha solo una telecamera. [Dettagli](finder/README.it.md).
 
 Se usi già Home Assistant puoi tenerlo: il sistema non ne ha bisogno, ma con MQTT i dispositivi ci compaiono da soli

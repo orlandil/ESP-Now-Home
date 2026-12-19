@@ -532,6 +532,14 @@ static esp_err_t hNome(httpd_req_t* r) {
   return sendJson(r, statoJson());
 }
 
+// Impostazioni di fabbrica: POST, così un indirizzo aperto per sbaglio non cancella niente
+static esp_err_t hFabbrica(httpd_req_t* r) {
+  if (!auth(r)) return ESP_OK;
+  sendJson(r, "{\"ok\":true}");
+  fabbricaChiedi();
+  return ESP_OK;
+}
+
 // Etichetta da stampare: i dati (anche la password della rete di configurazione) li chiede a /api/stato, con la chiave
 static esp_err_t hEtichetta(httpd_req_t* r) {
   httpd_resp_set_type(r, "text/html; charset=utf-8");
@@ -627,6 +635,7 @@ void httpBegin() {
     reg(web, "/api/wifi", HTTP_POST, hWifiSave);
     reg(web, "/api/wifi/esito", HTTP_GET, hWifiEsito);
     reg(web, "/api/ota", HTTP_POST, hOta);
+    reg(web, "/api/fabbrica", HTTP_POST, hFabbrica);
     reg(web, "/sd/*", HTTP_GET, hSd);
     reg(web, "/*", HTTP_GET, hRoot);  // portale: qualsiasi indirizzo porta alla pagina
   }

@@ -44,6 +44,7 @@
 #endif
 #define FLASH_LED CAM_FLASH_PIN
 void flashSet(bool on);            // niente se la scheda non ha il flash
+void flashLampo(uint32_t ms);      // lampo debole (segnali all'avvio)
 
 struct CamConfig {
   uint16_t intervallo;   // secondi tra due foto salvate (0 = nessun salvataggio continuo)
@@ -89,6 +90,7 @@ struct MovConfig {
 extern MovConfig mcfg;
 extern char camKey[33];  // chiave d'accesso ("" = nessuna)
 void configSave();
+void fabbricaChiedi();    // impostazioni di fabbrica e riavvio, tra un attimo (main.cpp; anche con RST 5 volte: fabbrica.h)
 
 // ---- main.cpp ----
 bool oraValida();

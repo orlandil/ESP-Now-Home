@@ -116,6 +116,14 @@ static void chiudiFile() {
   bufLung = bufPos = 0;
 }
 
+bool stampaDaRiprendere() {
+  Preferences n;
+  if (!n.begin("stampa", true)) return false;
+  bool c = n.isKey("ripresa");
+  n.end();
+  return c;
+}
+
 static void dimenticaRipresa() {
   if (!ripresaSalvata) return;
   Preferences n;

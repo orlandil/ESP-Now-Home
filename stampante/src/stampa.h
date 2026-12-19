@@ -51,6 +51,7 @@ const StatoStampa &stampaStato();
 const char *stampaFaseNome(FaseStampa f);   // nome per la pagina: "stampa", "pausa"...
 // Sta stampando (anche in pausa o mentre si ferma): niente parametri, niente cancellare quel file
 bool stampaInCorso();
+bool stampaDaRiprendere();   // nella NVS c'è una stampa lasciata a metà (anche prima di stampaAvvia())
 
 // Ogni funzione restituisce "" se va bene, altrimenti il motivo (in italiano, per la pagina)
 // livella = true: G29 subito dopo il primo G28 del file (se il file non ha già un G29);

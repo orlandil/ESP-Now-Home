@@ -6,6 +6,7 @@
 // stampante muta; lampeggio veloce = WiFi non collegata.
 #include <Arduino.h>
 #include <esp_task_wdt.h>
+#include "fabbrica.h"
 #include "rete.h"
 #include "web.h"
 #include "stampante.h"
@@ -25,10 +26,24 @@ static void watchdog() {
   enableLoopWDT();
 }
 
+static void lampo(int ms) {
+  digitalWrite(LED_PIN, HIGH);
+  delay(ms);
+  digitalWrite(LED_PIN, LOW);
+  delay(130);
+}
+
 void setup() {
   watchdog();
   pinMode(LED_PIN, OUTPUT);
   digitalWrite(LED_PIN, LOW);
+  // RST 5 volte di fila: impostazioni di fabbrica. Non con una stampa da riprendere: lì RST serve a ripartire
+  if (fabbricaPressioni(!stampaDaRiprendere())) {
+    for (int k = 0; k < 6; k++) lampo(120);
+    webFabbrica();
+  } else if (fabbricaAperta) {
+    lampo(60);   // pressione contata
+  }
   reteAvvia();
   schedaAvvia();
   webAvvia();
@@ -47,6 +62,7 @@ static void led() {
 }
 
 void loop() {
+  fabbricaPoll();
   retePoll();
   if (!webOtaInCorso()) {   // durante un aggiornamento la USB resta zitta
     schedaPoll();

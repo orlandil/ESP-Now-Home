@@ -108,6 +108,11 @@ button, if not it says why and nothing changes. In Settings → *Address* you fi
 (`http://stampante-3d-xxxx.local`), a name of your choice and the **label to print** with two QR codes (joins the
 configuration network, opens the printer). Not every browser opens `.local` names: the IP always works.
 
+**Factory settings** (0.15): RST 5 times in a row, about every 2 seconds (the LED blinks at every press, 6 times at the
+fifth), or Settings → *Factory settings* → Restore. It deletes WiFi, name, pairing, flow and the choice of limits; the
+firmware, the files on the microSD and the parameters saved in the printer stay. Not while printing: with a print to
+resume the RST presses do not count.
+
 **Sending the files** (the delicate part):
 - every line with a number and checksum (`N123 G1 X10*45`), one at a time, the next only after `ok`;
 - `Resend: N` → sending restarts from line N (the last lines stay in memory);

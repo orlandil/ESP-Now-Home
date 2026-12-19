@@ -10,6 +10,7 @@
 #include <esp_rom_crc.h>
 #include "protocol.h"
 #include "riavvio.h"
+#include "fabbrica.h"
 #include "annuncio.h"
 #include "wifi_prova.h"
 
@@ -238,7 +239,46 @@ void cfgCarica(const uint8_t* p, size_t len) {
   cfg.regMask &= (1UL << R_NUM) - 1;
 }
 
+// ---- impostazioni di fabbrica ----
+// Cancella WiFi, chiave, nome scelto, impostazioni e movimento, e la copia di riserva (altrimenti all'avvio tornerebbe
+// tutto). Resta "appass": la password della rete di configurazione è sull'etichetta. La copia va per prima: se la
+// corrente manca a metà, la NVS è ancora intera.
+static volatile bool azzeramento = false;   // da qui al riavvio nessuno deve riscrivere le impostazioni
+static volatile bool fabbricaChiesta = false;
+static uint32_t fabbricaAlle = 0;
+
+static bool impostazioniAzzera() {
+  azzeramento = true;
+  if (riservaMutex) xSemaphoreTake(riservaMutex, portMAX_DELAY);
+  const esp_partition_t* p = riservaPart();
+  bool ok = !p || p->size < 2 * RISERVA_SETT || esp_partition_erase_range(p, 0, 2 * RISERVA_SETT) == ESP_OK;
+  if (ok) {
+    for (const char* k : {"ssid", "pass", "key", "nome", "cfg", "mov"})
+      if (prefs.isKey(k) && !prefs.remove(k)) ok = false;
+  }
+  if (riservaMutex) xSemaphoreGive(riservaMutex);
+  azzeramento = false;
+  Log.println(ok ? "Impostazioni di fabbrica ripristinate" : "Impostazioni di fabbrica: cancellazione non riuscita");
+  return ok;
+}
+
+// Dalla pagina (task del server HTTP): lo fa loop() dopo aver dato il tempo alla risposta di partire
+void fabbricaChiedi() {
+  fabbricaAlle = millis() + 700;
+  fabbricaChiesta = true;
+}
+
+static void serviceFabbrica() {
+  fabbricaPoll();
+  if (!fabbricaChiesta || (int32_t)(millis() - fabbricaAlle) < 0) return;
+  fabbricaChiesta = false;
+  if (!impostazioniAzzera()) return;
+  azzeramento = true;
+  riavvia();
+}
+
 void configSave() {
+  if (azzeramento) return;
   prefs.putBytes("cfg", &cfg, sizeof(cfg));
   prefs.putString("key", camKey);
   prefs.putBytes("mov", &mcfg, sizeof(mcfg));
@@ -386,6 +426,18 @@ void setup() {
   tzset();
 
   prefs.begin("cam", false);
+  // RST: un colpetto di flash a ogni pressione contata (quindi anche a ogni accensione); alla quinta di fila una
+  // serie di lampi e si riparte come nuova
+  if (fabbricaPressioni()) {
+    Log.println("RST premuto 5 volte: impostazioni di fabbrica");
+    for (int k = 0; k < 6; k++) {
+      flashLampo(120);
+      delay(130);
+    }
+    impostazioniAzzera();
+  } else if (fabbricaAperta) {
+    flashLampo(60);
+  }
   {
     uint8_t b[sizeof(cfg)];
     size_t n = prefs.getBytesLength("cfg");
@@ -431,6 +483,7 @@ void setup() {
 
 void loop() {
   serviceWifi();
+  serviceFabbrica();
   annuncioPoll();
   delay(5);
 }

@@ -143,10 +143,16 @@ table{border-collapse:collapse;width:100%}
  <h2 style="margin-top:16px" data-t>Firmware</h2><div id="ver" class="nota"></div>
  <div class="riga"><input type="file" id="bin" accept=".bin"><button onclick="ota()" data-t>Aggiorna</button></div>
  <progress id="pr" value="0" max="100" hidden></progress><div id="om" class="nota"></div>
+ <h2 style="margin-top:16px" data-t>Impostazioni di fabbrica</h2><p class="nota" data-t>Cancella WiFi, nome a scelta, abbinamento a ESP-NOW Home, flusso e scelta dei limiti. Restano il firmware, i file sulla microSD e i parametri salvati nella stampante. Si può fare anche premendo RST 5 volte di fila, una ogni 2 secondi circa.</p>
+ <div class="riga"><button onclick="sicuro(this,fabbrica)" data-t>Ripristina</button></div><div id="fab" class="nota"></div>
 </details></section>
 </main><div id="msg"></div>
 <script>
-const EN={"Indirizzo":"Address","Nome a scelta (stampante)":"Name of your choice (printer)","Etichetta da stampare":"Label to print","Salva":"Save","Copia":"Copy","Copiato":"Copied",
+const EN={"Impostazioni di fabbrica":"Factory settings","Ripristina":"Restore","Impostazioni di fabbrica: riavvio":"Factory settings: restarting",
+"Aggiornamento in corso":"Update in progress","Cancellazione non riuscita":"Could not delete the settings",
+"Cancella WiFi, nome a scelta, abbinamento a ESP-NOW Home, flusso e scelta dei limiti. Restano il firmware, i file sulla microSD e i parametri salvati nella stampante. Si può fare anche premendo RST 5 volte di fila, una ogni 2 secondi circa.":"Deletes WiFi, name of your choice, pairing with ESP-NOW Home, flow and the choice of limits. The firmware, the files on the microSD and the parameters saved in the printer stay. It can also be done by pressing RST 5 times in a row, about every 2 seconds.",
+"Per configurarla di nuovo collegati alla rete «{0}» e apri http://192.168.4.1":"To set it up again join the network “{0}” and open http://192.168.4.1",
+"Indirizzo":"Address","Nome a scelta (stampante)":"Name of your choice (printer)","Etichetta da stampare":"Label to print","Salva":"Save","Copia":"Copy","Copiato":"Copied",
 "Tieni premuto sull'indirizzo":"Press and hold the address","Mi collego, può volerci mezzo minuto...":"Connecting, it can take half a minute...","Password sbagliata":"Wrong password",
 "Rete non trovata (o solo a 5 GHz)":"Network not found (or 5 GHz only)","Collegamento non riuscito":"Could not connect","Non è cambiato niente: riprova.":"Nothing has changed: try again.",
 "Salva lo stesso (per un'altra casa)":"Save anyway (for another home)","Collegata a {0}":"Connected to {0}","Segnati l'indirizzo della stampante, poi torna sul WiFi di casa e aprilo nel browser:":"Write down the printer's address, then go back to your home WiFi and open it in the browser:",
@@ -247,7 +253,7 @@ function manda(o){if(ws&&ws.readyState==1)ws.send(JSON.stringify(o))}
 function apri(){ws=new WebSocket('ws://'+location.host+'/ws');
  ws.onmessage=e=>{const d=JSON.parse(e.data);
   if(d.evt=='stato')stato(d);else if(d.evt=='console')righe(d.righe);else if(d.evt=='file')elenco(d.file);
-  else if(d.evt=='parametri')parametri(d);else if(d.evt=='reti')reti(d.reti);else if(d.evt=='msg')msg(tr(d.testo));else if(d.evt=='controllo')controllo(d)};
+  else if(d.evt=='parametri')parametri(d);else if(d.evt=='reti')reti(d.reti);else if(d.evt=='msg'){msg(tr(d.testo));if(d.testo=='Impostazioni di fabbrica: riavvio')$('fab').textContent=T('Per configurarla di nuovo collegati alla rete «{0}» e apri http://192.168.4.1',S.apSsid||'Stampante-3D-xxxx')}else if(d.evt=='controllo')controllo(d)};
 function controllo(d){const t=d.ok?T('{0} caricato e controllato',d.n):T('{0} non è integro ({1}): l\'ho cancellato, caricalo di nuovo',d.n,T(d.errore));$('mc').textContent=t;msg(t)}
  ws.onclose=()=>{$('usb').textContent=T('Connessione persa');$('usb').className='chip no';setTimeout(apri,2000)}}
 // un'azione pericolosa: il primo tocco chiede "Sicuro?", il secondo (entro 4 s) la fa
@@ -257,6 +263,7 @@ function partiStampa(liv){$('dLiv').close();manda({cmd:'stampa',n:daStampare,liv
 function sicuro(b,f){if(b.dataset.s){delete b.dataset.s;b.textContent=b.dataset.t0;b.classList.remove('sicuro');f();return}
  b.dataset.t0=b.textContent;b.dataset.s=1;b.textContent=T('Sicuro?');b.classList.add('sicuro');
  clearTimeout(b.tm);b.tm=setTimeout(()=>{if(b.dataset.s){delete b.dataset.s;b.textContent=b.dataset.t0;b.classList.remove('sicuro')}},4000)}
+function fabbrica(){manda({cmd:'fabbrica'})}
 function gradi(v){return v==null?'–':v.toFixed(1)+'°'}
 function durata(s){if(s==null||s<0)return'–';s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);
  return h?h+' h '+String(m).padStart(2,'0')+' min':m?m+' min':s+' s'}

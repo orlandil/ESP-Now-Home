@@ -709,6 +709,13 @@ Non tutti i browser li aprono: l'indirizzo IP funziona sempre. La pagina in cui 
 un tasto per copiarlo; se la password è sbagliata o la rete non si trova lo dice, e non cambia niente. Per preparare una
 telecamera per un'altra casa usa **Salva lo stesso**.
 
+**Impostazioni di fabbrica** (telecamere e citofono): premi **RST 5 volte di fila**, una ogni 2 secondi circa (va bene
+anche togliere e ridare corrente). A ogni pressione la telecamera fa un debole colpetto di luce, lo stesso di ogni
+accensione; alla quinta fa 6 lampi, cancella le impostazioni e riaccende la sua rete di configurazione. Oppure dalla sua
+pagina: ⚙ → **Generali** → *Impostazioni di fabbrica* → **Ripristina**. Si cancellano WiFi, nome a scelta, abbinamento,
+immagine, foto periodiche e movimento; restano il firmware, le foto sulla microSD e la password della rete di
+configurazione, quindi l'etichetta vale ancora. Se era abbinata all'ESP rete, toglila dalla pagina e aggiungila di nuovo.
+
 **Telecamera usata da sola** (senza ESP rete, per esempio regalata): il programma [Trova dispositivi](../finder/README.it.md)
 per Windows, Mac e Linux la trova nella rete di casa e apre la sua pagina, senza cercare l'indirizzo IP. Trova anche
 citofono, stampante 3D, pannelli ed ESP rete. Finché non è abbinata la telecamera non ha una chiave: la vede chiunque sia

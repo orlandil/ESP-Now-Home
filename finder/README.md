@@ -8,6 +8,9 @@ printer**, without the rest of the system: no IP addresses to look up in the rou
 
 ## How to use it
 
+> **Tested only on Linux (Ubuntu) so far.** The Windows and Mac versions build, but nobody has tried them yet: if you do,
+> please open an issue and tell how it went.
+
 1. Download the file for your system. There is nothing to install.
 
    | System | File |

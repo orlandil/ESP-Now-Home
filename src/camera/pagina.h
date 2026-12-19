@@ -115,6 +115,12 @@ label.chk input{width:20px;height:20px;padding:0;accent-color:var(--accent)}butt
   <div class="row"><button id="dBtn">Cancella</button></div>
   <p class="muted">Si cancellano dalla microSD della telecamera e non si possono recuperare.</p>
   <p class="muted" id="dInfo"></p>
+</section>
+<section class="sect">
+  <h4>Impostazioni di fabbrica</h4>
+  <p class="muted">Cancella WiFi, nome a scelta, abbinamento a ESP-NOW Home, immagine, foto periodiche e movimento. Restano il firmware, le foto sulla microSD e la password della rete di configurazione (l'etichetta vale ancora). Si può fare anche premendo RST 5 volte di fila, una ogni 2 secondi circa.</p>
+  <div class="row"><button id="fBtn">Ripristina</button></div>
+  <p class="muted" id="fInfo"></p>
 </section></div>
 
 <div class="setgroup hidden" data-group="reg"><section class="sect">
@@ -205,7 +211,12 @@ const EN={"Telecamera":"Camera","Foto":"Photo","● Movimento":"● Motion","Dir
 "Indirizzo":"Address","Si apre sempre con":"It always opens at",", anche se cambi router.":", even if you change router.",
 "Nome a scelta (facoltativo)":"Name of your choice (optional)","Salva il nome":"Save the name","Etichetta con QR":"Label with QR",
 "Si apre anche con http://{0}.local":"It also opens at http://{0}.local","nome non utilizzabile":"name not usable",
-"nome già usato da un altro dispositivo":"name already used by another device","Nessun nome a scelta":"No name of your choice"};
+"nome già usato da un altro dispositivo":"name already used by another device","Nessun nome a scelta":"No name of your choice",
+"Impostazioni di fabbrica":"Factory settings","Ripristina":"Restore","Tocca di nuovo per ripristinare":"Tap again to restore",
+"Cancella WiFi, nome a scelta, abbinamento a ESP-NOW Home, immagine, foto periodiche e movimento. Restano il firmware, le foto sulla microSD e la password della rete di configurazione (l'etichetta vale ancora). Si può fare anche premendo RST 5 volte di fila, una ogni 2 secondi circa.":
+"Deletes WiFi, name of your choice, pairing with ESP-NOW Home, image, periodic photos and motion settings. The firmware, the photos on the microSD and the configuration network password stay (the label is still valid). It can also be done by pressing RST 5 times in a row, about every 2 seconds.",
+"Fatto: la telecamera si riavvia. Per configurarla di nuovo collegati alla rete «{0}» e apri http://192.168.4.1":
+"Done: the camera is restarting. To set it up again join the network “{0}” and open http://192.168.4.1"};
 function T(s,...a){const r=LANG==="en"&&EN[s]||s;return a.length?r.replace(/\{(\d)\}/g,(_,k)=>a[k]):r;}
 let nMod=false,nMsg=false;   // nome a scelta: campo modificato, errore mostrato
 const ORIG=new WeakMap();
@@ -213,7 +224,7 @@ function traduci(){
   document.documentElement.lang=LANG; document.title=T("Telecamera"); $("#cLang").value=LANG;
   const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
   for(let n;(n=w.nextNode());){
-    if(n.parentElement.closest("script,style,#stato,#mInfo,#archInfo,#ore,#eventi,#giorno,#archT,#rg,#rSens,#setTitle,#dInfo,#nInd,#nInfo,[data-sum]"))continue;
+    if(n.parentElement.closest("script,style,#stato,#mInfo,#archInfo,#ore,#eventi,#giorno,#archT,#rg,#rSens,#setTitle,#dInfo,#fInfo,#nInd,#nInfo,[data-sum]"))continue;
     const o=ORIG.get(n)??n.nodeValue,k=o.trim(); if(!k||!EN[k])continue;
     ORIG.set(n,o); n.nodeValue=LANG==="en"?o.replace(k,()=>EN[k]):o;
   }
@@ -249,6 +260,7 @@ function stato(){
     $("#stato").textContent=`${cam}${ora} · ${sd} · ${T("{0} foto salvate dall'avvio",s.salvate)}${s.rssi!=null?` · WiFi ${s.rssi} dBm`:""}`;
     $("#nInd").textContent="http://"+s.indirizzo; if(document.activeElement!==$("#nNome")&&!nMod)$("#nNome").value=s.nome||"";
     if(!nMsg)$("#nInfo").textContent=s.nome?T("Si apre anche con http://{0}.local",s.nome):"";
+    if(s.apSsid)apNome=s.apSsid;
     if(s.apPass)$("#apInfo").textContent=T("Rete di configurazione (se manca il WiFi): «{0}», password {1}",s.apSsid,s.apPass);
     movStato(s.movimento); regStato(s.reg,s.camera);
     for(const [id,k] of [["#mAtt","attivo"],["#mSens","sens"],["#mDur","durata"],["#mFps","fps"]]){
@@ -304,6 +316,18 @@ $("#dBtn").onclick=()=>{
     .then(async r=>{ if(!r.ok)throw new Error(await r.text()); return r.json(); })
     .then(s=>{ dSegui=true; dMostra(s.cancella); if(s.cancella.attiva)setTimeout(dPoll,1000); })
     .catch(e=>{ $("#dInfo").textContent=T("Errore: {0}",T(e.message)); });
+};
+
+// ---- impostazioni di fabbrica ----
+let fConf=0,apNome="ESP-NOW-Home-Cam";
+function fReset(){ clearTimeout(fConf); fConf=0; $("#fBtn").textContent=T("Ripristina"); $("#fBtn").classList.remove("rosso"); }
+$("#fBtn").onclick=()=>{
+  if(!fConf){ fConf=setTimeout(fReset,5000); $("#fBtn").textContent=T("Tocca di nuovo per ripristinare"); $("#fBtn").classList.add("rosso"); return; }
+  fReset(); $("#fInfo").textContent="";
+  fetch(q("/api/fabbrica"),{method:"POST"}).then(async r=>{ if(!r.ok)throw new Error(await r.text());
+    localStorage.removeItem("camk"); $("#fBtn").disabled=true;
+    $("#fInfo").textContent=T("Fatto: la telecamera si riavvia. Per configurarla di nuovo collegati alla rete «{0}» e apri http://192.168.4.1",apNome); })
+    .catch(e=>{ $("#fInfo").textContent=T("Errore: {0}",T(e.message)); });
 };
 
 // ---- regolazioni ----

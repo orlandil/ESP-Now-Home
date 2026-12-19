@@ -12,6 +12,7 @@
 //                  {"cmd":"parametri"} (legge M503)  {"cmd":"parametri_salva","g":["M92 X80 ...",...]} (poi M500)
 //                  {"cmd":"prova_checksum"} (la prossima riga del file con il checksum sbagliato: prova del Resend)
 //                  {"cmd":"parametri_annulla"} (M501)  {"cmd":"wifi","ssid":"...","pass":"..."}  {"cmd":"scan"}
+//                  {"cmd":"fabbrica"} (impostazioni di fabbrica e riavvio)
 //   alla pagina:   {"evt":"stato",...,"stampa":{fase,file,letti,tot,secondi,manca,...},"sd":{...}} ogni secondo
 //                  {"evt":"console","righe":[[n,">","M105"],...]}  {"evt":"file","file":[[nome,byte,data],...]}
 //                  {"evt":"parametri","testo":"<risposta di M503>","copia":"/parametri/..."}
@@ -21,8 +22,9 @@
 
 // Marca che il firmware cerca in un .bin prima di installarlo: resta nel file perché è usata.
 #define FW_MARCA "STAMPANTE-USB-FW1"
-#define FW_VERSIONE "0.14"
+#define FW_VERSIONE "0.15"
 
 void webAvvia();
 void webPoll();
+bool webFabbrica();     // cancella le impostazioni della S2 (non la microSD né i parametri della stampante); poi serve un riavvio
 bool webOtaInCorso();   // sta arrivando un aggiornamento: non parlare con la stampante

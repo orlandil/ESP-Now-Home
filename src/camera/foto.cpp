@@ -114,6 +114,25 @@ void flashSet(bool on) {
 #endif
 }
 
+// Lampo debole, per i segnali all'avvio (il flash al massimo acceca). PWM fatto a mano: i canali LEDC li usa la camera
+void flashLampo(uint32_t ms) {
+#ifdef CAM_RGB_PIN
+  rgbLedWrite(CAM_RGB_PIN, 1, 1, 1);
+  delay(ms);
+  rgbLedWrite(CAM_RGB_PIN, 0, 0, 0);
+#else
+  if (FLASH_LED < 0) return;
+  for (uint32_t t0 = millis(); millis() - t0 < ms;) {   // 0,15% a 500 Hz
+    noInterrupts();   // un'interruzione a metà allungherebbe l'impulso: sfarfallio
+    digitalWrite(FLASH_LED, HIGH);
+    delayMicroseconds(3);
+    digitalWrite(FLASH_LED, LOW);
+    interrupts();
+    delayMicroseconds(1997);
+  }
+#endif
+}
+
 #define SD_MIN_LIBERO  0.10      // sotto il 10% libero si cancellano i giorni più vecchi
 #define PULIZIA_MS     (10UL * 60000)
 

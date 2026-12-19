@@ -89,6 +89,7 @@ Nodi ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / pann
 | `annuncio.h` | I dispositivi con una pagina web si fanno trovare: servizio mDNS `_esp-now-home._tcp` e `GET /enh.json` (tipo, nome, MAC, versione; senza chiave). |
 | `etichetta.h` | Pagina `/etichetta` da stampare, con i due QR generati nel browser (`qr()`): telecamere, citofono, stampante. |
 | `wifi_prova.h` | Prova un'altra WiFi senza riavviare né spegnere la rete di configurazione; si salva solo se va (telecamere, citofono, stampante). |
+| `fabbrica.h` | Conta le pressioni di RST (5 di fila = impostazioni di fabbrica); cosa cancellare lo decide il firmware (telecamere, citofono, stampante). |
 
 ## 5. ESP radio (`src/radio`)
 

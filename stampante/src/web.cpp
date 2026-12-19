@@ -572,6 +572,17 @@ static bool parametroModificabile(const String &g) {
   return false;
 }
 
+// WiFi e nome ("rete"), abbinamento ("enh"), flusso, limiti e copia dei parametri ("stampa"): vedi web.h
+bool webFabbrica() {
+  bool ok = true;
+  for (const char *ns : {"enh", "stampa", "rete"}) {
+    Preferences p;
+    if (!p.begin(ns, false) || !p.clear()) ok = false;
+    p.end();
+  }
+  return ok;
+}
+
 // Un comando dalla pagina, eseguito in loop()
 static void eseguiComando(uint32_t id, const char *testo) {
   JsonDocument d;
@@ -678,6 +689,14 @@ static void eseguiComando(uint32_t id, const char *testo) {
     }
     reteNome(n);
     messaggio(id, "Nome salvato");
+  } else if (cmd == "fabbrica") {
+    if (stampaInCorso()) { messaggio(id, "Non durante la stampa"); return; }
+    if (azioneInCorso()) { messaggio(id, "Sta calibrando il piatto"); return; }
+    if (otaAttivo) { messaggio(id, "Aggiornamento in corso"); return; }
+    messaggio(id, "Impostazioni di fabbrica: riavvio");
+    delay(700);   // il messaggio parte prima
+    if (webFabbrica()) riavvia();
+    messaggio(id, "Cancellazione non riuscita");
   } else if (cmd == "scan") {
     if (!scansione) {
       WiFi.scanNetworks(true);

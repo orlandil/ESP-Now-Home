@@ -717,6 +717,13 @@ Not every browser opens them: the IP address always works. The page where you ch
 a button to copy it; if the password is wrong or the network is not found it says so and nothing changes. To prepare a
 camera for another home, use **Save anyway**.
 
+**Factory settings** (cameras and doorbell): press **RST 5 times in a row**, about every 2 seconds (unplugging and
+plugging the power works too). At every press the camera gives a faint blink, the same as at every power-on; at the fifth
+it blinks 6 times, deletes its settings and turns its configuration network on again. Or from its page: ⚙ → **General** →
+*Factory settings* → **Restore**. WiFi, name of your choice, pairing, image, periodic photos and motion settings are
+deleted; the firmware, the photos on the microSD and the configuration network password stay, so the label is still valid.
+If it was paired with the ESP rete, remove it from the page and add it again.
+
 **A camera used on its own** (without the ESP rete, for example given as a present): the [Device finder](../finder/README.md)
 program for Windows, Mac and Linux finds it on the home network and opens its page, with no IP address to look up. It also
 finds the doorbell, 3D printer, panels and ESP rete. Until it is paired the camera has no key: anyone on the same WiFi can

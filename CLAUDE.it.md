@@ -1217,8 +1217,8 @@ tutti i mesi 2026-2027 dei 3 file.
 - Firmware: `lib/protocol/annuncio.h` in rete, camera, citofono, hmi, stampante (0.13): servizio mDNS + `/enh.json`
   {enh, tipo, nome, mac, versione, chiusa, wifi} **senza chiave**. Il nome arriva con `dev_status` (`name`), solo in
   RAM: cambiato dopo un nuovo collegamento.
-- Provato il 2026-12-19 dal PC dell'utente (Linux) con i firmware vecchi: 6 dispositivi in 7 s. Da provare: Windows,
-  Mac, la rete di configurazione. Firmware nuovi caricati lo stesso giorno su ESP rete, Telecamera
+- Provato il 2026-12-19 dal PC dell'utente (Linux) con i firmware vecchi: 6 dispositivi in 7 s. **Non provato su Windows e
+  Mac** (né il programma né le istruzioni per aprirlo). Firmware nuovi caricati lo stesso giorno su ESP rete, Telecamera
   Sala, Cam_Giardino, citofono, pannelli C++ e stampante: tutti trovati con il loro nome.
 
 ### Nome fisso ed etichetta con QR (2026-12-19, scelti dall'utente; telecamera, citofono e stampante 3D)
@@ -1236,12 +1236,23 @@ tutti i mesi 2026-2027 dei 3 file.
   password/assente/altro, ip}, senza chiave dalla rete di configurazione (`dallAp()`). La pagina mostra l'indirizzo con
   Copia, il motivo se non va, "Salva lo stesso" (`forza=1`: come prima, per un'altra casa). Stessa rete + password
   vuota = quella salvata. Provato sulla telecamera nuova dalla LAN (password sbagliata, rete assente, OK) e con
-  Playwright; da provare: un telefono vero sulla rete di configurazione, il collegamento dal QR dell'etichetta.
+  Playwright; **configurazione dal telefono ed etichetta con i QR: provate dall'utente il 2026-12-19, OK**.
 - **Anche la stampante 3D** (0.14, stesso giorno, chiesto dall'utente): `stampante-3d-xxxx.local` + nome a scelta (WebSocket
   `nome`, NVS "rete"/"nome"), `wifi {ssid, pass, forza}` → `reteCambia()`, esito nello stato (`wifi.prova/errore/motivo`),
   riquadro con IP e Copia per chi arriva dalla rete di configurazione, `/etichetta` (senza password: quella rete è aperta
   finché non c'è il WiFi di casa, poi usa la password di quello). Non durante la stampa. Provato sulla S2 vera: password
   sbagliata, quella salvata, nomi. Dopo i rifiuti della password può arrivare il motivo 203: vince il rifiuto.
+
+### Impostazioni di fabbrica (2026-12-19, chieste dall'utente; telecamere, citofono, stampante 0.15)
+- `lib/protocol/fabbrica.h`: RST 5 volte di fila (ognuna entro 5 s dall'avvio), conteggio in NVS "fabbrica"/"n". Contano solo
+  accensione/RST: calo di tensione, crash e watchdog azzerano (5 e non 3: un ESP-01S ha perso l'abbinamento da solo).
+- Telecamere: lampo debole (`flashLampo()`, 0,15 %, l'utente lo voleva molto fioco) a ogni pressione contata e a ogni
+  accensione, 6 lampi prima di cancellare. `impostazioniAzzera()`: prima la copia di riserva, poi ssid/pass/key/nome/cfg/mov;
+  resta "appass" (etichetta). Pagina: ⚙ → Generali → Ripristina, `POST /api/fabbrica` (il GET non fa niente).
+- Stampante: `webFabbrica()` cancella "enh", "stampa", "rete"; WebSocket `fabbrica`, rifiutato durante stampa, calibrazione,
+  OTA; con una stampa da riprendere (`stampaDaRiprendere()`) le pressioni non contano.
+- Provato sulla telecamera di prova (RST dal cavo: 4 = niente, 5 = cancellata, non torna al riavvio, stessa password; e
+  dalla pagina). Stampante, citofono e S3: compilati, pagina della stampante simulata; da provare sull'hardware.
 
 ### Revisione di robustezza (2026-12-10, richiesta dall'utente: RAM, spazio, bug con l'uso intenso)
 - Rivisti ESP rete (web, core, task, PicoC), radio, ricezione dei nodi, OTA, telecamere e pannello C++. Nessuna

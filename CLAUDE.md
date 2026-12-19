@@ -1183,8 +1183,8 @@ every month of 2026-2027 of the 3 files.
 - Firmware: `lib/protocol/annuncio.h` in rete, camera, citofono, hmi, stampante (0.13): mDNS service + `/enh.json`
   {enh, tipo, nome, mac, versione, chiusa, wifi} **without a key**. The name comes with `dev_status` (`name`), RAM only:
   a rename shows after the next reconnection.
-- Tried on 2026-12-19 from the user's PC (Linux) with the old firmware: 6 devices in 7 s. To be tried: Windows, Mac, the
-  configuration network. New firmware uploaded the same day to the ESP rete, Telecamera Sala, Cam_Giardino, doorbell, C++
+- Tried on 2026-12-19 from the user's PC (Linux) with the old firmware: 6 devices in 7 s. **Not tested on Windows and Mac** (neither the
+  program nor the instructions to open it). New firmware uploaded the same day to the ESP rete, Telecamera Sala, Cam_Giardino, doorbell, C++
   panels and printer: all found with their names.
 
 ### Fixed name and QR label (2026-12-19, the user's choice; camera, doorbell and 3D printer)
@@ -1202,12 +1202,23 @@ every month of 2026-2027 of the 3 files.
   password/assente/altro, ip}, readable without a key from the configuration network (`dallAp()`). The page shows the
   address with Copia, the reason of a failure, "Salva lo stesso" (`forza=1`: old behaviour, for another home). Same
   network + empty password = the saved one. Tried on the new camera from the LAN (wrong password, missing network, OK) and
-  in Playwright; to be tried: a real phone on the configuration network, joining from the label's QR.
+  in Playwright; **setup from the phone and QR label: tested by the user on 2026-12-19, OK**.
 - **3D printer too** (0.14, same day, requested by the user): `stampante-3d-xxxx.local` + name of choice (WebSocket `nome`,
   NVS "rete"/"nome"), `wifi {ssid, pass, forza}` → `reteCambia()`, outcome in the state (`wifi.prova/errore/motivo`), box with
   the IP and Copia for whoever comes from the configuration network, `/etichetta` (no password: that network is open until
   the home WiFi is set, then it uses the home WiFi's password). Refused while printing. Tried on the real S2: wrong
   password, saved one, names. Driver reason 203 can come after the password refusals: a refusal wins over the last reason.
+
+### Factory settings (2026-12-19, requested by the user; cameras, doorbell, printer 0.15)
+- `lib/protocol/fabbrica.h`: RST 5 times in a row (each within 5 s of start-up), count in NVS "fabbrica"/"n". Only power-on/RST
+  count: brownout, crash and watchdog clear it (5 rather than 3: an ESP-01S once lost its pairing by itself).
+- Cameras: faint blink (`flashLampo()`, 0.15 %, the user wanted it very dim) at every counted press and every power-on, 6
+  blinks before deleting. `impostazioniAzzera()`: the backup copy first, then ssid/pass/key/nome/cfg/mov; "appass" stays
+  (label). Page: ⚙ → General → Restore, `POST /api/fabbrica` (a GET does nothing).
+- Printer: `webFabbrica()` clears "enh", "stampa", "rete"; WebSocket `fabbrica`, refused while printing, calibrating or
+  during an OTA; with a print to resume (`stampaDaRiprendere()`) the presses do not count.
+- Tested on the test camera (RST from the cable: 4 = nothing, 5 = deleted, not back after a restart, same password; and
+  from the page). Printer, doorbell and S3: built, printer page simulated; to be tested on the hardware.
 
 ### Robustness review (2026-12-10, requested by the user: RAM, space, bugs under heavy use)
 - Reviewed the ESP rete (web, core, tasks, PicoC), the radio, the node receive path, OTA, cameras and the C++ panel.
