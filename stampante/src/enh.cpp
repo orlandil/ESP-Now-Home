@@ -22,6 +22,7 @@
 #include <esp_mac.h>
 #include <memory>
 #include "protocol.h"
+#include "annuncio.h"
 #include "rete.h"
 #include "stampante.h"
 #include "stampa.h"
@@ -119,6 +120,7 @@ static void suMessaggio(const char *testo) {
   if (!strcmp(evt, "dev_status")) {
     bool abbinata = d["paired"] | false;
     const char *k = d["key"] | "";
+    strlcpy(annuncioNome, abbinata ? (d["name"] | "") : "", sizeof(annuncioNome));
     if (abbinata && strlen(k) == 32) {
       idNodo = d["id"] | 0;
       statoSubito = true;

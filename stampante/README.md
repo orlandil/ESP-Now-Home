@@ -103,6 +103,11 @@ WiFi: with no network saved, an open configuration network "Stampante-3D-XXXX" t
 on 192.168.4.1); if the saved network is unreachable for 60 s it turns on again, then protected with the
 home WiFi password.
 
+When you choose the WiFi (0.14) it is tried first: if it works the page shows the printer's **IP address** with a Copy
+button, if not it says why and nothing changes. In Settings → *Address* you find the fixed name
+(`http://stampante-3d-xxxx.local`), a name of your choice and the **label to print** with two QR codes (joins the
+configuration network, opens the printer). Not every browser opens `.local` names: the IP always works.
+
 **Sending the files** (the delicate part):
 - every line with a number and checksum (`N123 G1 X10*45`), one at a time, the next only after `ok`;
 - `Resend: N` → sending restarts from line N (the last lines stay in memory);

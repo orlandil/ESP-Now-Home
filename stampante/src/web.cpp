@@ -21,6 +21,9 @@
 #include "pagina.h"
 #include <esp_system.h>
 #include "riavvio.h"
+#include "annuncio.h"
+#include "etichetta.h"
+#include "wifi_prova.h"
 
 #define CMD_MAX     1500    // la lista dei parametri cambiati può essere lunga
 #define FILE_MAX    100     // file mostrati nell'elenco
@@ -413,6 +416,16 @@ static String jsonStato() {
     w["rssi"] = WiFi.RSSI();
   }
   if (reteConfigurazioneAccesa()) w["ap"] = reteApSsid();
+  if (wifiProvaStato != WP_NO) {
+    w["prova"] = wifiProvaStatoNome();
+    if (wifiProvaStato == WP_ERRORE) {
+      w["errore"] = wifiProvaErrore();
+      w["motivo"] = wifiProvaMotivo;   // codice del driver (wifi_err_reason_t)
+    }
+  }
+  d["indirizzo"] = String(annuncioUnico) + ".local";   // per l'etichetta e per la pagina
+  d["nome"] = (const char *)annuncioScelto;
+  d["apSsid"] = reteApSsid();
   d["versione"] = FW_VERSIONE;
   d["id"] = FW_MARCA;
   d["memoria"] = ESP.getFreeHeap();
@@ -647,8 +660,24 @@ static void eseguiComando(uint32_t id, const char *testo) {
   } else if (cmd == "wifi") {
     String s = d["ssid"] | "";
     if (!s.length()) return;
-    reteImposta(s, d["pass"] | "");
-    messaggio(id, "Mi collego a " + s);
+    String pw = d["pass"] | "";
+    if (s.length() > 32 || pw.length() > 64) { messaggio(id, "Nome o password troppo lunghi"); return; }
+    if (stampaInCorso()) { messaggio(id, "Non durante la stampa"); return; }
+    if (d["forza"] | false) { reteImposta(s, pw); messaggio(id, "WiFi salvata"); return; }
+    if (reteCambia(s, pw)) messaggio(id, "Mi collego a " + s);
+  } else if (cmd == "nome") {   // http://<nome>.local
+    String v = d["v"] | "", n = annuncioPulisci(v);
+    if (v.length() && (!n.length() || n.startsWith(RETE_NOME_MDNS))) {   // i nomi fissi ci sono già
+      messaggio(id, "Nome non utilizzabile");
+      return;
+    }
+    if (stampaInCorso()) { messaggio(id, "Non durante la stampa"); return; }   // la ricerca ferma loop() per 1,5 s
+    if (n.length() && n != annuncioScelto && reteCollegata() && (uint32_t)MDNS.queryHost(n.c_str(), 1500)) {
+      messaggio(id, "Nome già usato da un altro dispositivo");
+      return;
+    }
+    reteNome(n);
+    messaggio(id, "Nome salvato");
   } else if (cmd == "scan") {
     if (!scansione) {
       WiFi.scanNetworks(true);
@@ -690,6 +719,12 @@ void webAvvia() {
                                                    (const uint8_t *)PAGINA, strlen(PAGINA));
     res->addHeader("Cache-Control", "no-cache");
     r->send(res);
+  });
+  server.on("/etichetta", HTTP_GET, [](AsyncWebServerRequest *r) {
+    r->send(200, "text/html; charset=utf-8", PAGINA_ETICHETTA);
+  });
+  server.on("/enh.json", HTTP_GET, [](AsyncWebServerRequest *r) {   // per il programma che cerca i dispositivi
+    r->send(200, "application/json", annuncioJson("stampante", FW_VERSIONE, false));
   });
   server.on("/api/stato", HTTP_GET, [](AsyncWebServerRequest *r) {
     r->send(200, "application/json", jsonStato());

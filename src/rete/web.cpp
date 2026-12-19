@@ -32,7 +32,7 @@
 //   -> {"cmd":"dev_hello","mac":"AA:BB:..","type":1,"channels":1,"key":"..."}   all'avvio e ogni pochi secondi finché
 //      non è abbinato. Accesso: con il PIN prima (HMI) oppure con "key", la chiave ricevuta all'abbinamento
 //      (telecamera). Senza nessuno dei due il dispositivo può solo comparire tra i trovati in "Aggiungi".
-//   <- {"evt":"dev_status","paired":true,"id":7,"key":"<32 hex>"}   abbinato (anche dopo "Aggiungi")
+//   <- {"evt":"dev_status","paired":true,"id":7,"key":"<32 hex>","name":"..."}   abbinato (anche dopo "Aggiungi")
 //   <- {"evt":"dev_cmd","tag":12,"code":1,"ch":0,"val":1}           comando (CmdCode di protocol.h)
 //   -> {"cmd":"dev_result","tag":12,"result":0}                     esito (AckResult)
 //   -> {"cmd":"dev_state","mask":1,"channels":1,"powerOn":2}        stato dei relè (dopo ogni cambio)
@@ -91,6 +91,7 @@
 #include "meteo.h"
 #include "calendario.h"
 #include "riavvio.h"
+#include "annuncio.h"
 #include "auto_script.h"
 #include "alexa.h"
 #include "ventola.h"
@@ -879,6 +880,7 @@ static void sendDevStatus(uint32_t client, uint16_t id) {
   if (i >= 0) {
     d["id"] = id;
     d["key"] = keyHex(nodes[i].key);
+    d["name"] = (const char*)nodes[i].name;   // il dispositivo lo mostra a chi lo cerca in rete (annuncio.h)
   }
   sendTo(client, d);
 }
@@ -1760,11 +1762,12 @@ void webBegin() {
   }
 
   if (!LittleFS.begin(true)) Serial.println("LittleFS non disponibile");
-  if (MDNS.begin(HOSTNAME)) MDNS.addService("http", "tcp", 80);
+  if (MDNS.begin(HOSTNAME)) annuncioServizi("rete");
 
   ws.onEvent(onWsEvent);
   server.addHandler(&ws);
   alexaBegin(server);  // /description.xml e /api/... (prima della pagina)
+  server.on("/enh.json", HTTP_GET, [](AsyncWebServerRequest* r) { r->send(200, "application/json", annuncioJson("rete", annuncioVersione(), false)); });
   server.on("/auto", HTTP_GET, onAutoGet);
   server.on("/auto", HTTP_POST, onAutoPost, nullptr, onAutoBody);
   server.on("/storico/file", HTTP_GET, onStoricoFile);

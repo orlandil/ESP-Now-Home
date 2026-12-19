@@ -6,6 +6,7 @@
 //
 // HTTP sulla porta 80:
 //   GET  /          stato in JSON (nome, IP, versione, collegamento all'ESP rete)
+//   GET  /enh.json  che dispositivo è, per il programma che cerca i dispositivi in rete (annuncio.h)
 //   POST /api/ota   nuovo firmware (corpo = firmware.bin dell'ambiente hmi), intestazione X-Pin = PIN dell'ESP rete
 //                   salvato nel pannello (pio run -e hmi -t ota)
 //   GET  /api/suono?bclk=1&lrclk=2&dout=40&vol=30   suono di prova sull'altoparlante (X-Pin); pin solo 1, 2, 40, 41, 42
@@ -17,6 +18,7 @@
 #include <esp_http_server.h>
 #include "protocol.h"
 #include "riavvio.h"
+#include "annuncio.h"
 #include "schermo.h"
 #include "rete.h"
 #include "foto.h"
@@ -42,6 +44,8 @@ static esp_err_t hStato(httpd_req_t* r) {
            sensorePresente() ? "true" : "false", isnan(sensoreTemp()) ? -99.0f : sensoreTemp(), isnan(sensoreUmid()) ? -1.0f : sensoreUmid());
   return rispondi(r, "200 OK", b);
 }
+
+static esp_err_t hAnnuncio(httpd_req_t* r) { return rispondi(r, "200 OK", annuncioJson("hmi", annuncioVersione(), false).c_str()); }
 
 // Il firmware arriva tutto in PSRAM prima di scrivere la flash: mentre si scrive la flash la PSRAM del frame buffer
 // non si legge e lo schermo RGB perde il passo (immagine spostata, a strisce). Così durante la ricezione (la parte
@@ -115,6 +119,9 @@ static void httpBegin() {
   u.uri = "/";
   u.method = HTTP_GET;
   u.handler = hStato;
+  httpd_register_uri_handler(web, &u);
+  u.uri = "/enh.json";
+  u.handler = hAnnuncio;
   httpd_register_uri_handler(web, &u);
   u.uri = "/api/ota";
   u.method = HTTP_POST;

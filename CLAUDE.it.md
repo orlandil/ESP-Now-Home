@@ -1207,6 +1207,42 @@ tutti i mesi 2026-2027 dei 3 file.
   Pausa/Riprendi, link alla pagina della S2); pannello C++ riquadro + dettaglio (icone MDI printer-3d aggiunte).
   Velocità cambiata dall'ESP rete e confermata sulla stampante; il resto da provare durante stampe vere.
 
+### Trova dispositivi (`finder/`, 2026-12-19, richiesto dall'utente: dare una telecamera a chi non vuole tutto il sistema)
+- Eseguibile unico in **Go** (solo libreria standard; `finder/compila.sh` → dist/, non in git: Windows, Mac Apple
+  Silicon/Intel, Linux x64/arm64, ~7 MB). Go 1.27.5 in `~/.cache/enh-go` (non nel sistema). Apre una pagina nel browser
+  servita su 127.0.0.1 (porta a caso, codice casuale nell'indirizzo, controllo di Host), it/en; si chiude col tasto o
+  3 min dopo la pagina. Non firmato: Windows e Mac chiedono conferma.
+- Ricerca: mDNS `_esp-now-home._tcp` da una porta qualsiasi, su Linux dalla 5353 perché ufw scarta le altre risposte (basta l'IP di chi risponde) + scansione della porta 80
+  (64 insieme, /22 al massimo), poi `GET /enh.json`; i firmware vecchi si riconoscono dalla pagina principale.
+- Firmware: `lib/protocol/annuncio.h` in rete, camera, citofono, hmi, stampante (0.13): servizio mDNS + `/enh.json`
+  {enh, tipo, nome, mac, versione, chiusa, wifi} **senza chiave**. Il nome arriva con `dev_status` (`name`), solo in
+  RAM: cambiato dopo un nuovo collegamento.
+- Provato il 2026-12-19 dal PC dell'utente (Linux) con i firmware vecchi: 6 dispositivi in 7 s. Da provare: Windows,
+  Mac, la rete di configurazione. Firmware nuovi caricati lo stesso giorno su ESP rete, Telecamera
+  Sala, Cam_Giardino, citofono, pannelli C++ e stampante: tutti trovati con il loro nome.
+
+### Nome fisso ed etichetta con QR (2026-12-19, scelti dall'utente; telecamera, citofono e stampante 3D)
+- `annuncio.h`: `annuncioNomi()` / `annuncioPoll()` pubblicano come nomi mDNS delegati `<base>-<4 cifre MAC>.local` e il
+  nome a scelta (NVS "cam"/"nome", non nella copia di riserva), rifatti quando cambia l'IP; il nome di base resta.
+  `/api/nome?v=` (409 se già usato), campo nella pagina del WiFi e in ⚙ → Generali → Indirizzo; `/enh.json` e
+  `/api/stato` → `indirizzo`. `/etichetta` (`lib/protocol/etichetta.h`): due QR fatti nel browser (versioni 1-4, M).
+- Provati 249 QR con zxing-cpp: tutti giusti. Firmware caricato via USB su un'ESP32-CAM nuova (aveva ESPHome):
+  parte, rete di configurazione visibile. Prima solo lì, poi (stesso giorno, chiesto dall'utente) su Telecamera Sala e
+  Cam_Giardino, poi sul citofono. I nomi `.local` rispondono, ma **non tutti i browser li aprono**: Chromium
+  Flatpak mai (niente mDNS all'interno), i browser di terze parti su iPhone vogliono il permesso "Rete locale".
+- **IP mostrato a fine configurazione** (stesso giorno): `lib/protocol/wifi_prova.h` (comune) prova il nuovo WiFi da loop() senza
+  riavviare né spegnere la rete di configurazione (resta 5 min), lo salva solo se si collega (30 s, o 3 rifiuti della
+  password), altrimenti torna a quello di prima; `GET /api/wifi/esito` {stato no/corso/ok/errore, errore
+  password/assente/altro, ip}, senza chiave dalla rete di configurazione (`dallAp()`). La pagina mostra l'indirizzo con
+  Copia, il motivo se non va, "Salva lo stesso" (`forza=1`: come prima, per un'altra casa). Stessa rete + password
+  vuota = quella salvata. Provato sulla telecamera nuova dalla LAN (password sbagliata, rete assente, OK) e con
+  Playwright; da provare: un telefono vero sulla rete di configurazione, il collegamento dal QR dell'etichetta.
+- **Anche la stampante 3D** (0.14, stesso giorno, chiesto dall'utente): `stampante-3d-xxxx.local` + nome a scelta (WebSocket
+  `nome`, NVS "rete"/"nome"), `wifi {ssid, pass, forza}` → `reteCambia()`, esito nello stato (`wifi.prova/errore/motivo`),
+  riquadro con IP e Copia per chi arriva dalla rete di configurazione, `/etichetta` (senza password: quella rete è aperta
+  finché non c'è il WiFi di casa, poi usa la password di quello). Non durante la stampa. Provato sulla S2 vera: password
+  sbagliata, quella salvata, nomi. Dopo i rifiuti della password può arrivare il motivo 203: vince il rifiuto.
+
 ### Revisione di robustezza (2026-12-10, richiesta dall'utente: RAM, spazio, bug con l'uso intenso)
 - Rivisti ESP rete (web, core, task, PicoC), radio, ricezione dei nodi, OTA, telecamere e pannello C++. Nessuna
   lunghezza dalla rete senza controllo; i tempi usano differenze di `millis()` (sicure dopo 49 giorni).

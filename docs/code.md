@@ -92,6 +92,7 @@ Nodes ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / HMI
 | `reed_batt/` | Separate PlatformIO project for the battery door contact (special sdkconfig) | `-d reed_batt` |
 | `stampante/` | Separate PlatformIO project: S2 Mini as USB host to the 3D printer (core 3.0.4, own `core_dir`); see stampante/README.md | `-d stampante` |
 | `tools/` | OTA uploader, screenshot generator, font/emoji/logo generators for the panel | |
+| `finder/` | Computer program (Go: Windows, Mac, Linux) that finds the devices with a web page on the network; see finder/README.md | `finder/compila.sh` |
 | `case/` | 3D-printable enclosures (OpenSCAD) | |
 | `docs/` | User manual, this guide, screenshots | |
 
@@ -111,6 +112,9 @@ Nodes ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / HMI
 | `riavvio.h` | `riavvia()`: reliable restart through the RTC watchdog (S3 boards sometimes hang after `esp_restart()`). |
 | `reset_altra.h` | Radio and ESP rete restart each other through the EN/RST pin after 10 minutes of silence. |
 | `ap_pass.h` | Random password of the configuration WiFi network, created once per board. |
+| `annuncio.h` | Devices with a web page make themselves findable: mDNS service `_esp-now-home._tcp` and `GET /enh.json` (type, name, MAC, version; no key needed). |
+| `etichetta.h` | Printable `/etichetta` page (label) with two QR codes generated in the browser (`qr()`): cameras, doorbell, printer. |
+| `wifi_prova.h` | Tries another WiFi without restarting or turning the configuration network off; it is saved only if it works (cameras, doorbell, printer). |
 
 ## 5. ESP radio (`src/radio`)
 

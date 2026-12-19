@@ -10,6 +10,8 @@
 #include <esp_rom_crc.h>
 #include "protocol.h"
 #include "riavvio.h"
+#include "annuncio.h"
+#include "wifi_prova.h"
 
 static const char FW_ID[] = ENH_FW_ID(CAM_RUOLO, 0, 0);
 
@@ -243,6 +245,14 @@ void configSave() {
   riservaSalva();
 }
 
+// Nome scelto per l'indirizzo, già ripulito ("" = nessuno). Solo in NVS: se si perde resta il nome fisso
+void nomeSalva(const char* n) {
+  if (!strcmp(n, annuncioScelto)) return;
+  prefs.putString("nome", n);
+  strlcpy(annuncioScelto, n, sizeof(annuncioScelto));
+  annuncioRifai = true;
+}
+
 void wifiSalva(const char* s, const char* p) {
   prefs.putString("ssid", s);
   prefs.putString("pass", p);
@@ -252,6 +262,31 @@ void wifiSalva(const char* s, const char* p) {
   Log.printf("WiFi salvato: \"%s\". Riavvio.\n", s);
   delay(500);
   riavvia();  // vedi riavvio.h
+}
+
+// Prova di un altro WiFi (wifi_prova.h). Stessa rete e password vuota = quella già salvata
+#define AP_DOPO_PROVA_MS 300000UL   // per leggere con calma l'indirizzo
+bool wifiCambia(const char* s, const char* p) { return wifiProva(s, !*p && ssid == s ? pass.c_str() : p); }
+
+static void serviceProva() {
+  WifiProvaEsito e = wifiProvaPoll();
+  if (e == WPE_RIUSCITA) {
+    prefs.putString("ssid", wifiProvaSsid);
+    prefs.putString("pass", wifiProvaPass);
+    ssid = wifiProvaSsid;
+    pass = wifiProvaPass;
+    riservaSalva();
+    if (apOn) apStopAt = millis() + AP_DOPO_PROVA_MS;
+    Log.printf("WiFi \"%s\" provato e salvato: http://%s\n", wifiProvaSsid, WiFi.localIP().toString().c_str());
+  } else if (e == WPE_FALLITA) {
+    Log.printf("WiFi \"%s\" non riuscito: %s (motivo %d)\n", wifiProvaSsid, wifiProvaErrore(), wifiProvaMotivo);
+    staLostAt = millis();
+    apRetryAt = millis() + AP_RETRY_MS;
+    if (ssid.length()) {
+      delay(300);
+      WiFi.begin(ssid.c_str(), pass.c_str());
+    }
+  }
 }
 
 static void startAp() {
@@ -278,13 +313,14 @@ static void stopAp() {
 // accende la rete di configurazione; da lì si riprova il WiFi di casa ogni AP_RETRY_MS se nessuno è collegato
 // (riavvio dopo STA_REBOOT_MS); la rete di configurazione si spegne AP_LINGER_MS dopo il collegamento.
 static void serviceWifi() {
+  serviceProva();
   bool c = WiFi.status() == WL_CONNECTED;
   if (c != staConn) {
     staConn = c;
     if (c) {
       Log.printf("WiFi collegato a \"%s\": http://%s.local  (IP %s, RSSI %d)\n", ssid.c_str(), CAM_HOSTNAME,
                     WiFi.localIP().toString().c_str(), WiFi.RSSI());
-      if (apOn) apStopAt = millis() + AP_LINGER_MS;
+      if (apOn && wifiProvaStato != WP_OK) apStopAt = millis() + AP_LINGER_MS;
       if (!ntpOn) {
         configTzTime(CAM_TZ, "pool.ntp.org", "time.inrim.it", "time.google.com");
         ntpOn = true;
@@ -294,7 +330,9 @@ static void serviceWifi() {
       Log.println("WiFi perso, riprovo...");
     }
   }
-  if (!ssid.length()) {
+  if (wifiProvaStato == WP_CORSO) {
+    // ci pensa serviceProva()
+  } else if (!ssid.length()) {
     if (!apOn) startAp();
   } else if (!c && !apOn && millis() - staLostAt > STA_FALLBACK_MS) {
     startAp();
@@ -370,6 +408,7 @@ void setup() {
 #endif
 
   WiFi.persistent(false);
+  WiFi.onEvent(wifiProvaEvento, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
   WiFi.setHostname(CAM_HOSTNAME);
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);  // diretta fluida
@@ -383,12 +422,15 @@ void setup() {
     Log.println("Nessun WiFi salvato.");
     startAp();
   }
-  if (MDNS.begin(CAM_HOSTNAME)) MDNS.addService("http", "tcp", 80);
+  if (MDNS.begin(CAM_HOSTNAME)) annuncioServizi(CAM_RUOLO);
+  annuncioNomi(CAM_HOSTNAME, prefs.getString("nome", ""));
+  Log.printf("Indirizzo fisso: http://%s.local\n", annuncioUnico);
   httpBegin();
   enhBegin();
 }
 
 void loop() {
   serviceWifi();
+  annuncioPoll();
   delay(5);
 }

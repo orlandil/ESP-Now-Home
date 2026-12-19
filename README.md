@@ -49,6 +49,8 @@ different trade-off: a small, self-contained system where **the hub is itself an
   the printer's parameters; it resumes by itself if the ESP32 loses power mid-print. It also shows up in ESP-NOW Home
   (card, panel, history, Telegram "print finished", automations). Some functions are still being tested.
   [Details](stampante/README.md).
+- **Device finder**: a small program for Windows, Mac and Linux that finds cameras, printer and panels on the network
+  and opens their page, handy also for someone who only has a camera. [Details](finder/README.md).
 
 If you already run Home Assistant you can keep it: the system does not need it, but with MQTT the devices appear in
 it by themselves ([manual, chapter 15](docs/manual.md#mqtt-home-assistant-node-red-openhab)), and it does not get in the way

@@ -13,6 +13,7 @@
 #include <lwip/netdb.h>
 #include <lwip/sockets.h>
 #include <mdns.h>
+#include "annuncio.h"
 #include <algorithm>
 
 static const uint32_t RETRY_MS = 5000;
@@ -524,6 +525,7 @@ static void messaggio(const std::string& testo) {
     if ((d["pair"]["open"] | false) && !devId) devHello();
   } else if (!strcmp(evt, "dev_status")) {
     devId = (d["paired"] | false) ? (uint16_t)(d["id"] | 0) : 0;
+    strlcpy(annuncioNome, devId ? (d["name"] | "") : "", sizeof(annuncioNome));
     Serial.printf("Pannello come dispositivo: %s\n", devId ? "abbinato" : "non abbinato");
     devT = NAN;
     devStato();
@@ -733,7 +735,7 @@ void reteBegin() {
   if (imp.ssid.length()) { Serial.printf("WiFi: provo \"%s\"\n", imp.ssid.c_str()); WiFi.begin(imp.ssid.c_str(), imp.pass.c_str()); }
   WiFi.setAutoReconnect(true);
   MDNS.begin(nome);  // anche il servizio mDNS per cercare l'ESP rete
-  MDNS.addService("http", "tcp", 80);
+  annuncioServizi("hmi");
   configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org", "time.inrim.it");
   Serial.printf("Pannello: %s.local\n", nome);
   Serial.printf("Luce %d %%, a riposo %d %% dopo %d s\n", imp.luce, imp.luceRiposo, imp.riposoS);

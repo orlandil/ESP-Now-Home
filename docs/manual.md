@@ -707,6 +707,21 @@ board). It joins the WiFi like the ESP rete: the first time it turns on the **`E
 to choose the home WiFi, with a password of its own printed on the serial monitor at every start (write it on a
 label). Once it is connected, the password is also at the bottom of the camera's settings page.
 
+**Address and QR label**: every camera (and the doorbell) has a fixed name with the last 4 digits of its MAC, for example
+`http://esp-now-home-cam-a1b2.local`, which stays the same even if the router changes its IP. In ⚙ → **General** →
+*Address* you can add a **name of your choice** (*garden* → `http://garden.local`; it can also be typed together with
+the WiFi, the first time) and open the **label** to print: one QR joins the phone to the configuration network, the other
+opens the camera. The label can also be made before giving the camera a WiFi: join `ESP-NOW-Home-Cam` and open
+`http://192.168.4.1/etichetta`. On Android, `.local` names depend on the version.
+Not every browser opens them: the IP address always works. The page where you choose the WiFi **shows it at the end**, with
+a button to copy it; if the password is wrong or the network is not found it says so and nothing changes. To prepare a
+camera for another home, use **Save anyway**.
+
+**A camera used on its own** (without the ESP rete, for example given as a present): the [Device finder](../finder/README.md)
+program for Windows, Mac and Linux finds it on the home network and opens its page, with no IP address to look up. It also
+finds the doorbell, 3D printer, panels and ESP rete. Until it is paired the camera has no key: anyone on the same WiFi can
+see it.
+
 Then it is added like the other devices (chapter 11). On the page: preview, **diretta** (live view), flash (white
 LED) and **Archivio e impostazioni** (archive and settings: snapshots saved on the microSD, interval, motion
 detection with the area to watch, image **Adjustments**). The camera page keeps the live view and the archive; the ⚙

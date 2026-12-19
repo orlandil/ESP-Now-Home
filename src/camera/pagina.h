@@ -95,6 +95,13 @@ label.chk input{width:20px;height:20px;padding:0;accent-color:var(--accent)}butt
   <p class="muted">Le modifiche valgono subito. <a href="/wifi" style="color:var(--accent)">Cambia WiFi</a></p><p class="muted" id="apInfo"></p>
 </section>
 <section class="sect">
+  <h4>Indirizzo</h4>
+  <p class="muted">Si apre sempre con <b id="nInd"></b>, anche se cambi router.</p>
+  <div class="grid"><label>Nome a scelta (facoltativo)<input id="nNome" maxlength="30" placeholder="giardino"></label></div>
+  <div class="row"><button id="nBtn">Salva il nome</button><button id="nEti">Etichetta con QR</button></div>
+  <p class="muted" id="nInfo"></p>
+</section>
+<section class="sect">
   <h4>microSD</h4>
   <p id="sdRiga" style="margin:4px 2px"></p>
   <div class="meter" id="sdBar"><i id="sdLiv"></i></div>
@@ -194,14 +201,19 @@ const EN={"Telecamera":"Camera","Foto":"Photo","● Movimento":"● Motion","Dir
 "Scegli cosa cancellare":"Choose what to delete","Tocca di nuovo per cancellare":"Tap again to delete",
 "Cancello… {0} file finora":"Deleting… {0} files so far","Fatto: {0} file cancellati":"Done: {0} files deleted",
 "niente da cancellare":"nothing to delete","periodo non valido":"invalid time range","cancellazione già in corso":"a deletion is already running",
-"Errore: {0}":"Error: {0}"};
+"Errore: {0}":"Error: {0}",
+"Indirizzo":"Address","Si apre sempre con":"It always opens at",", anche se cambi router.":", even if you change router.",
+"Nome a scelta (facoltativo)":"Name of your choice (optional)","Salva il nome":"Save the name","Etichetta con QR":"Label with QR",
+"Si apre anche con http://{0}.local":"It also opens at http://{0}.local","nome non utilizzabile":"name not usable",
+"nome già usato da un altro dispositivo":"name already used by another device","Nessun nome a scelta":"No name of your choice"};
 function T(s,...a){const r=LANG==="en"&&EN[s]||s;return a.length?r.replace(/\{(\d)\}/g,(_,k)=>a[k]):r;}
+let nMod=false,nMsg=false;   // nome a scelta: campo modificato, errore mostrato
 const ORIG=new WeakMap();
 function traduci(){
   document.documentElement.lang=LANG; document.title=T("Telecamera"); $("#cLang").value=LANG;
   const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
   for(let n;(n=w.nextNode());){
-    if(n.parentElement.closest("script,style,#stato,#mInfo,#archInfo,#ore,#eventi,#giorno,#archT,#rg,#rSens,#setTitle,#dInfo,[data-sum]"))continue;
+    if(n.parentElement.closest("script,style,#stato,#mInfo,#archInfo,#ore,#eventi,#giorno,#archT,#rg,#rSens,#setTitle,#dInfo,#nInd,#nInfo,[data-sum]"))continue;
     const o=ORIG.get(n)??n.nodeValue,k=o.trim(); if(!k||!EN[k])continue;
     ORIG.set(n,o); n.nodeValue=LANG==="en"?o.replace(k,()=>EN[k]):o;
   }
@@ -235,6 +247,8 @@ function stato(){
     $("#bFlash").style.display=s.flash===false?"none":"";
     const cam=!s.camera.ok?T("CAMERA NON AVVIATA · "):s.camera.psram?"":T("PSRAM assente: massimo 640×480 · ");
     $("#stato").textContent=`${cam}${ora} · ${sd} · ${T("{0} foto salvate dall'avvio",s.salvate)}${s.rssi!=null?` · WiFi ${s.rssi} dBm`:""}`;
+    $("#nInd").textContent="http://"+s.indirizzo; if(document.activeElement!==$("#nNome")&&!nMod)$("#nNome").value=s.nome||"";
+    if(!nMsg)$("#nInfo").textContent=s.nome?T("Si apre anche con http://{0}.local",s.nome):"";
     if(s.apPass)$("#apInfo").textContent=T("Rete di configurazione (se manca il WiFi): «{0}», password {1}",s.apSsid,s.apPass);
     movStato(s.movimento); regStato(s.reg,s.camera);
     for(const [id,k] of [["#mAtt","attivo"],["#mSens","sens"],["#mDur","durata"],["#mFps","fps"]]){
@@ -492,6 +506,11 @@ $("#bPlay").onclick=()=>{ if(playTimer){stop();return;} if(+$("#pos").value>=fil
 
 $("#cLang").onchange=()=>{ LANG=$("#cLang").value; localStorage.setItem("lang",LANG); traduci(); setLive(live); stop(); stato(); if(day)ore(day); giorni();
   if($("#setDlg").open)setGo(setG); };
+$("#nNome").oninput=()=>{nMod=true};
+$("#nBtn").onclick=()=>fetch(q("/api/nome","&v="+encodeURIComponent($("#nNome").value.trim()))).then(async r=>{
+  nMsg=!r.ok; if(!r.ok){ $("#nInfo").textContent=T("Errore: {0}",T(await r.text())); return; }
+  const s=await r.json(); nMod=false; $("#nNome").value=s.nome; $("#nInfo").textContent=s.nome?T("Si apre anche con http://{0}.local",s.nome):T("Nessun nome a scelta"); }).catch(()=>{});
+$("#nEti").onclick=()=>window.open(q("/etichetta","&lang="+LANG),"_blank");
 traduci(); snap(); stato(); giorni();
 setInterval(stato,10000); setInterval(giorni,60000);
 </script></body></html>)HTML";
@@ -499,20 +518,57 @@ setInterval(stato,10000); setInterval(giorni,60000);
 static const char PAGINA_WIFI[] = R"HTML(<!DOCTYPE html>
 <html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>WiFi della telecamera</title>
-<style>body{margin:0;background:#121418;color:#eceef2;font:16px/1.4 system-ui,sans-serif}main{max-width:420px;margin:0 auto;padding:16px}
+<style>*{box-sizing:border-box}body{margin:0;background:#121418;color:#eceef2;font:16px/1.4 system-ui,sans-serif}main{max-width:420px;margin:0 auto;padding:16px}
 input,button,select{font:inherit;width:100%;padding:11px;margin:6px 0;border-radius:10px;border:1px solid #2b2f37;background:#1c1f25;color:inherit}
 button{background:#f0b04f;color:#1b1d21;font-weight:600;border:0}.n{display:block;width:100%;text-align:left;background:#1c1f25;color:inherit;border:1px solid #2b2f37;font-weight:400}
-p{color:#9097a3;font-size:14px}</style></head><body><main>
+p{color:#9097a3;font-size:14px}.box{border:1px solid #2b2f37;border-radius:10px;background:#1c1f25;padding:12px 14px;margin:12px 0}.ip{display:block;font-size:22px;font-weight:700;color:#f0b04f;word-break:break-all;margin:8px 0;-webkit-user-select:all;user-select:all}.err{border-color:#d9534f}</style></head><body><main>
 <h2>WiFi della telecamera <span style="font-weight:400;color:#9097a3">· Camera WiFi</span></h2>
-<p>Scegli il WiFi di casa. La telecamera si riavvia e si collega; poi la trovi su http://esp-now-home-cam.local<br>
-<i>Choose the home WiFi. The camera restarts and connects; then you find it at http://esp-now-home-cam.local</i></p>
+<p>Scegli il WiFi di casa. Alla fine qui compare il suo indirizzo.<br>
+<i>Choose the home WiFi. Its address will appear here at the end.</i></p>
+<div id="esito"></div>
+<div id="scelta">
 <button type="button" id="scan">Cerca reti · Scan networks</button><div id="nets"></div>
-<form method="post" action="/api/wifi">
+<form id="fw" method="post" action="/api/wifi">
 <input name="ssid" id="ssid" placeholder="Nome della rete · Network name" required>
 <input name="pass" type="password" placeholder="Password">
-<button type="submit">Collega · Connect</button></form>
+<input name="nome" id="nome" maxlength="30" placeholder="Nome, facoltativo · Name, optional (giardino)">
+<p>Con un nome, per esempio <i>giardino</i>, la apri anche con http://giardino.local · With a name, such as <i>garden</i>, you can also open it at http://garden.local</p>
+<button type="submit">Collega · Connect</button></form></div>
+<p><a href="/etichetta" style="color:#f0b04f">Etichetta da stampare · Label to print</a></p>
 <script>
 const K=new URLSearchParams(location.search).get("k")||localStorage.getItem("camk")||"";
+const $=i=>document.getElementById(i),Q=K?"?k="+encodeURIComponent(K):"",es=c=>String(c).replace(/[&<>"]/g,x=>"&#"+x.charCodeAt(0)+";");
+let fisso="",giro=0,persi=0;
+fetch("/enh.json").then(r=>r.json()).then(s=>{fisso=s.indirizzo||""}).catch(()=>{});
+const box=(h,e)=>{$("esito").innerHTML='<div class="box'+(e?' err':'')+'">'+h+'</div>'};
+const copia=(b,t)=>{const x=document.createElement("textarea");x.value=t;x.readOnly=true;x.style.cssText="position:fixed;top:0;opacity:0";
+document.body.append(x);x.select();x.setSelectionRange(0,99);let ok=false;try{ok=document.execCommand("copy")}catch(e){}x.remove();
+b.textContent=ok?"Copiato · Copied":"Tieni premuto sull'indirizzo · Press and hold the address"};
+function fatto(e){$("scelta").style.display="none";const u="http://"+e.ip;
+box(`<b>Collegata a ${es(e.ssid)} · Connected</b><p>Segnati questo indirizzo: è quello della telecamera.<br><i>Write this address down: it is your camera's.</i></p>
+<span class="ip">${u}</span><button type="button" id="cp">Copia · Copy</button>
+<p>Torna sul WiFi di casa e aprilo nel browser. Vale anche http://${es(fisso)}, ma non tutti i browser lo aprono.<br>
+<i>Go back to your home WiFi and open it in the browser. http://${es(fisso)} works too, but not in every browser.</i></p>`);
+$("cp").onclick=ev=>copia(ev.target,u)}
+function errore(e){$("scelta").style.display="";const m={password:["Password sbagliata.","Wrong password."],assente:["Rete non trovata: troppo lontana, o solo a 5 GHz.","Network not found: too far, or 5 GHz only."]}[e.errore]||["Collegamento non riuscito.","Could not connect."];
+box(`<b>${m[0]} · ${m[1]}</b><p>Non è cambiato niente: riprova.<br><i>Nothing has changed: try again.</i></p>
+<button type="button" class="n" id="forza">Salva lo stesso (per un'altra casa) · Save anyway (for another home)</button>`,1);
+$("forza").onclick=()=>{if($("ssid").value)invia(true)}}
+function segui(){const g=++giro;persi=0;$("scelta").style.display="none";
+box("<b>Mi collego… · Connecting…</b><p>Può volerci mezzo minuto: resta su questa pagina.<br><i>It can take half a minute: stay on this page.</i></p>");
+const t=()=>{if(g!=giro)return;const c=new AbortController(),x=setTimeout(()=>c.abort(),3000);
+fetch("/api/wifi/esito"+Q,{signal:c.signal,cache:"no-store"}).then(r=>r.ok?r.json():Promise.reject()).then(e=>{persi=0;if(g!=giro)return;
+if(e.stato=="ok")fatto(e);else if(e.stato=="errore")errore(e);else setTimeout(t,1000)})
+.catch(()=>{if(++persi==8)box(`<b>Non sento più la telecamera · Lost contact with the camera</b><p>Il telefono è passato a un'altra rete. Torna sulla rete della telecamera e riapri questa pagina: trovi l'indirizzo. Oppure, dal WiFi di casa, prova http://${es(fisso)}<br>
+<i>Your phone has moved to another network. Go back to the camera's network and reopen this page to see the address. Or, from your home WiFi, try http://${es(fisso)}</i></p>`);setTimeout(t,1500)}).finally(()=>clearTimeout(x))};
+setTimeout(t,1200)}
+function invia(forza){const b=new URLSearchParams(new FormData($("fw")));if(forza)b.set("forza","1");
+fetch("/api/wifi"+Q,{method:"POST",body:b}).then(async r=>{if(!r.ok&&r.status!=409)throw Error(await r.text());
+if(forza){$("scelta").style.display="none";box(`<b>Salvato · Saved</b><p>Quando sarà vicino a quella rete si collegherà da sola: http://${es(fisso)}<br><i>It will connect by itself when that network is in range: http://${es(fisso)}</i></p>`)}else segui()})
+.catch(e=>box("<b>"+es(e.message)+"</b>",1))}
+$("fw").onsubmit=e=>{e.preventDefault();invia(false)};
+fetch("/api/wifi/esito"+Q,{cache:"no-store"}).then(r=>r.ok?r.json():{}).then(e=>{if(e.stato=="corso")segui();else if(e.stato=="ok"&&location.hostname!=e.ip&&!location.hostname.endsWith(".local"))fatto(e)}).catch(()=>{});
+fetch("/api/stato"+(K?"?k="+encodeURIComponent(K):"")).then(r=>r.ok?r.json():{}).then(s=>{document.getElementById("nome").value=s.nome||""}).catch(()=>{});
 document.getElementById("scan").onclick=()=>{const b=document.getElementById("scan");b.textContent="Ricerca… · Searching…";
 fetch("/api/reti"+(K?"?k="+encodeURIComponent(K):"")).then(r=>r.json()).then(n=>{b.textContent="Cerca reti · Scan networks";
 const seen=new Set();document.getElementById("nets").innerHTML=n.sort((a,b)=>b.rssi-a.rssi).filter(x=>!seen.has(x.ssid)&&seen.add(x.ssid))

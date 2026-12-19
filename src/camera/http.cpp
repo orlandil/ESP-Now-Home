@@ -4,6 +4,9 @@
 // Porta 80 (tutte le risposte hanno Access-Control-Allow-Origin: *, per la pagina dell'ESP rete):
 //   /                     pagina (con la rete di configurazione accesa e senza WiFi: scelta del WiFi)
 //   /wifi                 scelta del WiFi
+//   /etichetta            etichetta da stampare: QR della rete di configurazione e dell'indirizzo (etichetta.h)
+//   /api/nome?v=giardino  nome scelto: http://giardino.local (vuoto = solo quello fisso con le cifre del MAC)
+//   /enh.json             che dispositivo è (senza chiave: serve al programma che li cerca in rete, annuncio.h)
 //   /foto.jpg             foto adesso
 //   /api/stato            JSON: WiFi, ora, microSD, impostazioni, foto salvate
 //   /api/config?intervallo=60&giorni=30&risoluzione=9&qualita=12&capovolta=0   (solo i parametri da cambiare)
@@ -16,7 +19,7 @@
 //   /api/flash?on=1       flash acceso/spento
 //   /api/log              ultimi messaggi del firmware e dei driver (diagnostica senza cavo)
 //   /api/log?sd=1         log completo sulla microSD (/log.txt, con data e ora); ?sd=vecchio il file precedente
-//   /api/reti             reti WiFi visibili         POST /api/wifi (ssid=...&pass=...)  salva e riavvia
+//   /api/reti             reti WiFi visibili         POST /api/wifi (ssid=...&pass=...)  lo prova, lo salva se va  GET /api/wifi/esito
 //   POST /api/ota         nuovo firmware (corpo = firmware.bin della camera)
 // Porta 81:
 //   /stream               diretta MJPEG (un solo spettatore alla volta, al massimo 10 minuti per collegamento)
@@ -34,7 +37,11 @@
 #include <Update.h>
 #include <ArduinoJson.h>
 #include "pagina.h"
+#include "etichetta.h"
 #include "riavvio.h"
+#include "annuncio.h"
+#include "wifi_prova.h"
+#include <lwip/sockets.h>   // dopo Arduino: prima, INADDR_NONE non compila
 
 #define STREAM_MAX_MS (10UL * 60000)
 
@@ -94,6 +101,16 @@ static bool auth(httpd_req_t* r) {
 // Rete di configurazione accesa e WiFi di casa non collegato: la scelta del WiFi è libera
 static bool setupMode() { return apAttivo() && !wifiCollegato(); }
 
+// Chi chiede è collegato alla rete di configurazione (e non alla WiFi di casa)?
+static bool dallAp(httpd_req_t* r) {
+  if (!apAttivo()) return false;
+  sockaddr_in6 a = {};
+  socklen_t n = sizeof(a);
+  if (getsockname(httpd_req_to_sockfd(r), (sockaddr*)&a, &n)) return false;
+  uint32_t ip = a.sin6_family == AF_INET ? ((sockaddr_in*)&a)->sin_addr.s_addr : a.sin6_addr.un.u32_addr[3];
+  return ip == (uint32_t)WiFi.softAPIP();
+}
+
 static esp_err_t sendJson(httpd_req_t* r, const String& s) {
   common(r);
   httpd_resp_set_type(r, "application/json");
@@ -112,7 +129,7 @@ static esp_err_t sendError(httpd_req_t* r, const char* status, const char* msg) 
 // ============================================================
 static esp_err_t hRoot(httpd_req_t* r) {
   httpd_resp_set_type(r, "text/html; charset=utf-8");
-  return httpd_resp_sendstr(r, setupMode() ? PAGINA_WIFI : PAGINA);
+  return httpd_resp_sendstr(r, setupMode() || dallAp(r) ? PAGINA_WIFI : PAGINA);
 }
 
 static esp_err_t hWifiPage(httpd_req_t* r) {
@@ -192,6 +209,8 @@ static String statoJson() {
   d["ip"] = WiFi.localIP().toString();
   d["ssid"] = wifiSsid();
   d["apSsid"] = CAM_AP_SSID;
+  d["indirizzo"] = String(annuncioUnico) + ".local";
+  d["nome"] = (const char*)annuncioScelto;
   d["apPass"] = apPassword("cam");   // /api/stato vuole la chiave (se la telecamera è abbinata)
   d["wifi"] = wifiCollegato();
   if (wifiCollegato()) d["rssi"] = WiFi.RSSI();
@@ -247,6 +266,9 @@ static esp_err_t hStato(httpd_req_t* r) {
   if (!auth(r)) return ESP_OK;
   return sendJson(r, statoJson());
 }
+
+// Senza chiave: solo tipo, nome, MAC e versione (vedi annuncio.h)
+static esp_err_t hAnnuncio(httpd_req_t* r) { return sendJson(r, annuncioJson(CAM_RUOLO, annuncioVersione(), camKey[0] != 0)); }
 
 static esp_err_t hConfig(httpd_req_t* r) {
   if (!auth(r)) return ESP_OK;
@@ -461,7 +483,7 @@ static esp_err_t hReti(httpd_req_t* r) {
 
 static esp_err_t hWifiSave(httpd_req_t* r) {
   if (!setupMode() && !auth(r)) return ESP_OK;
-  char body[256] = {0};
+  char body[512] = {0};
   int len = r->content_len < sizeof(body) - 1 ? r->content_len : sizeof(body) - 1;
   int got = 0;
   while (got < len) {
@@ -471,14 +493,49 @@ static esp_err_t hWifiSave(httpd_req_t* r) {
   }
   String s = param(body, "ssid"), p = param(body, "pass");
   if (!s.length()) return sendError(r, "400 Bad Request", "scegli una rete");
+  if (s.length() > 32 || p.length() > 64) return sendError(r, "400 Bad Request", "nome o password troppo lunghi");
+  nomeSalva(annuncioPulisci(param(body, "nome")).c_str());
+  if (param(body, "forza") == "1") {   // rete che adesso non si può provare (telecamera preparata per un'altra casa)
+    sendJson(r, "{\"salvato\":true}");
+    wifiSalva(s.c_str(), p.c_str());  // riavvia
+    return ESP_OK;
+  }
+  if (!wifiCambia(s.c_str(), p.c_str())) return sendError(r, "409 Conflict", "prova già in corso");
+  return sendJson(r, "{\"prova\":true}");
+}
+
+// Com'è andata la prova del WiFi: la pagina di configurazione la chiede ogni secondo
+static esp_err_t hWifiEsito(httpd_req_t* r) {
+  if (!dallAp(r) && !setupMode() && !auth(r)) return ESP_OK;
+  WifiProva st = wifiProvaStato;
+  JsonDocument d;
+  d["stato"] = wifiProvaStatoNome();
+  if (st == WP_ERRORE) d["errore"] = wifiProvaErrore();
+  if (st == WP_OK) {
+    d["ssid"] = wifiSsid();
+    d["ip"] = WiFi.localIP().toString();
+  }
+  String s;
+  serializeJson(d, s);
+  return sendJson(r, s);
+}
+
+static esp_err_t hNome(httpd_req_t* r) {
+  if (!auth(r)) return ESP_OK;
+  char q[256] = "";
+  httpd_req_get_url_query_str(r, q, sizeof(q));
+  String v = param(q, "v"), n = annuncioPulisci(v);
+  if (v.length() && !n.length()) return sendError(r, "400 Bad Request", "nome non utilizzabile");
+  if (n.length() && n != annuncioScelto && (uint32_t)MDNS.queryHost(n.c_str(), 1500))
+    return sendError(r, "409 Conflict", "nome già usato da un altro dispositivo");
+  nomeSalva(n.c_str());
+  return sendJson(r, statoJson());
+}
+
+// Etichetta da stampare: i dati (anche la password della rete di configurazione) li chiede a /api/stato, con la chiave
+static esp_err_t hEtichetta(httpd_req_t* r) {
   httpd_resp_set_type(r, "text/html; charset=utf-8");
-  httpd_resp_sendstr(r, "<meta charset=utf-8><body style='font-family:sans-serif;padding:20px'>"
-                        "<h3>Salvato.</h3><p>La telecamera si riavvia e si collega al WiFi di casa. Poi apri "
-                        "<b>http://" CAM_HOSTNAME ".local</b> (o il suo IP) dal WiFi di casa.</p>"
-                        "<h3>Saved.</h3><p>The camera restarts and connects to the home WiFi. Then open "
-                        "<b>http://" CAM_HOSTNAME ".local</b> (or its IP) from the home WiFi.</p>");
-  wifiSalva(s.c_str(), p.c_str());  // riavvia
-  return ESP_OK;
+  return httpd_resp_sendstr(r, PAGINA_ETICHETTA);
 }
 
 // Aggiornamento del firmware: solo un .bin per ESP32 con la carta d'identità della camera
@@ -540,13 +597,16 @@ void httpBegin() {
   httpd_config_t c = HTTPD_DEFAULT_CONFIG();
   c.server_port = 80;
   c.ctrl_port = 32768;
-  c.max_uri_handlers = 24;
+  c.max_uri_handlers = 30;
   c.stack_size = 8192;
   c.lru_purge_enable = true;
   c.uri_match_fn = httpd_uri_match_wildcard;
   if (httpd_start(&web, &c) == ESP_OK) {
     reg(web, "/", HTTP_GET, hRoot);
     reg(web, "/wifi", HTTP_GET, hWifiPage);
+    reg(web, "/enh.json", HTTP_GET, hAnnuncio);
+    reg(web, "/etichetta", HTTP_GET, hEtichetta);
+    reg(web, "/api/nome", HTTP_GET, hNome);
     reg(web, "/foto.jpg", HTTP_GET, hFoto);
     reg(web, "/api/stato", HTTP_GET, hStato);
     reg(web, "/api/config", HTTP_GET, hConfig);
@@ -565,6 +625,7 @@ void httpBegin() {
     reg(web, "/api/eco", HTTP_GET, hEco);
 #endif
     reg(web, "/api/wifi", HTTP_POST, hWifiSave);
+    reg(web, "/api/wifi/esito", HTTP_GET, hWifiEsito);
     reg(web, "/api/ota", HTTP_POST, hOta);
     reg(web, "/sd/*", HTTP_GET, hSd);
     reg(web, "/*", HTTP_GET, hRoot);  // portale: qualsiasi indirizzo porta alla pagina

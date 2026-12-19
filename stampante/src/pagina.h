@@ -131,11 +131,14 @@ table{border-collapse:collapse;width:100%}
   <button onclick="annullaPar()" data-t>Annulla le modifiche</button></div></div>
 </details></section>
 <section class="card largo"><details id="imp"><summary data-t>Impostazioni</summary>
- <h2 style="margin-top:12px">WiFi</h2><div id="wst" class="nota"></div>
+ <h2 style="margin-top:12px">WiFi</h2><div id="wst" class="nota"></div><div id="wpr" hidden></div>
  <div class="riga"><select id="reti" style="flex:1"><option value="" data-t>— scegli una rete —</option></select>
  <button onclick="scan()" data-t>Cerca</button></div>
  <div class="riga"><input type="text" id="ssid" placeholder="Nome della rete"></div>
  <div class="riga"><input type="password" id="pw" placeholder="Password" style="flex:1"><button class="pri" onclick="wifi()" data-t>Collega</button></div>
+ <h2 style="margin-top:16px" data-t>Indirizzo</h2><div id="ind" class="nota" style="overflow-wrap:anywhere"></div>
+ <div class="riga"><input type="text" id="nome" maxlength="30" placeholder="Nome a scelta (stampante)" style="flex:1"><button onclick="manda({cmd:'nome',v:$('nome').value.trim()})" data-t>Salva</button></div>
+ <p class="nota"><a href="/etichetta" target="_blank" style="color:inherit" data-t>Etichetta da stampare</a></p>
  <h2 style="margin-top:16px">ESP-NOW Home</h2><div id="enh" class="nota"></div>
  <h2 style="margin-top:16px" data-t>Firmware</h2><div id="ver" class="nota"></div>
  <div class="riga"><input type="file" id="bin" accept=".bin"><button onclick="ota()" data-t>Aggiorna</button></div>
@@ -143,7 +146,12 @@ table{border-collapse:collapse;width:100%}
 </details></section>
 </main><div id="msg"></div>
 <script>
-const EN={"Stampante 3D":"3D printer","Non collegata":"Not connected","Collegata":"Connected","Non risponde":"Not answering",
+const EN={"Indirizzo":"Address","Nome a scelta (stampante)":"Name of your choice (printer)","Etichetta da stampare":"Label to print","Salva":"Save","Copia":"Copy","Copiato":"Copied",
+"Tieni premuto sull'indirizzo":"Press and hold the address","Mi collego, può volerci mezzo minuto...":"Connecting, it can take half a minute...","Password sbagliata":"Wrong password",
+"Rete non trovata (o solo a 5 GHz)":"Network not found (or 5 GHz only)","Collegamento non riuscito":"Could not connect","Non è cambiato niente: riprova.":"Nothing has changed: try again.",
+"Salva lo stesso (per un'altra casa)":"Save anyway (for another home)","Collegata a {0}":"Connected to {0}","Segnati l'indirizzo della stampante, poi torna sul WiFi di casa e aprilo nel browser:":"Write down the printer's address, then go back to your home WiFi and open it in the browser:",
+"Nome o password troppo lunghi":"Name or password too long","Non durante la stampa":"Not while printing","WiFi salvata":"WiFi saved","Nome salvato":"Name saved","Nome non utilizzabile":"Name cannot be used","Nome già usato da un altro dispositivo":"Name already used by another device",
+"Stampante 3D":"3D printer","Non collegata":"Not connected","Collegata":"Connected","Non risponde":"Not answering",
 "Temperature":"Temperatures","Ugello":"Nozzle","Piatto":"Bed","Velocità":"Speed","Flusso":"Flow","Console":"Console",
 "Invia":"Send","scorri in fondo":"auto-scroll","Impostazioni":"Settings","— scegli una rete —":"— choose a network —",
 "Cerca":"Scan","Abbinata (dispositivo n. {0})":"Paired (device no. {0})",
@@ -232,7 +240,7 @@ Object.assign(EN,{"Parametro non ammesso: {0}":"Parameter not allowed: {0}","la 
 function tr(s){for(const [re,k] of SRV){const m=re.exec(s);if(m)return T(k,...m.slice(1))}return T(s)}
 function $(i){return document.getElementById(i)}
 if(!it){document.documentElement.lang='en';document.querySelectorAll('[data-t]').forEach(e=>e.textContent=T(e.textContent.trim()));
- document.title=T('Stampante 3D');$('ssid').placeholder=T('Nome della rete')}
+ document.title=T('Stampante 3D');$('ssid').placeholder=T('Nome della rete');$('nome').placeholder=T('Nome a scelta (stampante)')}
 function msg(s){const m=$('msg');m.textContent=s;m.style.display='block';clearTimeout(m.t);m.t=setTimeout(()=>m.style.display='none',4000)}
 let ws,S={stampa:{}},ultimaRiga=0;const storia=[];
 function manda(o){if(ws&&ws.readyState==1)ws.send(JSON.stringify(o))}
@@ -300,6 +308,7 @@ function stato(d){const prima=S.stampa&&S.stampa.file;S=d;const u=$('usb');
  const w=d.wifi;let t=w.collegata?T('Collegata a {0} · {1} · segnale {2} dBm',w.ssid,w.ip,w.rssi):
   (w.ssid?T('Non collegata a {0}',w.ssid):T('Nessuna WiFi configurata'));
  if(w.ap)t+=' · '+T('Rete di configurazione accesa: {0}',w.ap);$('wst').textContent=t;
+ provaWifi(d);
  if(!w.collegata&&!$('imp').dataset.aperto){$('imp').open=true;$('imp').dataset.aperto=1}
  const e=d.enh||{};$('enh').textContent=e.id?T('Abbinata (dispositivo n. {0})',e.id):e.collegata?
   T("Collegata all'ESP rete, non abbinata: aggiungila dalla pagina di ESP-NOW Home (Aggiungi dispositivo)"):T("ESP rete non trovata (esp-now-home.local)");
@@ -413,7 +422,18 @@ function reti(a){const s=$('reti');s.innerHTML='<option value="">'+T('— scegli
  a.sort((x,y)=>y[1]-x[1]).forEach(r=>{if(!r[0])return;const o=document.createElement('option');o.value=r[0];
  o.textContent=r[0]+' ('+r[1]+' dBm'+(r[2]?' 🔒':'')+')';s.appendChild(o)})}
 $('reti').addEventListener('change',e=>{if(e.target.value)$('ssid').value=e.target.value});
-function wifi(){const ssid=$('ssid').value.trim();if(ssid)manda({cmd:'wifi',ssid,pass:$('pw').value})}
+let wprH='',nomeH=null,provata=false;
+function wifi(forza){const ssid=$('ssid').value.trim();if(ssid){provata=!forza;wprH='';manda({cmd:'wifi',ssid,pass:$('pw').value,forza:!!forza})}}
+// esito della prova della WiFi e indirizzo: si vede da chi configura (192.168.4.1), non da chi è già sull'indirizzo giusto
+function provaWifi(d){const w=d.wifi,e=$('wpr'),qui=location.hostname,u='http://'+w.ip;let h='';
+ if(w.prova=='corso')h='<b>'+T('Mi collego, può volerci mezzo minuto...')+'</b>';
+ else if(w.prova=='errore'&&(provata||qui=='192.168.4.1'))h='<b class="err">'+T(w.errore=='password'?'Password sbagliata':w.errore=='assente'?'Rete non trovata (o solo a 5 GHz)':'Collegamento non riuscito')+'</b><p class="nota">'+T('Non è cambiato niente: riprova.')+'</p><button onclick="wifi(true)">'+T("Salva lo stesso (per un'altra casa)")+'</button>';
+ else if(w.collegata&&w.ap&&qui!=w.ip&&!qui.endsWith('.local'))h='<b>'+T('Collegata a {0}',esc(w.ssid))+'</b><p class="nota">'+T("Segnati l'indirizzo della stampante, poi torna sul WiFi di casa e aprilo nel browser:")+'</p><b style="font-size:20px;display:block;margin:8px 0;user-select:all;-webkit-user-select:all">'+u+'</b><button class="pri" onclick="copia(this,\''+u+'\')">'+T('Copia')+'</button>';
+ if(h!=wprH){wprH=h;e.innerHTML=h;e.hidden=!h;e.style.cssText=h?'border:1px solid currentColor;border-radius:10px;padding:12px;margin:10px 0':''}
+ const i=['http://'+d.indirizzo];if(d.nome)i.push('http://'+d.nome+'.local');if(w.ip)i.push(u);$('ind').textContent=i.join(' · ');
+ if(nomeH!==d.nome){nomeH=d.nome;$('nome').value=d.nome||''}}
+function copia(b,t){const x=document.createElement('textarea');x.value=t;x.readOnly=true;x.style.cssText='position:fixed;top:0;opacity:0';document.body.append(x);x.select();x.setSelectionRange(0,99);
+ let ok=false;try{ok=document.execCommand('copy')}catch(e){}x.remove();b.textContent=T(ok?'Copiato':"Tieni premuto sull'indirizzo")}
 function ota(){const f=$('bin').files[0];if(!f){$('om').textContent=T('Scegli il file .bin');return}
  const x=new XMLHttpRequest();x.open('POST','/api/ota');x.setRequestHeader('Content-Type','application/octet-stream');$('pr').hidden=false;$('om').textContent=T('Invio...');
  x.upload.onprogress=e=>{if(e.lengthComputable)$('pr').value=e.loaded*100/e.total};

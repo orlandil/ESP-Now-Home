@@ -94,7 +94,9 @@ void configSave();
 bool oraValida();
 bool wifiCollegato();
 bool apAttivo();
-void wifiSalva(const char* ssid, const char* pass);  // salva e riavvia
+void wifiSalva(const char* ssid, const char* pass);  // salva senza provare e riavvia
+bool wifiCambia(const char* ssid, const char* pass);  // lo prova e lo salva solo se va (wifi_prova.h); false = prova già in corso
+void nomeSalva(const char* n);             // nome scelto per l'indirizzo http://<nome>.local (già ripulito)
 String wifiSsid();
 String logText();
 size_t logNuovo(uint32_t& cursore, char* out, size_t max, uint32_t& persi);  // per il log su microSD (foto.cpp)

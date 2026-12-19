@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESP-NOW Home</title><link rel="icon" href="simbolo.svg">
+<style>
+:root{--blu:#0E7C86;--su:#fff;--ar:#F28C28;--sf:#f3f7f7;--card:#fff;--tx:#14272A;--tx2:#566a6c;--bordo:#d6e2e3;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--blu:#3FB8C1;--su:#0f1a1b;--sf:#0f1a1b;--card:#182729;--tx:#e6eeee;--tx2:#9db0b2;--bordo:#2b3d3f}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,sans-serif;background:var(--sf);color:var(--tx)}
+main{max-width:820px;margin:0 auto;padding:20px 16px 40px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header img{width:44px}h1{font-size:22px;margin:0;flex:1;min-width:200px}
+button,.apri{font:inherit;border:1px solid var(--bordo);background:var(--card);color:var(--tx);border-radius:10px;padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-block}
+.apri{background:var(--blu);border-color:var(--blu);color:var(--su);font-weight:600}
+button:disabled{opacity:.5;cursor:default}:focus-visible{outline:3px solid var(--ar);outline-offset:2px}
+#stato{color:var(--tx2);margin:14px 0 6px}progress{width:100%;height:6px;accent-color:var(--blu)}progress.no{visibility:hidden}
+#lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin:14px 0 24px}
+.d{background:var(--card);border:1px solid var(--bordo);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}
+.d img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:#000}
+.d h2{font-size:17px;margin:0}.d p{margin:0;color:var(--tx2);font-size:14px}.d .az{margin-top:auto;padding-top:8px;display:flex;gap:8px;flex-wrap:wrap}
+details{background:var(--card);border:1px solid var(--bordo);border-radius:14px;padding:12px 16px}summary{cursor:pointer;font-weight:600}li{margin:8px 0}
+</style></head><body><main>
+<header><img src="simbolo.svg" alt=""><h1 data-t="titolo"></h1><button id="cerca" data-t="cerca"></button><button id="chiudi" data-t="chiudi"></button></header>
+<p id="stato" role="status"></p><progress id="barra"></progress>
+<div id="lista"></div>
+<details id="aiuto"><summary data-t="aiuto"></summary><ul id="consigli"></ul></details>
+</main><script>
+const TT={it:{titolo:"Dispositivi in casa",cerca:"Cerca di nuovo",chiudi:"Chiudi il programma",aiuto:"Non trovi il tuo dispositivo?",
+ corso:n=>n?`Trovati ${n}, sto ancora cercando…`:"Cerco nella rete di casa…",fine:n=>n==1?"Trovato 1 dispositivo.":`Trovati ${n} dispositivi.`,
+ zero:"Nessun dispositivo trovato in questa rete.",noRete:"Questo computer non è collegato a una rete di casa. Collegati al WiFi e cerca di nuovo.",
+ chiuso:"Programma chiuso: puoi chiudere questa pagina.",perso:"Il programma si è chiuso. Riaprilo per cercare di nuovo.",
+ apri:"Apri",wifi:"Scegli il WiFi di casa",copia:"Copia l'indirizzo",copiato:"Copiato",
+ tipo:{rete:"ESP-NOW Home (centrale)",camera:"Telecamera",citofono:"Citofono",stampante:"Stampante 3D",hmi:"Pannello touch"},
+ chiusa:"Fa parte di ESP-NOW Home: si apre dalla pagina della centrale.",daCollegare:"Da collegare al WiFi di casa.",hmiNota:"Si usa dal suo schermo.",
+ consigli:["Il dispositivo è acceso? Dopo averlo acceso aspetta un minuto, poi cerca di nuovo.",
+ "Il computer deve stare nella stessa rete del dispositivo: non nella rete WiFi per gli ospiti, e con la VPN spenta.",
+ "È la prima volta che lo usi, o hai cambiato router? Allora non conosce ancora il tuo WiFi e ne crea uno suo: si chiama «ESP-NOW-Home-Cam», «ESP-NOW-Home-Citofono» o «Stampante-3D-…». Collega il computer a quella rete (la password, se la chiede, è sull'etichetta o te la dice chi ti ha dato il dispositivo), poi cerca di nuovo e premi «Scegli il WiFi di casa».",
+ "Il dispositivo usa solo il WiFi a 2,4 GHz: se il tuo router ha due reti separate, scegli quella senza «5G» nel nome."]},
+en:{titolo:"Devices at home",cerca:"Search again",chiudi:"Quit",aiuto:"Can't find your device?",
+ corso:n=>n?`Found ${n}, still searching…`:"Searching your home network…",fine:n=>n==1?"Found 1 device.":`Found ${n} devices.`,
+ zero:"No device found on this network.",noRete:"This computer is not connected to a home network. Connect to your WiFi and search again.",
+ chiuso:"Program closed: you can close this page.",perso:"The program has closed. Open it again to search.",
+ apri:"Open",wifi:"Choose your home WiFi",copia:"Copy address",copiato:"Copied",
+ tipo:{rete:"ESP-NOW Home (hub)",camera:"Camera",citofono:"Doorbell",stampante:"3D printer",hmi:"Touch panel"},
+ chiusa:"Part of ESP-NOW Home: open it from the hub's page.",daCollegare:"Not connected to your home WiFi yet.",hmiNota:"Use it from its own screen.",
+ consigli:["Is the device powered on? Wait a minute after switching it on, then search again.",
+ "The computer must be on the same network as the device: not the guest WiFi, and with any VPN turned off.",
+ "First time using it, or a new router? Then it does not know your WiFi yet and creates its own, called “ESP-NOW-Home-Cam”, “ESP-NOW-Home-Citofono” or “Stampante-3D-…”. Connect the computer to that network (the password, if asked, is on the label or comes from whoever gave you the device), then search again and press “Choose your home WiFi”.",
+ "The device only uses 2.4 GHz WiFi: if your router has two separate networks, pick the one without “5G” in its name."]}};
+const L=(navigator.language||"en").startsWith("it")?"it":"en",T=TT[L],$=s=>document.querySelector(s);
+document.documentElement.lang=L;document.title="ESP-NOW Home · "+T.titolo;
+document.querySelectorAll("[data-t]").forEach(e=>e.textContent=T[e.dataset.t]);
+T.consigli.forEach(c=>{const l=document.createElement("li");l.textContent=c;$("#consigli").append(l)});
+const el=(t,x,c)=>{const e=document.createElement(t);if(x)e.textContent=x;if(c)e.className=c;return e};
+let firma="",errori=0,spento=false,timer;
+function card(d){
+ const c=el("div","","d"),u="http://"+d.ip+"/",cam=d.tipo=="camera"||d.tipo=="citofono";
+ if(cam&&d.wifi&&!d.chiusa){const i=el("img");i.alt="";i.src="foto/"+d.ip;i.onerror=()=>i.remove();c.append(i)}
+ c.append(el("h2",d.nome||T.tipo[d.tipo]));if(d.nome)c.append(el("p",T.tipo[d.tipo]));
+ c.append(el("p",d.ip+(d.mac?" · "+d.mac:"")));
+ const nota=d.chiusa?T.chiusa:!d.wifi?T.daCollegare:d.tipo=="hmi"?T.hmiNota:"";if(nota)c.append(el("p",nota));
+ if(!d.chiusa&&d.tipo!="hmi"){const z=el("div","","az"),a=el("a",d.wifi?T.apri:T.wifi,"apri"),b=el("button",T.copia);
+  a.href=u+(cam&&!d.wifi?"wifi":"");a.target="_blank";a.rel="noreferrer";
+  b.onclick=()=>navigator.clipboard.writeText(u).then(()=>{b.textContent=T.copiato;setTimeout(()=>b.textContent=T.copia,1500)});z.append(a,b);c.append(z)}
+ return c}
+async function giro(){clearTimeout(timer);if(spento)return;let s;
+ try{s=await(await fetch("stato")).json();errori=0}catch(e){if(++errori>2){$("#stato").textContent=T.perso;$("#barra").className="no";$("#cerca").disabled=true;return}timer=setTimeout(giro,1000);return}
+ const n=s.dispositivi.length,f=JSON.stringify(s.dispositivi);
+ if(f!=firma){firma=f;$("#lista").replaceChildren(...s.dispositivi.map(card))}
+ $("#stato").textContent=s.inCorso?T.corso(n):!s.reti.length?T.noRete:n?T.fine(n):T.zero;
+ $("#barra").max=s.totale||1;$("#barra").value=s.fatti;$("#barra").className=s.inCorso?"":"no";$("#cerca").disabled=s.inCorso;
+ if(!s.inCorso&&!n)$("#aiuto").open=true;
+ timer=setTimeout(giro,s.inCorso?500:10000)}
+$("#cerca").onclick=async()=>{await fetch("cerca",{method:"POST"}).catch(()=>{});setTimeout(giro,150)};
+$("#chiudi").onclick=async()=>{await fetch("chiudi",{method:"POST"}).catch(()=>{});spento=true;$("#lista").replaceChildren();$("#stato").textContent=T.chiuso;$("#barra").className="no";document.querySelectorAll("header button").forEach(b=>b.disabled=true)};
+giro();
+</script></body></html>

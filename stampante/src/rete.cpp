@@ -4,6 +4,8 @@
 #include <ESPmDNS.h>
 #include <DNSServer.h>
 #include <Preferences.h>
+#include "annuncio.h"
+#include "wifi_prova.h"
 
 #define ATTESA_AP_MS     60000UL    // senza WiFi di casa per tanto: rete di configurazione
 #define RIPROVA_MS       120000UL   // ogni quanto si riprova la WiFi di casa
@@ -39,11 +41,22 @@ static void provaCasa() {
   WiFi.begin(ssid.c_str(), pass.c_str());
 }
 
+static void salva(const String &s, const String &pw) {
+  ssid = s;
+  pass = pw;
+  Preferences p;
+  p.begin("rete", false);
+  p.putString("ssid", ssid);
+  p.putString("pass", pass);
+  p.end();
+}
+
 void reteAvvia() {
   Preferences p;
   p.begin("rete", true);
   ssid = p.getString("ssid", "");
   pass = p.getString("pass", "");
+  annuncioNomi(RETE_NOME_MDNS, p.getString("nome", ""));
   p.end();
   uint8_t mac[6];
   WiFi.macAddress(mac);
@@ -52,6 +65,7 @@ void reteAvvia() {
   apSsid = nome;
 
   WiFi.persistent(false);
+  WiFi.onEvent(wifiProvaEvento, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
   WiFi.setHostname(RETE_NOME_MDNS);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
@@ -64,18 +78,28 @@ void reteAvvia() {
 
 void retePoll() {
   unsigned long ora = millis();
+  WifiProvaEsito esito = wifiProvaPoll();
+  if (esito == WPE_RIUSCITA) {
+    salva(wifiProvaSsid, wifiProvaPass);
+  } else if (esito == WPE_FALLITA) {
+    persaDa = ora;
+    ultimoTentativo = ora;
+    if (ssid.length()) WiFi.begin(ssid.c_str(), pass.c_str());
+  }
   bool coll = WiFi.status() == WL_CONNECTED;
   if (apAcceso) dns.processNextRequest();
 
   if (coll && !eraCollegata) {
     collegataDa = ora;
     if (!mdnsAvviato && MDNS.begin(RETE_NOME_MDNS)) {
-      MDNS.addService("http", "tcp", 80);
+      annuncioServizi("stampante");
       mdnsAvviato = true;
     }
   }
   if (!coll && eraCollegata) persaDa = ora;
   eraCollegata = coll;
+  if (mdnsAvviato) annuncioPoll();
+  if (wifiProvaStato == WP_CORSO) return;
 
   if (coll) {
     if (apAcceso && ora - collegataDa > AP_DOPO_MS && WiFi.softAPgetStationNum() == 0) spegniAp();
@@ -93,13 +117,22 @@ String reteSsid() { return ssid; }
 String reteApSsid() { return apSsid; }
 
 void reteImposta(const String &s, const String &pw) {
-  ssid = s;
-  pass = pw;
-  Preferences p;
-  p.begin("rete", false);
-  p.putString("ssid", ssid);
-  p.putString("pass", pass);
-  p.end();
+  salva(s, pw);
   persaDa = millis();
   provaCasa();
+}
+
+// Stessa rete e password vuota = quella già salvata
+bool reteCambia(const String &s, const String &pw) {
+  return wifiProva(s.c_str(), !pw.length() && s == ssid ? pass.c_str() : pw.c_str());
+}
+
+void reteNome(const String &nome) {
+  if (nome == annuncioScelto) return;
+  Preferences p;
+  p.begin("rete", false);
+  p.putString("nome", nome);
+  p.end();
+  strlcpy(annuncioScelto, nome.c_str(), sizeof(annuncioScelto));
+  annuncioRifai = true;
 }

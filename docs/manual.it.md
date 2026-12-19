@@ -699,6 +699,21 @@ sulla scheda). Si collega al WiFi come l'ESP rete: la prima volta accende la ret
 per scegliere il WiFi di casa, con una password tutta sua che compare sul monitor seriale a ogni avvio (scrivila su
 un'etichetta). Quando è collegata, la password è anche in fondo alle impostazioni della pagina della telecamera.
 
+**Indirizzo ed etichetta con QR**: ogni telecamera (e il citofono) ha un nome fisso con le ultime 4 cifre del suo
+MAC, per esempio `http://esp-now-home-cam-a1b2.local`, che resta lo stesso anche se il router le cambia l'IP. In ⚙ →
+**Generali** → *Indirizzo* puoi aggiungere un **nome a scelta** (*giardino* → `http://giardino.local`; si può scrivere
+anche insieme al WiFi, la prima volta) e aprire l'**etichetta** da stampare: un QR collega il telefono alla rete di
+configurazione, l'altro apre la telecamera. L'etichetta si fa anche prima di dare alla telecamera un WiFi: collegati a
+`ESP-NOW-Home-Cam` e apri `http://192.168.4.1/etichetta`. I nomi `.local` su Android dipendono dalla versione.
+Non tutti i browser li aprono: l'indirizzo IP funziona sempre. La pagina in cui scegli il WiFi **lo mostra alla fine**, con
+un tasto per copiarlo; se la password è sbagliata o la rete non si trova lo dice, e non cambia niente. Per preparare una
+telecamera per un'altra casa usa **Salva lo stesso**.
+
+**Telecamera usata da sola** (senza ESP rete, per esempio regalata): il programma [Trova dispositivi](../finder/README.it.md)
+per Windows, Mac e Linux la trova nella rete di casa e apre la sua pagina, senza cercare l'indirizzo IP. Trova anche
+citofono, stampante 3D, pannelli ed ESP rete. Finché non è abbinata la telecamera non ha una chiave: la vede chiunque sia
+sulla stessa WiFi.
+
 Poi si aggiunge come gli altri dispositivi (capitolo 11). Sulla pagina: anteprima, **diretta**, flash (LED bianco)
 e **Archivio e impostazioni** (foto salvate sulla microSD, intervallo, rilevamento del movimento con la zona da
 controllare, **Regolazioni** dell'immagine). Sulla pagina della telecamera restano diretta e archivio; il tasto ⚙ apre

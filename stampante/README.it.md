@@ -103,6 +103,11 @@ WiFi: senza rete salvata si accende la rete di configurazione aperta "Stampante-
 192.168.4.1); se la rete salvata non si trova per 60 s si riaccende, protetta con la password della WiFi
 di casa.
 
+Quando scegli il WiFi (0.14) prima lo prova: se va, la pagina mostra l'**indirizzo IP** della stampante con il tasto
+Copia, altrimenti dice perché e non cambia niente. In Impostazioni → *Indirizzo* trovi il nome fisso
+(`http://stampante-3d-xxxx.local`), un nome a scelta e l'**etichetta da stampare** con due QR (collega alla rete di
+configurazione, apre la stampante). Non tutti i browser aprono i nomi `.local`: l'IP funziona sempre.
+
 **Invio dei file** (la parte delicata):
 - ogni riga con numero e checksum (`N123 G1 X10*45`), una alla volta, la successiva solo dopo `ok`;
 - `Resend: N` → si rimanda dalla riga N (le ultime righe restano in memoria);

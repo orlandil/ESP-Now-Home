@@ -15,6 +15,7 @@
 #include <ESPmDNS.h>
 #include <esp_mac.h>
 #include "protocol.h"
+#include "annuncio.h"
 
 #define RETE_HOST      "esp-now-home"   // esp-now-home.local
 #define HELLO_MS       5000
@@ -127,6 +128,7 @@ static void onMessage(const char* text) {
   if (!strcmp(evt, "dev_status")) {
     bool paired = d["paired"] | false;
     const char* key = d["key"] | "";
+    strlcpy(annuncioNome, paired ? (d["name"] | "") : "", sizeof(annuncioNome));
     if (paired && strlen(key) == 32) {
       enhId = d["id"] | 0;
       motionDirty = true;  // stato del movimento appena collegata

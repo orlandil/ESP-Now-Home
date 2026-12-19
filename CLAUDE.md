@@ -1173,6 +1173,42 @@ every month of 2026-2027 of the 3 files.
   C++ panel tile + detail (MDI printer-3d icons added). Speed changed via the ESP rete and confirmed on the
   printer; the rest still to be tested during real prints.
 
+### Device finder (`finder/`, 2026-12-19, requested by the user: giving a camera to someone who does not want the whole system)
+- Single executable in **Go** (standard library only; `finder/compila.sh` → dist/, not in git: Windows, Mac Apple
+  Silicon/Intel, Linux x64/arm64, ~7 MB). Go 1.27.5 in `~/.cache/enh-go` (not in the system). It opens a page in the
+  browser served on 127.0.0.1 (random port, random code in the address, Host check), it/en; it closes with the button or
+  3 min after the page. Not signed: Windows and Mac ask for confirmation.
+- Search: mDNS `_esp-now-home._tcp` from any port, on Linux from 5353 because ufw drops the other replies (the IP of whoever answers is enough) + scan of port 80 (64 at a time,
+  /22 at most), then `GET /enh.json`; older firmware is recognised from its main page.
+- Firmware: `lib/protocol/annuncio.h` in rete, camera, citofono, hmi, stampante (0.13): mDNS service + `/enh.json`
+  {enh, tipo, nome, mac, versione, chiusa, wifi} **without a key**. The name comes with `dev_status` (`name`), RAM only:
+  a rename shows after the next reconnection.
+- Tried on 2026-12-19 from the user's PC (Linux) with the old firmware: 6 devices in 7 s. To be tried: Windows, Mac, the
+  configuration network. New firmware uploaded the same day to the ESP rete, Telecamera Sala, Cam_Giardino, doorbell, C++
+  panels and printer: all found with their names.
+
+### Fixed name and QR label (2026-12-19, the user's choice; camera, doorbell and 3D printer)
+- `annuncio.h`: `annuncioNomi()` / `annuncioPoll()` publish `<base>-<4 MAC digits>.local` and the name of choice (NVS
+  "cam"/"nome", not in the backup copy) as delegated mDNS names, redone when the IP changes; the base name stays.
+  `/api/nome?v=` (409 if taken), field on the WiFi page and in ⚙ → General → Address; `/enh.json` and `/api/stato` →
+  `indirizzo`. `/etichetta` (`lib/protocol/etichetta.h`): two QR codes made in the browser (versions 1-4, M).
+- 249 QR codes checked with zxing-cpp: all correct. Firmware uploaded over USB to a new ESP32-CAM (it had ESPHome): it
+  starts, configuration network visible. First only there, then (same day, requested by the user) on Telecamera Sala and
+  Cam_Giardino, then on the doorbell. `.local` names answer, but **not every browser opens them**: Flatpak
+  Chromium never does (no mDNS inside), third-party iPhone browsers need the "Local Network" permission.
+- **IP shown at the end of the setup** (same day): `lib/protocol/wifi_prova.h` (shared) tries the new WiFi from loop() without
+  restarting or turning the configuration network off (it stays 5 min), saves it only if it connects (30 s, or 3 password
+  refusals), otherwise goes back to the previous one; `GET /api/wifi/esito` {stato no/corso/ok/errore, errore
+  password/assente/altro, ip}, readable without a key from the configuration network (`dallAp()`). The page shows the
+  address with Copia, the reason of a failure, "Salva lo stesso" (`forza=1`: old behaviour, for another home). Same
+  network + empty password = the saved one. Tried on the new camera from the LAN (wrong password, missing network, OK) and
+  in Playwright; to be tried: a real phone on the configuration network, joining from the label's QR.
+- **3D printer too** (0.14, same day, requested by the user): `stampante-3d-xxxx.local` + name of choice (WebSocket `nome`,
+  NVS "rete"/"nome"), `wifi {ssid, pass, forza}` → `reteCambia()`, outcome in the state (`wifi.prova/errore/motivo`), box with
+  the IP and Copia for whoever comes from the configuration network, `/etichetta` (no password: that network is open until
+  the home WiFi is set, then it uses the home WiFi's password). Refused while printing. Tried on the real S2: wrong
+  password, saved one, names. Driver reason 203 can come after the password refusals: a refusal wins over the last reason.
+
 ### Robustness review (2026-12-10, requested by the user: RAM, space, bugs under heavy use)
 - Reviewed the ESP rete (web, core, tasks, PicoC), the radio, the node receive path, OTA, cameras and the C++ panel.
   No unchecked lengths from the network were found; times use `millis()` differences (safe after 49 days).
