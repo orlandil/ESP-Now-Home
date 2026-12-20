@@ -186,7 +186,11 @@ enum MeasKind : uint8_t {
   M_SOUND_PEAK,     // rumore: picco nel periodo, % × 10
   M_GAS,            // BME680 o MiCS-5524: resistenza del sensore di gas in ohm (più alta = aria più pulita)
   M_TEMP2,          // seconda temperatura (sonda DS18B20 quando c'è già un altro sensore di temperatura)
-  M_COUNT
+  M_POWER,          // potenza, W × 10 (queste quattro solo da Home Assistant, src/rete/ha.*)
+  M_ENERGY,         // energia, Wh
+  M_CURRENT,        // corrente, mA
+  M_VOLTAGE,        // tensione, V × 10
+  M_COUNT           // al massimo 16: le maschere delle misure sono uint16_t
 };
 enum SensorChip : uint8_t {
   CHIP_NONE = 0, CHIP_AHT10, CHIP_AHT20, CHIP_BMP280, CHIP_BME280, CHIP_BME680, CHIP_SHT3X, CHIP_SHT4X,
@@ -207,7 +211,7 @@ struct __attribute__((packed)) SensorsState {
 };
 #define SENSORS_STATE_LEN(n) (3 + (n) * sizeof(Measure))
 const char* measKey(uint8_t kind);    // nome nel JSON: "temp", "hum", "press", ...
-float measValue(uint8_t kind, int32_t v);   // nell'unità mostrata: °C, %, hPa, lux, ppm, %, %, kΩ, °C
+float measValue(uint8_t kind, int32_t v);   // nell'unità mostrata: °C, %, hPa, lux, ppm, %, %, kΩ, °C, W, kWh, A, V
 const char* chipName(uint8_t chip);   // "AHT20", "BMP280", ...
 
 // ---------------- Nodo motore (NODE_MOTOR) ----------------

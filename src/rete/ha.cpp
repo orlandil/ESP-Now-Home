@@ -41,6 +41,7 @@ struct EntRt {
   bool  valido;           // sensore: valore numerico
   float v;
   char  unita[12];
+  char  dc[20];           // device_class ("problem", "door"...), "" = non data
 };
 static EntSalvata ent[HA_MAX_ENT];
 static EntRt entRt[HA_MAX_ENT];
@@ -79,7 +80,7 @@ enum OutTipo : uint8_t { O_SERVIZIO, O_ELENCO };
 struct Uscita { uint8_t tipo; uint16_t node, tag; char dominio[24]; char servizio[16]; char e[HA_ENT_LEN]; };
 // dal task a loop
 enum InTipo : uint8_t { I_STATO, I_RISULTATO, I_COLLEGATO, I_SCOLLEGATO, I_ELENCO };
-struct Entrata { uint8_t tipo; bool ok, scaduto, conUnita; uint16_t node, tag; char e[HA_ENT_LEN]; char s[48]; char u[12]; };
+struct Entrata { uint8_t tipo; bool ok, scaduto, conUnita; uint16_t node, tag; char e[HA_ENT_LEN]; char s[48]; char u[12]; bool conDc; char dc[20]; };
 
 // risposte che non passano da Home Assistant (CMD_GET, rimozione, comandi non previsti): date in haPoll, fuori da sendCmd
 struct RispLocale { uint16_t node, tag; uint8_t ack; };
@@ -131,6 +132,10 @@ static uint8_t classifica(const char* e, const char* dc, const char* u, uint8_t*
            uguale(u, "kPa") || uguale(u, "inHg") || uguale(u, "mmHg")) *kind = M_PRESS;
   else if (uguale(dc, "illuminance") || uguale(u, "lx")) *kind = M_LUX;
   else if (uguale(dc, "carbon_dioxide")) *kind = M_CO2;
+  else if (uguale(u, "W") || uguale(u, "kW")) *kind = M_POWER;
+  else if (uguale(u, "Wh") || uguale(u, "kWh") || uguale(u, "MWh")) *kind = M_ENERGY;
+  else if (uguale(u, "A") || uguale(u, "mA")) *kind = M_CURRENT;
+  else if (uguale(u, "V") || uguale(u, "mV")) *kind = M_VOLTAGE;
   return *kind ? NODE_SENSORS : 0;
 }
 
@@ -148,6 +153,10 @@ static int32_t misura(uint8_t kind, const char* u, float v) {
       if (uguale(u, "mmHg")) return lroundf(v * 133.322f);
       return lroundf(v * 100);   // hPa, mbar
     case M_LUX: return lroundf(v * 10);
+    case M_POWER: return lroundf(v * (uguale(u, "kW") ? 10000 : 10));
+    case M_ENERGY: return lroundf(v * (uguale(u, "MWh") ? 1e6f : uguale(u, "Wh") ? 1 : 1000));
+    case M_CURRENT: return lroundf(v * (uguale(u, "mA") ? 1 : 1000));
+    case M_VOLTAGE: return lroundf(uguale(u, "mV") ? v / 100 : v * 10);
     default: return lroundf(v);
   }
 }
@@ -371,13 +380,15 @@ static void elencoFallito(const char* msg) {
   mandaInLoop(in);
 }
 
-static void statoEntita(const char* e, const char* s, const char* u) {
+static void statoEntita(const char* e, const char* s, const char* u, const char* dc = nullptr) {
   Entrata* in = nuovaEntrata(I_STATO);
   if (!in) return;
   strlcpy(in->e, e, sizeof(in->e));
   strlcpy(in->s, s, sizeof(in->s));
   in->conUnita = u != nullptr;
   if (u) strlcpy(in->u, u, sizeof(in->u));
+  in->conDc = dc != nullptr;
+  if (dc) strlcpy(in->dc, dc, sizeof(in->dc));
   mandaInLoop(in);
 }
 
@@ -425,7 +436,8 @@ static void leggiElenco() {
 static void leggiEvento(JsonObject ev) {
   for (JsonPair p : ev["a"].as<JsonObject>()) {   // stato completo (all'iscrizione)
     JsonObject v = p.value();
-    statoEntita(p.key().c_str(), v["s"] | "unknown", v["a"]["unit_of_measurement"] | (const char*)nullptr);
+    statoEntita(p.key().c_str(), v["s"] | "unknown", v["a"]["unit_of_measurement"] | (const char*)nullptr,
+                v["a"]["device_class"] | "");
   }
   for (JsonPair p : ev["c"].as<JsonObject>()) {   // cambi
     JsonObject piu = p.value()["+"];
@@ -670,6 +682,8 @@ static void nuovoStato(const Entrata& in) {
   if (k < 0) return;
   EntRt& r = entRt[k];
   if (in.conUnita) strlcpy(r.unita, in.u, sizeof(r.unita));
+  bool nuovaDc = in.conDc && strcmp(r.dc, in.dc);
+  if (nuovaDc) strlcpy(r.dc, in.dc, sizeof(r.dc));
   if (in.s[0] || !r.visto) {
     r.visto = true;
     r.disp = strcmp(in.s, "unavailable") && strcmp(in.s, "unknown") && in.s[0];
@@ -680,7 +694,10 @@ static void nuovoStato(const Entrata& in) {
     if (r.valido) r.v = v;
   }
   int i = findById(ent[k].node);
-  if (i >= 0 && nodeFromHa(i)) aggiornaNodo(i);
+  if (i >= 0 && nodeFromHa(i)) {
+    aggiornaNodo(i);
+    if (nuovaDc) uiNodeChanged(i);
+  }
 }
 
 static void mandaElenco(bool ok, const char* msg) {
@@ -909,6 +926,19 @@ void haNodoJson(int i, JsonObject o) {
   if (!nodeFromHa(i)) return;
   JsonArray a = o["ha"].to<JsonArray>();
   for (int k = 0; k < nEnt; k++) if (ent[k].node == nodes[i].id) a.add((const char*)ent[k].e);
+  if (nodes[i].type != NODE_CONTACT) return;
+  // binary_sensor che non è una porta: "allarme" (OK / Allarme) o "stato" (Non attivo / Attivo) al posto di Chiuso / Aperto
+  static const char* porte[] = {"door", "window", "opening", "garage_door"};
+  static const char* allarmi[] = {"problem", "safety", "gas", "smoke", "carbon_monoxide", "moisture", "tamper", "heat", "battery"};
+  for (int k = 0; k < nEnt; k++) {
+    if (ent[k].node != nodes[i].id) continue;
+    if (!entRt[k].visto) return;   // non si sa ancora
+    for (const char* p : porte) if (uguale(entRt[k].dc, p)) return;
+    const char* t = "stato";
+    for (const char* p : allarmi) if (uguale(entRt[k].dc, p)) t = "allarme";
+    o["bin"] = t;
+    return;
+  }
 }
 
 void haJson(JsonObject o) {

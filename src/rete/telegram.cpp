@@ -405,6 +405,11 @@ static String statoDi(int i) {
       if (p.manca >= 0) { snprintf(b, sizeof(b), ", mancano %ld min", (long)(p.manca / 60)); s += b; }
     }
   }
+  struct { uint8_t k; const char* u; int dec; } el[] = {{M_POWER, " W", 0}, {M_ENERGY, " kWh", 2}, {M_CURRENT, " A", 2}, {M_VOLTAGE, " V", 0}};
+  for (auto& e : el) {   // consumi (Home Assistant)
+    float v = nodeMeasure(i, e.k);
+    if (!isnan(v)) s += (s.length() ? ", " : "") + String(v, e.dec) + e.u;
+  }
   float t = nodeMeasure(i, M_TEMP), h = nodeMeasure(i, M_HUM);
   if (!isnan(t)) s += (s.length() ? ", " : "") + gradi(t);
   if (!isnan(h)) s += (s.length() ? ", " : "") + String((int)lroundf(h)) + " %";

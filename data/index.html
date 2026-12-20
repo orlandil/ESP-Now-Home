@@ -128,12 +128,26 @@ h2.room{display:flex;align-items:center;gap:6px}
 .card-name{font-weight:600;flex:1;word-break:break-word}
 .more{border:0;background:none;cursor:pointer;padding:2px 4px;margin:-2px -4px 0 0;color:var(--muted);font-size:20px;line-height:1}
 .more svg{display:block;margin-top:2px}
+/* gruppi (gruppi.h): più dispositivi in una scheda sola */
+.griga{display:flex;align-items:center;gap:8px;font-size:15px}
+.griga>span{flex:1;min-width:0;color:var(--muted);overflow-wrap:anywhere}.griga b{font-weight:600;text-align:right}
+.griga b.all{background:var(--bad);color:#fff;border-radius:8px;padding:2px 8px}
+.card.gruppo .switch{margin-top:0;text-align:left;gap:8px}
+.card.gruppo .gpiu{margin-top:auto;border:0;background:none;color:var(--brand);font:inherit;font-size:14px;padding:6px 0 0;cursor:pointer;text-align:left}
+@media (max-width:859px){.card.gruppo{grid-column:1/-1}}
+.gmem{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 10px;border-radius:10px;background:var(--bg);font-size:14px}
+.gmem input[type=text]{flex:1 1 100%;background:var(--card);padding:8px 10px}
+.gmem small{flex:1 1 100%;color:var(--muted);overflow-wrap:anywhere}
+.gmem label.check{font-size:14px;gap:6px;flex:1}
+.gmem .btn{padding:6px 10px;min-width:40px}
+#gMembri,#gAltri{max-height:none}
 .status{font-size:13px;color:var(--muted)}
 .status.bad,.item small.bad{color:var(--bad)}
 .switch{margin-top:auto;border:0;cursor:pointer;width:100%;border-radius:10px;padding:10px 12px;
   display:flex;align-items:center;justify-content:space-between;background:var(--off);font-weight:600;transition:background .15s}
 .switch.on{background:var(--accent);color:var(--accent-text)}
 .switch.pending{opacity:.55}
+.switch.chiede{background:var(--bad);color:#fff;text-align:left}.switch.chiede .knob{display:none}
 .switch:disabled{cursor:default}
 .switch .knob{width:34px;height:20px;border-radius:10px;background:rgba(0,0,0,.18);position:relative}
 .switch .knob::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
@@ -192,6 +206,11 @@ a.btn{text-decoration:none;display:flex;align-items:center;justify-content:cente
 /* ---- finestre ---- */
 dialog{border:0;border-radius:18px;padding:0;background:var(--card);color:var(--text);width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 48px)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
+/* Aggiungi da Home Assistant: altezza fissa, così il campo di ricerca non si sposta quando arriva l'elenco; scorre solo l'elenco */
+#haDlg.scegli{height:min(560px,calc(100vh - 48px));overflow:hidden}
+#haDlg.scegli>.dlg{height:100%;box-sizing:border-box}
+#haDlg.scegli #haPick{flex:1;min-height:0}
+#haDlg.scegli #haVoci{flex:1;min-height:0;max-height:none}
 .dlg{padding:18px;display:flex;flex-direction:column;gap:12px}
 .dlg h3{margin:0;font-size:19px;display:flex;align-items:center;justify-content:space-between}
 .dlg h3 button{border:0;background:none;font-size:24px;line-height:1;cursor:pointer;color:var(--muted)}
@@ -208,6 +227,12 @@ a.btn{color:var(--text)}
 .row>*{flex:1;min-width:0}
 input,select{width:100%;min-width:0}
 label{min-width:0}
+.stanza{position:relative;display:block}.stanza input{padding-right:46px}
+.stanza select{position:absolute;top:0;right:0;width:46px;height:100%;padding:0;opacity:0;cursor:pointer}
+.stanza select option{color:#14272a;background:#fff}
+.stanza::after{content:"";position:absolute;right:18px;top:50%;width:8px;height:8px;margin-top:-7px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
+.stanza:focus-within:has(select:focus-visible)::after{border-color:var(--brand)}
+.stanza.vuota select,.stanza.vuota::after{display:none}
 /* impostazioni: 4 gruppi, una sezione per riquadro. Telefono: elenco dei gruppi, poi il gruppo scelto; PC: affiancati */
 #setDlg{width:min(860px,calc(100vw - 24px))}
 #setTitle{flex:1}
@@ -351,7 +376,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 <dialog id="editDlg"><form class="dlg" id="editForm">
   <h3><span id="editTitle">Dispositivo</span> <button type="button" data-close aria-label="Chiudi">×</button></h3>
   <label>Nome <input id="editName" maxlength="23" required></label>
-  <label>Stanza <input id="editRoom" maxlength="15" list="roomList" placeholder="es. Sala"></label>
+  <label>Stanza <span class="stanza"><input id="editRoom" maxlength="15" autocomplete="off" placeholder="es. Sala"><select aria-label="Scegli tra le stanze esistenti"></select></span></label>
   <label id="editPowerWrap">Dopo un blackout
     <select id="editPower">
       <option value="ultimo">Torna com'era</option>
@@ -359,6 +384,8 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       <option value="on">Acceso</option>
     </select>
   </label>
+  <button class="btn" type="button" id="editGruppo"></button>
+  <label class="check" id="editConfWrap"><input type="checkbox" id="editConf"> Chiedi conferma prima di accendere o spegnere</label>
   <label class="check" id="editAlexaWrap"><input type="checkbox" id="editAlexa"> Visibile su Alexa</label>
   <label class="check" id="editMqttWrap"><input type="checkbox" id="editMqtt"> Visibile su MQTT</label>
   <label id="editRouteWrap">Strada verso la radio <select id="editRoute"></select></label>
@@ -438,7 +465,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 <dialog id="extDlg"><form class="dlg" id="extForm">
   <h3><span>Telecamera di un altro sistema</span> <button type="button" data-close aria-label="Chiudi">×</button></h3>
   <label>Nome <input id="extName" maxlength="23" required></label>
-  <label>Stanza <input id="extRoom" maxlength="15" list="roomList" placeholder="es. Sala"></label>
+  <label>Stanza <span class="stanza"><input id="extRoom" maxlength="15" autocomplete="off" placeholder="es. Sala"><select aria-label="Scegli tra le stanze esistenti"></select></span></label>
   <label>Indirizzo della foto <input id="extFoto" maxlength="99" required autocomplete="off" inputmode="url" placeholder="http://192.168.1.50:8081/"></label>
   <label>Indirizzo della diretta (facoltativo) <input id="extLive" maxlength="99" autocomplete="off" inputmode="url" placeholder="http://192.168.1.50:8080/"></label>
   <button class="btn primary" type="submit">Salva</button>
@@ -458,12 +485,24 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     <label id="haToWrap">Dispositivo <select id="haTo"></select></label>
     <div id="haNuovo" class="dlg" style="padding:0">
       <label>Nome <input id="haName" maxlength="23"></label>
-      <label>Stanza <input id="haRoom" maxlength="15" list="roomList" placeholder="es. Sala"></label>
+      <label>Stanza <span class="stanza"><input id="haRoom" maxlength="15" autocomplete="off" placeholder="es. Sala"><select aria-label="Scegli tra le stanze esistenti"></select></span></label>
     </div>
     <div class="row"><button class="btn" type="button" id="haIndietro">‹ Indietro</button>
       <button class="btn primary" type="submit">Aggiungi</button></div>
   </form>
 </div></dialog>
+
+<!-- Gruppo: più dispositivi in una scheda sola (gruppi.h) -->
+<dialog id="gruppoDlg"><form class="dlg" id="gruppoForm">
+  <h3><span id="gTitolo">Scheda unica</span> <button type="button" data-close aria-label="Chiudi">×</button></h3>
+  <p class="muted">Più dispositivi in una scheda sola. "In vista" = sempre sulla scheda; gli altri si vedono quando la estendi, oppure da soli se vanno in allarme.</p>
+  <label>Nome <input id="gNome" maxlength="23" required></label>
+  <label>Stanza <span class="stanza"><input id="gStanza" maxlength="15" autocomplete="off" placeholder="es. Sala"><select aria-label="Scegli tra le stanze esistenti"></select></span></label>
+  <div class="list" id="gMembri"></div>
+  <details class="more-info"><summary>Aggiungi altri dispositivi</summary><div class="list" id="gAltri" style="margin-top:8px"></div></details>
+  <button class="btn primary" type="submit">Salva</button>
+  <button class="btn danger" type="button" id="gDel">Sciogli il gruppo</button>
+</form></dialog>
 
 <!-- Ordine di stanze e dispositivi (ordine.h) -->
 <dialog id="ordDlg"><div class="dlg">
@@ -612,7 +651,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       <tr><td><code>muovi(n, pct)</code> <code>ferma(n)</code> <code>posizione(n)</code> <code>in_movimento(n)</code></td><td>stepper motor: move, stop, position 0-100 %, moving</td></tr>
       <tr><td><code>stampa_in_corso(n)</code> <code>stampa_percentuale(n)</code> <code>stampa_manca(n)</code></td><td>3D printer: printing (also paused), progress 0-100 %, minutes left (NAN = unknown)</td></tr>
       <tr><td><code>imposta_soglia(n, °C)</code> <code>soglia(n)</code></td><td>thermostat: set point; <code>accendi</code>/<code>spegni</code> = auto/off, <code>acceso</code> = relay on now</td></tr>
-      <tr><td><code>temperatura(n)</code> <code>umidita(n)</code> <code>batteria(n)</code> <code>pressione(n)</code> (hPa) <code>luce(n)</code> (lux) <code>co2(n)</code> (ppm) <code>rumore(n)</code> <code>rumore_picco(n)</code> (0-100) <code>aria(n)</code> (kΩ, BME680 / MiCS-5524) <code>temperatura_sonda(n)</code> (DS18B20)</td><td>temperature, humidity, battery, pressure, light, CO₂, noise, noise peak, air, probe temperature (double); with no data: <code>isnan(value)</code> is true</td></tr>
+      <tr><td><code>temperatura(n)</code> <code>umidita(n)</code> <code>batteria(n)</code> <code>pressione(n)</code> (hPa) <code>luce(n)</code> (lux) <code>co2(n)</code> (ppm) <code>potenza(n)</code> (W) <code>energia(n)</code> (kWh) <code>corrente(n)</code> (A) <code>tensione(n)</code> (V) <code>rumore(n)</code> <code>rumore_picco(n)</code> (0-100) <code>aria(n)</code> (kΩ, BME680 / MiCS-5524) <code>temperatura_sonda(n)</code> (DS18B20)</td><td>temperature, humidity, battery, pressure, light, CO₂, noise, noise peak, air, probe temperature (double); with no data: <code>isnan(value)</code> is true</td></tr>
       <tr><td><code>acceso(n[,ch])</code> <code>spento(n[,ch])</code> <code>aperto(n)</code> <code>chiuso(n)</code> <code>movimento(n)</code> (PIR or camera) <code>online(n)</code></td><td>on, off, open, closed, motion, online: true/false (false if the device does not answer)</td></tr>
       <tr><td><code>da_quanto(n)</code></td><td>seconds since the last change of a contact or PIR</td></tr>
       <tr><td><code>accendi(n[,ch])</code> <code>spegni(n[,ch])</code></td><td>switch on / off: sent only when needed, can be called every run</td></tr>
@@ -635,7 +674,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       <tr><td><code>muovi(n, pct)</code> <code>ferma(n)</code> <code>posizione(n)</code> <code>in_movimento(n)</code></td><td>motore passo-passo: posizione 0-100 %</td></tr>
       <tr><td><code>stampa_in_corso(n)</code> <code>stampa_percentuale(n)</code> <code>stampa_manca(n)</code></td><td>stampante 3D: sta stampando (anche in pausa), avanzamento 0-100 %, minuti che mancano (NAN = non si sa)</td></tr>
       <tr><td><code>imposta_soglia(n, °C)</code> <code>soglia(n)</code></td><td>termostato: soglia; <code>accendi</code>/<code>spegni</code> = automatico/spento, <code>acceso</code> = relè acceso adesso</td></tr>
-      <tr><td><code>temperatura(n)</code> <code>umidita(n)</code> <code>batteria(n)</code> <code>pressione(n)</code> (hPa) <code>luce(n)</code> (lux) <code>co2(n)</code> (ppm) <code>rumore(n)</code> <code>rumore_picco(n)</code> (0-100) <code>aria(n)</code> (kΩ, BME680 / MiCS-5524) <code>temperatura_sonda(n)</code> (DS18B20)</td><td>valori (double); se manca il dato: <code>isnan(valore)</code> è vero</td></tr>
+      <tr><td><code>temperatura(n)</code> <code>umidita(n)</code> <code>batteria(n)</code> <code>pressione(n)</code> (hPa) <code>luce(n)</code> (lux) <code>co2(n)</code> (ppm) <code>potenza(n)</code> (W) <code>energia(n)</code> (kWh) <code>corrente(n)</code> (A) <code>tensione(n)</code> (V) <code>rumore(n)</code> <code>rumore_picco(n)</code> (0-100) <code>aria(n)</code> (kΩ, BME680 / MiCS-5524) <code>temperatura_sonda(n)</code> (DS18B20)</td><td>valori (double); se manca il dato: <code>isnan(valore)</code> è vero</td></tr>
       <tr><td><code>acceso(n[,ch])</code> <code>spento(n[,ch])</code> <code>aperto(n)</code> <code>chiuso(n)</code> <code>movimento(n)</code> (PIR o telecamera) <code>online(n)</code></td><td>vero/falso (falso se il dispositivo non risponde)</td></tr>
       <tr><td><code>da_quanto(n)</code></td><td>secondi dall'ultimo cambio di un contatto o PIR</td></tr>
       <tr><td><code>accendi(n[,ch])</code> <code>spegni(n[,ch])</code></td><td>partono solo se serve: si possono chiamare a ogni giro</td></tr>
@@ -891,7 +930,6 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
   </div>
 </div></dialog>
 
-<datalist id="roomList"></datalist>
 <div id="toasts" popover="manual"></div>
 
 <script>
@@ -907,6 +945,16 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 // espressioni regolari; un messaggio che non riconosce (es. un avviso() scritto dall'utente) resta com'è.
 let LANG = localStorage.getItem("lang") || (/^it\b/i.test(navigator.language || "it") ? "it" : "en");
 const EN = {
+  "Chiedi conferma prima di accendere o spegnere": "Ask for confirmation before switching on or off", "Spegnere? Tocca ancora": "Switch off? Tap again", "Accendere? Tocca ancora": "Switch on? Tap again",
+  "Potenza": "Power", "Energia": "Energy", "Corrente": "Current", "Tensione": "Voltage",
+  // gruppi
+  "Scheda unica": "Single card", "Gruppo {0}": "Group {0}", "Nuovo gruppo": "New group", "Unisci in una scheda sola…": "Combine into a single card…",
+  "Fa parte della scheda \"{0}\"…": "Part of the card \"{0}\"…", "Sciogli il gruppo": "Ungroup",
+  "Tocca di nuovo: i dispositivi tornano separati": "Tap again: the devices become separate again",
+  "Più dispositivi in una scheda sola. \"In vista\" = sempre sulla scheda; gli altri si vedono quando la estendi, oppure da soli se vanno in allarme.": "Several devices in a single card. \"In view\" = always on the card; the others are shown when you expand it, or by themselves if they raise an alarm.",
+  "Aggiungi altri dispositivi": "Add other devices", "In vista": "In view", "Non disponibile": "Unavailable", "Mostra altri {0}": "Show {0} more", "Mostra meno": "Show less",
+  "Etichetta": "Label", "Nessun altro dispositivo da aggiungere": "No other device to add", "{0} non disponibili": "{0} unavailable", "1 non disponibile": "1 unavailable",
+  "Allarme": "Alarm", "Attivo|bin": "On", "Non attivo": "Off", "Scegli almeno un dispositivo": "Choose at least one device",
   "Ordine delle stanze": "Order of the rooms", "Ordine in {0}": "Order in {0}", "Cambia l'ordine": "Change the order",
   "Con ▲ ▼ sposti i dispositivi: lo stesso ordine vale per la pagina e per i pannelli.": "Move the devices with ▲ ▼: the same order applies to the page and the panels.",
   "Con ▲ ▼ sposti le stanze: lo stesso ordine vale per la pagina e per i pannelli.": "Move the rooms with ▲ ▼: the same order applies to the page and the panels.",
@@ -938,7 +986,7 @@ const EN = {
   "rete “{0}” (si accende se manca il WiFi)": "network “{0}” (turns on when the WiFi is missing)", "password": "password",
   "Scrivila su un'etichetta sulla scatola: serve se il WiFi di casa cambia o non risponde.": "Write it on a label on the box: you need it if the home WiFi changes or stops answering.", "Entra": "Log in", "Collegamento": "Connection", "Aggiungi dispositivo": "Add device",
   "Automazioni": "Automations", "Impostazioni": "Settings", "Chiudi": "Close", "Dispositivo": "Device",
-  "Nome": "Name", "Stanza": "Room", "es. Sala": "e.g. Living room", "Dopo un blackout": "After a power cut",
+  "Nome": "Name", "Stanza": "Room", "Scegli tra le stanze esistenti": "Choose an existing room", "es. Sala": "e.g. Living room", "Dopo un blackout": "After a power cut",
   "Torna com'era": "Back as it was", "Spento": "Off", "Acceso": "On", "Visibile su Alexa": "Visible on Alexa", "Visibile su MQTT": "Visible on MQTT",
   "Strada verso la radio": "Path to the radio", "Fa da ripetitore per gli altri": "Acts as a repeater for the others",
   "Automatica (consigliata)": "Automatic (recommended)", "Diretta, senza ripetitore": "Direct, no repeater",
@@ -1346,6 +1394,10 @@ const SRV = [
   [/^(.*): comando rifiutato \(codice (\d+)\)$/, "$1: command refused (code $2)"],
   [/^(.*): troppi comandi in coda$/, "$1: too many queued commands"],
   [/^(.*) non risponde$/, "$1 does not answer"],
+  // gruppi (gruppi.cpp)
+  [/^Gruppo salvato$/, "Group saved"], [/^Gruppo sciolto$/, "Group removed"], [/^Gruppo non trovato$/, "Group not found"],
+  [/^Scrivi il nome del gruppo$/, "Write the name of the group"], [/^Troppi gruppi \(massimo (\d+)\)$/, "Too many groups (at most $1)"],
+  [/^Gruppo non salvato: riprova$/, "Group not saved: try again"], [/^Scegli almeno un dispositivo$/, "Choose at least one device"],
   // telecamere di altri sistemi (camext.cpp)
   [/^Telecamera: manca il nome$/, "Camera: the name is missing"], [/^Telecamera salvata$/, "Camera saved"], [/^Telecamera tolta$/, "Camera removed"],
   [/^Telecamera: indirizzo non valido \((?:es\. )?(.*)\)$/, "Camera: invalid address (e.g. $1)"],
@@ -1387,7 +1439,7 @@ function tr(s) {
   return s;
 }
 // testi fissi dell'HTML: si ricorda l'originale italiano di ogni testo e attributo, così si torna indietro
-const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#banners,#meteo,#meteoBody,#agenda,#meseGriglia,#meseEventi,#meseLeg,#toasts,#pairBody,#casaProv,#charts,#evList,#sdInfo,#extList,#calList,#ordList,#ordTitle,#ordInfo,#haList,#haVoci,#haScelta,#haPickInfo,#haEntInfo,#haInfo,#setTitle,[data-sum]";
+const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#banners,#meteo,#meteoBody,#agenda,#meseGriglia,#meseEventi,#meseLeg,#toasts,#pairBody,#casaProv,#charts,#evList,#sdInfo,#extList,#gMembri,#gAltri,#calList,#ordList,#ordTitle,#ordInfo,#haList,#haVoci,#haScelta,#haPickInfo,#haEntInfo,#haInfo,#setTitle,[data-sum]";
 function translateStatic() {
   document.documentElement.lang = LANG;
   document.title = T("Casa");
@@ -1407,7 +1459,7 @@ function translateStatic() {
   });
 }
 
-const S = { nodes: new Map(), pair: {open:false,left:0,found:[]}, wifi: {}, ota: {}, casa: {}, meteo: {}, fan: {}, alim: {}, mqtt: {}, telegram: {}, ha: {}, ordine: {}, ext: [], cal: {}, script: {}, alexa: {}, sd: {}, defaultPin: false, connected: false, authed: false };
+const S = { nodes: new Map(), pair: {open:false,left:0,found:[]}, wifi: {}, ota: {}, casa: {}, meteo: {}, fan: {}, alim: {}, mqtt: {}, telegram: {}, ha: {}, ordine: {}, gruppi: [], ext: [], cal: {}, script: {}, alexa: {}, sd: {}, defaultPin: false, connected: false, authed: false };
 let ws, pairTimer, pairDeadline = 0, editId = 0, acceptN = -1, otaXhr = null;
 const pending = new Map();   // "id/ch" -> timeout
 
@@ -1486,7 +1538,7 @@ const handlers = {
   snapshot(m) {
     S.nodes.clear();
     m.nodes.forEach(n => { n._t = Date.now(); S.nodes.set(n.id, n); });
-    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.meteo = m.meteo || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.alim = m.alim || {}; S.alimRx = Date.now(); S.mqtt = m.mqtt || {}; S.telegram = m.telegram || {}; S.ha = m.ha || {}; S.ordine = m.ordine || {}; S.ext = m.extcams || []; S.cal = m.calendario || {}; S.sd = m.sd || {}; S.info = !!m.info;
+    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.meteo = m.meteo || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.alim = m.alim || {}; S.alimRx = Date.now(); S.mqtt = m.mqtt || {}; S.telegram = m.telegram || {}; S.ha = m.ha || {}; S.ordine = m.ordine || {}; S.gruppi = m.gruppi || []; S.ext = m.extcams || []; S.cal = m.calendario || {}; S.sd = m.sd || {}; S.info = !!m.info;
     pairDeadline = Date.now() + S.pair.left * 1000;
     renderAll();
     // primo avvio senza WiFi: impostazioni subito aperte
@@ -1530,6 +1582,7 @@ const handlers = {
   mqtt(m) { S.mqtt = m.mqtt || {}; renderMqtt(); },
   ha(m) { S.ha = m.ha || {}; renderHa(); renderSum(); },
   ordine(m) { S.ordine = m.ordine || {}; renderRooms(); if ($("#ordDlg").open) renderOrd(); },
+  gruppi(m) { S.gruppi = m.gruppi || []; renderRooms(); },
   ha_elenco(m) { haElencoArrivato(m); },
   telegram(m) { S.telegram = m.telegram || {}; tgDeadline = Date.now() + (S.telegram.link || 0) * 1000; renderTg(); renderSum(); },
   alexa(m) { S.alexa = m.alexa || {}; alexaDeadline = Date.now() + (S.alexa.link || 0) * 1000; renderAlexa(); },
@@ -1749,7 +1802,8 @@ function statusText(n) {
 
 function renderRooms() {
   const rooms = new Map();
-  for (const n of S.nodes.values()) {
+  const inGruppo = gruppoDi();
+  for (const n of [...S.nodes.values()].filter(n => !inGruppo.has(n.id)).concat(gruppiVoci())) {
     const r = n.room || "";
     if (!rooms.has(r)) rooms.set(r, []);
     rooms.get(r).push(n);
@@ -1760,7 +1814,7 @@ function renderRooms() {
     rooms.get(r).push({...c, id: -c.id, ext: true});
   }
   const names = [...rooms.keys()].sort(cmpStanze);
-  $("#roomList").innerHTML = names.filter(Boolean).map(r => `<option value="${esc(r)}">`).join("");
+  stanze = names.filter(Boolean); stanzeMenu();
 
   if (!S.nodes.size && !S.ext.length) {
     $("#rooms").innerHTML = `<div class="empty"><p>${T("Nessun dispositivo.")}</p>
@@ -1771,7 +1825,7 @@ function renderRooms() {
   const oldImg = new Map([...document.querySelectorAll("img[data-cam]")].map(i => [i.dataset.cam + " " + i.dataset.u, i]));
   $("#rooms").innerHTML = names.map(r => {
     const list = rooms.get(r).sort(cmpDisp);
-    return `<h2 class="room"><span>${esc(r || T("Senza stanza"))}</span><button class="ordbtn" type="button" data-act="ordina" data-room="${esc(r)}" title="${T("Cambia l'ordine")}" aria-label="${T("Cambia l'ordine")}">⇅</button></h2><div class="grid">${list.map(n => n.ext ? extCard(n) : card(n)).join("")}</div>`;
+    return `<h2 class="room"><span>${esc(r || T("Senza stanza"))}</span><button class="ordbtn" type="button" data-act="ordina" data-room="${esc(r)}" title="${T("Cambia l'ordine")}" aria-label="${T("Cambia l'ordine")}">⇅</button></h2><div class="grid">${list.map(n => n.ext ? extCard(n) : n.gruppo ? groupCard(n.gruppo) : card(n)).join("")}</div>`;
   }).join("");
   document.querySelectorAll("img[data-cam]").forEach(i => {
     const o = oldImg.get(i.dataset.cam + " " + i.dataset.u);
@@ -1782,11 +1836,14 @@ function renderRooms() {
 // ---------------- Ordine scelto dall'utente (ordine.h) ----------------
 // quello che non è nell'elenco va in fondo, in ordine alfabetico; "Senza stanza" sempre ultima
 function posIn(list, v) { const i = (list || []).indexOf(v); return i < 0 ? 1e9 : i; }
-function cmpDisp(a, b) { return posIn(S.ordine.disp, a.id) - posIn(S.ordine.disp, b.id) || a.name.localeCompare(b.name, "it"); }
+// un gruppo (ids) sta al posto del primo dei suoi dispositivi
+function posDisp(v) { return Math.min(...(v.ids || [v.id]).map(i => posIn(S.ordine.disp, i))); }
+function cmpDisp(a, b) { return posDisp(a) - posDisp(b) || a.name.localeCompare(b.name, "it"); }
 function cmpStanze(a, b) { return (a === "") - (b === "") || posIn(S.ordine.stanze, a) - posIn(S.ordine.stanze, b) || a.localeCompare(b, "it"); }
 function tuttiDisp() {   // dispositivi e telecamere di altri sistemi, come sulla pagina
-  return [...S.nodes.values()].map(n => ({id: n.id, name: n.name, room: n.room || ""}))
-    .concat(S.ext.map(c => ({id: -c.id, name: c.name, room: c.room || ""})));
+  const inGruppo = gruppoDi();
+  return [...S.nodes.values()].filter(n => !inGruppo.has(n.id)).map(n => ({id: n.id, name: n.name, room: n.room || ""}))
+    .concat(gruppiVoci(), S.ext.map(c => ({id: -c.id, name: c.name, room: c.room || ""})));
 }
 let ordRoom = null;   // stanza di cui si ordinano i dispositivi; null = ordine delle stanze
 function openOrd(room) { ordRoom = room; renderOrd(); $("#ordDlg").showModal(); }
@@ -1807,7 +1864,7 @@ function ordVoci() {
     const r = [...new Set(tuttiDisp().map(d => d.room))].filter(Boolean).sort(cmpStanze);
     return r.map(x => ({key: x, nome: x}));
   }
-  return tuttiDisp().filter(d => d.room === ordRoom).sort(cmpDisp).map(d => ({key: d.id, nome: d.name}));
+  return tuttiDisp().filter(d => d.room === ordRoom).sort(cmpDisp).map(d => ({key: d.ids || d.id, nome: d.name}));
 }
 $("#ordList").addEventListener("click", e => {
   const b = e.target.closest("[data-su],[data-giu]");
@@ -1821,7 +1878,7 @@ $("#ordList").addEventListener("click", e => {
     send({cmd: "ordine", stanze: voci});
   } else {   // ordine di tutti: le stanze nel loro ordine, questa con il nuovo
     const stanze = [...new Set(tuttiDisp().map(d => d.room))].sort(cmpStanze);
-    const tutti = stanze.flatMap(r => r === ordRoom ? voci : tuttiDisp().filter(d => d.room === r).sort(cmpDisp).map(d => d.id));
+    const tutti = stanze.flatMap(r => r === ordRoom ? voci : tuttiDisp().filter(d => d.room === r).sort(cmpDisp).map(d => d.ids || d.id)).flat();
     S.ordine = {...S.ordine, disp: tutti};
     send({cmd: "ordine", disp: tutti});
   }
@@ -1831,6 +1888,160 @@ $("#ordAltro").onclick = () => {
   if (ordRoom !== null) { ordUltima = ordRoom; ordRoom = null; }
   else { ordRoom = ordUltima ?? ""; }
   renderOrd();
+};
+
+// ---------------- Gruppi: più dispositivi in una scheda sola (gruppi.h) ----------------
+const G_TIPI = [1, 2, 3, 4, 6];   // relè, sensori, PIR, contatti (motori, termostati, telecamere e stampante hanno già una scheda ricca)
+const gEstesi = new Set(JSON.parse(localStorage.getItem("gruppi") || "[]"));   // schede estese su questo browser
+const gMembri = g => g.membri.map(([id, v, et]) => ({n: S.nodes.get(id), vista: !!v, et})).filter(m => m.n);
+function gruppoDi() {   // id del dispositivo -> gruppo
+  const r = new Map();
+  for (const g of S.gruppi) for (const m of g.membri) r.set(m[0], g);
+  return r;
+}
+// i gruppi come voci dell'elenco dei dispositivi (stanza, nome, id dei componenti per l'ordine)
+function gruppiVoci() {
+  return S.gruppi.filter(g => gMembri(g).length).map(g => ({gruppo: g, ids: gMembri(g).map(m => m.n.id), name: g.nome, room: g.stanza || ""}));
+}
+// PIR, contatto o binary_sensor di Home Assistant (n.bin): [testo, è un allarme in corso]
+function binTxt(n) {
+  if (n.typeId === 3) return [T(n.active ? "Movimento" : "Nessun movimento"), false];
+  if (n.bin === "allarme") return [n.active ? T("Allarme") : "OK", !!n.active];
+  if (n.bin === "stato") return [T(n.active ? "Attivo|bin" : "Non attivo"), false];
+  return [T(n.active ? "Aperto" : "Chiuso"), false];
+}
+function groupRow({n, et}) {
+  const ok = n.status === "online", nome = et || n.name;
+  if (n.typeId === 1) return Array.from({length: Math.max(1, n.channels)}, (_, ch) => {
+    const on = !!n.on?.[ch];
+    return `<button class="switch ${on ? "on" : ""} ${chiede(n.id, ch) ? "chiede" : ""} ${pending.has(`${n.id}/${ch}`) ? "pending" : ""}" data-act="switch" data-id="${n.id}" data-ch="${ch}"
+      ${ok && n.on ? "" : "disabled"} aria-pressed="${on}"><span>${chiede(n.id, ch) ? T(on ? "Spegnere? Tocca ancora" : "Accendere? Tocca ancora") : esc(nome) + (n.channels > 1 ? " " + (ch + 1) : "")}</span><span class="knob"></span></button>`;
+  }).join("");
+  let v = "–", all = false;
+  if (ok && (n.typeId === 3 || n.typeId === 4)) { if (n.active != null) [v, all] = binTxt(n); }
+  else if (ok) {
+    const m = n.meas || {temp: n.temp, hum: n.hum}, a = [];
+    if (m.temp != null) a.push(`${m.temp.toFixed(1)} °C`);
+    if (m.hum != null) a.push(`${Math.round(m.hum)} %`);
+    for (const [k, , fmt] of MEAS_ROWS) if (m[k] != null) a.push(fmt(m[k]));
+    if (a.length) v = a.join(" · ");
+  }
+  return `<div class="griga"><span>${esc(nome)}</span><b class="${all ? "all" : ""}">${esc(v)}</b>${
+    hasHist(n) ? `<button class="more" data-act="chart" data-id="${n.id}" aria-label="${T("Storico di {0}", esc(nome))}">${chartIcon}</button>` : ""}</div>`;
+}
+function groupCard(g) {
+  const tutti = gMembri(g), est = gEstesi.has(g.id);
+  const giu = tutti.filter(m => m.n.status !== "online").length;
+  const vis = tutti.filter(m => est || m.vista || (m.n.status === "online" && m.n.bin === "allarme" && m.n.active));
+  const st = giu === tutti.length ? T("Non disponibile") : giu ? T(giu === 1 ? "1 non disponibile" : "{0} non disponibili", giu)
+           : T(tutti.every(m => m.n.ha) ? "Online · Home Assistant" : "Online");
+  const altri = tutti.length - vis.length;
+  return `<div class="card gruppo ${est ? "esteso" : ""} ${giu === tutti.length ? "unavailable" : ""}">
+    <div class="card-top"><div class="card-name">${esc(g.nome)}</div>
+      <button class="more" data-act="gruppo" data-id="${g.id}" aria-label="${T("Modifica {0}", esc(g.nome))}">⋯</button></div>
+    <div class="status ${giu ? "bad" : ""}">${st}</div>${vis.map(groupRow).join("")}
+    ${altri || est && tutti.some(m => !m.vista) ? `<button class="gpiu" data-act="gruppo-est" data-id="${g.id}" aria-expanded="${est}">${est ? "▴ " + T("Mostra meno") : "▾ " + T("Mostra altri {0}", altri)}</button>` : ""}</div>`;
+}
+function gruppoEstendi(id) {
+  if (!gEstesi.delete(id)) gEstesi.add(id);
+  localStorage.setItem("gruppi", JSON.stringify([...gEstesi]));
+  renderRooms();
+}
+// --- finestra: nome, stanza, componenti con etichetta, in vista, ordine ---
+let gB = null;   // {id (0 = nuovo), m: [{id, vista, et}]}
+const G_IT = {"current imbalance": "Squilibrio di corrente", "leakage current alarm": "Dispersione", "overcurrent": "Sovracorrente", "overload": "Sovraccarico",
+  "overvoltage": "Sovratensione", "undervoltage": "Sottotensione", "phase loss": "Mancanza di fase", "self test": "Autotest", "short circuit": "Cortocircuito"};
+const gPezzi = n => n.ha ? n.ha[0].split(".")[1].split("_") : [];   // "switch.teleruttore_generale_interruttore" -> parole
+const gUguali = (a, b) => { let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++; return i; };
+const gFrase = a => { const t = a.join(" "); return t.charAt(0).toUpperCase() + t.slice(1); };
+// dispositivo nuovo del gruppo: etichetta dal nome dell'entità senza la parte comune, in vista interruttore e misure
+function gVoce(n, comuni) {
+  const t = gPezzi(n).slice(comuni).join(" ");
+  // misura sola senza un nome suo (Tuya chiama potenza ed energia come l'apparecchio): il nome della misura
+  const mis = Object.keys(n.meas || {}), una = mis.length === 1 && MEAS_ROWS.find(r => r[0] === mis[0]);
+  const et = comuni && una && /^\d*$/.test(t) ? T(una[1]) : comuni && t ? (LANG === "it" && G_IT[t]) || gFrase([t]) : una && n.ha ? T(una[1]) : n.name;
+  return {id: n.id, et: et.slice(0, 23), vista: n.typeId === 2 || n.typeId === 6 || n.typeId === 1 && (!comuni || /^(interruttore|switch|relay|power|state)\b/.test(t))};
+}
+function openGruppo(id, daNodo) {
+  const g = S.gruppi.find(x => x.id === id);
+  if (g) {
+    gB = {id, m: gMembri(g).map(m => ({id: m.n.id, vista: m.vista, et: m.et}))};
+    $("#gNome").value = g.nome; $("#gStanza").value = g.stanza;
+  } else {   // nuovo: il dispositivo da cui si parte e, da Home Assistant, le altre entità dello stesso apparecchio
+    const n = S.nodes.get(daNodo), p = gPezzi(n), inG = gruppoDi();
+    const simili = [...S.nodes.values()].filter(x => x.id === n.id || p.length > 2 && x.ha && x.room === n.room && G_TIPI.includes(x.typeId) && !inG.has(x.id) && gUguali(p, gPezzi(x)) >= 2);
+    const comuni = simili.length > 1 ? Math.min(...simili.map(x => gUguali(p, gPezzi(x))), p.length - 1) : 0;
+    const peso = x => x.typeId === 1 ? 0 : x.typeId === 6 || x.typeId === 2 ? 1 : 2;
+    gB = {id: 0, m: simili.map(x => ({...gVoce(x, comuni), p: peso(x)})).sort((a, b) => b.vista - a.vista || a.p - b.p || a.et.localeCompare(b.et))};
+    $("#gNome").value = (comuni ? gFrase(p.slice(0, comuni)) : n.name).slice(0, 23); $("#gStanza").value = n.room || "";
+  }
+  $("#gTitolo").textContent = g ? T("Gruppo {0}", g.nome) : T("Nuovo gruppo");
+  $("#gDel").classList.toggle("hidden", !g);
+  delete $("#gDel").dataset.armed; $("#gDel").textContent = T("Sciogli il gruppo");
+  renderGruppo();
+  $("#gruppoDlg").showModal();
+}
+function renderGruppo() {
+  const inG = gruppoDi(), miei = new Set(gB.m.map(m => m.id));
+  gB.m = gB.m.filter(m => S.nodes.has(m.id));
+  $("#gMembri").innerHTML = gB.m.map((m, i) => {
+    const n = S.nodes.get(m.id);
+    return `<div class="gmem" data-i="${i}"><input type="text" maxlength="23" value="${esc(m.et)}" aria-label="${T("Etichetta")}">
+      <small>${esc(n.name)} · ${esc(typeLabel(n.type, n.channels))}</small>
+      <label class="check"><input type="checkbox" ${m.vista ? "checked" : ""}> ${T("In vista")}</label>
+      <button class="btn" type="button" data-g="su" ${i ? "" : "disabled"} aria-label="${T("Su")}">▲</button>
+      <button class="btn" type="button" data-g="giu" ${i < gB.m.length - 1 ? "" : "disabled"} aria-label="${T("Giù")}">▼</button>
+      <button class="btn" type="button" data-g="mod" aria-label="${T("Modifica {0}", esc(n.name))}">⋯</button>
+      <button class="btn" type="button" data-g="via" aria-label="${T("Togli")}">×</button></div>`;
+  }).join("");
+  const altri = [...S.nodes.values()].filter(n => G_TIPI.includes(n.typeId) && !miei.has(n.id) && (!inG.has(n.id) || inG.get(n.id).id === gB.id))
+    .sort((a, b) => (a.room || "").localeCompare(b.room || "") || a.name.localeCompare(b.name));
+  $("#gAltri").innerHTML = altri.map(n => `<button class="item" type="button" data-id="${n.id}"><span class="grow">${esc(n.name)}<small>${esc(n.room || T("Senza stanza"))} · ${esc(typeLabel(n.type, n.channels))}</small></span><span>+</span></button>`).join("")
+    || `<p class="muted">${T("Nessun altro dispositivo da aggiungere")}</p>`;
+}
+$("#gMembri").addEventListener("input", e => {
+  const m = gB.m[+e.target.closest("[data-i]").dataset.i];
+  if (e.target.type === "checkbox") m.vista = e.target.checked; else m.et = e.target.value;
+});
+$("#gMembri").addEventListener("click", e => {
+  const b = e.target.closest("[data-g]");
+  if (!b) return;
+  const i = +b.closest("[data-i]").dataset.i, a = b.dataset.g;
+  if (a === "mod") { openEdit(gB.m[i].id); return; }
+  if (a === "via") gB.m.splice(i, 1);
+  else { const j = a === "su" ? i - 1 : i + 1; [gB.m[i], gB.m[j]] = [gB.m[j], gB.m[i]]; }
+  renderGruppo();
+});
+$("#gAltri").addEventListener("click", e => {
+  const b = e.target.closest("[data-id]");
+  if (b) {
+    // stesso apparecchio di quelli già dentro: si toglie la parte di nome in comune
+    const n = S.nodes.get(+b.dataset.id), altre = gB.m.map(m => gPezzi(S.nodes.get(m.id))).filter(p => p.length);
+    const c = altre.length ? Math.min(...altre.map(p => gUguali(p, gPezzi(n))), ...altre.map(p => gUguali(p, altre[0]))) : 0;
+    const v = gVoce(n, c >= 2 ? c : 0), i = v.vista ? gB.m.findLastIndex(m => m.vista) + 1 : gB.m.length;
+    gB.m.splice(i, 0, v);   // dopo gli altri in vista
+    renderGruppo();
+  }
+});
+$("#gruppoForm").onsubmit = e => {
+  e.preventDefault();
+  if (!gB.m.length) { toast(T("Scegli almeno un dispositivo"), true); return; }
+  // a pezzi: un comando del WebSocket è di 400 byte al massimo
+  const byte = o => new TextEncoder().encode(JSON.stringify(o)).length;
+  let da = 0, c = {cmd: "gruppo", id: gB.id, da: 0, nome: $("#gNome").value.trim(), stanza: $("#gStanza").value.trim(), m: []};
+  for (const m of gB.m) {
+    const v = [m.id, m.vista ? 1 : 0, m.et.trim()];
+    if (byte({...c, m: [...c.m, v], fine: true}) > 380) { send(c); da += c.m.length; c = {cmd: "gruppo", id: gB.id, da, m: []}; }
+    c.m.push(v);
+  }
+  send({...c, fine: true});
+  $("#gruppoDlg").close();
+};
+$("#gDel").onclick = () => {
+  const b = $("#gDel");
+  if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = T("Tocca di nuovo: i dispositivi tornano separati"); return; }
+  send({cmd: "gruppo_del", id: gB.id});
+  $("#gruppoDlg").close();
 };
 
 function extCard(n) {
@@ -1850,8 +2061,8 @@ function card(n) {
     const on = n.on || [];
     const sw = ch => {
       const isOn = !!on[ch], p = pending.has(`${n.id}/${ch}`);
-      const label = n.channels > 1 ? T("Canale {0}", ch + 1) : T(isOn ? "Acceso" : "Spento");
-      return `<button class="switch ${isOn ? "on" : ""} ${p ? "pending" : ""}" data-act="switch" data-id="${n.id}" data-ch="${ch}"
+      const label = chiede(n.id, ch) ? T(isOn ? "Spegnere? Tocca ancora" : "Accendere? Tocca ancora") : n.channels > 1 ? T("Canale {0}", ch + 1) : T(isOn ? "Acceso" : "Spento");
+      return `<button class="switch ${isOn ? "on" : ""} ${chiede(n.id, ch) ? "chiede" : ""} ${p ? "pending" : ""}" data-act="switch" data-id="${n.id}" data-ch="${ch}"
         ${usable && n.on ? "" : "disabled"} aria-pressed="${isOn}"><span>${label}</span><span class="knob"></span></button>`;
     };
     body = n.channels > 1
@@ -1920,7 +2131,7 @@ function card(n) {
   } else if (n.typeId === 3 || n.typeId === 4) {
     if (n.active == null) body = `<div class="status">${T("In attesa della prima lettura")}</div>`;
     else {
-      const txt = T(n.typeId === 3 ? (n.active ? "Movimento" : "Nessun movimento") : (n.active ? "Aperto" : "Chiuso"));
+      const txt = binTxt(n)[0];
       body = `<div class="binary ${n.active ? "on" : ""}"><span>${txt}</span><small>${since(n.since + (Date.now() - n._t) / 1000)}</small></div>`;
     }
   }
@@ -1948,9 +2159,20 @@ function clearPending(id, ch) {
   const k = `${id}/${ch}`;
   if (pending.has(k)) { clearTimeout(pending.get(k)); pending.delete(k); }
 }
+// Relè con "Chiedi conferma" (n.conferma): il primo tocco fa la domanda per 4 s, il comando parte col secondo
+// (non prima di 0,4 s: un doppio tocco involontario non vale come conferma)
+let domanda = null;   // {k: "id/canale", da, timer}
+const chiede = (id, ch) => domanda?.k === `${id}/${ch}`;
 function toggleSwitch(id, ch) {
   const n = S.nodes.get(id);
   if (!n || !n.on) return;
+  if (n.conferma) {
+    const via = chiede(id, ch);
+    if (via && Date.now() - domanda.da < 400) return;
+    clearTimeout(domanda?.timer);
+    domanda = via ? null : {k: `${id}/${ch}`, da: Date.now(), timer: setTimeout(() => { domanda = null; renderRooms(); }, 4000)};
+    if (!via) { renderRooms(); return; }
+  }
   send({cmd:"set", id, ch, on: !n.on[ch]});
   clearPending(id, ch);
   pending.set(`${id}/${ch}`, setTimeout(() => { pending.delete(`${id}/${ch}`); renderRooms(); }, 3000));
@@ -2086,13 +2308,14 @@ function renderPair() {
     body.innerHTML = `<form class="dlg" style="padding:0" id="acceptForm">
       <p class="muted">${esc(typeLabel(c.type, c.channels))} · ${esc(c.mac)}</p>
       <label>${T("Nome")} <input id="accName" maxlength="23" required value="${esc(c.known || "")}" placeholder="${T("es. Luce cucina")}"></label>
-      <label>${T("Stanza")} <input id="accRoom" maxlength="15" list="roomList" placeholder="${T("es. Cucina")}"></label>
+      <label>${T("Stanza")} <span class="stanza"><input id="accRoom" maxlength="15" autocomplete="off" placeholder="${T("es. Cucina")}"><select aria-label="${T("Scegli tra le stanze esistenti")}"></select></span></label>
       <div class="row"><button class="btn" type="button" data-act="accept-back">${T("Indietro")}</button>
       <button class="btn primary" type="submit">${T("Aggiungi")}</button></div></form>`;
+    stanzeMenu();
     $("#accName").focus();
     $("#acceptForm").onsubmit = e => {
       e.preventDefault();
-      send({cmd:"accept", n: acceptN, name: $("#accName").value.trim(), room: stanzaVal("#accRoom")});
+      send({cmd:"accept", n: acceptN, name: $("#accName").value.trim(), room: $("#accRoom").value.trim()});
       acceptN = -1;
       $("#pairDlg").close();
     };
@@ -2119,6 +2342,10 @@ function renderPair() {
 }
 // misure del nodo "sensori" oltre a temperatura e umidità: [chiave, etichetta, formato]
 const MEAS_ROWS = [
+  ["power", "Potenza", v => `${v < 10 ? v.toFixed(1) : Math.round(v)} W`],
+  ["energy", "Energia", v => `${v.toFixed(2)} kWh`],
+  ["current", "Corrente", v => `${v.toFixed(2)} A`],
+  ["voltage", "Tensione", v => `${Math.round(v)} V`],
   ["temp2", "Sonda", v => `${v.toFixed(1)} °C`],
   ["press", "Pressione", v => `${v.toFixed(1)} hPa`],
   ["lux", "Luce", v => `${v < 10 ? v.toFixed(1) : Math.round(v)} lux`],
@@ -2140,6 +2367,9 @@ function openEdit(id) {
   $("#editName").value = n.name;
   $("#editRoom").value = n.room;
   $("#editPowerWrap").classList.toggle("hidden", n.typeId !== 1 || !!n.ha);
+  const gr = gruppoDi().get(id);
+  $("#editGruppo").classList.toggle("hidden", !G_TIPI.includes(n.typeId));
+  $("#editGruppo").textContent = gr ? T("Fa parte della scheda \"{0}\"…", gr.nome) : T("Unisci in una scheda sola…");
   $("#editAlexaWrap").classList.toggle("hidden", ![1, 7, 8].includes(n.typeId) || !S.alexa.on);
   $("#editMqttWrap").classList.toggle("hidden", !S.mqtt?.on || !!n.ha);   // Home Assistant: su MQTT mai
   // rete a maglia: strada (solo nodi radio) e ripetitore (solo nodi a corrente con il firmware nuovo)
@@ -2171,6 +2401,9 @@ function openEdit(id) {
   }
   if (n.typeId === 7) $("#editEnds").value = String(n.ends === 2 ? 3 : n.ends || 0);
   if (n.typeId === 7) $("#editSpeed").value = String([20, 40, 60, 80, 100].reduce((a, b) => Math.abs(b * 10 - (n.speed || 600)) < Math.abs(a * 10 - (n.speed || 600)) ? b : a));
+  $("#editConfWrap").classList.toggle("hidden", n.typeId !== 1);
+  $("#editConf").checked = !!n.conferma;
+  $("#editConf").dataset.orig = n.conferma ? "1" : "0";
   $("#editAlexa").checked = n.alexa !== false;
   $("#editAlexa").dataset.orig = n.alexa !== false ? "1" : "0";
   $("#editMqtt").checked = n.mqtt !== false;
@@ -2215,9 +2448,11 @@ $("#editEnds").onchange = () => send({cmd: "calib", id: editId, what: "ends", va
 $("#editSpeed").onchange = () => send({cmd: "calib", id: editId, what: "speed", value: +$("#editSpeed").value});
 $("#editForm").onsubmit = e => {
   e.preventDefault();
-  send({cmd:"edit", id: editId, name: $("#editName").value.trim(), room: stanzaVal("#editRoom")});
+  send({cmd:"edit", id: editId, name: $("#editName").value.trim(), room: $("#editRoom").value.trim()});
   const pw = $("#editPower").value;
   if (S.nodes.get(editId)?.typeId === 1 && !S.nodes.get(editId)?.ha && pw !== $("#editPower").dataset.orig) send({cmd:"blackout", id: editId, mode: pw});
+  const cf = $("#editConf").checked ? "1" : "0";
+  if (S.nodes.get(editId)?.typeId === 1 && cf !== $("#editConf").dataset.orig) send({cmd: "conferma_dev", id: editId, on: cf === "1"});
   const ax = $("#editAlexa").checked ? "1" : "0";
   if ([1, 7, 8].includes(S.nodes.get(editId)?.typeId) && ax !== $("#editAlexa").dataset.orig) send({cmd:"alexa_dev", id: editId, visible: ax === "1"});
   const mq = $("#editMqtt").checked ? "1" : "0";
@@ -2227,6 +2462,11 @@ $("#editForm").onsubmit = e => {
   const rep = $("#editRep").checked ? "1" : "0";
   if (mesh?.repeater != null && rep !== $("#editRep").dataset.orig) send({cmd: "repeater", id: editId, on: rep === "1"});
   $("#editDlg").close();
+};
+$("#editGruppo").onclick = () => {
+  const g = gruppoDi().get(editId);
+  $("#editDlg").close();
+  if (!$("#gruppoDlg").open) openGruppo(g ? g.id : 0, editId);
 };
 // conferma con un secondo tocco (niente confirm(), vedi sopra)
 $("#removeBtn").onclick = () => {
@@ -2572,12 +2812,17 @@ $("#haList").addEventListener("click", e => {
   if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = T("Tocca di nuovo per togliere"); return; }
   send({cmd: "ha_togli", entity: b.dataset.e});
 });
+// Finestra "Aggiungi": true = scelta dall'elenco (altezza fissa), false = nome e stanza
+function haPasso(scegli) {
+  $("#haDlg").classList.toggle("scegli", scegli);
+  $("#haPick").classList.toggle("hidden", !scegli); $("#haAddForm").classList.toggle("hidden", scegli);
+}
 $("#haAdd").onclick = () => {
   haVoci = null; haSel = null;
   $("#haCerca").value = "";
   $("#haVoci").innerHTML = "";
   $("#haPickInfo").textContent = T("Carico le entità di Home Assistant…");
-  $("#haPick").classList.remove("hidden"); $("#haAddForm").classList.add("hidden");
+  haPasso(true);
   $("#haDlg").showModal();
   send({cmd: "ha_elenco"});
 };
@@ -2611,14 +2856,14 @@ $("#haVoci").addEventListener("click", e => {
   $("#haTo").value = "0";
   $("#haNuovo").classList.remove("hidden");
   $("#haName").value = v.n.slice(0, 23); $("#haRoom").value = "";
-  $("#haPick").classList.add("hidden"); $("#haAddForm").classList.remove("hidden");
+  haPasso(false);
 });
 $("#haTo").onchange = () => $("#haNuovo").classList.toggle("hidden", $("#haTo").value !== "0");
-$("#haIndietro").onclick = () => { $("#haAddForm").classList.add("hidden"); $("#haPick").classList.remove("hidden"); };
+$("#haIndietro").onclick = () => haPasso(true);
 $("#haAddForm").onsubmit = e => {
   e.preventDefault();
   if (!haSel) return;
-  send({cmd: "ha_aggiungi", entity: haSel.e, name: $("#haName").value.trim(), room: stanzaVal("#haRoom"), to: +$("#haTo").value});
+  send({cmd: "ha_aggiungi", entity: haSel.e, name: $("#haName").value.trim(), room: $("#haRoom").value.trim(), to: +$("#haTo").value});
   $("#haDlg").close();
 };
 
@@ -2911,30 +3156,25 @@ function audioUnlock() {
 }
 document.addEventListener("pointerdown", audioUnlock, {passive: true});
 document.addEventListener("keydown", audioUnlock);
-// Campo "Stanza" (datalist roomList): il browser propone solo le stanze che cominciano con quello che c'è
-// scritto, così con "Laboratorio" già nel campo la lista mostrava solo Laboratorio. Quando il campo prende il
-// fuoco il valore passa nel segnaposto e il campo si svuota: la lista mostra tutte le stanze. Se si esce senza
-// scrivere nulla torna il valore di prima (stanzaVal() lo legge anche se si salva col campo ancora vuoto).
-document.addEventListener("focusin", e => {
-  const el = e.target;
-  if (el.tagName !== "INPUT" || el.getAttribute("list") !== "roomList" || "prima" in el.dataset) return;
-  el.dataset.prima = el.value; el.dataset.segnaposto = el.placeholder;
-  if (el.value) { el.placeholder = el.value; el.value = ""; }
-});
-document.addEventListener("input", e => {
-  if (e.target.dataset && "prima" in e.target.dataset) e.target.dataset.scritto = "1";
-});
-document.addEventListener("focusout", e => {
-  const el = e.target;
-  if (!el.dataset || !("prima" in el.dataset)) return;
-  el.value = stanzaVal(el); el.placeholder = el.dataset.segnaposto;
-  delete el.dataset.prima; delete el.dataset.segnaposto; delete el.dataset.scritto;
-});
-function stanzaVal(el) {
-  if (typeof el === "string") el = $(el);
-  if ("prima" in el.dataset && !el.dataset.scritto) return el.dataset.prima.trim();
-  return el.value.trim();
+// Campo "Stanza": si scrive una stanza nuova, oppure la freccia a destra apre il menu di quelle esistenti. Il menu
+// è una <select> vera, trasparente sopra la freccia (il datalist di prima non mostrava la freccia in tutti i browser).
+var stanze;   // var: renderRooms() può chiamarla prima di questa riga
+function stanzeMenu() {
+  const opz = (stanze || []).map(r => `<option value="${esc(r)}">${esc(r)}</option>`).join("");
+  document.querySelectorAll(".stanza").forEach(w => {
+    const sel = w.querySelector("select");
+    w.classList.toggle("vuota", !opz);
+    if (sel.dataset.opz === opz) return;   // non si ridisegna: potrebbe essere aperto
+    sel.dataset.opz = opz; sel.innerHTML = opz; sel.selectedIndex = -1;
+  });
 }
+// all'apertura è già scelta la stanza scritta nel campo (nessuna se è nuova)
+for (const ev of ["pointerdown", "focusin"]) document.addEventListener(ev, e => {
+  if (e.target.matches?.(".stanza select")) e.target.value = e.target.previousElementSibling.value.trim();
+});
+document.addEventListener("change", e => {
+  if (e.target.matches?.(".stanza select") && e.target.value) e.target.previousElementSibling.value = e.target.value;
+});
 function chime() {
   if (!actx) return;
   if (actx.state === "suspended") actx.resume();
@@ -3070,7 +3310,7 @@ function openExt(id) {   // 0 = nuova
 }
 $("#extForm").onsubmit = e => {
   e.preventDefault();
-  send({cmd: "extcam", id: extId, name: $("#extName").value.trim(), room: stanzaVal("#extRoom"),
+  send({cmd: "extcam", id: extId, name: $("#extName").value.trim(), room: $("#extRoom").value.trim(),
     foto: $("#extFoto").value.trim(), live: $("#extLive").value.trim()});
   $("#extDlg").close();
 };
@@ -3231,10 +3471,10 @@ $("#autoBtn").onclick = openAuto;
 const SERIES = {   // chiave: [etichetta, unità, decimali]
   temp: ["Temperatura", "°C", 1], hum: ["Umidità", "%", 0], temp2: ["Sonda", "°C", 1], press: ["Pressione", "hPa", 1],
   lux: ["Luce", "lux", 0], co2: ["CO₂", "ppm", 0], sound: ["Rumore", "/100", 0], soundPeak: ["Picco di rumore", "/100", 0],
-  gas: ["Aria", "kΩ", 0], batt: ["Batteria", "V", 2],
+  gas: ["Aria", "kΩ", 0], power: ["Potenza", "W", 0], energy: ["Energia", "kWh", 2], current: ["Corrente", "A", 2], voltage: ["Tensione", "V", 1], batt: ["Batteria", "V", 2],
 };
 // ampiezza minima dell'asse verticale: le piccole oscillazioni (rumore del sensore) non devono sembrare enormi
-const MIN_SPAN = {temp: 1, temp2: 1, hum: 5, press: 2, lux: 20, co2: 50, sound: 5, soundPeak: 5, gas: 5, batt: 0.1};
+const MIN_SPAN = {temp: 1, temp2: 1, hum: 5, press: 2, lux: 20, co2: 50, sound: 5, soundPeak: 5, gas: 5, power: 20, energy: 0.1, current: 0.2, voltage: 5, batt: 0.1};
 const pad2 = n => String(n).padStart(2, "0");
 const ymd = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 const ym = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
@@ -3674,6 +3914,8 @@ document.addEventListener("click", e => {
     case "extadd": openExt(0); break;
     case "ordina": ordUltima = el.dataset.room; openOrd(el.dataset.room); break;
     case "extedit": openExt(id); break;
+    case "gruppo": openGruppo(id); break;
+    case "gruppo-est": gruppoEstendi(id); break;
     case "caladd": openCal(0); break;
     case "calmese": if (matchMedia("(min-width:860px)").matches) break; meseSel = 0; renderMese(); $("#meseDlg").showModal(); break;
     case "caledit": openCal(id); break;

@@ -72,6 +72,7 @@ void premuto(lv_obj_t* o) {
   lv_obj_set_style_color_filter_opa(o, LV_OPA_30, LV_STATE_PRESSED);
 }
 
+#define ATT_DOMANDA 4000   // ms per confermare "Spegnere?"
 #define ATT_FERMO    1500
 #define ATT_MAX      4000
 #define ATT_RIMBALZO 400
@@ -81,14 +82,24 @@ bool attesaTocco(Attesa& a) {
   return true;
 }
 void attesaVia(Attesa& a, bool on) { a.v = on; a.da = millis(); }
+bool attesaConferma(Attesa& a, bool serve) {
+  bool via = !serve || a.chiesto;
+  a.chiesto = via ? 0 : millis() | 1;
+  return via;
+}
+const char* attesaTesto(const Attesa& a, bool acceso) {
+  if (a.chiesto) return acceso ? "Spegnere?" : "Accendere?";
+  return acceso ? "Acceso" : "Spento";
+}
 bool attesaStato(Attesa& a, bool reale) {
+  if (a.chiesto && millis() - a.chiesto >= ATT_DOMANDA) a.chiesto = 0;
   if (a.v < 0) return reale;
   uint32_t t = millis() - a.da;
   if (t < ATT_FERMO) return a.v;
   if (reale == (bool)a.v || t >= ATT_MAX) { a.v = -1; return reale; }
   return a.v;
 }
-bool attesaRivedi(const Attesa& a) { return a.v >= 0 && millis() - a.da >= ATT_FERMO; }
+bool attesaRivedi(const Attesa& a) { return (a.chiesto && millis() - a.chiesto >= ATT_DOMANDA) || a.v >= 0 && millis() - a.da >= ATT_FERMO; }
 
 lv_obj_t* schermata() {
   lv_obj_t* s = lv_obj_create(nullptr);
@@ -228,7 +239,7 @@ void mostraAvviso(const char* t, bool errore) {
 // ============================================================
 static lv_obj_t *lblOra, *lblData, *icMeteo, *lblMeteo, *icStato, *banner, *lblBanner, *lista, *agenda, *corrente, *lblCorrente;
 // att: stato mostrato subito al tocco di un relè (vedi Attesa in ui_int.h)
-struct Tessera { uint16_t id; int8_t ch; lv_obj_t *box, *ic, *nome, *stato; Attesa att; };
+struct Tessera { uint16_t id; int8_t ch; lv_obj_t *box, *ic, *nome, *stato; Attesa att; uint8_t gruppo = 0; };   // gruppo: id, 0 = dispositivo
 static std::vector<Tessera> tessere;
 static std::string firma;
 
@@ -240,6 +251,7 @@ static void aggiornaTessera(Tessera& t);
 
 static void tesseraClic(lv_event_t* e) {
   Tessera* t = (Tessera*)lv_event_get_user_data(e);
+  if (t->gruppo) { gruppoApri(t->gruppo); return; }
   const Nodo* n = nodo(t->id);
   if (!n || !n->online) return;
   if (n->tipo == NODE_CAMERA) { apriFoto(fotoUrl(*n), n->nome, 120000); return; }
@@ -249,6 +261,7 @@ static void tesseraClic(lv_event_t* e) {
   if (n->haRele && t->ch >= 0) {
     if (!attesaTocco(t->att)) return;
     bool ora = attesaStato(t->att, (n->mask >> t->ch) & 1);
+    if (!attesaConferma(t->att, n->conferma)) { aggiornaTessera(*t); return; }
     if (!reteSet(n->id, t->ch, !ora)) return;
     attesaVia(t->att, !ora);   // si vede subito, senza aspettare la risposta del relè (niente sfarfallio)
     aggiornaTessera(*t);
@@ -256,6 +269,7 @@ static void tesseraClic(lv_event_t* e) {
 }
 static void tesseraLungo(lv_event_t* e) {
   Tessera* t = (Tessera*)lv_event_get_user_data(e);
+  if (t->gruppo) return;   // lo apre il tocco breve
   const Nodo* n = nodo(t->id);
   if (n) dettaglioApri(n->id);
 }
@@ -284,6 +298,20 @@ std::string testoStampa(const Nodo& n) {
 // Icona, testo e colore di una tessera della home secondo il tipo e lo stato del dispositivo (acceso = arancione).
 // Il relè usa l'attesa del tocco (Attesa) per non sfarfallare; offline = tessera attenuata.
 static void aggiornaTessera(Tessera& t) {
+  if (t.gruppo) {   // gruppo: valori in vista, rossa se un componente è in allarme
+    for (auto& g : gruppi()) {
+      if (g.id != t.gruppo) continue;
+      bool al, on;
+      std::string s = gruppoTesto(g, &al, &on);
+      lv_label_set_text(t.ic, al ? MDI_ALERT_CIRCLE : MDI_VIEW_GRID);
+      lv_label_set_text(t.stato, s.c_str());
+      lv_obj_set_style_bg_color(t.box, lv_color_hex(al ? C_ERRORE : C_SCHEDA), 0);
+      lv_obj_set_style_text_color(t.ic, lv_color_hex(al ? 0xFFFFFF : on ? C_BLU : C_TENUE), 0);
+      lv_obj_set_style_text_color(t.stato, lv_color_hex(al ? 0xFFFFFF : C_TENUE), 0);
+      lv_obj_set_style_opa(t.box, on ? LV_OPA_COVER : LV_OPA_60, 0);
+    }
+    return;
+  }
   const Nodo* n = nodo(t.id);
   if (!n) return;
   const char* ic = MDI_HELP_CIRCLE;
@@ -294,7 +322,7 @@ static void aggiornaTessera(Tessera& t) {
     case NODE_RELAY:
       acceso = attesaStato(t.att, (n->mask >> std::max<int>(0, t.ch)) & 1);
       ic = acceso ? MDI_LIGHTBULB_ON : MDI_LIGHTBULB_OUTLINE;
-      st = acceso ? "Acceso" : "Spento";
+      st = attesaTesto(t.att, acceso);
       break;
     case NODE_THERMO:
       acceso = n->termoModo != "off";
@@ -318,7 +346,8 @@ static void aggiornaTessera(Tessera& t) {
     case NODE_CONTACT:
       ic = n->attivo ? MDI_DOOR_OPEN : MDI_DOOR_CLOSED;
       acceso = n->attivo;
-      st = n->attivo ? "Aperto" : "Chiuso";
+      if (!n->bin.empty()) ic = n->attivo ? MDI_ALERT_CIRCLE : MDI_CHECK;
+      st = testoBin(*n);
       break;
     case NODE_PRINTER:
       ic = MDI_PRINTER_3D;
@@ -339,8 +368,7 @@ static void aggiornaTessera(Tessera& t) {
       if (!isnan(u)) st += (st.length() ? "  " : "") + String((int)lroundf(u)) + " %";
       if (!st.length()) {
         for (auto& m : n->misure) {
-          snprintf(b, sizeof(b), "%s %.0f", m.chiave.c_str(), m.v);
-          st = b;
+          st = valoreMisura(m.chiave, m.v);
           break;
         }
       }
@@ -351,7 +379,8 @@ static void aggiornaTessera(Tessera& t) {
   if (n->battBassa) st += " " MDI_BATTERY_ALERT;
   lv_label_set_text(t.ic, ic);
   lv_label_set_text(t.stato, st.c_str());
-  lv_obj_set_style_bg_color(t.box, lv_color_hex(acceso ? C_ACCESO : C_SCHEDA), 0);
+  if (!n->online) t.att.chiesto = 0;
+  lv_obj_set_style_bg_color(t.box, lv_color_hex(t.att.chiesto ? C_ERRORE : acceso ? C_ACCESO : C_SCHEDA), 0);
   lv_obj_set_style_text_color(t.ic, lv_color_hex(acceso ? 0xFFFFFF : (n->online ? C_BLU : C_TENUE)), 0);
   lv_obj_set_style_text_color(t.stato, lv_color_hex(acceso ? 0xFFF3E6 : C_TENUE), 0);
   lv_obj_set_style_opa(t.box, n->online ? LV_OPA_COVER : LV_OPA_60, 0);
@@ -360,19 +389,11 @@ static void aggiornaTessera(Tessera& t) {
 static void costruisciLista() {
   // elenco per stanza, nell'ordine scelto sulla pagina (il resto in ordine alfabetico; "senza stanza" in fondo);
   // i relè a più canali hanno una scheda per canale
-  std::vector<const Nodo*> v;
-  for (auto& n : nodi()) v.push_back(&n);
-  std::sort(v.begin(), v.end(), [](const Nodo* a, const Nodo* b) {
-    if (a->stanza.empty() != b->stanza.empty()) return b->stanza.empty();
-    if (a->stanza != b->stanza) {
-      int oa = ordineStanza(a->stanza), ob = ordineStanza(b->stanza);
-      return oa != ob ? oa < ob : a->stanza < b->stanza;
-    }
-    int oa = ordineDisp(a->id), ob = ordineDisp(b->id);
-    return oa != ob ? oa < ob : a->nome < b->nome;
-  });
+  auto v = voci();
   std::string f;
-  for (auto n : v) f += std::to_string(n->id) + "|" + n->nome + "|" + n->stanza + "|" + std::to_string(n->tipo) + "|" + std::to_string(n->canali) + "\n";
+  for (auto& x : v)
+    f += (x.g ? "g" + std::to_string(x.g->id) : std::to_string(x.n->id) + "|" + std::to_string(x.n->tipo) + "|" + std::to_string(x.n->canali)) +
+         "|" + x.nome + "|" + x.stanza + "\n";
   if (f == firma) {
     for (auto& t : tessere) aggiornaTessera(t);
     return;
@@ -385,9 +406,10 @@ static void costruisciLista() {
   tessere.reserve(v.size() * 8);  // i puntatori alle tessere sono nei callback: il vettore non deve spostarle
   std::string stanza = "\x01";
   lv_obj_t* griglia = nullptr;
-  for (auto n : v) {
-    if (n->stanza != stanza) {
-      stanza = n->stanza;
+  for (auto& x : v) {
+    const Nodo* n = x.n;   // nullptr = gruppo
+    if (x.stanza != stanza) {
+      stanza = x.stanza;
       lv_obj_t* h = etichetta(lista, stanza.empty() ? "Altro" : stanza.c_str(), 20, C_TENUE);
       lv_obj_set_style_pad_top(h, 6, 0);
       griglia = contenitore(lista);
@@ -397,17 +419,18 @@ static void costruisciLista() {
       lv_obj_set_style_pad_row(griglia, 8, 0);
       lv_obj_set_style_pad_column(griglia, 8, 0);
     }
-    int canali = n->tipo == NODE_RELAY && n->canali > 1 ? n->canali : 1;
+    int canali = n && n->tipo == NODE_RELAY && n->canali > 1 ? n->canali : 1;
     for (int c = 0; c < canali; c++) {
-      tessere.push_back({n->id, (int8_t)(n->tipo == NODE_RELAY ? c : -1)});
+      tessere.push_back({(uint16_t)(n ? n->id : 0), (int8_t)(n && n->tipo == NODE_RELAY ? c : -1)});
       Tessera& t = tessere.back();
+      if (x.g) t.gruppo = x.g->id;
       t.box = scheda(griglia);
       lv_obj_set_size(t.box, TESSERA_L, TESSERA_A);
       lv_obj_add_flag(t.box, LV_OBJ_FLAG_CLICKABLE);
       premuto(t.box);
       t.ic = icona(t.box, "", 34);
       lv_obj_align(t.ic, LV_ALIGN_TOP_LEFT, 0, 0);
-      String nome = n->nome.c_str();
+      String nome = x.nome.c_str();
       if (canali > 1) nome += " " + String(c + 1);
       // nome sotto l'icona, al massimo 2 righe (i nomi lunghi finiscono con "...")
       t.nome = etichetta(t.box, nome.c_str(), 16);
@@ -1699,6 +1722,7 @@ void uiPoll() {
     vN = verNodi;
     costruisciLista();
     dettaglioAggiorna();
+    gruppoAggiorna();
     if (lv_screen_active() == scrRiposo) aggiornaRiposo();
   }
   if (verMeteo != vM) {
@@ -1751,6 +1775,7 @@ void uiPoll() {
     if (lv_screen_active() == scrImp) { aggiornaInfo(); if (iAperto < 0) aggiornaSommari(); }
   }
   dettaglioPoll();
+  gruppoPoll();
   abbinaPoll();
   storicoPoll();
   sistemaPoll(lv_screen_active() == scrImp);
@@ -1761,11 +1786,12 @@ void uiPoll() {
   // riposo dopo imp.riposoS secondi senza tocchi (mai durante foto, impostazioni e WiFi); dove c'è da leggere
   // (dettaglio, stampa, grafici, eventi, calendario, meteo) almeno RIPOSO_LETTURA_S (chiesto dall'utente il 2026-12-19)
   lv_obj_t* a = lv_screen_active();
-  bool lettura = a == scrCal || a == scrMeteo || dettaglioAttivo() || storicoAttivo();
+  bool lettura = a == scrCal || a == scrMeteo || dettaglioAttivo() || gruppoAttivo() || storicoAttivo();
   uint32_t attesaS = lettura ? std::max(imp.riposoS, RIPOSO_LETTURA_S) : imp.riposoS;
   if (imp.riposoS && (a == scrHome || lettura) && schermoInattivo() > attesaS * 1000) {
     storicoChiudi();
     dettaglioChiudi();
+    gruppoChiudi();
     aggiornaRiposo();
     lv_screen_load(scrRiposo);
     schermoLuce(imp.luceRiposo);

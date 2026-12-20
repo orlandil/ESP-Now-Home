@@ -8,7 +8,8 @@
 //   binary_sensor (motion, occupancy, presence,  -> PIR; gli altri binary_sensor -> contatto (on = aperto)
 //                  moving, vibration)
 //   sensor con device_class o unità di            -> nodo "sensori" (MeasKind): temperatura (°C, °F), umidità (%),
-//          temperatura, umidità, pressione,           pressione (hPa, mbar, kPa, Pa, inHg), luce (lx), CO2 (ppm);
+//          temperatura, umidità, pressione,           pressione (hPa, mbar, kPa, Pa, inHg), luce (lx), CO2 (ppm),
+//                                                     potenza (W, kW), energia (Wh, kWh), corrente (A), tensione (V);
 //          luce, CO2                                  più sensori possono stare nello stesso dispositivo (una
 //                                                     seconda temperatura diventa la "sonda", M_TEMP2)
 // Se Home Assistant non risponde i suoi dispositivi vanno offline (senza un evento per ciascuno nello storico); quelli

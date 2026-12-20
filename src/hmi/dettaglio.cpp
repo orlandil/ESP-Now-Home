@@ -16,7 +16,7 @@ static uint16_t did = 0;
 static std::string firma;
 
 // widget che cambiano valore
-static lv_obj_t *wSotto, *wVal, *wStato, *wSet, *wSlider, *wInfo, *wMisure, *wBinIc, *wBin, *wAlexa, *wMqtt, *wTermoInfo;
+static lv_obj_t *wSotto, *wVal, *wStato, *wSet, *wSlider, *wInfo, *wMisure, *wBinIc, *wBin, *wAlexa, *wMqtt, *wConf, *wTermoInfo;
 static lv_obj_t *wStrada, *wRipete;
 static std::vector<int> strade;      // rete a maglia: valore di "route" per ogni voce del menu (0, -1, id)
 static lv_obj_t *wModi[3], *wPw[3], *wCool[2], *wSrc, *wIst, *wRimuovi;
@@ -57,6 +57,8 @@ static const std::vector<InfoMisura> MISURE = {
   {"temp", MDI_THERMOMETER, "Temperatura"}, {"hum", MDI_WATER_PERCENT, "Umidit\xC3\xA0"},
   {"temp2", MDI_THERMOMETER_PROBE, "Sonda"}, {"press", MDI_GAUGE, "Pressione"}, {"lux", MDI_BRIGHTNESS_6, "Luce"},
   {"co2", MDI_MOLECULE_CO2, "CO2"}, {"sound", MDI_VOLUME_HIGH, "Rumore"}, {"gas", MDI_AIR_FILTER, "Aria"},
+  {"power", MDI_FLASH, "Potenza"}, {"energy", MDI_GAUGE, "Energia"}, {"current", MDI_POWER_PLUG, "Corrente"},
+  {"voltage", MDI_POWER, "Tensione"},
 };
 const std::vector<InfoMisura>& misureNote() { return MISURE; }
 String valoreMisura(const std::string& k, float v) {
@@ -68,6 +70,10 @@ String valoreMisura(const std::string& k, float v) {
   else if (k == "co2") snprintf(b, sizeof(b), "%.0f ppm", v);
   else if (k == "sound") snprintf(b, sizeof(b), "%.0f / 100", v);
   else if (k == "gas") snprintf(b, sizeof(b), "%.0f k\xCE\xA9", v);
+  else if (k == "power") snprintf(b, sizeof(b), v < 10 ? "%.1f W" : "%.0f W", v);
+  else if (k == "energy") snprintf(b, sizeof(b), "%.2f kWh", v);
+  else if (k == "current") snprintf(b, sizeof(b), "%.2f A", v);
+  else if (k == "voltage") snprintf(b, sizeof(b), "%.0f V", v);
   else snprintf(b, sizeof(b), "%.1f", v);
   return b;
 }
@@ -173,6 +179,7 @@ static void canaleClic(lv_event_t* e) {
   if (!n || !n->online) return;
   if (!attesaTocco(canAtt[ch])) return;
   bool ora = attesaStato(canAtt[ch], (n->mask >> ch) & 1);
+  if (!attesaConferma(canAtt[ch], n->conferma)) { aggiornaValori(); return; }
   if (!reteSet(did, ch, !ora)) return;
   attesaVia(canAtt[ch], !ora);
   aggiornaValori();
@@ -236,6 +243,10 @@ static void pwClic(lv_event_t* e) {
 static void alexaClic(lv_event_t*) {
   bool v = lv_obj_has_state(wAlexa, LV_STATE_CHECKED);
   invia("alexa_dev", [&](JsonDocument& d) { d["visible"] = v; });
+}
+static void confClic(lv_event_t*) {
+  bool v = lv_obj_has_state(wConf, LV_STATE_CHECKED);
+  invia("conferma_dev", [&](JsonDocument& d) { d["on"] = v; });
 }
 static void mqttClic(lv_event_t*) {
   bool v = lv_obj_has_state(wMqtt, LV_STATE_CHECKED);
@@ -542,6 +553,7 @@ static void impostazioni(const Nodo& n) {
     static const char* const NOMI[] = {"Com'era", "Spento", "Acceso"};
     scelta(s, NOMI, 3, wPw, pwClic, 48);
   }
+  if (n.tipo == NODE_RELAY) wConf = interruttore(s, "Chiedi conferma al tocco", confClic);
   // integrazioni accese sull'ESP rete: il dispositivo ci compare o no
   if (n.haAlexa && alexaAttiva) wAlexa = interruttore(s, "Visibile su Alexa", alexaClic);
   if (mqttAttivo && n.entitaHa.empty()) wMqtt = interruttore(s, "Visibile su MQTT", mqttClic);
@@ -622,7 +634,7 @@ static void costruisci() {
   if (!n) return;
   int32_t sy = corpo ? lv_obj_get_scroll_y(corpo) : 0;
   lv_obj_clean(scr);
-  wSotto = wVal = wStato = wSet = wSlider = wMisure = wBinIc = wBin = wAlexa = wMqtt = wTermoInfo = wSrc = wIst = nullptr;
+  wSotto = wVal = wStato = wSet = wSlider = wMisure = wBinIc = wBin = wAlexa = wMqtt = wConf = wTermoInfo = wSrc = wIst = nullptr;
   wStrada = wRipete = nullptr;
   wStBar = wStFile = wStTempo = wStTemp = wStPausa = nullptr;
   memset(wModi, 0, sizeof(wModi));
@@ -685,9 +697,9 @@ static void aggiornaValori() {
   lv_label_set_text(wSotto, sotto.c_str());
   for (int c = 0; c < 8 && wCanale[c]; c++) {
     bool on = attesaStato(canAtt[c], (n->mask >> c) & 1);
-    lv_obj_set_style_bg_color(wCanale[c], lv_color_hex(on && n->online ? C_ACCESO : C_SCHEDA2), 0);
+    lv_obj_set_style_bg_color(wCanale[c], lv_color_hex(n->online && canAtt[c].chiesto ? C_ERRORE : on && n->online ? C_ACCESO : C_SCHEDA2), 0);
     lv_label_set_text(wCanaleIc[c], on ? MDI_LIGHTBULB_ON : MDI_LIGHTBULB_OUTLINE);
-    lv_label_set_text(wCanaleSt[c], !n->online ? "Offline" : on ? "Acceso" : "Spento");
+    lv_label_set_text(wCanaleSt[c], !n->online ? "Offline" : attesaTesto(canAtt[c], on));
     if (wCanaleNome[c]) lv_obj_set_style_text_color(wCanaleNome[c], lv_color_hex(on && n->online ? 0xFFF3E6 : C_TENUE), 0);
   }
   if (n->haTermo) {
@@ -752,14 +764,15 @@ static void aggiornaValori() {
   }
   if (wBin) {
     bool pir = n->tipo == NODE_PIR;
-    lv_label_set_text(wBinIc, pir ? MDI_MOTION_SENSOR : n->attivo ? MDI_DOOR_OPEN : MDI_DOOR_CLOSED);
+    lv_label_set_text(wBinIc, pir ? MDI_MOTION_SENSOR : !n->bin.empty() ? (n->attivo ? MDI_ALERT_CIRCLE : MDI_CHECK) : n->attivo ? MDI_DOOR_OPEN : MDI_DOOR_CLOSED);
     lv_obj_set_style_text_color(wBinIc, lv_color_hex(n->attivo ? C_ACCESO : C_BLU), 0);
-    lv_label_set_text(wBin, !n->online ? "Offline" : pir ? (n->attivo ? "Movimento" : "Calmo") : (n->attivo ? "Aperto" : "Chiuso"));
+    lv_label_set_text(wBin, !n->online ? "Offline" : testoBin(*n));
   }
   if (n->tipo == NODE_CAMERA && wStato)
     lv_label_set_text(wStato, !n->online ? "Offline" : !n->haBin ? "Rilevamento del movimento spento" : n->attivo ? "Movimento adesso" : "Nessun movimento");
   if (wPw[0]) evidenzia(wPw, 3, n->powerOn == "off" ? 1 : n->powerOn == "on" ? 2 : 0);
   if (wAlexa) { if (n->alexa) lv_obj_add_state(wAlexa, LV_STATE_CHECKED); else lv_obj_remove_state(wAlexa, LV_STATE_CHECKED); }
+  if (wConf) { if (n->conferma) lv_obj_add_state(wConf, LV_STATE_CHECKED); else lv_obj_remove_state(wConf, LV_STATE_CHECKED); }
   if (wMqtt) { if (n->mqtt) lv_obj_add_state(wMqtt, LV_STATE_CHECKED); else lv_obj_remove_state(wMqtt, LV_STATE_CHECKED); }
   if (wRipete) { if (n->ripete == 1) lv_obj_add_state(wRipete, LV_STATE_CHECKED); else lv_obj_remove_state(wRipete, LV_STATE_CHECKED); }
   if (wStrada && !lv_dropdown_is_open(wStrada)) {
@@ -772,10 +785,13 @@ static void aggiornaValori() {
 }
 
 // ============================================================
-void dettaglioApri(uint16_t id) {
+static lv_obj_t* ritorno = nullptr;   // dove porta il "<" (gruppo), nullptr = home
+
+void dettaglioApri(uint16_t id, lv_obj_t* rit) {
   if (!nodo(id)) return;
   if (!scr) scr = schermata();
   did = id;
+  ritorno = rit;
   sogliaVoluta = NAN;
   velVoluta = -1;
   corpo = nullptr;
@@ -789,7 +805,7 @@ void dettaglioChiudi() {
   did = 0;
   rimuoviFino = 0;
   lv_obj_t* a = lv_screen_active();
-  if (a == scr || (scrTar && a == scrTar)) lv_screen_load(scrHome);
+  if (a == scr || (scrTar && a == scrTar)) lv_screen_load(ritorno && gruppoAperto() ? ritorno : scrHome);
 }
 
 bool dettaglioAttivo() {

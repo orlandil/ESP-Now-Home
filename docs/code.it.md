@@ -131,6 +131,7 @@ sul core 0 e si scambiano i dati con `loop()` tramite code di copie in PSRAM (ve
 | `meteo.*` | Meteo da Open-Meteo (task HTTPS): adesso, 3 giorni e le loro ore. |
 | `calendario.*` | Lettore iCalendar (link o `.ics` caricati), solo il mese corrente, per pagina e pannelli. |
 | `tls_turno.*` | Una connessione HTTPS alla volta; memoria di mbedTLS in PSRAM. |
+| `gruppi.*` | Gruppi: più dispositivi mostrati come una scheda sola (nomi, etichette, quali in vista). |
 | `ordine.*` | Ordine di stanze e dispositivi scelto dall'utente. |
 | `ventola.*` | Ventola della scatola comandata dalla temperatura del chip. |
 | `alimentazione.*` | Avviso di blackout (ingresso e batteria dell'UPS con partitori sull'ADC), deep sleep a batteria scarica. |
@@ -204,6 +205,7 @@ girano in task e passano i risultati in buffer in PSRAM.
 | `abbina.cpp` | "Aggiungi dispositivo". |
 | `sistema.cpp` | Impostazioni dell'ESP rete (collegamenti, ventola, alimentazione, PIN). |
 | `storico.cpp` | Grafici ed eventi dalla microSD dell'ESP rete. |
+| `gruppo.cpp` | Schermata di un gruppo (più dispositivi in una tessera sola). |
 | `ordine.cpp` | Ordine di stanze e dispositivi. |
 | `info.cpp` | Informazione a scelta della schermata di riposo (voci del menu e testo). |
 | `finestre.cpp` | Finestre della tastiera e del PIN. |

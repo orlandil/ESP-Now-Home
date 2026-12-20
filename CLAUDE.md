@@ -865,6 +865,26 @@ every month of 2026-2027 of the 3 files.
   unknown to the panel, stay after the device that preceded them). ESPHome panels: slots chosen by hand, unchanged.
 - Tested with the simulated ESP rete (it/en); uploaded to the ESP rete and the C++ panel on 2026-12-09.
 
+### Groups: several devices in a single card (2026-12-20, requested by the user: one HA contactor = 11 cards)
+- `src/rete/gruppi.*`: NVS "gruppi" (max 12; per member: id, in view, 23-character label). The nodes stay as they were:
+  only the view changes. WebSocket `gruppo` in pieces (400 bytes per command, saved with `fine`), `gruppo_del`, event
+  `gruppi` (also in the snapshot). Only relays, sensors, PIRs and contacts.
+- Page: ⋯ → "Unisci in una scheda sola…"; it proposes the HA entities with the same first words (at least 2) and room,
+  label = the rest of the name. Expanded or not: localStorage "gruppi" (per browser). An alarm is always shown.
+- HA binary_sensors: the device_class comes with the subscription → JSON `bin` "allarme" (OK / Allarme) or "stato"
+  (Attivo / Non attivo) instead of Aperto / Chiuso; history and Telegram still say aperto / chiuso.
+- C++ panel: `gruppo.cpp` (a tile that opens the screen, never a command from the tap on the home), `voci()` in rete.cpp
+  = devices and groups in order, used by the home and Riordina. Groups are created only from the page.
+- **Consumption from Home Assistant** (same day, seen by the user: a Tuya contactor without W and kWh): `classifica()` in
+  ha.cpp dropped the units it did not know. New MeasKinds M_POWER (W × 10), M_ENERGY (Wh), M_CURRENT (mA), M_VOLTAGE
+  (V × 10), keys power/energy/current/voltage; automations potenza(), energia(), corrente(), tensione() (PicoC too);
+  history, C++ panel, Telegram, MQTT. BIT_BATT = M_COUNT, OB_BATT = 24 (MeasKind at most 15: uint16 masks).
+- **Relay confirmation** (same day, requested by the user): OPT_CONFERMA 0x08 in Node.opts, WebSocket `conferma_dev
+  {id, on}`, JSON `conferma`; second tap within 4 s on the page (`domanda`) and the C++ panel (`attesaConferma`), not on
+  the ESPHome panels nor for automations, Alexa, Telegram, MQTT.
+- Same day: "Aggiungi da Home Assistant" with a fixed height (the search field does not move when the list arrives); room
+  field with a real `<select>` over the arrow (`.stanza`) instead of the datalist.
+
 ### How many devices (2026-12-02, requested by the user: as many as reasonable, so the software is not touched again)
 - **60 devices** (`MAX_PEERS`; was 20), **8 WiFi devices** connected together (`MAX_WIFI_DEVS`; was 4), **12 WebSockets**
   (`MAX_WS_CLIENTS`; was 8: lwIP allows 16 TCP connections in all), 16 remembered browsers (`MAX_SESSIONS`; was 8).

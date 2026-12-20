@@ -18,8 +18,8 @@
 // oggetti della discovery di un dispositivo (bit di Pub.objs)
 enum : uint8_t {
   OB_RELAY = 0,                  // 0-7: canali dei relè
-  OB_MEAS = 8,                   // 8 + MeasKind (1..9)
-  OB_BATT = 20, OB_LOWBATT, OB_BIN, OB_COVER, OB_CLIMATE, OB_RSSI,
+  OB_MEAS = 8,                   // 8 + MeasKind (1..13)
+  OB_BATT = 24, OB_LOWBATT, OB_BIN, OB_COVER, OB_CLIMATE, OB_RSSI,
   OB_COUNT
 };
 
@@ -136,7 +136,7 @@ static void stateJson(JsonDocument& d, int i) {
   for (uint8_t k = 1; k < M_COUNT; k++) {
     if (!(r.measMask & (1 << k))) continue;
     float v = measValue(k, r.meas[k]);
-    d[measKey(k)] = k == M_CO2 ? roundf(v) : k == M_TEMP || k == M_TEMP2 ? roundf(v * 100) / 100 : roundf(v * 10) / 10;
+    d[measKey(k)] = measRound(k, v);
   }
   if (r.batt_mV) {
     d["batt"] = roundf(r.batt_mV / 10.0f) / 100;
@@ -273,6 +273,10 @@ static void publishConfig(int i, uint8_t ob) {
       case M_CO2:   d["dev_cla"] = "carbon_dioxide"; d["unit_of_meas"] = "ppm"; break;
       case M_SOUND: d["name"] = "Rumore"; d["unit_of_meas"] = "%"; d["ic"] = "mdi:volume-high"; break;
       case M_SOUND_PEAK: d["name"] = "Rumore (picco)"; d["unit_of_meas"] = "%"; d["ic"] = "mdi:volume-vibrate"; break;
+      case M_POWER: d["dev_cla"] = "power"; d["unit_of_meas"] = "W"; break;
+      case M_ENERGY: d["dev_cla"] = "energy"; d["unit_of_meas"] = "kWh"; d["stat_cla"] = "total_increasing"; break;
+      case M_CURRENT: d["dev_cla"] = "current"; d["unit_of_meas"] = "A"; break;
+      case M_VOLTAGE: d["dev_cla"] = "voltage"; d["unit_of_meas"] = "V"; break;
       case M_GAS:   d["name"] = "Aria"; d["unit_of_meas"] = "kΩ"; d["ic"] = "mdi:air-filter"; break;
     }
   } else if (ob == OB_BATT) {

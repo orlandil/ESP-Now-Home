@@ -374,6 +374,13 @@ void nodeSetAlexa(int i, bool visible) {
   uiNodeChanged(i);
 }
 
+void nodeSetConferma(int i, bool on) {
+  if (on) nodes[i].opts |= OPT_CONFERMA;
+  else nodes[i].opts &= ~OPT_CONFERMA;
+  saveNodes();
+  uiNodeChanged(i);
+}
+
 void nodeSetMqtt(int i, bool visible) {
   if (visible) nodes[i].opts &= ~OPT_NO_MQTT;
   else nodes[i].opts |= OPT_NO_MQTT;

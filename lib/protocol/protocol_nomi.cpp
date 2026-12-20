@@ -18,15 +18,16 @@ const char* nodeTypeName(uint8_t t) {
 }
 
 const char* measKey(uint8_t kind) {
-  static const char* k[] = {"?", "temp", "hum", "press", "lux", "co2", "sound", "soundPeak", "gas", "temp2"};
+  static const char* k[] = {"?", "temp", "hum", "press", "lux", "co2", "sound", "soundPeak", "gas", "temp2",
+                            "power", "energy", "current", "voltage"};
   return kind < M_COUNT ? k[kind] : "?";
 }
 
 float measValue(uint8_t kind, int32_t v) {
   switch (kind) {
     case M_TEMP: case M_TEMP2: case M_HUM: case M_PRESS: return v / 100.0f;   // °C, %, hPa
-    case M_LUX: case M_SOUND: case M_SOUND_PEAK: return v / 10.0f;
-    case M_GAS: return v / 1000.0f;                                          // kΩ
+    case M_LUX: case M_SOUND: case M_SOUND_PEAK: case M_POWER: case M_VOLTAGE: return v / 10.0f;
+    case M_GAS: case M_ENERGY: case M_CURRENT: return v / 1000.0f;           // kΩ, kWh, A
     default: return (float)v;                                                // ppm
   }
 }

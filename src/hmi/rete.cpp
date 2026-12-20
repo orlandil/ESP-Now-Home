@@ -280,6 +280,8 @@ static void leggiNodo(JsonObjectConst o, Nodo& n) {
     n.stUsb = sp["usb"] | false;
   }
   n.haBin = o["active"].is<bool>();
+  n.bin = o["bin"] | "";
+  n.conferma = o["conferma"] | false;
   n.attivo = o["active"] | false;
   n.batt = o["batt"] | 0;
   n.ip = o["ip"] | "";
@@ -372,6 +374,45 @@ void ordineLocale(const std::vector<int>* disp, const std::vector<std::string>* 
 int ordineStanza(const std::string& stanza) {
   auto it = std::find(ordStanze.begin(), ordStanze.end(), stanza);
   return it == ordStanze.end() ? 1 << 20 : it - ordStanze.begin();
+}
+
+static std::vector<Gruppo> lGruppi;
+const std::vector<Gruppo>& gruppi() { return lGruppi; }
+static void leggiGruppi(JsonArrayConst a) {
+  lGruppi.clear();
+  for (JsonObjectConst o : a) {
+    Gruppo g;
+    g.id = o["id"] | 0;
+    g.nome = o["nome"] | "";
+    g.stanza = o["stanza"] | "";
+    for (JsonVariantConst m : o["membri"].as<JsonArrayConst>()) g.m.push_back({(uint16_t)(m[0] | 0), (m[1] | 0) != 0, m[2] | ""});
+    lGruppi.push_back(g);
+  }
+}
+
+std::vector<Voce> voci() {
+  std::vector<Voce> v;
+  for (auto& n : lista) {
+    bool dentro = false;
+    for (auto& g : lGruppi) for (auto& c : g.m) if (c.id == n.id) dentro = true;
+    if (!dentro) v.push_back({n.nome, n.stanza, {n.id}, &n, nullptr});
+  }
+  for (auto& g : lGruppi) {
+    Voce x{g.nome, g.stanza, {}, nullptr, &g};
+    for (auto& c : g.m) if (nodo(c.id)) x.ids.push_back(c.id);
+    if (!x.ids.empty()) v.push_back(x);
+  }
+  auto pos = [](const Voce& x) { int p = 1 << 20; for (uint16_t id : x.ids) p = std::min(p, ordineDisp(id)); return p; };
+  std::sort(v.begin(), v.end(), [&](const Voce& a, const Voce& b) {
+    if (a.stanza != b.stanza) {
+      if (a.stanza.empty() || b.stanza.empty()) return b.stanza.empty();
+      int oa = ordineStanza(a.stanza), ob = ordineStanza(b.stanza);
+      return oa != ob ? oa < ob : a.stanza < b.stanza;
+    }
+    int oa = pos(a), ob = pos(b);
+    return oa != ob ? oa < ob : a.nome < b.nome;
+  });
+  return v;
 }
 
 static void leggiMeteo(JsonObjectConst m) {
@@ -511,6 +552,7 @@ static void messaggio(const std::string& testo) {
   if (!strcmp(evt, "snapshot")) {
     prendiSistema(d);
     leggiOrdine(d["ordine"]);
+    leggiGruppi(d["gruppi"]);
     lista.clear();
     for (JsonObjectConst o : d["nodes"].as<JsonArrayConst>()) { Nodo n; leggiNodo(o, n); lista.push_back(n); }
     verNodi++;
@@ -552,6 +594,9 @@ static void messaggio(const std::string& testo) {
     verNodi++;
   } else if (!strcmp(evt, "ordine")) {
     leggiOrdine(d["ordine"]);
+    verNodi++;
+  } else if (!strcmp(evt, "gruppi")) {
+    leggiGruppi(d["gruppi"]);
     verNodi++;
   } else if (!strcmp(evt, "meteo")) {
     leggiMeteo(d["meteo"]);

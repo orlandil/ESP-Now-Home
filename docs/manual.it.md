@@ -808,6 +808,14 @@ telecamere). Un nodo con più relè o sensori vale uno.
 ## 12. La pagina web e l'app sul telefono
 
 - Indirizzo: **`http://esp-now-home.local`** oppure l'IP dell'ESP rete. Si entra con il PIN; il browser lo ricorda.
+- **Conferma**: per un relè importante (per esempio il teleruttore generale), **⋯** → **Chiedi conferma prima di
+  accendere o spegnere**: il primo tocco chiede "Spegnere?", il comando parte solo toccando di nuovo entro 4 secondi.
+  Vale sulla pagina e sui pannelli con il firmware proprio, non per automazioni, Alexa, Telegram e MQTT.
+- **Scheda unica**: più dispositivi (relè, sensori, contatti, movimento) in una scheda sola, per esempio le tante
+  entità di Home Assistant di un unico apparecchio: **⋯** su uno di loro → **Unisci in una scheda sola…**. Le altre
+  entità dello stesso apparecchio sono già proposte; per ognuna un'etichetta, l'ordine e **In vista**: quelle non in
+  vista compaiono con **Mostra altri**, o da sole se vanno in allarme. Nomi, automazioni e storico non cambiano;
+  **⋯** sulla scheda la modifica o la scioglie. Sul pannello con il firmware proprio è una tessera: il tocco la apre.
 - **Ordine**: il pulsante **⇅** accanto al nome di una stanza sposta i suoi dispositivi con ▲ ▼; da lì **Ordine delle
   stanze** sposta le stanze. L'ordine lo tiene l'ESP rete, quindi il pannello HMI con il suo firmware mostra lo
   stesso, e dal pannello si cambia in *Impostazioni → Schermo → Riordina* (frecce = stanze, tocco su una stanza = i
@@ -1139,7 +1147,7 @@ ESP-NOW. Facoltativo e **spento di serie**. Niente broker: l'ESP rete si collega
 | `switch`, `light`, `input_boolean`, `fan` | relè a un canale (accendi, spegni, commuta) |
 | `binary_sensor` movimento / occupazione / presenza / in movimento / vibrazione | sensore di movimento |
 | gli altri `binary_sensor` (porta, finestra, garage…) | contatto porta/finestra (on = aperto) |
-| `sensor` di temperatura (°C o °F), umidità, pressione, luce (lx), CO2 | dispositivo sensori (una seconda temperatura diventa la "sonda") |
+| `sensor` di temperatura (°C o °F), umidità, pressione, luce (lx), CO2, potenza (W), energia (kWh), corrente (A), tensione (V) | dispositivo sensori (una seconda temperatura diventa la "sonda") |
 
 Al massimo 48 entità. **Togli** nell'elenco smette di usare un'entità (il dispositivo se ne va con la sua ultima
 entità); **Rimuovi** in **Modifica** toglie tutto il dispositivo. Questi dispositivi non vanno mai su MQTT (sarebbero

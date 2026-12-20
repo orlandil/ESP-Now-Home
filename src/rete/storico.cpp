@@ -19,8 +19,9 @@
 #define LIBERO_OK_PCT   12
 #define CODA_LEN        256   // ogni 5 min fino a 3 righe per 60 dispositivi (puntatori: le righe sono in PSRAM)
 #define MAX_ATTESA      16         // eventi arrivati prima che l'ora sia valida
-#define BIT_BATT        10         // colonna della batteria (dopo le MeasKind 1..9)
-#define N_COL           11
+#define BIT_BATT        M_COUNT    // colonna della batteria (dopo le MeasKind)
+#define N_COL           (M_COUNT + 1)
+static_assert(N_COL <= 16, "le colonne sono bit di un uint16_t");
 #define DIR_SCRIPT      DIR_BASE "/script"   // copie delle automazioni della pagina
 #define REG_PATH        DIR_BASE "/config/registro.bin"        // copia del registro dei dispositivi
 #define REG_PREC        DIR_BASE "/config/registro-prec.bin"   // la copia di prima
@@ -393,7 +394,7 @@ static void macDir(char* out, size_t n, const uint8_t* mac) {
 
 static const char* colKey(int k) { return k == BIT_BATT ? "batt" : measKey(k); }
 static int colDec(int k) {
-  return k == BIT_BATT || k == M_TEMP || k == M_TEMP2 ? 2 : k == M_CO2 ? 0 : 1;
+  return k == BIT_BATT || k == M_TEMP || k == M_TEMP2 || k == M_ENERGY || k == M_CURRENT ? 2 : k == M_CO2 ? 0 : 1;
 }
 
 // Valore della colonna k per il nodo i, NAN se non c'è
@@ -483,7 +484,7 @@ static void campione(const struct tm& t) {
     if (!c) continue;
     statoNodo(i);
     NodoSt& s = st[i];
-    char dir[40], path[64], hdr[120] = "ora", riga[160];
+    char dir[40], path[64], hdr[160] = "ora", riga[220];
     macDir(dir, sizeof(dir), nodes[i].mac);
     if (!s.nome || strcmp(s.nomeScritto, nodes[i].name)) {   // per chi guarda la scheda dal PC
       snprintf(path, sizeof(path), "%s/nome.txt", dir);
@@ -527,7 +528,7 @@ static void chiudiOra(const struct tm& t) {
     uint16_t c = 0;
     for (int k = 1; k < N_COL; k++) if (s.acc[k].n) c |= 1 << k;
     if (!c) continue;
-    char hdr[360] = "data;ora", riga[360];
+    char hdr[560] = "data;ora", riga[560];
     snprintf(riga, sizeof(riga), "%s;%02d", data, t.tm_hour);
     for (int k = 1; k < N_COL; k++) {
       if (!(c & (1 << k))) continue;

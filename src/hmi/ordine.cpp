@@ -19,7 +19,7 @@ static std::string firma;
 // stanze con almeno un dispositivo, nell'ordine scelto ("senza stanza" esclusa: sta sempre in fondo)
 static std::vector<std::string> stanze() {
   std::vector<std::string> v;
-  for (auto& n : nodi())
+  for (auto& n : voci())
     if (!n.stanza.empty() && std::find(v.begin(), v.end(), n.stanza) == v.end()) v.push_back(n.stanza);
   std::sort(v.begin(), v.end(), [](const std::string& a, const std::string& b) {
     int oa = ordineStanza(a), ob = ordineStanza(b);
@@ -28,27 +28,21 @@ static std::vector<std::string> stanze() {
   return v;
 }
 
-static bool cmpDisp(const Nodo* a, const Nodo* b) {
-  int oa = ordineDisp(a->id), ob = ordineDisp(b->id);
-  return oa != ob ? oa < ob : a->nome < b->nome;
-}
-
-static std::vector<const Nodo*> dispDi(const std::string& st) {
-  std::vector<const Nodo*> v;
-  for (auto& n : nodi()) if (n.stanza == st) v.push_back(&n);
-  std::sort(v.begin(), v.end(), cmpDisp);
+// dispositivi e gruppi della stanza (un gruppo si sposta tutto insieme)
+static std::vector<Voce> dispDi(const std::string& st) {
+  std::vector<Voce> v;
+  for (auto& x : voci()) if (x.stanza == st) v.push_back(x);
   return v;
 }
 
 // ordine completo dei dispositivi: stanze nel loro ordine, "senza stanza" in fondo.
 // Le telecamere di altri sistemi (id < 0) il pannello non le conosce: restano dopo il dispositivo che le precedeva.
-static void mandaDisp(const std::string& st, const std::vector<const Nodo*>& nuova) {
+static void mandaDisp(const std::string& st, const std::vector<Voce>& nuova) {
   std::vector<int> pos;
   auto ss = stanze();
   ss.push_back("");
   for (auto& s : ss) {
-    if (s == st) for (auto n : nuova) pos.push_back(n->id);
-    else for (auto n : dispDi(s)) pos.push_back(n->id);
+    for (auto& x : s == st ? nuova : dispDi(s)) pos.insert(pos.end(), x.ids.begin(), x.ids.end());
   }
   const auto& vecchio = ordineDispLista();
   std::vector<std::pair<int, int>> est;   // {dispositivo che la precedeva (0 = in testa), telecamera}
@@ -155,10 +149,10 @@ static lv_obj_t* riga(const char* nome, int i, int n, bool apribile, size_t idx)
 static void costruisci() {
   std::string f = inStanza ? "D" + stanzaAperta : "S";
   auto ss = stanze();
-  if (inStanza) for (auto n : dispDi(stanzaAperta)) f += "|" + std::to_string(n->id) + n->nome;
+  if (inStanza) for (auto& x : dispDi(stanzaAperta)) f += "|" + std::to_string(x.ids[0]) + x.nome;
   else for (auto& s : ss) f += "|" + s;
   bool senza = false;
-  for (auto& n : nodi()) if (n.stanza.empty()) senza = true;
+  for (auto& x : voci()) if (x.stanza.empty()) senza = true;
   f += senza ? "+" : "-";
   if (f == firma) return;
   firma = f;
@@ -168,7 +162,7 @@ static void costruisci() {
     lv_label_set_text(tit, stanzaAperta.empty() ? "Senza stanza" : stanzaAperta.c_str());
     auto v = dispDi(stanzaAperta);
     if (v.empty()) etichetta(cont, "Nessun dispositivo in questa stanza", 18, C_TENUE);
-    for (size_t i = 0; i < v.size(); i++) riga(v[i]->nome.c_str(), i, v.size(), false, 0);
+    for (size_t i = 0; i < v.size(); i++) riga(v[i].nome.c_str(), i, v.size(), false, 0);
   } else {
     lv_label_set_text(tit, "Ordine");
     lv_obj_t* n = etichetta(cont, "Frecce = ordine delle stanze; tocca una stanza per ordinare i suoi dispositivi. "

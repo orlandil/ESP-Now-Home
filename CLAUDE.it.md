@@ -872,6 +872,26 @@ tutti i mesi 2026-2027 dei 3 file.
   mano, invariati.
 - Provato con l'ESP rete simulato (it/en); caricato su ESP rete e pannello C++ il 2026-12-09.
 
+### Gruppi: più dispositivi in una scheda sola (2026-12-20, chiesto dall'utente: un teleruttore di HA = 11 schede)
+- `src/rete/gruppi.*`: NVS "gruppi" (max 12; per componente: id, in vista, etichetta di 23 caratteri). I nodi restano
+  quelli di prima: cambia solo la vista. WebSocket `gruppo` a pezzi (400 byte per comando, si salva con `fine`),
+  `gruppo_del`, evento `gruppi` (anche nello snapshot). Solo relè, sensori, PIR e contatti.
+- Pagina: ⋯ → "Unisci in una scheda sola…"; propone le entità di HA con le stesse prime parole (almeno 2) e stanza,
+  etichetta = il resto del nome. Estesa o no: localStorage "gruppi" (per browser). Un allarme si vede sempre.
+- Binary_sensor di HA: la device_class arriva con l'iscrizione → JSON `bin` "allarme" (OK / Allarme) o "stato" (Attivo /
+  Non attivo) al posto di Aperto / Chiuso; storico e Telegram dicono ancora aperto / chiuso.
+- Pannello C++: `gruppo.cpp` (tessera che apre la schermata, mai un comando dal tocco sulla home), `voci()` in rete.cpp
+  = dispositivi e gruppi in ordine, usata da home e Riordina. I gruppi si creano solo dalla pagina.
+- **Consumi da Home Assistant** (stesso giorno, visto dall'utente: un teleruttore Tuya senza W e kWh): `classifica()` in
+  ha.cpp scartava le unità non conosciute. Nuove MeasKind M_POWER (W × 10), M_ENERGY (Wh), M_CURRENT (mA), M_VOLTAGE
+  (V × 10), chiavi power/energy/current/voltage; automazioni potenza(), energia(), corrente(), tensione() (anche PicoC);
+  storico, pannello C++, Telegram, MQTT. BIT_BATT = M_COUNT, OB_BATT = 24 (MeasKind al massimo 15: maschere uint16).
+- **Conferma dei relè** (stesso giorno, chiesta dall'utente): OPT_CONFERMA 0x08 in Node.opts, WebSocket `conferma_dev
+  {id, on}`, JSON `conferma`; secondo tocco entro 4 s su pagina (`domanda`) e pannello C++ (`attesaConferma`), non nei
+  pannelli ESPHome né per automazioni, Alexa, Telegram, MQTT.
+- Stesso giorno: "Aggiungi da Home Assistant" ad altezza fissa (la ricerca non si sposta all'arrivo dell'elenco); campo
+  Stanza con una `<select>` vera sopra la freccia (`.stanza`) al posto del datalist.
+
 ### Quanti dispositivi (2026-12-02, richiesto dall'utente: il più possibile, per non toccare più il software)
 - **Per dispositivo** (2026-12-08, chiesto dall'utente: ogni integrazione configurata attivabile per dispositivo):
   OPT_NO_MQTT = 0x02 in Node.opts (nodeSetMqtt, WebSocket `mqtt_dev {id, visible}`, JSON `mqtt`): un dispositivo

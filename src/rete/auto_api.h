@@ -64,6 +64,10 @@ float rumore(const char* nome);             // livello medio 0-100 (MAX4466, non
 float rumore_picco(const char* nome);       // picco 0-100 nel periodo
 float aria(const char* nome);               // BME680 o MiCS-5524: resistenza del gas in kΩ (più alta = aria più pulita)
 float temperatura_sonda(const char* nome);  // DS18B20 quando sul nodo c'è anche un altro sensore di temperatura
+float potenza(const char* nome);            // W (da Home Assistant)
+float energia(const char* nome);            // kWh, il contatore
+float corrente(const char* nome);           // A
+float tensione(const char* nome);           // V
 float batteria(const char* nome);
 bool  acceso(const char* nome, int ch = 0);
 bool  spento(const char* nome, int ch = 0);

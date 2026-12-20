@@ -12,6 +12,12 @@
 #define MAX_CANDS  8
 
 // ---------------- Registro (salvato in NVS) ----------------
+// misura arrotondata come si mostra (JSON di pagina, pannelli e MQTT)
+inline float measRound(uint8_t k, float v) {
+  float m = k == M_CO2 ? 1 : k == M_TEMP || k == M_TEMP2 || k == M_ENERGY || k == M_CURRENT ? 100 : 10;
+  return roundf(v * m) / m;
+}
+
 struct Node {
   uint16_t id;           // 0 = posto libero
   uint8_t  mac[6];
@@ -34,6 +40,7 @@ struct Node {
 enum NodeOpts : uint8_t {
   OPT_NO_ALEXA = 0x01,   // relè nascosto ad Alexa
   OPT_NO_MQTT  = 0x02,   // dispositivo non pubblicato su MQTT (sparisce anche dalla discovery di Home Assistant)
+  OPT_CONFERMA = 0x08,   // relè: pagina e pannelli chiedono conferma (secondo tocco); automazioni, Alexa... no
   OPT_NO_REPEAT = 0x04,  // nodo che non fa da ripetitore della rete a maglia (CMD_REPEATER 0)
 };
 
@@ -140,6 +147,7 @@ bool nodeRemove(int i);
 void nodeEdit(int i, const char* name, const char* room);
 void nodeSetAlexa(int i, bool visible);
 void nodeSetMqtt(int i, bool visible);
+void nodeSetConferma(int i, bool on);   // relè: pagina e pannelli chiedono conferma prima di comandarlo
 // Rete a maglia
 bool nodeCanRepeat(int i);               // nodo radio a corrente con il firmware che ripete (FW_VERSION >= 3)
 bool nodeRepeats(int i);                 // fa da ripetitore (scelta dell'utente)

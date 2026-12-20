@@ -817,6 +817,16 @@ relays or sensors counts as one.
 
 - Address: **`http://esp-now-home.local`** or the IP of the ESP rete. You log in with the PIN; the browser
   remembers it.
+- **Confirmation**: for an important relay (for example the main contactor), **⋯** → **Chiedi conferma prima di
+  accendere o spegnere** (ask for confirmation before switching on or off): the first tap asks, the command is sent only
+  if you tap again within 4 seconds. It applies to the page and to the panels with their own firmware, not to
+  automations, Alexa, Telegram and MQTT.
+- **Single card**: several devices (relays, sensors, contacts, motion) in one card, for example the many Home
+  Assistant entities of a single appliance: **⋯** on one of them → **Unisci in una scheda sola…** (combine into a
+  single card). The other entities of the same appliance are already proposed; each has a label, a position and
+  **In vista** (in view): the others appear with **Mostra altri** (show more), or by themselves if they raise an
+  alarm. Names, automations and history do not change; **⋯** on the card edits it or ungroups it. On the HMI panel
+  with its own firmware it is a tile: a tap opens it.
 - **Order**: the **⇅** button next to a room's name moves its devices with ▲ ▼; from there, **Ordine delle stanze**
   (order of the rooms) moves the rooms. The ESP rete keeps the order, so the HMI panel with its own firmware shows
   the same one, and on the panel you change it in *Impostazioni → Schermo → Riordina* (arrows = rooms, tap a room =
@@ -1149,7 +1159,7 @@ devices. Optional and **off by default**. No broker: the ESP rete connects to Ho
 | `switch`, `light`, `input_boolean`, `fan` | relay with one channel (on, off, toggle) |
 | `binary_sensor` motion / occupancy / presence / moving / vibration | motion sensor |
 | other `binary_sensor` (door, window, garage…) | door contact (on = open) |
-| `sensor` temperature (°C or °F), humidity, pressure, light (lx), CO2 | sensors device (a second temperature becomes the "probe") |
+| `sensor` temperature (°C or °F), humidity, pressure, light (lx), CO2, power (W), energy (kWh), current (A), voltage (V) | sensors device (a second temperature becomes the "probe") |
 
 At most 48 entities. **Togli** (remove) in the list stops using an entity (the device goes away with its last
 entity); **Rimuovi** (remove) in **Modifica** removes the whole device. These devices never go on MQTT (they would be

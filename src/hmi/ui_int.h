@@ -41,8 +41,11 @@ void premuto(lv_obj_t* o);                                // si scurisce mentre 
 
 // Relè appena toccato: il nuovo stato si vede subito e resta fermo per 1,5 s qualunque cosa arrivi; poi si mostra
 // lo stato vero appena coincide, al più tardi dopo 4 s. Un secondo tocco entro 0,4 s è un rimbalzo del touch.
-struct Attesa { int8_t v = -1; uint32_t da = 0, tocco = 0; };
+struct Attesa { int8_t v = -1; uint32_t da = 0, tocco = 0, chiesto = 0; };   // chiesto: domanda "Spegnere?" in corso
 bool attesaTocco(Attesa& a);                              // false = rimbalzo: il tocco si ignora
+// relè con "Chiedi conferma": il primo tocco (false) fa la domanda per 4 s, il secondo (true) fa partire il comando
+bool attesaConferma(Attesa& a, bool serve);
+const char* attesaTesto(const Attesa& a, bool acceso);   // "Acceso", "Spento" o la domanda "Spegnere?", "Accendere?"
 void attesaVia(Attesa& a, bool on);                       // comando mandato: on si mostra subito
 bool attesaStato(Attesa& a, bool reale);                  // stato da mostrare
 bool attesaRivedi(const Attesa& a);                       // passato il tempo fermo: va ridisegnato
@@ -78,11 +81,21 @@ std::vector<InfoScelta> infoScelte();                     // voci del menu delle
 bool infoTesto(const String& scelta, String& grande, String& piccola);   // false = niente da mostrare adesso
 
 // ---- scheda di dettaglio di un dispositivo (dettaglio.cpp) ----
-void dettaglioApri(uint16_t id);
-void dettaglioChiudi();      // torna alla home se era aperta
+void dettaglioApri(uint16_t id, lv_obj_t* ritorno = nullptr);   // ritorno = schermata del "<" (nullptr = home)
+void dettaglioChiudi();      // torna indietro se era aperta
 bool dettaglioAttivo();      // è la schermata visibile
 void dettaglioAggiorna();    // i dispositivi sono cambiati
 void dettaglioPoll();        // ogni giro di loop()
+
+// ---- gruppo: più dispositivi in una scheda sola (gruppo.cpp) ----
+void gruppoApri(uint8_t id);
+void gruppoChiudi();         // torna alla home se era aperta
+bool gruppoAttivo();
+bool gruppoAperto();         // anche con il dettaglio di un suo componente sopra
+void gruppoAggiorna();       // i dispositivi o i gruppi sono cambiati
+void gruppoPoll();
+std::string gruppoTesto(const struct Gruppo& g, bool* allarme, bool* online);   // riga della tessera sulla home
+const char* testoBin(const struct Nodo& n, bool* allarme = nullptr);            // PIR e contatti: "Aperto", "OK", "Allarme"...
 
 // ---- "Aggiungi dispositivo" (abbina.cpp) ----
 void abbinaApri();           // chiede il PIN, apre la ricerca dell'ESP rete

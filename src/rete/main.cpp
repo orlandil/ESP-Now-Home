@@ -28,6 +28,7 @@
 #include "camext.h"
 #include "ha.h"
 #include "ordine.h"
+#include "gruppi.h"
 #include "memoria.h"
 
 // L'interprete delle automazioni della pagina (PicoC) è ricorsivo: lo stack di loop() passa da 8 a 32 KB
@@ -61,6 +62,7 @@ void setup() {
   meteoBegin();
   camextBegin();
   ordineBegin();
+  gruppiBegin();
   storicoBegin();  // l'evento "avvio" aspetta l'ora; la scheda la monta il suo task
   webBegin();   // prima: accende il WiFi, che serve anche come fonte di entropia per le chiavi
   coreBegin();
@@ -85,6 +87,7 @@ void loop() {
   mqttPoll();
   telegramPoll();
   haPoll();
+  gruppiPoll();
   fanPoll();
   alimPoll();
   storicoPoll();

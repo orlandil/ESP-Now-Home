@@ -102,6 +102,7 @@
 #include "camext.h"
 #include "ha.h"
 #include "ordine.h"
+#include "gruppi.h"
 #include "memoria.h"
 #include <SD.h>
 
@@ -313,7 +314,7 @@ static void nodeJson(JsonObject o, int i) {
     for (uint8_t k = 1; k < M_COUNT; k++) {
       if (!(rt[i].measMask & (1 << k))) continue;
       float v = measValue(k, rt[i].meas[k]);
-      v = k == M_CO2 ? roundf(v) : k == M_TEMP || k == M_TEMP2 ? roundf(v * 100) / 100 : roundf(v * 10) / 10;
+      v = measRound(k, v);
       m[measKey(k)] = v;
       if (k == M_TEMP) o["temp"] = v;
       if (k == M_HUM) o["hum"] = v;
@@ -352,6 +353,7 @@ static void nodeJson(JsonObject o, int i) {
   if (nodeOnBattery(i)) o["battery"] = true;
   if (nodes[i].caps & CAP_ESP8266) o["esp8266"] = true;
   if (n.type == NODE_RELAY || n.type == NODE_MOTOR || n.type == NODE_THERMO) o["alexa"] = !(n.opts & OPT_NO_ALEXA);
+  if (n.type == NODE_RELAY && (n.opts & OPT_CONFERMA)) o["conferma"] = true;
   if (!nodeFromHa(i)) o["mqtt"] = !(n.opts & OPT_NO_MQTT);   // quelli di Home Assistant su MQTT mai
   haNodoJson(i, o);
   if (!nodeOnWifi(i)) {   // rete a maglia e qualità del collegamento
@@ -454,6 +456,7 @@ static void sendSnapshot(uint32_t client) {
   camextJson(d["extcams"].to<JsonArray>());
   haJson(d["ha"].to<JsonObject>());
   ordineJson(d["ordine"].to<JsonObject>());
+  gruppiJson(d["gruppi"].to<JsonArray>());
   storicoJson(d["sd"].to<JsonObject>());
   meteoJson(d["meteo"].to<JsonObject>());
   calJson(d["calendario"].to<JsonObject>());
@@ -548,6 +551,14 @@ void uiOrdine() {
   JsonDocument d;
   d["evt"] = "ordine";
   ordineJson(d["ordine"].to<JsonObject>());
+  broadcast(d);
+}
+
+void uiGruppi() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "gruppi";
+  gruppiJson(d["gruppi"].to<JsonArray>());
   broadcast(d);
 }
 
@@ -1230,6 +1241,9 @@ static void handleCmd(uint32_t client, const char* text) {
   } else if (!strcmp(cmd, "alexa_dev")) {
     int i = nodeFromJson(client, d);
     if (i >= 0) nodeSetAlexa(i, d["visible"] | true);
+  } else if (!strcmp(cmd, "conferma_dev")) {  // {"id", "on"}: relè che chiede conferma su pagina e pannelli
+    int i = nodeFromJson(client, d);
+    if (i >= 0 && nodes[i].type == NODE_RELAY) nodeSetConferma(i, d["on"] | false);
   } else if (!strcmp(cmd, "mqtt_dev")) {      // {"id", "visible"}: dispositivo pubblicato o no su MQTT
     int i = nodeFromJson(client, d);
     if (i >= 0 && !nodeFromHa(i)) nodeSetMqtt(i, d["visible"] | true);
@@ -1293,6 +1307,13 @@ static void handleCmd(uint32_t client, const char* text) {
     else msgTo(client, true, err);
   } else if (!strcmp(cmd, "ordine")) {        // {"disp":[id..],"stanze":[nome..]} (anche uno solo)
     ordineSet(d["disp"], d["stanze"]);
+  } else if (!strcmp(cmd, "gruppo")) {        // scheda unica di più dispositivi, a pezzi (gruppi.h)
+    const char* err = "";
+    bool finito = false;
+    if (!gruppoSet(client, d, &finito, &err)) msgTo(client, true, err);
+    else if (finito) msgTo(client, false, "Gruppo salvato");
+  } else if (!strcmp(cmd, "gruppo_del")) {    // {"id"}
+    if (gruppoDel(d["id"] | 0)) msgTo(client, false, "Gruppo sciolto");
   } else if (!strcmp(cmd, "ha_elenco")) {
     haElenco(client);
   } else if (!strcmp(cmd, "ha_aggiungi")) {   // {"entity","name","room","to"}

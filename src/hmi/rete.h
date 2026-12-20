@@ -21,6 +21,7 @@ struct Nodo {
   uint8_t tipo = 0, canali = 1;
   bool online = false, batteria = false, wifi = false, battBassa = false;
   bool haRele = false;
+  bool conferma = false;           // relè: chiede conferma prima di accendere o spegnere
   uint8_t mask = 0;                // relè accesi (bit per canale)
   float temp = NAN, umid = NAN;
   std::vector<Misura> misure;
@@ -39,6 +40,7 @@ struct Nodo {
   std::string termoModo;           // "off" "auto" "on"
   float termoTemp = NAN, termoSoglia = NAN;
   bool haBin = false, attivo = false;  // PIR, contatto, movimento della telecamera
+  std::string bin;                 // contatto di Home Assistant che non è una porta: "allarme" o "stato" ("" = porta)
   uint16_t batt = 0;               // mV
   std::string ip, camKey;          // dispositivi WiFi / telecamere
   // per la scheda di dettaglio
@@ -115,6 +117,13 @@ const std::vector<int>& ordineDispLista();               // com'è sull'ESP rete
 const std::vector<std::string>& ordineStanzeLista();
 void ordineLocale(const std::vector<int>* disp, const std::vector<std::string>* stanze);  // mostrato subito, prima dell'evento
 const Nodo* nodo(uint16_t id);
+// gruppi: più dispositivi in una scheda sola (gruppi.h dell'ESP rete)
+struct Componente { uint16_t id; bool vista; std::string et; };
+struct Gruppo { uint8_t id; std::string nome, stanza; std::vector<Componente> m; };
+const std::vector<Gruppo>& gruppi();
+// quello che si vede sulla home: dispositivi e gruppi (un gruppo sta al posto del primo dei suoi dispositivi)
+struct Voce { std::string nome, stanza; std::vector<uint16_t> ids; const Nodo* n; const Gruppo* g; };   // n o g
+std::vector<Voce> voci();            // per stanza e nell'ordine scelto, "senza stanza" in fondo
 const Meteo& meteo();
 const Calendari& calendari();
 const Ricerca& ricercaNodi();

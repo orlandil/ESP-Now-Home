@@ -68,6 +68,10 @@ float co2(const char* n) { return misura(n, M_CO2); }
 float rumore(const char* n) { return misura(n, M_SOUND); }
 float rumore_picco(const char* n) { return misura(n, M_SOUND_PEAK); }
 float aria(const char* n) { return misura(n, M_GAS); }
+float potenza(const char* n) { return misura(n, M_POWER); }
+float energia(const char* n) { return misura(n, M_ENERGY); }
+float corrente(const char* n) { return misura(n, M_CURRENT); }
+float tensione(const char* n) { return misura(n, M_VOLTAGE); }
 float temperatura_sonda(const char* n) { return misura(n, M_TEMP2); }
 float batteria(const char* n) {
   int i = find(n);
@@ -433,6 +437,10 @@ double enh_co2(const char* n) { return co2(n); }
 double enh_rumore(const char* n) { return rumore(n); }
 double enh_rumore_picco(const char* n) { return rumore_picco(n); }
 double enh_aria(const char* n) { return aria(n); }
+double enh_potenza(const char* n) { return potenza(n); }
+double enh_energia(const char* n) { return energia(n); }
+double enh_corrente(const char* n) { return corrente(n); }
+double enh_tensione(const char* n) { return tensione(n); }
 double enh_temperatura_sonda(const char* n) { return temperatura_sonda(n); }
 double enh_batteria(const char* n) { return batteria(n); }
 int enh_acceso(const char* n, int ch) { return acceso(n, ch); }

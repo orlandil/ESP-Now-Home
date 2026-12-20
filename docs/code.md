@@ -156,6 +156,7 @@ on core 0 and exchange data with `loop()` through queues of PSRAM copies (see [r
 | `meteo.*` | Weather from Open-Meteo (HTTPS task): now, 3 days and their hours. |
 | `calendario.*` | iCalendar reader (links or uploaded `.ics`), current month only, for page and panels. |
 | `tls_turno.*` | One HTTPS connection at a time; mbedTLS memory in PSRAM. |
+| `gruppi.*` | Groups: several devices shown as a single card (names, labels, which ones are in view). |
 | `ordine.*` | User's order of rooms and devices. |
 | `ventola.*` | Enclosure fan driven by the chip temperature. |
 | `alimentazione.*` | Power-cut warning (UPS input and battery through ADC dividers), deep sleep when the UPS battery is flat. |
@@ -228,6 +229,7 @@ tasks and hand results over through PSRAM buffers.
 | `abbina.cpp` | "Add device". |
 | `sistema.cpp` | ESP rete settings (integrations, fan, power, PIN). |
 | `storico.cpp` | Charts and events from the ESP rete's microSD. |
+| `gruppo.cpp` | Screen of a group (several devices in a single tile). |
 | `ordine.cpp` | Ordering of rooms and devices. |
 | `info.cpp` | Rest screen's information of choice (menu entries and text). |
 | `finestre.cpp` | Keyboard and PIN windows. |

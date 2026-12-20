@@ -262,7 +262,8 @@ static const InfoSerie SERIE[] = {
   {"temp", "Temperatura", "\xC2\xB0" "C", 1, 1}, {"hum", "Umidit\xC3\xA0", "%", 0, 5}, {"temp2", "Sonda", "\xC2\xB0" "C", 1, 1},
   {"press", "Pressione", "hPa", 1, 2}, {"lux", "Luce", "lux", 0, 20}, {"co2", "CO2", "ppm", 0, 50},
   {"sound", "Rumore", "/100", 0, 5}, {"soundPeak", "Picco di rumore", "/100", 0, 5}, {"gas", "Aria", "k\xCE\xA9", 0, 5},
-  {"batt", "Batteria", "V", 2, 0.1f},
+  {"power", "Potenza", "W", 0, 20}, {"energy", "Energia", "kWh", 2, 0.1f}, {"current", "Corrente", "A", 2, 0.2f},
+  {"voltage", "Tensione", "V", 1, 5}, {"batt", "Batteria", "V", 2, 0.1f},
 };
 static const char* const GG[] = {"Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"};
 static const char* const MESI[] = {"gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
