@@ -197,7 +197,11 @@ misura la batteria dell'UPS:
 
 Si accende da *Impostazioni → Sistema → Alimentazione* ("Controlla la corrente", "Misura anche la batteria
 dell'UPS"): **di serie è spento**, perché senza i fili leggerebbe 0 V e crederebbe che manchi la corrente. Lì vedi
-la tensione in ingresso, quella della batteria (con una percentuale indicativa) e quanti blackout ci sono stati.
+la tensione in ingresso, quella della batteria (con una percentuale indicativa) e quanti blackout ci sono stati. Con
+la batteria misurata, il suo simbolo e la percentuale compaiono anche in cima alla pagina, accanto a "Casa" e al
+pallino del collegamento, e sui pannelli con il firmware proprio accanto all'ora: verde con il fulmine quando la
+corrente c'è (l'UPS la ricarica), arancione durante un blackout, rosso dal 20 % in giù; il tocco apre *Sistema*. Senza
+il filo della batteria non compare nulla.
 
 Quando la corrente manca per più di 3 s arriva l'avviso "Manca la corrente (dalle 14:02)", quando torna "Corrente
 tornata alle 14:35 (mancava da 33 minuti)"; con la batteria sotto 3,4 V durante un blackout, "Batteria dell'UPS

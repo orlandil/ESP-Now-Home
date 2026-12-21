@@ -67,6 +67,15 @@ header h1{font-size:22px;margin:0;flex:1;display:flex;align-items:center;gap:8px
 .dot.on.beat{animation:beat .6s ease-out}
 @keyframes beat{0%{transform:scale(1);box-shadow:0 0 0 0 var(--ok)}30%{transform:scale(1.5)}100%{transform:scale(1);box-shadow:0 0 0 6px transparent}}
 @media (prefers-reduced-motion:reduce){.dot.on.beat{animation:none}}
+/* batteria dell'UPS accanto al pallino: solo con la batteria misurata (alimentazione.cpp) */
+.batt-top{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;flex:none;font-size:13px;font-weight:600;cursor:pointer;color:var(--muted)}
+.batt-top svg{width:26px;height:14px;flex:none}
+.batt-top.carica{color:var(--ok)}.batt-top.scarica{color:var(--accent)}.batt-top.bassa{color:var(--bad)}
+/* con la batteria in più l'intestazione non sta sui telefoni: spazi e pulsanti un po' più piccoli */
+@media (max-width:439px){header.conbatt{gap:4px;padding-left:10px;padding-right:10px}header.conbatt h1{gap:5px}
+  header.conbatt .icon-btn{width:36px;height:36px}header.conbatt .icon-btn svg{width:20px;height:20px}}
+@media (max-width:379px){header.conbatt h1{font-size:19px}header.conbatt .logo-sym{width:26px;height:26px}
+  header.conbatt .icon-btn{width:31px;height:31px}header.conbatt .icon-btn svg{width:18px;height:18px}.batt-top{font-size:12px}}
 .icon-btn{border:0;background:var(--card);box-shadow:var(--shadow);width:42px;height:42px;border-radius:50%;
   display:grid;place-items:center;cursor:pointer}
 .icon-btn svg{width:22px;height:22px}
@@ -341,7 +350,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     <h1><svg class="logo-sym" viewBox="0 0 128 128" aria-hidden="true"><g fill="none" style="stroke:var(--brand)" stroke-linecap="round" opacity=".45" stroke-width="4.5"><path d="M64 72 L64 20 M64 72 L22 56 M64 72 L106 56 M64 72 L22 106 M64 72 L106 106"/></g>
 <path d="M22 106 V56 L64 20 L106 56 V106 Z" fill="none" style="stroke:var(--brand)" stroke-width="7" stroke-linejoin="round"/>
 <g style="fill:var(--brand)"><circle cx="64" cy="20" r="9"/><circle cx="22" cy="56" r="9"/><circle cx="106" cy="56" r="9"/><circle cx="22" cy="106" r="9"/><circle cx="106" cy="106" r="9"/></g>
-<circle cx="64" cy="72" r="14" fill="#F28C28"/></svg>Casa<span class="dot" id="connDot" title="Collegamento"></span></h1>
+<circle cx="64" cy="72" r="14" fill="#F28C28"/></svg>Casa<span class="dot" id="connDot" title="Collegamento"></span><span class="batt-top hidden" id="battTop" data-act="settings" data-g="sis"></span></h1>
     <button class="icon-btn" id="addBtn" title="Aggiungi dispositivo" aria-label="Aggiungi dispositivo">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
     </button>
@@ -1062,6 +1071,9 @@ const EN = {
   "{0} da quando l'ESP rete è accesa": "{0} since the ESP rete started",
   "Con la batteria scarica spegni il sistema finché torna la corrente": "With a flat battery switch the system off until the power is back",
   "Manca la corrente da {0}: la centralina va a batteria": "Power cut for {0}: the hub runs on battery", "Manca la corrente: la centralina va a batteria": "Power cut: the hub runs on battery", "batteria dell'UPS ~{0} % ({1} V)": "UPS battery ~{0} % ({1} V)",
+  "Batteria dell'UPS ~{0} % ({1} V): in carica, la corrente c'è": "UPS battery ~{0} % ({1} V): charging, mains power is on",
+  "Batteria dell'UPS ~{0} % ({1} V): manca la corrente, il sistema va a batteria": "UPS battery ~{0} % ({1} V): power cut, the system runs on battery",
+  "Batteria dell'UPS ~{0} % ({1} V)": "UPS battery ~{0} % ({1} V)",
   "Spegni sotto": "Switch off below", "blackout: si accende solo sopra {0} °C": "power cut: it starts only above {0} °C", "manca la corrente": "power cut", "{0} s": "{0} s", "{0} min": "{0} min", "{0} ore": "{0} hours", "{0} giorni": "{0} days",
   "Lingua": "Language", "Lingua della pagina, su questo dispositivo": "Page language, on this device",
   "Tema": "Theme", "Colori della pagina, su questo dispositivo": "Page colours, on this device", "Automatico (come il dispositivo)": "Automatic (like the device)",
@@ -1783,6 +1795,25 @@ function renderBanners() {
   const bo = bannerBlackout();
   $("#banners").innerHTML = (bo ? `<div class="banner blackout">${bo}</div>` : "") + b.map(t => `<div class="banner">${t}</div>`).join("");
   $("#connDot").classList.toggle("on", S.connected && S.authed);
+  renderBattTop();
+}
+
+// Batteria dell'UPS accanto al pallino del collegamento: simbolo pieno quanto la carica, fulmine mentre la corrente
+// c'è (l'UPS la ricarica), percentuale. Solo se la batteria è misurata e collegata (pct arriva da 2 V in su).
+function renderBattTop() {
+  const a = S.alim || {}, el = $("#battTop");
+  const vede = S.connected && S.authed && a.on && a.batt && a.pct != null;
+  el.classList.toggle("hidden", !vede);
+  $("header").classList.toggle("conbatt", !!vede);
+  if (!vede) return;
+  const p = Math.max(0, Math.min(100, a.pct)), carica = a.corrente === true, scarica = a.corrente === false;
+  el.className = "batt-top " + (scarica && p <= 20 ? "bassa" : carica ? "carica" : scarica ? "scarica" : "");
+  const w = Math.max(p > 0 ? 1.5 : 0, 18 * p / 100);
+  el.innerHTML = `<svg viewBox="0 0 26 14" aria-hidden="true"><rect x=".75" y=".75" width="21.5" height="12.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<rect x="23" y="4.5" width="2.5" height="5" rx="1" fill="currentColor"/><rect x="2.5" y="2.5" width="${w.toFixed(1)}" height="9" rx="1" fill="currentColor" opacity="${carica ? .35 : .9}"/>
+${carica ? '<path d="M12.6 2 8.2 7.6h3l-1 4.4 4.6-5.8h-3.1z" style="fill:var(--text)"/>' : ""}</svg>${p} %`;
+  el.title = T(carica ? "Batteria dell'UPS ~{0} % ({1} V): in carica, la corrente c'è" : scarica ? "Batteria dell'UPS ~{0} % ({1} V): manca la corrente, il sistema va a batteria" : "Batteria dell'UPS ~{0} % ({1} V)",
+    p, a.vBat != null ? a.vBat.toFixed(2).replace(".", LANG === "en" ? "." : ",") : "—");
 }
 
 function signal(rssi) {

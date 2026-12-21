@@ -237,6 +237,7 @@ void mostraAvviso(const char* t, bool errore) {
 // ============================================================
 // Home: barra, eventi, dispositivi
 // ============================================================
+static lv_obj_t *battRiga, *battCorpo, *battPolo, *battPieno, *battFulmine, *battPct;   // batteria dell'UPS accanto all'ora
 static lv_obj_t *lblOra, *lblData, *icMeteo, *lblMeteo, *icStato, *banner, *lblBanner, *lista, *agenda, *corrente, *lblCorrente;
 // att: stato mostrato subito al tocco di un relè (vedi Attesa in ui_int.h)
 struct Tessera { uint16_t id; int8_t ch; lv_obj_t *box, *ic, *nome, *stato; Attesa att; uint8_t gruppo = 0; };   // gruppo: id, 0 = dispositivo
@@ -546,6 +547,36 @@ static String testoBlackout(bool corto) {
   return t;
 }
 
+// Batteria dell'UPS accanto all'ora (simbolo sopra, percentuale sotto), come accanto a "Casa" nella pagina: simbolo pieno quanto la carica, fulmine
+// mentre la corrente c'è (l'UPS la ricarica), percentuale. Solo se l'ESP rete misura la batteria (pct da 2 V in su).
+static void aggiornaBatteria() {
+  JsonObjectConst a = sistema("alim");
+  bool vede = reteStato() == R_COLLEGATO && !a.isNull() && (a["on"] | false) && (a["batt"] | false) && a["pct"].is<int>();
+  static int prima = -2;
+  int p = vede ? constrain(a["pct"].as<int>(), 0, 100) : -1;
+  int stato = !vede || !a["corrente"].is<bool>() ? 0 : a["corrente"].as<bool>() ? 1 : 2;   // 0 non si sa, 1 carica, 2 scarica
+  int firma = p * 4 + stato;
+  if (vede) {   // l'ora cambia larghezza: la batteria la segue (prima dell'icona del meteo)
+    lv_obj_update_layout(lblOra);
+    lv_obj_align_to(battRiga, lblOra, LV_ALIGN_OUT_RIGHT_MID, 10, 2);
+  }
+  if (firma == prima) return;
+  prima = firma;
+  if (!vede) { lv_obj_add_flag(battRiga, LV_OBJ_FLAG_HIDDEN); return; }
+  uint32_t col = stato == 2 && p <= 20 ? C_ERRORE : stato == 1 ? 0x4CC17D : stato == 2 ? C_ACCESO : C_TENUE;
+  lv_obj_set_style_border_color(battCorpo, lv_color_hex(col), 0);
+  lv_obj_set_style_bg_color(battPolo, lv_color_hex(col), 0);
+  lv_obj_set_style_bg_color(battPieno, lv_color_hex(col), 0);
+  lv_obj_set_style_bg_opa(battPieno, stato == 1 ? LV_OPA_40 : LV_OPA_COVER, 0);
+  lv_obj_set_width(battPieno, p ? std::max(2, 26 * p / 100) : 0);
+  if (stato == 1) lv_obj_remove_flag(battFulmine, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(battFulmine, LV_OBJ_FLAG_HIDDEN);
+  char t[8];
+  snprintf(t, sizeof(t), "%d%%", p);
+  lv_label_set_text(battPct, t);
+  lv_obj_set_style_text_color(battPct, lv_color_hex(col), 0);
+  lv_obj_remove_flag(battRiga, LV_OBJ_FLAG_HIDDEN);
+}
+
 // striscia in cima alla home: riscritta solo quando il testo cambia (ogni secondo dall'uiPoll)
 static void aggiornaCorrente() {
   static String prima = "-";
@@ -562,6 +593,38 @@ static void creaHome() {
   lv_obj_set_pos(lblOra, 14, 2);
   lblData = etichetta(scrHome, "", 16, C_TENUE);
   lv_obj_set_pos(lblData, 16, 50);
+  battRiga = contenitore(scrHome);   // [corpo][polo] sopra, 93% sotto
+  lv_obj_set_size(battRiga, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(battRiga, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(battRiga, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_row(battRiga, 2, 0);
+  lv_obj_add_flag(battRiga, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_ext_click_area(battRiga, 10);
+  lv_obj_add_event_cb(battRiga, apriSistema, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* simbolo = contenitore(battRiga);
+  lv_obj_set_size(simbolo, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(simbolo, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(simbolo, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(simbolo, 0, 0);   // il polo attaccato al corpo
+  lv_obj_remove_flag(simbolo, LV_OBJ_FLAG_CLICKABLE);
+  battCorpo = contenitore(simbolo);
+  lv_obj_set_size(battCorpo, 34, 20);
+  lv_obj_add_flag(battCorpo, LV_OBJ_FLAG_OVERFLOW_VISIBLE);   // il fulmine sporge un po'
+  lv_obj_set_style_border_width(battCorpo, 2, 0);
+  lv_obj_set_style_radius(battCorpo, 3, 0);
+  lv_obj_set_style_pad_all(battCorpo, 2, 0);
+  battPolo = contenitore(simbolo);
+  lv_obj_set_size(battPolo, 3, 8);
+  lv_obj_set_style_bg_opa(battPolo, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(battPolo, 1, 0);
+  battPieno = contenitore(battCorpo);
+  lv_obj_set_size(battPieno, 0, lv_pct(100));
+  lv_obj_set_style_radius(battPieno, 1, 0);
+  battFulmine = icona(battCorpo, MDI_FLASH, 14, C_TESTO);
+  lv_obj_center(battFulmine);
+  for (lv_obj_t* o : {battCorpo, battPolo, battPieno}) lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);   // il tocco va a battRiga
+  battPct = etichetta(battRiga, "", 16);
+  lv_obj_add_flag(battRiga, LV_OBJ_FLAG_HIDDEN);
   icMeteo = icona(scrHome, "", 36, C_BLU);
   lv_obj_align(icMeteo, LV_ALIGN_TOP_RIGHT, -256, 12);
   lblMeteo = etichetta(scrHome, "", 26);
@@ -1768,6 +1831,7 @@ void uiPoll() {
     ultimoSec = millis();
     aggiornaBarra();
     aggiornaCorrente();
+    aggiornaBatteria();
     static int giornoPrima = -1;
     struct tm t;
     if (oraValida(t) && t.tm_mday != giornoPrima) { giornoPrima = t.tm_mday; aggiornaAgenda(); }

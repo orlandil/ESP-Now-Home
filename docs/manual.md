@@ -201,7 +201,10 @@ and measures the UPS battery:
 
 It is turned on from **Impostazioni → Sistema → Alimentazione** (Settings → System → Power supply): **off by default**,
 because without the wires it would read 0 V and think the power is off. There you see the input voltage, the
-battery voltage (with a rough percentage) and how many power cuts there were.
+battery voltage (with a rough percentage) and how many power cuts there were. With the battery measured, its
+symbol and percentage also sit at the top of the page, next to "Casa" and the connection dot, and on the panels with
+their own firmware next to the clock: green with a bolt while the power is on (the UPS charges it), orange during a
+power cut, red from 20 % down; a tap opens *Sistema*. Without the battery wire nothing is shown.
 
 When the power is off for more than 3 s you get "Manca la corrente (dalle 14:02)" (power cut since 14:02), when it
 comes back "Corrente tornata alle 14:35 (mancava da 33 minuti)" (power back at 14:35, off for 33 minutes); with the
