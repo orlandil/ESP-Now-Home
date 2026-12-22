@@ -14,6 +14,10 @@ Relays, sensors and cameras are controlled from a web page and a touch panel; li
 by voice with Alexa. Everything stays at home: no accounts, no external servers, and it keeps working without
 internet.
 
+**To get started** there is nothing to build: install it from the browser at
+[orlandil.github.io/ESP-Now-Home](https://orlandil.github.io/ESP-Now-Home/) (Chrome or Edge, USB cable), then the ESP
+rete keeps every device up to date by itself with the new versions published here.
+
 The project language is Italian: the code comments and the board names stay in Italian. The web page can be shown
 in English (⚙ → Generali → Lingua → English); the HMI panel stays in Italian. Two names
 come up everywhere: **ESP rete** ("network ESP", the board on the home WiFi) and **ESP radio** (the board that only
@@ -32,8 +36,8 @@ different trade-off: a small, self-contained system where **the hub is itself an
   sleep again for months, and everything keeps working when the router is off or being replaced.
 - **Encrypted per node**: AES-128-GCM with a key per device and an anti-replay counter that survives power cuts,
   on top of ESP-NOW (whose native encryption is limited to 17 peers).
-- **Add a device in a minute**: flash it once, press *Add device* on the page, give it a name. No YAML per device;
-  later updates go over the air, also to battery nodes.
+- **Add a device in a minute**: flash it once (also from the browser), press *Add device* on the page, give it a name. No YAML per device;
+  later updates go over the air, also to battery nodes, and new versions arrive with one button on the page.
 - **Local Alexa** without skills or cloud (Hue bridge emulation: lights, curtains and thermostats; sensors via
   MQTT), **automations in C** written in the page, cameras with motion detection by image comparison.
 - **MQTT** (optional) with **Home Assistant discovery**: the devices show up by themselves in Home Assistant,
@@ -103,7 +107,8 @@ controls to the web page, the panel and Alexa.
 | ESP rete ⇄ Telegram (optional) | **Internet**, HTTPS to the Telegram Bot API (the ESP rete calls out, nothing comes in) | Notifications and simple commands on the phone, also away from home; off by default |
 | ESP rete ⇄ cameras | **WiFi**, WebSocket for pairing and motion, HTTP for snapshots, live view (MJPEG) and archive | Images are too heavy for ESP-NOW |
 | Away from home | **Tailscale** (VPN) with Home Assistant as subnet router | No port open on the router: the ESPs stay invisible from the internet |
-| Updates | **OTA** from the page or from PlatformIO: ESP rete directly, radio over UART, nodes over ESP-NOW | No cable after the first upload |
+| First upload | **From the browser** (ESP Web Tools, project site on GitHub Pages) or from PlatformIO | Nothing to install on the computer |
+| Updates | **Automatic**: the ESP rete checks the GitHub releases every day and updates everything with one button; or **OTA** from the page or from PlatformIO (ESP rete directly, radio over UART, nodes over ESP-NOW) | No cable after the first upload |
 
 ## Screenshots
 
@@ -144,7 +149,7 @@ data).
 - **ESP radio** (ESP32): ESP-NOW only, forwards to the ESP rete over UART.
 - **ESP rete** (ESP32-S3): device registry, pairing, web page (WebSocket, PIN), automations in C++ or written from
   the page (PicoC interpreter), sunrise/sunset, local Alexa (Hue emulation), over-the-air updates (OTA) of every
-  board, history of measurements and events on microSD (charts and CSV), enclosure fan driven by the chip
+  board, also automatic from the GitHub releases, history of measurements and events on microSD (charts and CSV), enclosure fan driven by the chip
   temperature, status LED, weather (Open-Meteo) and calendars (iCal links or .ics files) on the home of the page,
   light / dark / automatic theme. The page can be installed on a phone as an app.
 - **Cameras** (ESP32-S3-CAM): live view, periodic snapshots on microSD, archive, motion detection by comparing

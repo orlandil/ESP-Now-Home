@@ -13,6 +13,10 @@ Sistema domotico **completamente locale**, solo hardware ESP32: un'alternativa a
 Relè, sensori e telecamere si comandano da pagina web e pannello touch; luci, tende e termostati anche a voce con
 Alexa. Tutto resta in casa: niente account, niente server esterni, funziona anche senza internet.
 
+**Per iniziare** non serve compilare niente: si installa dal browser su
+[orlandil.github.io/ESP-Now-Home](https://orlandil.github.io/ESP-Now-Home/) (Chrome o Edge, cavo USB), poi l'ESP rete
+tiene aggiornati tutti i dispositivi da solo con le nuove versioni pubblicate qui.
+
 <p align="center"><img src="docs/screenshot/demo.it.gif" alt="La pagina web sul telefono: un relè acceso e spento, la soglia di un termostato alzata" width="300"></p>
 
 ## Perché non ESPHome + Home Assistant?
@@ -26,8 +30,9 @@ diversa: un sistema piccolo e autonomo in cui **la centrale è anch'essa un ESP3
   inviano e tornano a dormire per mesi, e tutto funziona anche con il router spento o mentre lo cambi.
 - **Cifratura per ogni nodo**: AES-128-GCM con una chiave per dispositivo e un contatore anti-replay che sopravvive ai
   blackout, sopra ESP-NOW (la cui cifratura nativa arriva a 17 dispositivi).
-- **Un dispositivo nuovo in un minuto**: lo carichi una volta, premi *Aggiungi dispositivo* nella pagina, gli dai un
-  nome. Niente YAML per ogni dispositivo; gli aggiornamenti dopo vanno senza cavo, anche ai nodi a batteria.
+- **Un dispositivo nuovo in un minuto**: lo carichi una volta (anche dal browser), premi *Aggiungi dispositivo* nella pagina, gli dai un
+  nome. Niente YAML per ogni dispositivo; gli aggiornamenti dopo vanno senza cavo, anche ai nodi a batteria, e le nuove
+  versioni arrivano con un tasto dalla pagina.
 - **Alexa in locale** senza skill né cloud (emula un bridge Hue: luci, tende e termostati; i sensori via MQTT),
   **automazioni in C** scritte nella pagina, telecamere con rilevamento del movimento confrontando le immagini.
 - **MQTT** (facoltativo) con la **discovery di Home Assistant**: i dispositivi compaiono da soli in Home Assistant,
@@ -97,7 +102,8 @@ e offre i comandi a pagina web, pannello e Alexa.
 | ESP rete ⇄ Telegram (facoltativo) | **Internet**, HTTPS verso la Bot API di Telegram (è l'ESP rete che chiama, non entra niente) | Notifiche e comandi semplici sul telefono, anche fuori casa; spento di serie |
 | ESP rete ⇄ telecamere | **WiFi**, WebSocket per abbinamento e movimento, HTTP per foto, diretta (MJPEG) e archivio | Le immagini sono troppo pesanti per ESP-NOW |
 | Fuori casa | **Tailscale** (VPN) tramite Home Assistant come subnet router | Nessuna porta aperta sul router: gli ESP restano invisibili da internet |
-| Aggiornamenti | **OTA** dalla pagina o da PlatformIO: ESP rete diretta, radio via UART, nodi via ESP-NOW | Nessun cavo dopo il primo caricamento |
+| Primo caricamento | **Dal browser** (ESP Web Tools, sito del progetto su GitHub Pages) o da PlatformIO | Niente da installare sul computer |
+| Aggiornamenti | **Automatici**: l'ESP rete controlla ogni giorno le release su GitHub e aggiorna tutto con un tasto; oppure **OTA** dalla pagina o da PlatformIO (ESP rete diretta, radio via UART, nodi via ESP-NOW) | Nessun cavo dopo il primo caricamento |
 
 ## Schermate
 
@@ -137,7 +143,7 @@ Le schermate e la GIF animata si rifanno con `python3 tools/screenshot.py . docs
 - **ESP radio** (ESP32): solo ESP-NOW, inoltra all'ESP rete via UART.
 - **ESP rete** (ESP32-S3): registro, abbinamento, pagina web (WebSocket, PIN), automazioni in C++ o scritte dalla
   pagina (interprete PicoC), alba/tramonto, Alexa in locale (emulazione Hue), aggiornamenti senza cavo (OTA) di tutte
-  le schede, storico di misure ed eventi su microSD (grafici e CSV), ventola della scatola comandata dalla
+  le schede, anche automatici dalle release su GitHub, storico di misure ed eventi su microSD (grafici e CSV), ventola della scatola comandata dalla
   temperatura del chip, LED di stato, meteo (Open-Meteo) e calendari (link iCal o file .ics) nella home della
   pagina, tema chiaro / scuro / automatico. La pagina si installa sul telefono come app.
 - **Telecamere** (ESP32-S3-CAM): diretta, foto periodiche su microSD, archivio, rilevamento del movimento confrontando
