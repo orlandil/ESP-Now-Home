@@ -274,6 +274,17 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 .editor pre{color:var(--muted);text-align:right;user-select:none;overflow:hidden;min-width:3.2em;border-right:1px solid var(--line)}
 .editor pre b{color:var(--bad)}
 .editor textarea{flex:1;border:0;border-radius:0;resize:none;background:transparent;color:var(--text);caret-color:var(--brand);white-space:pre;overflow:auto;outline:none}
+.autoparte{display:flex;flex-direction:column;gap:12px}
+#agPassi{list-style:none;padding-left:0}
+#autoTabs .btn.on{background:var(--brand);color:var(--brand-text);border-color:var(--brand)}
+#regDlg{width:min(560px,calc(100vw - 24px))}
+.regola{background:var(--bg);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.regola .tit{display:flex;align-items:center;gap:8px;font-weight:600}.regola .tit span{flex:1;min-width:0}
+.regola .frase{font-size:14px}.regola .muted{font-size:13px}
+.regola .row .btn{padding:7px 10px;font-size:14px;flex:none}
+.regola.spenta{opacity:.6}
+.razione{border:1px solid var(--line);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:8px}
+.giorni-reg .btn{padding:7px 0}
 .autohead{display:flex;align-items:center;gap:10px}.autohead .autostate{flex:1;min-width:0}.autohead .btn{flex:none;padding:7px 12px;font-size:14px}
 .autostate{font-size:14px;margin:0}.autostate.ok{color:var(--ok)}.autostate.bad{color:var(--bad)}
 .help{font-size:14px;color:var(--muted)}.help code{color:var(--text)}.help summary{cursor:pointer;color:var(--text);font-weight:600}
@@ -325,6 +336,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 .ev .tag.bad{background:var(--bad);color:#fff}.ev .tag.on{background:var(--accent);color:var(--accent-text)}
 .ev .tag.ok{background:var(--ok);color:#fff}
 .ev .what{min-width:0;overflow-wrap:anywhere}.ev .what small{color:var(--muted)}
+#guidaBody a{color:var(--brand)}
 </style>
 </head>
 <body>
@@ -379,6 +391,12 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 <dialog id="pairDlg"><div class="dlg">
   <h3>Aggiungi dispositivo <button data-close aria-label="Chiudi">×</button></h3>
   <div id="pairBody"></div>
+</div></dialog>
+
+<!-- Primo avvio: lingua, PIN, casa, primo dispositivo (guida.*) -->
+<dialog id="guidaDlg"><div class="dlg">
+  <h3><span id="guidaTit"></span> <button data-close aria-label="Chiudi">×</button></h3>
+  <div id="guidaBody"></div>
 </div></dialog>
 
 <!-- Modifica dispositivo -->
@@ -646,6 +664,13 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
   <h3>Automazioni <button data-close aria-label="Chiudi">×</button></h3>
   <div class="autohead"><p class="autostate" id="autoState"></p>
     <button class="btn" type="button" data-act="autopausa" id="autoPausa">Metti in pausa</button></div>
+  <div class="md-giorni" id="autoTabs"><button class="btn" type="button" data-tab="regole">Regole</button><button class="btn" type="button" data-tab="codice">Codice C</button></div>
+  <div class="autoparte" id="autoRegole">
+    <p class="muted">Una regola dice che cosa fare quando succede qualcosa: «quando la porta si apre e fa buio, accendi la luce». Per i casi più complicati c'è il codice C; ogni regola si può trasformare in codice con «In codice».</p>
+    <div id="regList"></div>
+    <button class="btn primary" type="button" id="regNuova">+ Nuova regola</button>
+  </div>
+  <div class="autoparte" id="autoCodice">
   <div class="editor"><pre id="autoLines">1</pre><textarea id="autoSrc" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div>
   <div class="row">
     <button class="btn" type="button" id="autoCheck">Verifica</button>
@@ -699,6 +724,18 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     </table>
     <p><code>quando</code>, <code>ogni</code> e <code>cambiato</code> ricordano lo stato del loro punto nel codice: scrivi <code>if (quando(aperto("porta")) &amp;&amp; buio())</code>, non <code>if (buio() &amp;&amp; quando(...))</code>.</p>
   </details>
+  </div>
+</div></dialog>
+
+<!-- Una regola "Quando... allora..." (regole.h): il contenuto lo scrive regForm() -->
+<dialog id="regDlg"><div class="dlg">
+  <h3><span id="regTitolo">Nuova regola</span> <button data-close aria-label="Chiudi">×</button></h3>
+  <div id="regBody" class="autoparte"></div>
+  <div class="row">
+    <button class="btn primary" type="button" id="regSalva">Salva</button>
+    <button class="btn" type="button" data-close>Annulla</button>
+  </div>
+  <button class="btn danger" type="button" id="regElimina">Elimina la regola</button>
 </div></dialog>
 
 <!-- Impostazioni -->
@@ -875,6 +912,17 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
   </div>
   <div class="setgroup hidden" data-group="sis">
   <section class="sect">
+    <h4>Aggiornamenti</h4>
+    <dl class="kv" id="agInfo"></dl>
+    <div class="row">
+      <button class="btn" type="button" id="agControlla">Controlla adesso</button>
+      <button class="btn primary" type="button" id="agTutto">Aggiorna tutto</button>
+      <button class="btn danger hidden" type="button" id="agFerma">Ferma</button>
+    </div>
+    <ul class="punti" id="agPassi"></ul>
+    <p class="muted">L'ESP rete controlla ogni giorno se su GitHub c'è una versione nuova. "Aggiorna tutto" aggiorna un dispositivo alla volta: prima i nodi, poi telecamere e pannelli, la radio, la pagina e per ultima l'ESP rete. I nodi a batteria si aggiornano quando si svegliano. Puoi continuare a usare la casa mentre aggiorna.</p>
+  </section>
+  <section class="sect">
     <h4>Ventola</h4>
     <dl class="kv" id="fanInfo"></dl>
     <form id="fanForm" class="dlg" style="padding:0">
@@ -912,6 +960,16 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
         <li>with the battery below the threshold the radio switches off (it needs the GPIO14 → EN wire of the mutual restart) and the ESP rete goes to sleep: it checks every minute and starts again by itself when the power is back.</li></ul></div>
       <button class="btn" type="submit">Salva</button>
     </form>
+  </section>
+  <section class="sect">
+    <h4>Copia di sicurezza</h4>
+    <p class="muted">Un file con tutti i dispositivi (con le loro chiavi), le impostazioni, i collegamenti e le automazioni: con un'ESP rete nuova o dopo un guasto si rimette tutto com'era, senza riabbinare niente. Contiene anche le password (WiFi, Telegram, Home Assistant): tienilo per te.</p>
+    <div class="row">
+      <button class="btn primary" type="button" id="copiaGiu">Scarica la copia</button>
+      <button class="btn" type="button" id="copiaSu">Ripristina da un file…</button>
+      <input id="copiaFile" type="file" accept=".json,application/json" class="hidden">
+    </div>
+    <p class="muted" id="copiaHint"></p>
   </section>
   <section class="sect">
     <h4>Storico (microSD)</h4>
@@ -1104,7 +1162,44 @@ const EN = {
     "Automations disabled: the ESP rete crashed several times. Fix automazioni.cpp and upload the firmware again.",
   "Posizione della casa non impostata: alba e tramonto non disponibili.": "Home location not set: sunrise and sunset not available.",
   "Imposta": "Set", "Automazioni della pagina ferme{0}: {1}.": "Page automations stopped{0}: {1}.", " (riga {0})": " (line {0})",
-  "Apri": "Open", "Dettagli": "Details",
+  "Apri": "Open", "Dettagli": "Details", "Modifica": "Edit",
+  "Regole": "Rules", "Codice C": "C code", "Una regola dice che cosa fare quando succede qualcosa: «quando la porta si apre e fa buio, accendi la luce». Per i casi più complicati c'è il codice C; ogni regola si può trasformare in codice con «In codice».": "A rule says what to do when something happens: “when the door opens and it is dark, switch the light on”. For more complicated cases there is C code; any rule can be turned into code with “To code”.", "+ Nuova regola": "+ New rule", "Nuova regola": "New rule", "Elimina la regola": "Delete the rule", "Modifica la regola": "Edit the rule", "si apre": "opens", "si chiude": "closes", "si accende": "switches on", "si spegne": "switches off", "vede movimento": "detects motion", "non vede più movimento": "no longer detects motion", "torna raggiungibile": "is reachable again", "non risponde più": "stops answering", "Accendi": "Switch on", "Spegni": "Switch off", "Commuta (acceso ↔ spento)": "Toggle (on ↔ off)", "Accendi per un po'": "Switch on for a while", "Manda un avviso": "Send a warning", "Porta il motore a": "Move the motor to", "Imposta la temperatura del termostato": "Set the thermostat temperature", "L|lunedì": "M", "M|martedì": "T", "M|mercoledì": "W", "G|giovedì": "T", "V|venerdì": "F", "S|sabato": "S", "D|domenica": "S", "quando «{0}» {1}": "when “{0}” {1}", " (canale {0})": " (channel {0})", "quando {0} di «{1}» supera {2}": "when the {0} of “{1}” goes above {2}", "quando {0} di «{1}» scende sotto {2}": "when the {0} of “{1}” goes below {2}", "alle {0}": "at {0}", "all'alba": "at sunrise", "al tramonto": "at sunset", "{0} min prima {1}": "{0} min before {1}", "{0} min dopo {1}": "{0} min after {1}", "dell'alba": "sunrise", "del tramonto": "sunset", ", da almeno {0} min": ", for at least {0} min", "dal lunedì al venerdì": "Monday to Friday", "sabato e domenica": "Saturday and Sunday", "solo se è buio": "only if it is dark", "solo se è giorno": "only if it is daytime", "solo tra le {0} e le {1}": "only between {0} and {1}", "avviso «{0}»": "warning “{0}”", "accendi «{0}» per {1} min": "switch on “{0}” for {1} min", "porta «{0}» al {1} %": "move “{0}” to {1} %", "termostato «{0}» a {1} °C": "thermostat “{0}” at {1} °C", "accendi «{0}»": "switch on “{0}”", "spegni «{0}»": "switch off “{0}”", "commuta «{0}»": "toggle “{0}”", "Regola {0}": "Rule {0}", "Regola «{0}»": "Rule “{0}”", "fatta con i menu della pagina": "made with the page menus", "attiva": "on", "Ultima volta: {0}": "Last time: {0}", "Non è ancora scattata": "Not triggered yet", "Prova adesso": "Try now", "In codice": "To code", "Nessuna regola: premi «+ Nuova regola».": "No rules: press “+ New rule”.", "Non riesco a leggere le regole (firmware dell'ESP rete da aggiornare?)": "Cannot read the rules (ESP rete firmware to be updated?)", "Regole non salvate: {0}": "Rules not saved: {0}", "Eseguo le azioni della regola": "Running the rule's actions", "Sicuro? Tocca ancora": "Sure? Tap again", "non trovato": "not found", "Canale": "Channel", "Nome (facoltativo)": "Name (optional)", "per esempio Luce delle scale": "for example Stairs light", "Quando": "When", "un dispositivo cambia stato": "a device changes state", "una misura supera o scende sotto un valore": "a measurement goes above or below a value", "a un'ora precisa": "at a set time", "all'alba o al tramonto": "at sunrise or sunset", "Che cosa": "What", "Misura": "Measurement", "supera": "goes above", "scende sotto": "goes below", "Valore": "Value", "Momento": "Moment", "tramonto": "sunset", "alba": "sunrise", "Minuti": "Minutes", "Prima o dopo": "Before or after", "dopo": "after", "prima": "before", "Da almeno quanti minuti di fila (0 = subito)": "For at least how many minutes in a row (0 = at once)", "Quali giorni": "Which days", "Solo se": "Only if", "sempre": "always", "è buio": "it is dark", "è giorno": "it is daytime", "è tra due ore": "it is between two times", "Dalle": "From", "Alle": "To", "Allora": "Then", "testo dell'avviso": "warning text", "Posizione %": "Position %", "Un'altra azione": "Another action", "Scegli il dispositivo del «Quando».": "Choose the device of “When”.", "Scegli che cosa deve succedere.": "Choose what must happen.", "Scegli la misura e scrivi il valore.": "Choose the measurement and write the value.", "Scegli almeno un giorno.": "Choose at least one day.", "Completa le azioni: manca un dispositivo o il testo.": "Complete the actions: a device or the text is missing.", "Sicuro? Tocca ancora per eliminarla": "Sure? Tap again to delete it", "riga {0}: {1}": "line {0}: {1}", "Regola trasformata in codice: ora è la funzione regola_{0}()": "Rule turned into code: it is now the function regola_{0}()", "Non riesco a trasformarla: {0}": "Cannot turn it into code: {0}",
+  "Aggiornamenti": "Updates", "Controlla adesso": "Check now", "Aggiorna tutto": "Update everything",
+  "L'ESP rete controlla ogni giorno se su GitHub c'è una versione nuova. \"Aggiorna tutto\" aggiorna un dispositivo alla volta: prima i nodi, poi telecamere e pannelli, la radio, la pagina e per ultima l'ESP rete. I nodi a batteria si aggiornano quando si svegliano. Puoi continuare a usare la casa mentre aggiorna.":
+    "The ESP rete checks every day whether GitHub has a new version. \"Update everything\" updates one device at a time: first the nodes, then cameras and panels, the radio, the page and the ESP rete last. Battery nodes update when they wake up. You can keep using the home while it updates.",
+  "Aggiornamento a ESP-NOW Home {0} in corso…": "Updating to ESP-NOW Home {0}…", "È disponibile ESP-NOW Home {0} (hai la {1}).": "ESP-NOW Home {0} is available (you have {1}).",
+  "aggiornamento in corso": "update running", "versione {0} disponibile": "version {0} available", "mai": "never",
+  "Installata": "Installed", "Ultima su GitHub": "Latest on GitHub", "nuova": "new", "sei aggiornato": "up to date", "Controllato": "Checked", "Chiedo a GitHub…": "Asking GitHub…",
+  "Controllo non riuscito: {0}": "Check failed: {0}", "È disponibile la versione {0}: premi «Aggiorna tutto»": "Version {0} is available: press “Update everything”",
+  "Sei già aggiornato (versione {0})": "You are up to date (version {0})",
+  "Copia di sicurezza": "Backup copy", "Scarica la copia": "Download the copy", "Ripristina da un file…": "Restore from a file…",
+  "Un file con tutti i dispositivi (con le loro chiavi), le impostazioni, i collegamenti e le automazioni: con un'ESP rete nuova o dopo un guasto si rimette tutto com'era, senza riabbinare niente. Contiene anche le password (WiFi, Telegram, Home Assistant): tienilo per te.": "A file with every device (with their keys), the settings, the connections and the automations: with a new ESP rete or after a failure everything goes back as it was, without pairing anything again. It also holds the passwords (WiFi, Telegram, Home Assistant): keep it to yourself.",
+  "Copia scaricata. Tienila al sicuro: contiene chiavi e password.": "Copy downloaded. Keep it safe: it holds keys and passwords.",
+  "Copia non riuscita: {0}": "Copy failed: {0}", "Ripristino non riuscito: {0}": "Restore failed: {0}",
+  "Ripristinare «{0}»? Le impostazioni di adesso vengono sostituite e l'ESP rete si riavvia.": "Restore “{0}”? The current settings are replaced and the ESP rete restarts.",
+  "Sì, ripristina": "Yes, restore",
+  "Copia ripristinata: l'ESP rete si riavvia, la pagina si ricollega da sola.": "Copy restored: the ESP rete restarts, the page reconnects by itself.",
+  "Salta, la faccio dopo dalle impostazioni": "Skip, I will do it later from the settings",
+  "Passo {0} di {1}: {2}": "Step {0} of {1}: {2}", "Benvenuto": "Welcome", "Il tuo PIN": "Your PIN",
+  "Dove si trova la casa": "Where the home is", "Tutto pronto": "All set",
+  "Benvenuto in ESP-NOW Home! Tre passi veloci e la casa è pronta.": "Welcome to ESP-NOW Home! Three quick steps and your home is ready.",
+  "Lingua della pagina": "Page language",
+  "Scegli un PIN tuo, da 4 a 8 cifre: serve per entrare nella pagina e nei pannelli. Quello di adesso (1234) lo conoscono tutti.": "Choose your own PIN, 4 to 8 digits: it is used to enter the page and the panels. The current one (1234) is known to everybody.",
+  "Nuovo PIN": "New PIN", "Ripeti il PIN": "Repeat the PIN",
+  "Se lo dimentichi: apri la scatola e premi 5 volte di fila il tasto RST dell'ESP rete, il PIN torna 1234.": "If you forget it: open the box and press the ESP rete's RST button 5 times in a row, the PIN goes back to 1234.",
+  "Avanti": "Next", "Tengo 1234": "Keep 1234", "Dopo": "Later", "Più tardi": "Later", "Provincia": "Province",
+  "La provincia serve per l'ora di alba e tramonto (automazioni) e per il meteo.": "The province is used for sunrise and sunset times (automations) and for the weather.",
+  "Fatto! Adesso aggiungi il primo dispositivo: tienilo vicino, premi «Aggiungi un dispositivo» e poi accendilo.": "Done! Now add the first device: keep it close, press “Add a device” and then switch it on.",
+  "Aggiungi un dispositivo": "Add a device", "I due PIN non sono uguali": "The two PINs are not the same",
+  "Scegli una provincia, oppure premi «Dopo»": "Choose a province, or press “Later”",
+  "Stampa l'etichetta con i codici QR": "Print the label with the QR codes",
+  "riceve solo il {0} % dei messaggi": "gets only {0} % of the messages", "ha il segnale WiFi scarso": "has a poor WiFi signal",
+  "«{0}» {1}.": "“{0}” {1}.",
+  "Avvicinalo al router, oppure avvicina il router o un ripetitore WiFi.": "Move it closer to the router, or bring the router or a WiFi repeater closer.",
+  "È troppo lontano dalla radio: avvicinalo, oppure metti a metà strada un dispositivo alimentato a rete (fa da ripetitore da solo).": "It is too far from the radio: move it closer, or put a mains-powered device half-way (it acts as a repeater by itself).",
+  "Altri {0} dispositivi hanno un collegamento scarso.": "{0} more devices have a poor connection.",
+  "L'ESP rete ha poca memoria libera ({0} KB): se la pagina o i comandi rallentano, spegni qualche collegamento che non usi (Telegram, MQTT, Home Assistant) oppure riavviala togliendo e ridando corrente.": "The ESP rete is low on free memory ({0} KB): if the page or the commands slow down, switch off a connection you do not use (Telegram, MQTT, Home Assistant) or restart it by unplugging and plugging the power.",
+  "La microSD dell'ESP rete è quasi piena ({0} % usato): lo storico più vecchio si cancella da solo, ma conviene una scheda più grande.": "The ESP rete's microSD is almost full ({0} % used): the oldest history is deleted by itself, but a bigger card is better.",
   // schede
   "segnale ottimo": "excellent signal", "segnale buono": "good signal", "segnale debole": "weak signal", "segnale scarso": "poor signal",
   "A batteria · {0}": "On battery · {0}", "Online · WiFi {0}": "Online · WiFi {0}", "Online · {0}": "Online · {0}",
@@ -1142,7 +1237,7 @@ const EN = {
   "es. Luce cucina": "e.g. Kitchen light", "es. Cucina": "e.g. Kitchen", "Indietro": "Back", "Aggiungi": "Add",
   "La ricerca è chiusa.": "The search is closed.", "Cerca di nuovo (60 s)": "Search again (60 s)", " · già “{0}”": " · already “{0}”",
   "Aggiungi ›": "Add ›", "In ascolto…": "Listening…", "Smetti di cercare": "Stop searching",
-  "Accendi il nuovo dispositivo, oppure tieni premuto il suo tasto per 5 secondi.": "Switch on the new device, or hold its button for 5 seconds.",
+  "Accendi il nuovo dispositivo. Se era già abbinato, premi il suo tasto RST 5 volte di fila.": "Switch on the new device. If it was already paired, press its RST button 5 times in a row.",
   "Ricerca attiva ancora per": "Searching for another",
   // modifica
   "Tipo": "Type", "Stato": "Status", "Posizione": "Position", "{0} % (passo {1} di {2})": "{0} % (step {1} of {2})",
@@ -1398,8 +1493,27 @@ const SRV = [
   [/^Radio nuova: ora usa il MAC della precedente, i dispositivi restano abbinati$/, "New radio: it now uses the previous radio's MAC, the devices stay paired"],
   [/^La radio non ha preso il MAC della precedente: aggiornane il firmware$/, "The radio did not take the previous radio's MAC: update its firmware"],
   [/^Registro pieno \(massimo (\d+) dispositivi\)$/, "Registry full (at most $1 devices)"],
-  [/^(.*) rimosso\. Per riabbinarlo resetta il sensore: .*/, "$1 removed. To pair it again reset the sensor: press RESET and right after hold BOOT for 5 s"],
-  [/^(.*) rimosso, ma non ha risposto: resettalo a mano \(tasto 5 s\)$/, "$1 removed, but it did not answer: reset it by hand (button 5 s)"],
+  [/^(.*) rimosso\. Per riabbinarlo resetta il sensore: .*/, "$1 removed. To pair it again reset the sensor: press RST 5 times in a row"],
+  [/^(.*) rimosso, ma non ha risposto: resettalo a mano .*/, "$1 removed, but it did not answer: reset it by hand (RST 5 times in a row)"],
+  [/^Non è un file di copia di ESP-NOW Home$/, "It is not an ESP-NOW Home backup file"],
+  [/^Copia fatta da un firmware più nuovo: aggiorna prima l'ESP rete$/, "Copy made by a newer firmware: update the ESP rete first"],
+  [/^Un ripristino è già in corso$/, "A restore is already running"],
+  [/^Memoria insufficiente$/, "Not enough memory"],
+  [/^Regola non trovata: salvala prima$/, "Rule not found: save it first"],
+  [/^«(.*)»: manca il dispositivo o l'evento$/, "“$1”: the device or the event is missing"],
+  [/^«(.*)»: manca il dispositivo, la misura o il valore$/, "“$1”: the device, the measurement or the value is missing"],
+  [/^«(.*)»: ora non valida$/, "“$1”: invalid time"], [/^«(.*)»: azione sconosciuta$/, "“$1”: unknown action"],
+  [/^«(.*)»: un'azione è incompleta$/, "“$1”: an action is incomplete"], [/^«(.*)»: manca "allora"$/, "“$1”: “then” is missing"],
+  [/^«(.*)»: (.*)$/, "“$1”: $2"],
+  [/^file delle regole non leggibile$/, "unreadable rules file"], [/^troppe regole \(massimo 32\)$/, "too many rules (32 at most)"], [/^troppe regole$/, "too many rules"],
+  [/^non riesco a salvare \(memoria della pagina piena\?\)$/, "cannot save (page memory full?)"], [/^accesso non valido o troppe regole$/, "invalid access or too many rules"],
+  [/^È disponibile ESP-NOW Home (.*) \(installata (.*)\)$/, "ESP-NOW Home $1 is available (installed $2)"],
+  [/^Aggiornamento a ESP-NOW Home (.*): parto \((\d+) passi\)$/, "Update to ESP-NOW Home $1: starting ($2 steps)"],
+  [/^Aggiornamento finito: (\d+) aggiornati, (\d+) non riusciti$/, "Update finished: $1 updated, $2 failed"],
+  [/^aggiornamento a ESP-NOW Home (.*)$/, "update to ESP-NOW Home $1"],
+  [/^Aggiornamento già in corso$/, "Update already running"], [/^C'è già un aggiornamento in corso$/, "An update is already running"],
+  [/^Non ci sono versioni nuove$/, "There are no new versions"],
+  [/^PIN riportato a quello predefinito dalla scheda .*/, "PIN set back to the default one from the board (RST pressed 5 times)"],
   [/^(.*) rimosso$/, "$1 removed"],
   [/^(.*): canale (\d+) inesistente$/, "$1: channel $2 does not exist"],
   [/^(.*): batteria scarica \((.*) V\)$/, "$1: battery low ($2 V)"],
@@ -1451,7 +1565,7 @@ function tr(s) {
   return s;
 }
 // testi fissi dell'HTML: si ricorda l'originale italiano di ogni testo e attributo, così si torna indietro
-const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#banners,#meteo,#meteoBody,#agenda,#meseGriglia,#meseEventi,#meseLeg,#toasts,#pairBody,#casaProv,#charts,#evList,#sdInfo,#extList,#gMembri,#gAltri,#calList,#ordList,#ordTitle,#ordInfo,#haList,#haVoci,#haScelta,#haPickInfo,#haEntInfo,#haInfo,#setTitle,[data-sum]";
+const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#regList,#regBody,#agInfo,#agPassi,#banners,#meteo,#meteoBody,#agenda,#meseGriglia,#meseEventi,#meseLeg,#toasts,#pairBody,#casaProv,#charts,#evList,#sdInfo,#extList,#gMembri,#gAltri,#calList,#ordList,#ordTitle,#ordInfo,#haList,#haVoci,#haScelta,#haPickInfo,#haEntInfo,#haInfo,#setTitle,[data-sum]";
 function translateStatic() {
   document.documentElement.lang = LANG;
   document.title = T("Casa");
@@ -1536,7 +1650,10 @@ function setHtml(el, h) { if (lastHtml.get(el) !== h) { lastHtml.set(el, h); el.
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 
 const handlers = {
+  hb(m) { const v = m.mem || 0; if (v !== (S.memBassa || 0)) { S.memBassa = v; renderBanners(); } },
   auth(m) {
+    // procedura del primo avvio: il PIN appena cambiato chiude le sessioni, si rientra da soli con quello nuovo
+    if (!m.ok && guidaPin) { const p = guidaPin; guidaPin = null; send({cmd:"auth", pin: p}); return; }
     if (m.ok) {
       S.authed = true;
       if (m.token) localStorage.setItem("token", m.token);
@@ -1550,11 +1667,12 @@ const handlers = {
   snapshot(m) {
     S.nodes.clear();
     m.nodes.forEach(n => { n._t = Date.now(); S.nodes.set(n.id, n); });
-    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.meteo = m.meteo || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.alim = m.alim || {}; S.alimRx = Date.now(); S.mqtt = m.mqtt || {}; S.telegram = m.telegram || {}; S.ha = m.ha || {}; S.ordine = m.ordine || {}; S.gruppi = m.gruppi || []; S.ext = m.extcams || []; S.cal = m.calendario || {}; S.sd = m.sd || {}; S.info = !!m.info;
+    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.meteo = m.meteo || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.alim = m.alim || {}; S.alimRx = Date.now(); S.mqtt = m.mqtt || {}; S.telegram = m.telegram || {}; S.ha = m.ha || {}; S.ordine = m.ordine || {}; S.gruppi = m.gruppi || []; S.ext = m.extcams || []; S.cal = m.calendario || {}; S.sd = m.sd || {}; S.info = !!m.info; S.agg = m.aggiorna || {};
     pairDeadline = Date.now() + S.pair.left * 1000;
     renderAll();
     // primo avvio senza WiFi: impostazioni subito aperte
     if (!S.wifi.configured && !$("#setDlg").open) openSettings("rete");
+    else if (m.guida && S.wifi.connected && !$("#setDlg").open && !$("#guidaDlg").open) guidaApri();
     camDaIndirizzo();
   },
   node(m) {
@@ -1588,6 +1706,17 @@ const handlers = {
   casa(m) { S.casa = m.casa || {}; renderCasa(); renderBanners(); },
   meteo(m) { S.meteo = m.meteo || {}; renderMeteo(); if ($("#meteoDlg").open) renderMeteoDlg(); },
   fan(m) { S.fan = m.fan || {}; renderFan(); },
+  aggiorna(m) {
+    S.agg = m.aggiorna || {};
+    // risposta a "Controlla adesso": il contatore dei controlli è cambiato
+    if (aggAtteso !== null && (S.agg.controlli || 0) !== aggAtteso) {
+      aggAtteso = null;
+      if (S.agg.errore) toast(T("Controllo non riuscito: {0}", trAgg(S.agg.errore)), true);
+      else if (S.agg.nuova) toast(T("È disponibile la versione {0}: premi «Aggiorna tutto»", S.agg.ultima));
+      else toast(T("Sei già aggiornato (versione {0})", S.agg.versione));
+    }
+    renderAgg(); renderSum(); renderBanners();
+  },
   alim(m) { S.alim = m.alim || {}; S.alimRx = Date.now(); renderAlim(); renderSum(); renderBanners(); },
   extcams(m) { S.ext = m.extcams || []; renderRooms(); renderExt(); },
   calendario(m) { S.cal = m.calendario || {}; renderCal(); renderSum(); calInvia(); renderAgenda(); if ($("#meseDlg").open) renderMese(); },
@@ -1791,11 +1920,39 @@ function renderBanners() {
     if (S.script.salvato && !S.script.attivo && S.script.errore)
       b.push(`${T("Automazioni della pagina ferme{0}: {1}.", S.script.riga ? T(" (riga {0})", S.script.riga) : "", esc(tr(S.script.errore)))} <button data-act="auto">${T("Apri")}</button>`);
     if (S.ota.active) b.push(`${esc(otaLine(S.ota))} <button data-act="settings" data-g="sis">${T("Dettagli")}</button>`);
+    b.push(...avvisiSalute());
+    const ag = S.agg || {};
+    if (ag.attivo) b.push(`${T("Aggiornamento a ESP-NOW Home {0} in corso…", esc(ag.ultima || ""))} <button data-act="settings" data-g="sis">${T("Dettagli")}</button>`);
+    else if (ag.nuova && localStorage.getItem("aggVisto") !== ag.ultima)
+      b.push(`${T("È disponibile ESP-NOW Home {0} (hai la {1}).", esc(ag.ultima), esc(ag.versione))} <button data-act="settings" data-g="sis">${T("Aggiorna")}</button> <button data-act="aggnascondi">${T("Più tardi")}</button>`);
   }
   const bo = bannerBlackout();
   $("#banners").innerHTML = (bo ? `<div class="banner blackout">${bo}</div>` : "") + b.map(t => `<div class="banner">${t}</div>`).join("");
   $("#connDot").classList.toggle("on", S.connected && S.authed);
   renderBattTop();
+}
+
+// Avvisi sulla salute del sistema, in parole semplici e con che cosa fare: dispositivi che ricevono pochi messaggi
+// (troppo lontani dalla radio) o con il WiFi scarso, poca memoria nell'ESP rete, microSD quasi piena.
+const LINK_SCARSO = 70;   // % di messaggi arrivati sotto cui un nodo radio è "troppo lontano"
+function avvisiSalute() {
+  const b = [], lontani = [];
+  for (const n of S.nodes.values()) {
+    if (n.status !== "online") continue;
+    if (n.mesh && n.mesh.link != null && n.mesh.link < LINK_SCARSO) lontani.push([n, T("riceve solo il {0} % dei messaggi", n.mesh.link)]);
+    else if (n.wifi && !n.ha && n.rssi != null && n.rssi <= -82) lontani.push([n, T("ha il segnale WiFi scarso")]);
+  }
+  for (const [n, cosa] of lontani.slice(0, 3)) {
+    const consiglio = n.wifi ? T("Avvicinalo al router, oppure avvicina il router o un ripetitore WiFi.")
+      : T("È troppo lontano dalla radio: avvicinalo, oppure metti a metà strada un dispositivo alimentato a rete (fa da ripetitore da solo).");
+    b.push(`${T("«{0}» {1}.", esc(n.name), cosa)} ${consiglio} <button data-act="edit" data-id="${n.id}">${T("Dettagli")}</button>`);
+  }
+  if (lontani.length > 3) b.push(T("Altri {0} dispositivi hanno un collegamento scarso.", lontani.length - 3));
+  if (S.memBassa) b.push(`${T("L'ESP rete ha poca memoria libera ({0} KB): se la pagina o i comandi rallentano, spegni qualche collegamento che non usi (Telegram, MQTT, Home Assistant) oppure riavviala togliendo e ridando corrente.", S.memBassa)} <button data-act="settings" data-g="coll">${T("Collegamenti")}</button>`);
+  const sd = S.sd || {};
+  if (sd.ok && sd.mb && sd.liberiMb != null && sd.liberiMb < sd.mb * 0.05)
+    b.push(`${T("La microSD dell'ESP rete è quasi piena ({0} % usato): lo storico più vecchio si cancella da solo, ma conviene una scheda più grande.", Math.round((sd.mb - sd.liberiMb) * 100 / sd.mb))} <button data-act="settings" data-g="sis">${T("Dettagli")}</button>`);
+  return b;
 }
 
 // Batteria dell'UPS accanto al pallino del collegamento: simbolo pieno quanto la carica, fulmine mentre la corrente
@@ -2362,7 +2519,7 @@ function renderPair() {
         <span class="grow">${esc(typeLabel(f.type, f.channels))}${f.known ? T(" · già “{0}”", esc(f.known)) : ""}
         <small>${esc(f.mac)} · ${signal(f.rssi)}${f.via ? T(" · tramite {0}", esc(f.via)) : ""}</small></span><span>${T("Aggiungi ›")}</span></button>`).join("")}</div>`
     : `<p class="muted"><span class="spinner"></span>&nbsp; ${T("In ascolto…")}</p>`;
-  body.innerHTML = `<p class="muted">${T("Accendi il nuovo dispositivo, oppure tieni premuto il suo tasto per 5 secondi.")}
+  body.innerHTML = `<p class="muted">${T("Accendi il nuovo dispositivo. Se era già abbinato, premi il suo tasto RST 5 volte di fila.")}
     ${T("Ricerca attiva ancora per")} <b class="countdown" id="pairLeft"></b>.</p>${found}
     <button class="btn" data-act="pair-stop">${T("Smetti di cercare")}</button>`;
   const tick = () => {
@@ -2540,11 +2697,13 @@ function renderSum() {
   put("coll", T(S.alexa.on ? "Alexa attiva" : "Alexa spenta"), T(!q.on ? "MQTT spento" : q.connected ? "MQTT collegato" : "MQTT non collegato"),
     S.telegram?.on && T("Telegram attivo"), S.ha?.on && T(S.ha.stato === "collegato" ? "Home Assistant collegato" : "Home Assistant non collegato"), nc && T(nc === 1 ? "1 calendario" : "{0} calendari", nc));
   if (S.ota.active) put("sis", otaLine(S.ota));
+  else if (S.agg?.attivo) put("sis", T("aggiornamento in corso"));
+  else if (S.agg?.nuova) put("sis", T("versione {0} disponibile", S.agg.ultima), T(S.sd.ok ? "microSD pronta" : "microSD non disponibile"));
   else put("sis", S.alim.on && S.alim.corrente === false && T("manca la corrente"), f.mode && T("Ventola {0}", T(FAN_MODE[f.mode] || f.mode)), T(S.sd.ok ? "microSD pronta" : "microSD non disponibile"));
 }
 function openSettings(g) {
   wifiEdit = false;
-  renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillAlim(); fillMqtt(); fillTg(); fillHa(); renderExt(); renderCal(); fillOtaDevices(); renderOta(); renderSum();
+  renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillAlim(); fillMqtt(); fillTg(); fillHa(); renderExt(); renderCal(); fillOtaDevices(); renderOta(); renderAgg(); renderSum();
   $("#netList").innerHTML = "";
   $("#setDlg").showModal();
   setGo(g);
@@ -2571,7 +2730,8 @@ function renderWifi() {
     more += `<dt>${T("Memoria")}</dt><dd>${T("RAM interna {0} KB liberi (minimo {1} KB, blocco più grande {2} KB)", kb(w.heap), kb(w.heapMin), kb(w.heapMax))}</dd>`;
   }
   if (w.apPass) rows += `<dt>${T("Configurazione")}</dt><dd>${T(w.ap ? "rete “{0}” attiva" : "rete “{0}” (si accende se manca il WiFi)", esc(w.apSsid))}
-    · ${T("password")} <code style="white-space:nowrap">${esc(w.apPass)}</code><br><span class="muted" style="font-size:13px">${T("Scrivila su un'etichetta sulla scatola: serve se il WiFi di casa cambia o non risponde.")}</span></dd>`;
+    · ${T("password")} <code style="white-space:nowrap">${esc(w.apPass)}</code><br><span class="muted" style="font-size:13px">${T("Scrivila su un'etichetta sulla scatola: serve se il WiFi di casa cambia o non risponde.")}</span>
+    <br><a href="/etichetta?lang=${LANG}" target="_blank" rel="noopener">${T("Stampa l'etichetta con i codici QR")}</a></dd>`;
   else if (w.ap) rows += `<dt>${T("Configurazione")}</dt><dd>${T("rete “{0}” attiva", esc(w.apSsid))}</dd>`;
   setHtml($("#wifiInfo"), rows);
   setHtml($("#wifiMore"), more);
@@ -2610,6 +2770,52 @@ $("#pinForm").onsubmit = e => {
   $("#pinOld").value = $("#pinNew").value = "";
 };
 $("#logoutBtn").onclick = () => { localStorage.removeItem("token"); location.reload(); };
+
+// ---------------- Primo avvio ----------------
+// Solo su un'ESP rete nuova (PIN predefinito, nessun dispositivo, procedura mai finita: "guida" nello snapshot).
+// Passi: lingua → PIN → posizione della casa → primo dispositivo. "Salta" in ogni passo la chiude per sempre.
+let guidaPasso = 0, guidaPin = null;
+function guidaFine() { send({cmd:"guida_fatta"}); $("#guidaDlg").close(); }
+function guidaApri() { guidaPasso = 0; guidaRender(); $("#guidaDlg").showModal(); document.activeElement?.blur(); }   // niente cornice sulla × all'apertura
+function guidaRender() {
+  const b = $("#guidaBody"), salta = `<p style="margin-top:14px"><a href="#" data-g="salta">${T("Salta, la faccio dopo dalle impostazioni")}</a></p>`;
+  const passi = ["Benvenuto", "Il tuo PIN", "Dove si trova la casa", "Tutto pronto"];
+  $("#guidaTit").textContent = T("Passo {0} di {1}: {2}", guidaPasso + 1, passi.length, T(passi[guidaPasso]));
+  if (guidaPasso === 0) b.innerHTML = `<p>${T("Benvenuto in ESP-NOW Home! Tre passi veloci e la casa è pronta.")}</p>
+    <p class="muted">${T("Lingua della pagina")}</p><div class="row"><button class="btn" data-g="it">Italiano</button><button class="btn" data-g="en">English</button></div>` + salta;
+  else if (guidaPasso === 1) b.innerHTML = `<p>${T("Scegli un PIN tuo, da 4 a 8 cifre: serve per entrare nella pagina e nei pannelli. Quello di adesso (1234) lo conoscono tutti.")}</p>
+    <label>${T("Nuovo PIN")} <input id="gPin1" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>
+    <label>${T("Ripeti il PIN")} <input id="gPin2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>
+    <p class="muted">${T("Se lo dimentichi: apri la scatola e premi 5 volte di fila il tasto RST dell'ESP rete, il PIN torna 1234.")}</p>
+    <div class="row"><button class="btn primary" data-g="pin">${T("Avanti")}</button><button class="btn" data-g="avanti">${T("Tengo 1234")}</button></div>` + salta;
+  else if (guidaPasso === 2) b.innerHTML = `<p>${T("La provincia serve per l'ora di alba e tramonto (automazioni) e per il meteo.")}</p>
+    <label>${T("Provincia")} <select id="gProv"><option value="">—</option>${PROVINCE.map((p, i) => `<option value="${i}">${esc(p[0])}</option>`).join("")}</select></label>
+    <div class="row"><button class="btn primary" data-g="casa">${T("Avanti")}</button><button class="btn" data-g="avanti">${T("Dopo")}</button></div>` + salta;
+  else b.innerHTML = `<p>${T("Fatto! Adesso aggiungi il primo dispositivo: tienilo vicino, premi «Aggiungi un dispositivo» e poi accendilo.")}</p>
+    <div class="row"><button class="btn primary" data-g="aggiungi">${T("Aggiungi un dispositivo")}</button><button class="btn" data-g="fine">${T("Più tardi")}</button></div>`;
+}
+$("#guidaBody").addEventListener("click", e => {
+  const g = e.target.closest("[data-g]")?.dataset.g;
+  if (!g) return;
+  e.preventDefault();
+  if (g === "salta" || g === "fine") return guidaFine();
+  if (g === "it" || g === "en") { LANG = g; localStorage.setItem("lang", LANG); applyLang(); guidaPasso = 1; }
+  else if (g === "pin") {
+    const a = $("#gPin1").value, c = $("#gPin2").value;
+    if (!/^\d{4,8}$/.test(a)) return toast(tr("Il nuovo PIN deve avere da 4 a 8 cifre"), true);
+    if (a !== c) return toast(T("I due PIN non sono uguali"), true);
+    guidaPin = a;
+    send({cmd:"pin", old: "1234", new: a});
+    guidaPasso = 2;
+  } else if (g === "casa") {
+    const p = PROVINCE[$("#gProv").value];
+    if (!p) return toast(T("Scegli una provincia, oppure premi «Dopo»"), true);
+    send({cmd:"casa", label: p[0], lat: p[1], lon: p[2]});
+    guidaPasso = 3;
+  } else if (g === "avanti") guidaPasso++;
+  else if (g === "aggiungi") { guidaFine(); openPair(); return; }
+  guidaRender();
+});
 
 // ---------------- Casa (posizione, alba e tramonto) ----------------
 const PROVINCE = [["Agrigento",37.311,13.576],["Alessandria",44.913,8.615],["Ancona",43.616,13.519],["Aosta",45.737,7.315],["Arezzo",43.463,11.880],["Ascoli Piceno",42.854,13.575],["Asti",44.900,8.207],["Avellino",40.914,14.790],["Bari",41.117,16.872],["Barletta-Andria-Trani",41.320,16.282],["Belluno",46.140,12.217],["Benevento",41.130,14.782],["Bergamo",45.698,9.677],["Biella",45.566,8.054],["Bologna",44.494,11.343],["Bolzano",46.498,11.354],["Brescia",45.541,10.211],["Brindisi",40.632,17.936],["Cagliari",39.223,9.122],["Caltanissetta",37.490,14.062],["Campobasso",41.561,14.668],["Caserta",41.073,14.333],["Catania",37.502,15.087],["Catanzaro",38.910,16.587],["Chieti",42.351,14.168],["Como",45.808,9.085],["Cosenza",39.298,16.254],["Cremona",45.133,10.023],["Crotone",39.081,17.127],["Cuneo",44.384,7.543],["Enna",37.567,14.279],["Fermo",43.160,13.716],["Ferrara",44.838,11.620],["Firenze",43.770,11.256],["Foggia",41.462,15.545],["Forlì-Cesena",44.222,12.041],["Frosinone",41.640,13.351],["Genova",44.405,8.946],["Gorizia",45.941,13.622],["Grosseto",42.760,11.114],["Imperia",43.889,8.039],["Isernia",41.596,14.233],["L'Aquila",42.350,13.399],["La Spezia",44.102,9.824],["Latina",41.468,12.904],["Lecce",40.352,18.172],["Lecco",45.856,9.398],["Livorno",43.548,10.311],["Lodi",45.314,9.503],["Lucca",43.843,10.505],["Macerata",43.300,13.453],["Mantova",45.156,10.791],["Massa-Carrara",44.036,10.141],["Matera",40.666,16.604],["Messina",38.193,15.554],["Milano",45.464,9.190],["Modena",44.647,10.925],["Monza e Brianza",45.584,9.274],["Napoli",40.852,14.268],["Novara",45.446,8.622],["Nuoro",40.321,9.331],["Oristano",39.904,8.592],["Padova",45.406,11.877],["Palermo",38.116,13.361],["Parma",44.801,10.328],["Pavia",45.185,9.159],["Perugia",43.112,12.389],["Pesaro e Urbino",43.910,12.913],["Pescara",42.464,14.214],["Piacenza",45.052,9.693],["Pisa",43.716,10.402],["Pistoia",43.933,10.917],["Pordenone",45.956,12.660],["Potenza",40.640,15.806],["Prato",43.880,11.097],["Ragusa",36.926,14.725],["Ravenna",44.418,12.204],["Reggio Calabria",38.111,15.648],["Reggio Emilia",44.698,10.631],["Rieti",42.404,12.857],["Rimini",44.059,12.568],["Roma",41.903,12.496],["Rovigo",45.070,11.790],["Salerno",40.682,14.768],["Sassari",40.727,8.560],["Savona",44.309,8.477],["Siena",43.318,11.331],["Siracusa",37.075,15.286],["Sondrio",46.170,9.871],["Sud Sardegna",39.167,8.522],["Taranto",40.464,17.247],["Teramo",42.659,13.704],["Terni",42.563,12.643],["Torino",45.070,7.687],["Trapani",38.018,12.514],["Trento",46.070,11.121],["Treviso",45.666,12.245],["Trieste",45.650,13.777],["Udine",46.063,13.235],["Varese",45.820,8.825],["Venezia",45.440,12.316],["Verbano-Cusio-Ossola",45.922,8.552],["Vercelli",45.320,8.419],["Verona",45.438,10.992],["Vibo Valentia",38.676,16.101],["Vicenza",45.546,11.535],["Viterbo",42.420,12.107]];
@@ -3419,6 +3625,81 @@ $("#calDel").onclick = () => {
 // ---------------- Automazioni della pagina ----------------
 let autoOrig = "", autoErrLine = 0;
 const authHdr = () => ({"X-Token": localStorage.getItem("token") || ""});
+
+// ---------------- Aggiornamenti da GitHub (aggiorna.h) ----------------
+// I messaggi dei passi arrivano in italiano dall'ESP rete: tradotti qui (pezzi fissi, il resto resta com'è).
+const AGG_MSG = [
+  [/^scarico (.*) \((\d+) KB\)$/, "downloading $1 ($2 KB)"], [/^invio a (.*)$/, "sending to $1"], [/^la release non ha (.*)$/, "the release does not have $1"],
+  [/^download non riuscito: (.*)$/, "download failed: $1"], [/^rifiutato: (.*)$/, "refused: $1"], [/^rifiutato \((\d+)\): (.*)$/, "refused ($1): $2"],
+  [/^verifica non riuscita: (.*)$/, "check failed: $1"], [/^tipo sconosciuto: aggiornalo a mano$/, "unknown type: update it by hand"],
+  [/^GitHub non raggiungibile \((.*)\)$/, "GitHub unreachable ($1)"], [/^GitHub ha risposto (\d+)$/, "GitHub answered $1"],
+];
+const AGG_FISSI = {"la release non ha il suo firmware: aggiornalo a mano": "the release has no firmware for it: update it by hand", "già aggiornato": "already updated",
+  "già aggiornata": "already updated", "non raggiungibile": "unreachable", "non risponde": "not answering", "la release non ha il suo firmware": "the release has no firmware for it",
+  "la release non ha la pagina": "the release has no page", "invio alla radio": "sending to the radio", "invio via radio": "sending over the radio", "troppo tempo": "took too long",
+  "non riuscito": "failed", "aggiornato": "updated", "aggiornata": "updated", "rimosso": "removed", "non risponde (firmware vecchio? aggiornalo a mano)": "not answering (old firmware? update it by hand)",
+  "riavvio...": "restarting...", "inviato: controlla che sia ripartito": "sent: check that it restarted", "errore di scrittura": "write error", "scrivo la pagina": "writing the page",
+  "il file non è per l'ESP rete": "the file is not for the ESP rete", "scrivo il firmware": "writing the firmware", "aggiornata: riavvio": "updated: restarting", "fermato": "stopped", "è ripartita con la versione di prima": "it restarted with the previous version",
+  "la pagina non si è aggiornata: riprova": "the page was not updated: try again", "invio interrotto": "upload interrupted", "download incompleto": "incomplete download",
+  "memoria insufficiente": "not enough memory", "file troppo grande": "file too large", "risposta di GitHub non leggibile": "unreadable answer from GitHub",
+  "invio non riuscito (vedi il messaggio dell'aggiornamento)": "upload failed (see the update message)", "Radio": "Radio", "Pagina web": "Web page"};
+function trAgg(s) {
+  if (LANG !== "en" || !s) return s;
+  if (AGG_FISSI[s]) return AGG_FISSI[s];
+  for (const [re, rep] of AGG_MSG) if (re.test(s)) return s.replace(re, rep);
+  return tr(s);
+}
+const AGG_ICONA = {attesa: "○", corso: "⟳", fatto: "✔", saltato: "–", errore: "✖"};
+function renderAgg() {
+  const a = S.agg || {};
+  const quando = a.controllato ? new Date(a.controllato * 1000).toLocaleString(LANG === "en" ? "en-GB" : "it-IT", {dateStyle: "short", timeStyle: "short"}) : T("mai");
+  let rows = `<dt>${T("Installata")}</dt><dd>${esc(a.versione || "—")}</dd>
+    <dt>${T("Ultima su GitHub")}</dt><dd>${a.ultima ? esc(a.ultima) + (a.nuova ? " · " + T("nuova") : " · " + T("sei aggiornato")) : "—"}</dd>
+    <dt>${T("Controllato")}</dt><dd>${quando}</dd>`;
+  if (a.errore) rows += `<dt>${T("Errore")}</dt><dd>${esc(trAgg(a.errore))}</dd>`;
+  setHtml($("#agInfo"), rows);
+  $("#agTutto").classList.toggle("hidden", !a.nuova || !!a.attivo);
+  $("#agFerma").classList.toggle("hidden", !a.attivo);
+  $("#agControlla").disabled = !!a.attivo;
+  setHtml($("#agPassi"), (a.passi || []).map((p, k) =>
+    `<li${k === a.corrente && a.attivo ? ' style="font-weight:600"' : ""}>${AGG_ICONA[p.stato] || ""} ${esc(trAgg(p.nome))}${p.msg ? ": " + esc(trAgg(p.msg)) : ""}</li>`).join(""));
+}
+let aggAtteso = null;
+$("#agControlla").onclick = () => { aggAtteso = (S.agg && S.agg.controlli) || 0; send({cmd: "aggiorna_controlla"}); toast(T("Chiedo a GitHub…")); };
+$("#agTutto").onclick = () => send({cmd: "aggiorna_tutto"});
+$("#agFerma").onclick = () => send({cmd: "aggiorna_ferma"});
+
+// ---------------- Copia di sicurezza (copia.h) ----------------
+$("#copiaGiu").onclick = async () => {
+  try {
+    const r = await fetch("/copia", {headers: authHdr()});
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).errore || r.status);
+    const a = document.createElement("a"), oggi = new Date().toISOString().slice(0, 10);
+    a.href = URL.createObjectURL(await r.blob());
+    a.download = `esp-now-home-copia-${oggi}.json`;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    $("#copiaHint").textContent = T("Copia scaricata. Tienila al sicuro: contiene chiavi e password.");
+  } catch (e) { toast(T("Copia non riuscita: {0}", tr(String(e.message))), true); }
+};
+let copiaFile = null, copiaConferma = 0;
+$("#copiaSu").onclick = () => { copiaFile = null; $("#copiaFile").value = ""; $("#copiaFile").click(); };
+$("#copiaFile").onchange = () => {
+  copiaFile = $("#copiaFile").files[0] || null;
+  if (!copiaFile) return;
+  copiaConferma = Date.now();
+  $("#copiaHint").innerHTML = `${T("Ripristinare «{0}»? Le impostazioni di adesso vengono sostituite e l'ESP rete si riavvia.", esc(copiaFile.name))} <button class="btn danger" type="button" id="copiaOk">${T("Sì, ripristina")}</button>`;
+  $("#copiaOk").onclick = async () => {
+    if (!copiaFile || Date.now() - copiaConferma > 60000) return;
+    try {
+      const r = await fetch("/copia", {method: "POST", headers: {...authHdr(), "Content-Type": "application/octet-stream"}, body: copiaFile});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.errore || r.status);
+      $("#copiaHint").textContent = T("Copia ripristinata: l'ESP rete si riavvia, la pagina si ricollega da sola.");
+    } catch (e) { $("#copiaHint").textContent = ""; toast(T("Ripristino non riuscito: {0}", tr(String(e.message))), true); }
+    copiaFile = null;
+  };
+};
 function autoLines() {
   const n = $("#autoSrc").value.split("\n").length;
   let h = "";
@@ -3447,8 +3728,326 @@ function autoGoto(line) {
   ta.scrollTop = Math.max(0, (line - 4) * 19.5);
   autoLines();
 }
+// ---------------- Regole "Quando... allora..." (regole.h sull'ESP rete) ----------------
+// Le regole stanno sull'ESP rete in /regole.json; la pagina le legge (GET /regole), le modifica qui e rimanda
+// l'elenco intero (POST /regole). "In codice" scrive la regola in C nelle automazioni e la toglie dall'elenco.
+let REG = [], regUltima = {}, regBozza = null, regConfermaCodice = 0;
+const REG_MIS = [   // [chiave nel nodo, funzione, nome, unità, isteresi proposta]
+  ["temp", "temperatura", "Temperatura", "°C", 0.3], ["hum", "umidita", "Umidità", "%", 2], ["press", "pressione", "Pressione", "hPa", 1],
+  ["lux", "luce", "Luce", "lux", 10], ["co2", "co2", "CO₂", "ppm", 50], ["sound", "rumore", "Rumore", "", 5], ["gas", "aria", "Aria", "kΩ", 5],
+  ["temp2", "temperatura_sonda", "Sonda", "°C", 0.3], ["power", "potenza", "Potenza", "W", 10], ["energy", "energia", "Energia", "kWh", 0.1],
+  ["current", "corrente", "Corrente", "A", 0.2], ["voltage", "tensione", "Tensione", "V", 3]];
+const REG_EV = {aperto: "si apre", chiuso: "si chiude", acceso: "si accende", spento: "si spegne", movimento: "vede movimento",
+  fermo: "non vede più movimento", online: "torna raggiungibile", offline: "non risponde più"};
+const REG_AZ = {accendi: "Accendi", spegni: "Spegni", commuta: "Commuta (acceso ↔ spento)", accendi_per: "Accendi per un po'", avviso: "Manda un avviso",
+  muovi: "Porta il motore a", soglia: "Imposta la temperatura del termostato"};
+const REG_GG = ["L|lunedì", "M|martedì", "M|mercoledì", "G|giovedì", "V|venerdì", "S|sabato", "D|domenica"];
+const regNodi = () => [...S.nodes.values()].filter(n => n.name).sort((a, b) => a.name.localeCompare(b.name));
+const regNodo = nome => regNodi().find(n => n.name === nome);
+function regMisure(n) {
+  if (!n) return [];
+  const has = k => n.meas?.[k] != null || n.kinds?.includes(k) || (k === "temp" && n.temp != null) || (k === "hum" && n.hum != null);
+  const m = REG_MIS.filter(x => has(x[0])).map(x => [x[1], x[2], x[3], x[4]]);
+  if (n.batt) m.push(["batteria", "Batteria", "V", 0.05]);
+  if (n.typeId === 7) m.push(["posizione", "Posizione", "%", 2]);
+  if (n.typeId === 9) m.push(["stampa_percentuale", "Stampa", "%", 0]);
+  return m;
+}
+function regEventi(n) {
+  if (!n) return [];
+  const e = n.typeId === 1 || n.typeId === 8 ? ["acceso", "spento"] : n.typeId === 4 ? ["aperto", "chiuso"] : n.typeId === 3 || n.typeId === 5 ? ["movimento", "fermo"] : [];
+  return [...e, "online", "offline"];
+}
+function regAzioni(n) {
+  if (!n) return [];
+  return n.typeId === 1 ? ["accendi", "spegni", "commuta", "accendi_per"] : n.typeId === 8 ? ["accendi", "spegni", "soglia"] : n.typeId === 7 ? ["muovi", "accendi", "spegni"] : [];
+}
+const regHm = (h, m) => `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+const regNum = v => String(v).replace(".", LANG === "en" ? "." : ",");
+// la regola in una frase, per l'elenco
+function regFrase(r) {
+  const q = r.quando || {}, n = esc(q.n || "");
+  let t;
+  if (q.t === "stato") t = T("quando «{0}» {1}", n, T(REG_EV[q.ev] || q.ev)) + (q.ch ? T(" (canale {0})", q.ch + 1) : "");
+  else if (q.t === "soglia") {
+    const mi = REG_MIS.find(x => x[1] === q.m);
+    t = T(q.sopra ? "quando {0} di «{1}» supera {2}" : "quando {0} di «{1}» scende sotto {2}", T(mi ? mi[2] : q.m).toLowerCase(), n, regNum(q.v) + (mi ? " " + mi[3] : ""));
+  } else if (q.t === "ora") t = T("alle {0}", regHm(q.h, q.mi));
+  else t = !q.off ? T(q.s === "alba" ? "all'alba" : "al tramonto") : T(q.off < 0 ? "{0} min prima {1}" : "{0} min dopo {1}", Math.abs(q.off), T(q.s === "alba" ? "dell'alba" : "del tramonto"));
+  if (q.min) t += T(", da almeno {0} min", q.min);
+  const g = r.g ?? 127;
+  if (g !== 127) t += " · " + (g === 31 ? T("dal lunedì al venerdì") : g === 96 ? T("sabato e domenica") : REG_GG.map((x, i) => g & (1 << i) ? T(x) : "").filter(Boolean).join(" "));
+  const se = r.se || {};
+  if (se.t === "buio") t += " · " + T("solo se è buio");
+  else if (se.t === "giorno") t += " · " + T("solo se è giorno");
+  else if (se.t === "fascia") t += " · " + T("solo tra le {0} e le {1}", regHm(se.h1, se.m1), regHm(se.h2, se.m2));
+  const az = (r.allora || []).map(a => a.a === "avviso" ? T("avviso «{0}»", esc(a.x)) : a.a === "accendi_per" ? T("accendi «{0}» per {1} min", esc(a.n), Math.round(a.s / 60))
+    : a.a === "muovi" ? T("porta «{0}» al {1} %", esc(a.n), a.v) : a.a === "soglia" ? T("termostato «{0}» a {1} °C", esc(a.n), regNum(a.v))
+    : T(a.a === "accendi" ? "accendi «{0}»" : a.a === "spegni" ? "spegni «{0}»" : "commuta «{0}»", esc(a.n)) + (a.ch ? T(" (canale {0})", a.ch + 1) : ""));
+  return t.charAt(0).toUpperCase() + t.slice(1) + " → " + az.join(", ");
+}
+function renderRegole() {
+  const quando = t => new Date(t * 1000).toLocaleString(LANG === "en" ? "en-GB" : "it-IT", {dateStyle: "short", timeStyle: "short"});
+  $("#regList").innerHTML = REG.length ? REG.map(r => `<div class="regola${r.on === false ? " spenta" : ""}">
+    <div class="tit"><span>${esc(r.nome || T("Regola {0}", r.id))}</span>
+      <label class="check"><input type="checkbox" data-regon="${r.id}"${r.on === false ? "" : " checked"}> ${T("attiva")}</label></div>
+    <div class="frase">${regFrase(r)}</div>
+    <div class="muted">${regUltima[r.id] ? T("Ultima volta: {0}", quando(regUltima[r.id])) : T("Non è ancora scattata")}</div>
+    <div class="row"><button class="btn" type="button" data-regmod="${r.id}">${T("Modifica")}</button>
+      <button class="btn" type="button" data-regprova="${r.id}">${T("Prova adesso")}</button>
+      <button class="btn" type="button" data-regcodice="${r.id}">${T("In codice")}</button></div>
+  </div>`).join("") : `<p class="muted">${T("Nessuna regola: premi «+ Nuova regola».")}</p>`;
+}
+async function regCarica() {
+  try {
+    const r = await fetch("/regole", {headers: authHdr()});
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    REG = j.regole || []; regUltima = j.ultima || {};
+  } catch (e) { REG = []; $("#regList").innerHTML = `<p class="muted">${T("Non riesco a leggere le regole (firmware dell'ESP rete da aggiornare?)")}</p>`; return; }
+  renderRegole();
+}
+async function regManda(lista) {
+  try {
+    const r = await fetch("/regole", {method: "POST", headers: {...authHdr(), "Content-Type": "application/json"}, body: JSON.stringify(lista)});
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok) throw new Error(j.errore || r.status);
+    REG = lista;
+    renderRegole();
+    return true;
+  } catch (e) { toast(T("Regole non salvate: {0}", tr(String(e.message))), true); return false; }
+}
+$("#regList").addEventListener("change", e => {
+  const id = +e.target.dataset.regon;
+  if (!id) return;
+  regManda(REG.map(r => r.id === id ? {...r, on: e.target.checked} : r));
+});
+$("#regList").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.regmod) regApri(REG.find(r => r.id === +b.dataset.regmod));
+  else if (b.dataset.regprova) { send({cmd: "regola_prova", id: +b.dataset.regprova}); toast(T("Eseguo le azioni della regola")); }
+  else if (b.dataset.regcodice) {
+    const id = +b.dataset.regcodice;
+    if (regConfermaCodice !== id) { regConfermaCodice = id; b.textContent = T("Sicuro? Tocca ancora"); setTimeout(() => { if (regConfermaCodice === id) { regConfermaCodice = 0; renderRegole(); } }, 5000); return; }
+    regConfermaCodice = 0;
+    regInCodice(REG.find(r => r.id === id));
+  }
+});
+$("#regNuova").onclick = () => regApri(null);
+
+// ---- la finestra di una regola ----
+function regApri(r) {
+  regBozza = r ? JSON.parse(JSON.stringify(r)) : {id: 0, nome: "", on: true, g: 127, quando: {t: "stato", n: "", ev: "", ch: 0, min: 0}, se: {t: ""}, allora: [{a: "accendi", n: "", ch: 0}]};
+  regBozza.se = regBozza.se || {t: ""};
+  $("#regTitolo").textContent = r ? T("Modifica la regola") : T("Nuova regola");
+  $("#regElimina").classList.toggle("hidden", !r);
+  $("#regElimina").textContent = T("Elimina la regola");
+  regForm();
+  $("#regDlg").showModal();
+}
+function regOpzNodi(sel, filtro) {
+  const nodi = regNodi().filter(filtro);
+  let h = `<option value="">${T("— scegli —")}</option>` + nodi.map(n => `<option${n.name === sel ? " selected" : ""}>${esc(n.name)}</option>`).join("");
+  if (sel && !nodi.some(n => n.name === sel)) h += `<option selected value="${esc(sel)}">${esc(sel)} (${T("non trovato")})</option>`;
+  return h;
+}
+const regOpz = (lista, sel) => lista.map(([v, t]) => `<option value="${esc(String(v))}"${String(v) === String(sel) ? " selected" : ""}>${esc(t)}</option>`).join("");
+function regCanali(n, ch, attr) {
+  return n && n.channels > 1 ? `<label>${T("Canale")}<select ${attr}>${regOpz([...Array(n.channels).keys()].map(i => [i, String(i + 1)]), ch || 0)}</select></label>` : "";
+}
+function regForm() {
+  const b = regBozza, q = b.quando, n = regNodo(q.n);
+  let h = `<label>${T("Nome (facoltativo)")}<input id="rfNome" maxlength="40" value="${esc(b.nome || "")}" placeholder="${T("per esempio Luce delle scale")}"></label>
+    <h4>${T("Quando")}</h4>
+    <select id="rfTipo">${regOpz([["stato", T("un dispositivo cambia stato")], ["soglia", T("una misura supera o scende sotto un valore")], ["ora", T("a un'ora precisa")], ["sole", T("all'alba o al tramonto")]], q.t)}</select>`;
+  if (q.t === "stato") {
+    const ev = regEventi(n);
+    h += `<div class="row"><label>${T("Dispositivo")}<select id="rfDisp">${regOpzNodi(q.n, () => true)}</select></label>
+      <label>${T("Che cosa")}<select id="rfEv">${regOpz(ev.map(e => [e, T(REG_EV[e])]), q.ev)}</select></label></div>`;
+    if (q.ev === "acceso" || q.ev === "spento") h += regCanali(n, q.ch, 'id="rfCh"');
+  } else if (q.t === "soglia") {
+    const mi = regMisure(n);
+    h += `<div class="row"><label>${T("Dispositivo")}<select id="rfDisp">${regOpzNodi(q.n, x => regMisure(x).length)}</select></label>
+      <label>${T("Misura")}<select id="rfMis">${regOpz(mi.map(m => [m[0], T(m[1]) + (m[2] ? ` (${m[2]})` : "")]), q.m)}</select></label></div>
+      <div class="row"><label>${T("Quando")}<select id="rfSopra">${regOpz([["1", T("supera")], ["0", T("scende sotto")]], q.sopra === false ? "0" : "1")}</select></label>
+      <label>${T("Valore")}<input id="rfVal" type="number" step="any" value="${q.v ?? ""}"></label></div>`;
+  } else if (q.t === "ora") {
+    h += `<label>${T("Ora")}<input id="rfOra" type="time" value="${regHm(q.h ?? 7, q.mi ?? 0)}"></label>`;
+  } else {
+    h += `<div class="row"><label>${T("Momento")}<select id="rfSole">${regOpz([["tramonto", T("tramonto")], ["alba", T("alba")]], q.s || "tramonto")}</select></label>
+      <label>${T("Minuti")}<input id="rfOff" type="number" step="5" value="${Math.abs(q.off || 0)}"></label>
+      <label>${T("Prima o dopo")}<select id="rfOffSegno">${regOpz([["1", T("dopo")], ["-1", T("prima")]], (q.off || 0) < 0 ? "-1" : "1")}</select></label></div>`;
+  }
+  if (q.t === "stato" || q.t === "soglia")
+    h += `<label>${T("Da almeno quanti minuti di fila (0 = subito)")}<input id="rfMin" type="number" min="0" max="1440" value="${q.min || 0}"></label>`;
+  const g = b.g ?? 127;
+  h += `<h4>${T("Quali giorni")}</h4><div class="md-giorni giorni-reg" id="rfGiorni">${REG_GG.map((x, i) => `<button class="btn${g & (1 << i) ? " on" : ""}" type="button" data-g="${i}">${T(x)}</button>`).join("")}</div>
+    <h4>${T("Solo se")}</h4>
+    <select id="rfSe">${regOpz([["", T("sempre")], ["buio", T("è buio")], ["giorno", T("è giorno")], ["fascia", T("è tra due ore")]], b.se.t || "")}</select>`;
+  if (b.se.t === "fascia")
+    h += `<div class="row"><label>${T("Dalle")}<input id="rfDa" type="time" value="${regHm(b.se.h1 ?? 22, b.se.m1 ?? 0)}"></label><label>${T("Alle")}<input id="rfA" type="time" value="${regHm(b.se.h2 ?? 6, b.se.m2 ?? 0)}"></label></div>`;
+  h += `<h4>${T("Allora")}</h4>`;
+  b.allora.forEach((a, k) => {
+    const an = regNodo(a.n);
+    h += `<div class="razione"><div class="row"><select data-ra="${k}" data-f="a">${regOpz(Object.entries(REG_AZ).map(([v, t]) => [v, T(t)]), a.a)}</select>
+      ${b.allora.length > 1 ? `<button class="btn" type="button" data-rdel="${k}" style="flex:none">✕</button>` : ""}</div>`;
+    if (a.a === "avviso") h += `<input data-ra="${k}" data-f="x" maxlength="110" value="${esc(a.x || "")}" placeholder="${T("testo dell'avviso")}">`;
+    else {
+      h += `<div class="row"><label>${T("Dispositivo")}<select data-ra="${k}" data-f="n">${regOpzNodi(a.n, x => regAzioni(x).includes(a.a))}</select></label>`;
+      if (a.a === "accendi_per") h += `<label>${T("Minuti")}<input data-ra="${k}" data-f="min" type="number" min="1" max="1440" value="${Math.round((a.s || 300) / 60)}"></label>`;
+      if (a.a === "muovi") h += `<label>${T("Posizione %")}<input data-ra="${k}" data-f="v" type="number" min="0" max="100" value="${a.v ?? 100}"></label>`;
+      if (a.a === "soglia") h += `<label>°C<input data-ra="${k}" data-f="v" type="number" step="0.5" min="5" max="35" value="${a.v ?? 20}"></label>`;
+      h += `</div>`;
+      if (["accendi", "spegni", "commuta", "accendi_per"].includes(a.a) && an?.typeId === 1) h += regCanali(an, a.ch, `data-ra="${k}" data-f="ch"`);
+    }
+    h += `</div>`;
+  });
+  if (b.allora.length < 4) h += `<button class="btn" type="button" id="rfPiu">+ ${T("Un'altra azione")}</button>`;
+  $("#regBody").innerHTML = h;
+}
+// legge i campi nella bozza; ridisegna se è cambiato qualcosa che cambia i campi
+function regLeggi(ridisegna) {
+  const b = regBozza, q = b.quando, v = id => $("#" + id)?.value;
+  b.nome = v("rfNome").trim();
+  const tipo = v("rfTipo");
+  if (tipo !== q.t) { b.quando = {t: tipo, n: "", min: 0}; if (tipo === "ora") Object.assign(b.quando, {h: 7, mi: 0}); if (tipo === "sole") Object.assign(b.quando, {s: "tramonto", off: 0}); }
+  else if (tipo === "stato") { q.n = v("rfDisp"); const ev = regEventi(regNodo(q.n)); q.ev = ev.includes(v("rfEv")) ? v("rfEv") : ev[0] || ""; q.ch = +(v("rfCh") || 0); }
+  else if (tipo === "soglia") {
+    const prima = q.n; q.n = v("rfDisp");
+    const mi = regMisure(regNodo(q.n)), m = mi.find(x => x[0] === v("rfMis")) || mi[0];
+    if (m && (q.m !== m[0] || prima !== q.n)) q.ist = m[3];
+    q.m = m ? m[0] : ""; q.sopra = v("rfSopra") !== "0"; q.v = v("rfVal") === "" ? null : +v("rfVal");
+  } else if (tipo === "ora") { const [h, m] = (v("rfOra") || "07:00").split(":"); q.h = +h; q.mi = +m; }
+  else { q.s = v("rfSole"); q.off = Math.abs(+v("rfOff") || 0) * +v("rfOffSegno"); }
+  if ($("#rfMin")) b.quando.min = Math.max(0, Math.min(1440, +v("rfMin") || 0));
+  b.g = [...document.querySelectorAll("#rfGiorni .btn")].reduce((m, x, i) => m | (x.classList.contains("on") ? 1 << i : 0), 0);
+  const se = v("rfSe");
+  b.se = {t: se};
+  if (se === "fascia") { const [h1, m1] = (v("rfDa") || "22:00").split(":"), [h2, m2] = (v("rfA") || "06:00").split(":"); Object.assign(b.se, {h1: +h1, m1: +m1, h2: +h2, m2: +m2}); }
+  document.querySelectorAll("#regBody [data-ra]").forEach(el => {
+    const a = b.allora[+el.dataset.ra], f = el.dataset.f;
+    if (f === "a" && el.value !== a.a) { b.allora[+el.dataset.ra] = {a: el.value, n: regAzioni(regNodo(a.n)).includes(el.value) ? a.n : "", ch: 0}; return; }
+    if (f === "a") return;
+    if (f === "n") { if (a.n !== el.value) a.ch = 0; a.n = el.value; }
+    else if (f === "x") a.x = el.value;
+    else if (f === "min") a.s = Math.max(1, +el.value || 1) * 60;
+    else a[f] = +el.value;
+  });
+  if (ridisegna) regForm();
+}
+$("#regBody").addEventListener("change", e => { if (e.target.matches("select")) regLeggi(true); });
+$("#regBody").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.g != null) { b.classList.toggle("on"); return; }
+  regLeggi(false);
+  if (b.id === "rfPiu") regBozza.allora.push({a: "accendi", n: "", ch: 0});
+  else if (b.dataset.rdel != null) regBozza.allora.splice(+b.dataset.rdel, 1);
+  regForm();
+});
+function regValida(b) {
+  const q = b.quando;
+  if ((q.t === "stato" || q.t === "soglia") && !q.n) return T("Scegli il dispositivo del «Quando».");
+  if (q.t === "stato" && !q.ev) return T("Scegli che cosa deve succedere.");
+  if (q.t === "soglia" && (!q.m || q.v == null || isNaN(q.v))) return T("Scegli la misura e scrivi il valore.");
+  if (!b.g) return T("Scegli almeno un giorno.");
+  for (const a of b.allora) if (a.a === "avviso" ? !(a.x || "").trim() : !a.n) return T("Completa le azioni: manca un dispositivo o il testo.");
+  return "";
+}
+$("#regSalva").onclick = async () => {
+  regLeggi(false);
+  const b = regBozza, e = regValida(b);
+  if (e) { toast(e, true); return; }
+  if (!b.se.t) delete b.se;
+  b.allora.forEach(a => { if (a.a === "avviso") delete a.n; else delete a.x; });
+  b.allora.forEach(a => { if (!a.ch) delete a.ch; });
+  if (!b.id) b.id = REG.reduce((m, r) => Math.max(m, r.id), 0) + 1;
+  const lista = REG.some(r => r.id === b.id) ? REG.map(r => r.id === b.id ? b : r) : [...REG, b];
+  if (await regManda(lista)) $("#regDlg").close();
+};
+let regEliminaA = 0;
+$("#regElimina").onclick = async () => {
+  if (Date.now() - regEliminaA > 5000) { regEliminaA = Date.now(); $("#regElimina").textContent = T("Sicuro? Tocca ancora per eliminarla"); return; }
+  if (await regManda(REG.filter(r => r.id !== regBozza.id))) $("#regDlg").close();
+};
+
+// ---- da regola a codice C (le stesse funzioni di auto_api.h) ----
+const cStr = s => '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+function regCodice(r) {
+  const q = r.quando, id = r.id, glob = [], dentro = [];
+  let c;
+  if (q.t === "stato") {
+    const n = cStr(q.n), ch = q.ch ? `, ${q.ch}` : "";
+    c = {aperto: `aperto(${n})`, chiuso: `chiuso(${n})`, acceso: `acceso(${n}${ch})`, spento: `spento(${n}${ch})`, movimento: `movimento(${n})`,
+      fermo: `(online(${n}) && !movimento(${n}))`, online: `online(${n})`, offline: `!online(${n})`}[q.ev];
+  } else if (q.t === "soglia") {
+    const v = +q.v, ist = +(q.ist || 0);
+    glob.push(`int r${id} = 0;   // vero mentre la misura è oltre la soglia`);
+    dentro.push(`double v${id} = ${q.m}(${cStr(q.n)});`);
+    dentro.push(q.sopra === false ? `if (v${id} < ${v}) r${id} = 1; else if (!(v${id} < ${+(v + ist).toFixed(3)})) r${id} = 0;`
+      : `if (v${id} > ${v}) r${id} = 1; else if (!(v${id} > ${+(v - ist).toFixed(3)})) r${id} = 0;`);
+    c = `r${id}`;
+  } else if (q.t === "ora") c = `alle(${q.h}, ${q.mi})`;
+  else c = `${q.s === "alba" ? "dopo_alba" : "dopo_tramonto"}(${q.off || 0})`;
+  if (q.min) {
+    glob.push(`int s${id} = 0;   // secondi di fila`);
+    dentro.push(`int t${id} = ogni(1);`, `if (!(${c})) s${id} = 0; else if (t${id}) s${id}++;`);
+    c = `s${id} >= ${q.min * 60}`;
+  }
+  const se = [], g = r.g ?? 127, s = r.se || {};
+  if (g !== 127) se.push(`(${g} & (1 << (giorno_settimana() - 1)))`);
+  if (s.t === "buio") se.push("buio()");
+  else if (s.t === "giorno") se.push("giorno()");
+  else if (s.t === "fascia") se.push(`tra(${s.h1}, ${s.m1}, ${s.h2}, ${s.m2})`);
+  const az = r.allora.map(a => {
+    const ch = a.ch ? `, ${a.ch}` : "";
+    if (a.a === "avviso") return `avviso(${cStr(String(a.x).replace(/%/g, "%%"))});`;
+    if (a.a === "accendi_per") return `accendi_per(${cStr(a.n)}, ${a.s}${ch});`;
+    if (a.a === "muovi") return `muovi(${cStr(a.n)}, ${a.v});`;
+    if (a.a === "soglia") return `imposta_soglia(${cStr(a.n)}, ${a.v});`;
+    return `${a.a}(${cStr(a.n)}${ch});`;
+  });
+  const testo = h => { const d = document.createElement("div"); d.innerHTML = h; return d.textContent.replace(/[\r\n]+/g, " "); };
+  return `// ${r.nome ? T("Regola «{0}»", r.nome.replace(/[\r\n]+/g, " ")) : T("Regola {0}", id)} (${T("fatta con i menu della pagina")}): ${testo(regFrase(r))}
+${glob.join("\n")}${glob.length ? "\n" : ""}void regola_${id}() {
+${dentro.map(x => "  " + x + "\n").join("")}  if (quando(${c})${se.map(x => " && " + x).join("")}) {
+${az.map(x => "    " + x + "\n").join("")}  }
+}
+`;
+}
+async function regInCodice(r) {
+  if (!r) return;
+  try {
+    const g = await fetch("/auto", {headers: authHdr()});
+    if (!g.ok) throw new Error(g.status);
+    let src = await g.text();
+    const m = /void\s+automazioni\s*\(\s*(void)?\s*\)\s*\{/.exec(src), fn = regCodice(r);
+    if (m) src = src.slice(0, m.index) + fn + "\n" + src.slice(m.index, m.index + m[0].length) + `\n  regola_${r.id}();` + src.slice(m.index + m[0].length);
+    else src += `\n${fn}\nvoid automazioni() {\n  regola_${r.id}();\n}\n`;
+    const p = await fetch("/auto?azione=salva", {method: "POST", headers: {...authHdr(), "Content-Type": "application/octet-stream"}, body: src});
+    const d = await p.json();
+    if (!d.ok) throw new Error(d.riga ? T("riga {0}: {1}", d.riga, tr(d.errore)) : tr(d.errore || p.status));
+    await regManda(REG.filter(x => x.id !== r.id));
+    autoOrig = src;
+    $("#autoSrc").value = src;
+    autoGoto(0);
+    autoTab("codice");
+    toast(T("Regola trasformata in codice: ora è la funzione regola_{0}()", r.id));
+  } catch (e) { toast(T("Non riesco a trasformarla: {0}", String(e.message)), true); }
+}
+function autoTab(t) {
+  localStorage.setItem("autoTab", t);
+  document.querySelectorAll("#autoTabs .btn").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  $("#autoRegole").classList.toggle("hidden", t !== "regole");
+  $("#autoCodice").classList.toggle("hidden", t !== "codice");
+  if (t === "codice") autoLines();
+}
+$("#autoTabs").onclick = e => { const b = e.target.closest("[data-tab]"); if (b) autoTab(b.dataset.tab); };
 async function openAuto() {
   $("#autoDlg").showModal();
+  autoTab(localStorage.getItem("autoTab") || "regole");
+  regCarica();
   autoMsg(T("Caricamento…"));
   try {
     const r = await fetch("/auto", {headers: authHdr()});
@@ -3957,6 +4556,7 @@ document.addEventListener("click", e => {
     case "settings": openSettings(el.dataset.g); break;
     case "setgo": setGo(el.dataset.g); break;
     case "auto": openAuto(); break;
+    case "aggnascondi": localStorage.setItem("aggVisto", (S.agg || {}).ultima || ""); renderBanners(); break;
     case "autopausa": send({cmd: "auto_pausa", on: !(S.script || {}).pausa}); break;
     case "alexa-forget": send({cmd:"alexa_forget", ip: el.dataset.ip}); break;
     case "pair-start": send({cmd:"pair"}); break;

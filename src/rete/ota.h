@@ -54,6 +54,7 @@ void otaSelfDone(const char* msg);       // ESP rete o pagina scritte: riavvio i
 void otaStart(OtaTarget t, int nodeIdx, uint8_t* img, size_t size);
 void otaAbort(const char* why);
 bool otaBusy();
+bool otaRiuscito();                      // l'ultimo aggiornamento è finito bene (aggiorna.cpp)
 void otaPoll();
 
 // dal nucleo (core.cpp)

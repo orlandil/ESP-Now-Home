@@ -356,7 +356,7 @@ bool nodeRemove(int i) {
   if (nodeOnBattery(i)) {
     // un sensore a batteria potrebbe non svegliarsi più (spento, batteria scarica): si toglie subito dal registro.
     // Se è acceso continua a mandare i suoi messaggi alla radio, che li scarta: va resettato a mano per riabbinarlo.
-    notify(false, "%s rimosso. Per riabbinarlo resetta il sensore: premi RESET e subito dopo tieni premuto BOOT 5 s",
+    notify(false, "%s rimosso. Per riabbinarlo resetta il sensore: premi RST 5 volte di fila",
            nodes[i].name);
     forgetNode(i);
     return true;
@@ -455,7 +455,7 @@ void pairOpen() {
   if (!pairUntil) nCands = 0;
   pairUntil = millis() + PAIR_WINDOW_MS;
   if (!pairUntil) pairUntil = 1;
-  Serial.println("Abbinamento aperto per 60 s: accendi il nodo o tieni premuto il suo tasto 5 s.");
+  Serial.println("Abbinamento aperto per 60 s: accendi il nodo, o se era già abbinato premi il suo RST 5 volte di fila.");
   uiPairChanged();
 }
 
@@ -772,7 +772,7 @@ static void onResult(const UResult& r) {  // (dichiarata più in alto)
 
   if (rt[i].removeTag && r.tag == rt[i].removeTag) {
     if (r.status == RES_OK || nodeOnWifi(i)) notify(false, "%s rimosso", nodes[i].name);
-    else notify(true, "%s rimosso, ma non ha risposto: resettalo a mano (tasto 5 s)", nodes[i].name);
+    else notify(true, "%s rimosso, ma non ha risposto: resettalo a mano (RST 5 volte di fila)", nodes[i].name);
     forgetNode(i);
     return;
   }

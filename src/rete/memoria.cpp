@@ -5,6 +5,12 @@
 
 #define MEM_SOGLIA_KB  16      // RAM interna libera sotto cui si scrive un evento (una volta per accensione)
 #define STACK_SOGLIA   512     // stack libero minimo di un task sotto cui si scrive un evento
+#define MEM_AVVISO_KB  20      // RAM interna libera sotto cui, da almeno un minuto, la pagina mostra un avviso
+
+static uint32_t bassaDa = 0;    // da quando la RAM interna è sotto MEM_AVVISO_KB (0 = non lo è)
+static uint16_t bassaKb = 0;
+
+uint16_t memoriaBassaKb() { return bassaKb; }
 
 static const uint32_t CAPS = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
 
@@ -37,6 +43,14 @@ void memoriaPoll() {
   static bool avvisataRam = false, avvisatoStack = false;
   if (millis() - ultimo < 10000) return;
   ultimo = millis();
+  size_t ora = heap_caps_get_free_size(CAPS);
+  if (ora < MEM_AVVISO_KB * 1024) {
+    if (!bassaDa) bassaDa = millis() | 1;
+    if (millis() - bassaDa >= 60000) bassaKb = ora / 1024 ? ora / 1024 : 1;
+  } else {
+    bassaDa = 0;
+    bassaKb = 0;
+  }
   size_t minimo = heap_caps_get_minimum_free_size(CAPS);
   if (!avvisataRam && minimo < MEM_SOGLIA_KB * 1024) {
     avvisataRam = true;

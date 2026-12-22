@@ -6,7 +6,7 @@
 //   RELAY_PINS    GPIO dei relè, separati da virgola     (predefinito 4)
 //   RELAY_ACTIVE  livello che accende il relè            (predefinito HIGH)
 //   BUTTON_PIN    tasto verso GND, pull-up interno       (predefinito 9 = tasto BOOT)
-// Tasto: pressione breve = commuta il canale 0; 5 s = dimentica l'abbinamento e ricomincia.
+// Tasto: pressione breve = commuta il canale 0. RST premuto 5 volte di fila = dimentica l'abbinamento e ricomincia.
 // Aggiornamento del firmware via ESP-NOW dall'ESP rete (MSG_OTA, vedi ota_rx.h): i relè restano comandabili.
 #include <Arduino.h>
 #include <Preferences.h>
@@ -15,6 +15,8 @@
 #include "seq_counter.h"
 #include "ota_rx.h"
 #include "maglia.h"
+#include "fabbrica.h"
+#include "fw_usb.h"
 #include <esp_wifi.h>
 
 #ifndef NODE_TYPE
@@ -296,18 +298,15 @@ static void handlePacket(RxPacket& p) {
 // ============================================================
 // Tasto
 // ============================================================
+// Pressione breve = comando del nodo (relè, motore, termostato). L'abbinamento si cancella con RST 5 volte (setup()).
 static void serviceButton() {
-  static bool pressed = false, longDone = false;
+  static bool pressed = false;
   static uint32_t since = 0;
   bool now = digitalRead(BUTTON_PIN) == LOW;
-  if (now && !pressed) { pressed = true; longDone = false; since = millis(); }
-  else if (now && pressed && !longDone && millis() - since >= HOLD_RESET_MS) {
-    longDone = true;
-    unpair();
-  } else if (!now && pressed) {
+  if (now && !pressed) { pressed = true; since = millis(); }
+  else if (!now && pressed) {
     pressed = false;
-    uint32_t held = millis() - since;
-    if (!longDone && held >= 30) buttonShort();
+    if (millis() - since >= 30) buttonShort();
   }
 }
 
@@ -373,12 +372,21 @@ void setup() {
   esp_wifi_get_mac(WIFI_IF_STA, self);
   magliaBegin(self, pairing.radioMac, &pairing.id, prefs.getBool("ripetitore", true));
   lastRxSeq = prefs.getUInt("rxseq", 0);
+  // RST premuto 5 volte di fila (fabbrica.h): si dimentica l'abbinamento, come su tutti i dispositivi
+  if (fabbricaPressioni()) {
+    Serial.println("RST premuto 5 volte.");
+    unpair();
+  } else if (fwCaricatoViaUsb() && pairing.id) {   // fw_usb.h: caricato con il cavo = pronto per l'abbinamento
+    Serial.println("Firmware nuovo caricato via USB: abbinamento dimenticato.");
+    unpair();
+  }
   printState();
   if (pairing.id) onPaired();
   else Serial.println("Non abbinato: invio HELLO ogni 3 s (apri 'abbina' sulla radio).");
 }
 
 void loop() {
+  fabbricaPoll();
   RxPacket p;
   while (linkReceive(p)) handlePacket(p);
 

@@ -13,7 +13,8 @@ static lv_obj_t *swAlexa, *sAlexa, *bLink, *lEcho, *swMqtt, *sMqtt;
 static lv_obj_t *sFan, *bFan[3], *rSoglie, *ddOn, *ddOff;
 static lv_obj_t *swAlim, *swAlimBatt, *swAlimSonno, *ddAlimSoglia, *sAlim;
 static const float SOGLIE_SONNO[] = {3.2f, 3.3f, 3.4f, 3.5f};
-static lv_obj_t *sRete, *sSd;
+static lv_obj_t *sRete, *sSd, *sAgg, *bAggTutto, *bAggFerma, *bAggControlla;
+static int aggAtteso = -1;   // "Controlla adesso": contatore dei controlli quando si è premuto (-1 = nessuna attesa)
 static uint32_t vSis = 0xFFFFFFFF;
 static std::string firmaEcho = "-";
 
@@ -269,8 +270,34 @@ void sistemaPin(lv_obj_t* c) {
   bottone(s, "Cambia il PIN", cambiaPin);
 }
 
+// Aggiornamenti da GitHub (aggiorna.h dell'ESP rete): come la sezione "Aggiornamenti" della pagina
+static void aggManda(const char* cmd) {
+  JsonDocument d;
+  d["cmd"] = cmd;
+  invia(d);
+}
+static const char* aggIcona(const char* stato) {
+  return !strcmp(stato, "fatto") ? "\xE2\x9C\x94" : !strcmp(stato, "errore") ? "\xE2\x9C\x96" : !strcmp(stato, "corso") ? "\xE2\x86\xBB"
+       : !strcmp(stato, "saltato") ? "\xE2\x80\x93" : "\xE2\x97\x8B";
+}
+
 void sistemaStato(lv_obj_t* c) {
-  lv_obj_t* s = sezione(c, "ESP rete");
+  lv_obj_t* s = sezione(c, "Aggiornamenti");
+  sAgg = testoLungo(s, 18, C_TESTO);
+  lv_obj_t* r = riga(s);
+  bAggControlla = bottone(r, "Controlla adesso", [](lv_event_t*) {
+    aggAtteso = sistema("aggiorna")["controlli"] | 0;
+    aggManda("aggiorna_controlla");
+    mostraAvviso("Chiedo a GitHub...", false);
+  });
+  bAggTutto = bottone(r, "Aggiorna tutto", [](lv_event_t*) {
+    chiediPin("PIN per aggiornare tutto", []() { aggManda("aggiorna_tutto"); });
+  });
+  bAggFerma = bottone(r, "Ferma", [](lv_event_t*) { aggManda("aggiorna_ferma"); });
+  lv_obj_t* l = testoLungo(s);
+  lv_label_set_text(l, "L'ESP rete controlla ogni giorno se su GitHub c'\xC3\xA8 una versione nuova. \"Aggiorna tutto\" aggiorna "
+                       "un dispositivo alla volta (per ultima l'ESP rete); i nodi a batteria quando si svegliano.");
+  s = sezione(c, "ESP rete");
   sRete = testoLungo(s);
   s = sezione(c, "Storico (microSD dell'ESP rete)");
   sSd = testoLungo(s);
@@ -381,6 +408,36 @@ static void aggiorna() {
   }
   lv_label_set_text(sAlim, t.c_str());
   lv_obj_set_style_text_color(sAlim, lv_color_hex(alOn && al["corrente"].is<bool>() && !(al["corrente"] | true) ? C_ERRORE : C_TESTO), 0);
+
+  // ---- Aggiornamenti ----
+  JsonObjectConst ag = sistema("aggiorna");
+  if (ag["versione"].is<const char*>()) {
+    bool nuova = ag["nuova"] | false, attivo = ag["attivo"] | false;
+    if (aggAtteso >= 0 && (int)(ag["controlli"] | 0) != aggAtteso) {   // risposta a "Controlla adesso"
+      aggAtteso = -1;
+      if (ag["errore"].is<const char*>()) mostraAvviso((String("Controllo non riuscito: ") + (ag["errore"] | "")).c_str(), true);
+      else if (nuova) mostraAvviso((String("\xC3\x88 disponibile la versione ") + (ag["ultima"] | "") + ": premi \"Aggiorna tutto\"").c_str(), false);
+      else mostraAvviso((String("Sei gi\xC3\xA0 aggiornato (versione ") + (ag["versione"] | "") + ")").c_str(), false);
+    }
+    t = String("Installata ") + (ag["versione"] | "");
+    if (ag["ultima"].is<const char*>()) t += String(" \xC2\xB7 ultima su GitHub ") + (ag["ultima"] | "") + (nuova ? " (nuova)" : " (sei aggiornato)");
+    if (ag["errore"].is<const char*>()) t += String("\nErrore: ") + (ag["errore"] | "");
+    int k = 0, corr = ag["corrente"] | -1;
+    for (JsonObjectConst p : ag["passi"].as<JsonArrayConst>()) {
+      t += String("\n") + aggIcona(p["stato"] | "") + " " + (p["nome"] | "");
+      if (p["msg"].is<const char*>()) t += String(": ") + (p["msg"] | "");
+      if (attivo && k == corr) t += " \xE2\x97\x80";
+      k++;
+    }
+    lv_label_set_text(sAgg, t.c_str());
+    if (nuova && !attivo) lv_obj_remove_flag(bAggTutto, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(bAggTutto, LV_OBJ_FLAG_HIDDEN);
+    if (attivo) lv_obj_remove_flag(bAggFerma, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(bAggFerma, LV_OBJ_FLAG_HIDDEN);
+    if (attivo) lv_obj_add_state(bAggControlla, LV_STATE_DISABLED); else lv_obj_remove_state(bAggControlla, LV_STATE_DISABLED);
+  } else {
+    lv_label_set_text(sAgg, "Non disponibile: aggiorna il firmware dell'ESP rete");
+    lv_obj_add_flag(bAggTutto, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(bAggFerma, LV_OBJ_FLAG_HIDDEN);
+  }
 
   // ---- ESP rete ----
   JsonObjectConst w = sistema("wifi");

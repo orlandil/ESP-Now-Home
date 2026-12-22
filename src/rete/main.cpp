@@ -30,11 +30,15 @@
 #include "ordine.h"
 #include "gruppi.h"
 #include "memoria.h"
+#include "copia.h"
+#include "aggiorna.h"
+#include "regole.h"
 
 // L'interprete delle automazioni della pagina (PicoC) è ricorsivo: lo stack di loop() passa da 8 a 32 KB
 SET_LOOP_TASK_STACK_SIZE(32 * 1024);
 #include "protocol.h"
 #include "led.h"
+#include "fabbrica.h"
 
 static const char FW_ID[] = ENH_FW_ID("rete", 0, 0);
 
@@ -50,6 +54,15 @@ void setup() {
   rgbLedWrite(BOARD_RGB_PIN, 0, 0, 0);
   pinMode(BOARD_LED_PIN, OUTPUT);
   digitalWrite(BOARD_LED_PIN, LOW);
+  // PIN dimenticato: RST premuto 5 volte di fila sulla scheda (fabbrica.h) riporta il PIN a quello predefinito.
+  // Si conta subito, prima di accendere il resto (un RST premuto presto deve valere lo stesso). Il LED lo conferma:
+  // a ogni pressione contata tanti lampi bianchi quante le pressioni fino a lì; alla quinta 3 lampi verdi lunghi.
+  bool pinDaAzzerare = fabbricaPressioni();
+  if (pinDaAzzerare) {
+    for (int i = 0; i < 3; i++) { rgbLedWrite(BOARD_RGB_PIN, 0, 60, 0); delay(400); rgbLedWrite(BOARD_RGB_PIN, 0, 0, 0); delay(250); }
+  } else if (fabbricaAperta) {
+    for (int i = 0; i < fabbricaContate; i++) { rgbLedWrite(BOARD_RGB_PIN, 40, 40, 40); delay(90); rgbLedWrite(BOARD_RGB_PIN, 0, 0, 0); delay(160); }
+  }
   Serial.begin(115200);
   delay(300);
   Serial.println("\nESP-NOW Home: rete");
@@ -65,17 +78,30 @@ void setup() {
   gruppiBegin();
   storicoBegin();  // l'evento "avvio" aspetta l'ora; la scheda la monta il suo task
   webBegin();   // prima: accende il WiFi, che serve anche come fonte di entropia per le chiavi
+  // PIN dimenticato (contato all'inizio di setup): non si perde nient'altro, serve essere davanti alla scheda
+  if (pinDaAzzerare) {
+    webSetPin(DEFAULT_PIN);
+    Serial.println("RST premuto 5 volte: PIN riportato a " DEFAULT_PIN);
+    storicoEvento(EV_AVVISO, -1, "PIN riportato a quello predefinito dalla scheda (RST premuto 5 volte)");
+  } else if (fabbricaAperta) {
+    Serial.println("RST: per riportare il PIN a quello predefinito premilo 5 volte di fila");
+  }
   coreBegin();
   mqttBegin();
   haBegin();         // dopo coreBegin (registro) e webBegin (WiFi)
   telegramBegin();   // dopo webBegin: serve il MAC del WiFi; si collega quando c'è il WiFi
   scriptBegin();    // dopo webBegin (LittleFS)
+  regoleBegin();    // regole "Quando... allora..." della pagina
+  aggiornaBegin();  // dopo webBegin e coreBegin
   calBegin();       // dopo webBegin (LittleFS)
   enableLoopWDT();  // un'automazione bloccata riavvia la scheda (5 s) invece di fermarla
   Serial.println("Scrivi 'help' per i comandi.");
 }
 
 void loop() {
+  fabbricaPoll();
+  copiaPoll();
+  aggiornaPoll();
   corePoll();
   webPoll();
   casaPoll();

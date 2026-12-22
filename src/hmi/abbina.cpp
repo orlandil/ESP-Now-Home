@@ -105,7 +105,7 @@ static void conto() {  // secondi che restano, ogni secondo
   if (!r.aperta) return;
   int s = std::max<int32_t>(0, (int32_t)(r.fine - millis()) / 1000);
   char b[200];
-  snprintf(b, sizeof(b), "Accendi il nuovo dispositivo, oppure tieni premuto il suo tasto per 5 secondi. "
+  snprintf(b, sizeof(b), "Accendi il nuovo dispositivo. Se era già abbinato, premi il suo tasto RST 5 volte di fila. "
                          "Ricerca attiva ancora per %d s.", s);
   lv_label_set_text(lTesto, b);
 }

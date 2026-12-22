@@ -12,3 +12,5 @@ void webPoll();
 void webPrintStatus();
 void webForgetWifi();              // cancella la rete salvata e riavvia in configurazione
 bool webSetPin(const char* pin);   // 4-8 cifre; scollega tutte le sessioni
+String webPin();                   // PIN attuale (aggiorna.cpp: i pannelli C++ si aggiornano con il PIN dell'ESP rete)
+void uiAggiorna();                 // evento "aggiorna" a pagina e pannelli (aggiorna.h)

@@ -74,6 +74,14 @@ void sistemaPoll(bool aperte);          // ogni giro di loop()
 void ordineApri();           // dalle impostazioni (gruppo Schermo)
 void ordinePoll();
 void impRiapri(int gruppo);  // torna alle impostazioni sul gruppo (ui.cpp)
+enum { GRUPPO_RETE = 2, GRUPPO_SISTEMA = 4 };   // come G_RETE e G_SISTEMA di ui.cpp
+void uiApriWifi();           // elenco delle reti WiFi (ui.cpp)
+void uiVaiHome();
+
+// ---- configurazione dal telefono ed etichetta (telefono.cpp, la parte di rete è configura.cpp) ----
+void telefonoApri(bool primaVolta);   // due QR: rete del pannello e pagina; primaVolta = c'è "Configura qui sul pannello"
+void etichettaPannelloApri();         // QR che apre l'etichetta da stampare
+void telefonoPoll();
 
 // ---- informazione a scelta della schermata di riposo (info.cpp) ----
 struct InfoScelta { std::string chiave, nome; };          // "12/press", "Soggiorno: Pressione"

@@ -262,6 +262,8 @@ void otaRxPoll() {
   if (otaState == OTA_RUNNING && millis() - otaLast > OTA_IDLE_MS) otaAbort("nessun dato da 30 s");
   if (otaState == OTA_DONE && millis() - otaLast > 1000) {
     Serial.println("Riavvio con il nuovo firmware.");
+    uint8_t uno = 1;
+    storeWrite("daota", &uno, 1);   // arrivato via radio: all'avvio non si dimentica l'abbinamento (main.cpp)
     Serial.flush();
     ESP.restart();
   }

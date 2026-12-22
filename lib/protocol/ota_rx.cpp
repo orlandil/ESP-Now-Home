@@ -1,5 +1,6 @@
 #include "ota_rx.h"
 #include "riavvio.h"
+#include "fw_usb.h"
 #include <Arduino.h>
 #include <Update.h>
 #include "protocol.h"
@@ -92,6 +93,7 @@ void otaRxPoll() {
   if (state == OTA_RX_RUNNING && millis() - lastActivity > OTA_IDLE_MS) abortUpdate("nessun dato da 30 s");
   if (state == OTA_RX_DONE && millis() - lastActivity > 1000) {
     Serial.println("Riavvio con il nuovo firmware.");
+    fwArrivatoDaOta();   // fw_usb.h: un firmware arrivato via radio non fa perdere l'abbinamento
     Serial.flush();
     riavvia();  // vedi riavvio.h
   }

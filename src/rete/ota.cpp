@@ -203,6 +203,8 @@ void otaSelfDone(const char* msg) {
   finish(true, "%s", msg);
 }
 
+bool otaRiuscito() { return st.phase == PH_OK; }
+
 void otaStatusJson(JsonObject o) {
   o["active"] = active();
   if (st.phase == PH_IDLE) return;

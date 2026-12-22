@@ -110,6 +110,7 @@ const char* reteStatoTesto();
 extern bool alexaAttiva, mqttAttivo;  // integrazioni accese sull'ESP rete
 extern uint32_t verNodi, verMeteo, verCal, verStato, verMsg, verSuono, verRisposto;
 const std::vector<Nodo>& nodi();
+uint16_t reteMemBassa();             // RAM interna dell'ESP rete poca da un minuto: KB liberi (0 = va bene)
 // ordine scelto sulla pagina (ordine.h dell'ESP rete): posizione nell'elenco, valore grande = non scelto
 int ordineDisp(uint16_t id);
 int ordineStanza(const std::string& stanza);

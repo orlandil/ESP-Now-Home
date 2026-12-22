@@ -179,6 +179,11 @@ pio run -e rete -t ota         # poi senza cavo (PIN: variabile ENH_PIN o quello
 pio run -e rete -t otafs       # pagina web
 ```
 
+**Installa dal browser**: apri [orlandil.github.io/ESP-Now-Home](https://orlandil.github.io/ESP-Now-Home/)
+con Chrome o Edge, collega la scheda con un cavo USB e premi **Installa**: niente da installare sul computer. Poi
+l'ESP rete controlla GitHub ogni giorno e aggiorna tutti i dispositivi con un tasto (*Impostazioni → Sistema →
+Aggiornamenti*).
+
 **Firmware già pronti**: ogni [release](https://github.com/orlandil/ESP-Now-Home/releases/latest) ha i file `.bin`
 di ogni scheda. I `*-factory.bin` sono immagini complete per il primo caricamento via USB all'indirizzo 0x0 (es.
 `esptool.py write_flash 0x0 rete-factory.bin`, oppure dal browser con l'[ESP Web Flasher di

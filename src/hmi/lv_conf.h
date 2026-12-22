@@ -29,5 +29,8 @@
 
 // foto delle telecamere: le decodifica foto.cpp con esp_jpeg (direttamente in RGB565), non LVGL
 
+// codici QR della configurazione dal telefono e dell'etichetta (configura.cpp, telefono.cpp)
+#define LV_USE_QRCODE 1
+
 #define LV_USE_PERF_MONITOR 0
 #define LV_USE_SYSMON 0

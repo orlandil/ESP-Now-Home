@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESP-NOW Home · Installa</title>
+<link rel="icon" href="favicon.svg">
+<!-- ESP Web Tools (Apache-2.0, esphome/esp-web-tools): scrive il firmware dal browser attraverso il cavo USB -->
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+:root{--bg:#f4f8f8;--card:#fff;--text:#14272a;--muted:#5b7174;--line:#d5e2e3;--main:#0e7c86;--accent:#f28c28;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1b1d;--card:#172a2d;--text:#e5f0f1;--muted:#93aeb1;--line:#2a4246;--main:#3fb8c1}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--text)}
+main{max-width:860px;margin:auto;padding:20px 16px 60px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+header img{width:44px;height:44px}
+h1{font-size:1.5rem;margin:0}
+h2{font-size:1.1rem;margin:28px 0 8px}
+.lang{margin-left:auto}
+.lang button{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;padding:4px 10px;cursor:pointer}
+.lang button.on{background:var(--main);color:#fff;border-color:var(--main)}
+.muted{color:var(--muted)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0}
+.warn{border-color:var(--accent)}
+ol,ul{padding-left:22px}.box ol{margin:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.dev{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.dev b{font-size:1.05rem}
+.dev .muted{font-size:.9rem;flex:1}
+.dev button{margin-top:6px;width:100%;padding:10px;border:0;border-radius:8px;background:var(--main);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+code{background:var(--line);padding:0 4px;border-radius:4px}
+[data-l]{display:none}
+html[lang=it] [data-l=it],html[lang=en] [data-l=en]{display:revert}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <img src="favicon.svg" alt="">
+  <h1>ESP-NOW Home</h1>
+  <div class="lang"><button data-set="it">Italiano</button> <button data-set="en">English</button></div>
+</header>
+<p class="muted" id="ver"></p>
+
+<div data-l="it">
+  <p>Da qui si mette il programma (firmware) su una scheda nuova, <b>senza installare niente</b> sul computer: basta il cavo USB.</p>
+  <div class="box">
+    <ol>
+      <li>Usa <b>Chrome</b> o <b>Edge</b> su un computer (Windows, Mac o Linux). Firefox, Safari e i telefoni non possono.</li>
+      <li>Collega la scheda al computer con un cavo USB <b>che porta i dati</b> (alcuni cavi caricano soltanto).</li>
+      <li>Premi <b>Installa</b> sotto la scheda giusta e scegli la porta che compare (di solito «USB», «CP210x», «CH340» o «USB JTAG»).</li>
+      <li>Alla domanda «cancellare il dispositivo?» rispondi <b>sì</b> per una scheda nuova, <b>no</b> se vuoi tenere WiFi e abbinamento.</li>
+      <li>Aspetta la fine (da 1 a 4 minuti) e scollega il cavo. Poi segui il manuale: per l'ESP rete si collega il telefono alla sua rete di configurazione, i nodi si abbinano con «Aggiungi dispositivo».</li>
+    </ol>
+  </div>
+  <div class="box warn">
+    <b>Non trova la scheda o si ferma a «Connecting»?</b> Tieni premuto il tasto <b>BOOT</b> (sulle telecamere AI-Thinker e S3-CAM: il tasto <b>IO0/BOOT</b>; sull'ESP-01S serve l'adattatore con il tasto), premi e lascia <b>RST</b>, poi lascia BOOT e riprova. Su Windows con le schede CH340 può servire il driver di WCH.
+  </div>
+  <p class="muted">Le schede già installate non serve ricollegarle: si aggiornano dalla pagina dell'ESP rete (Impostazioni → Sistema → Aggiornamenti).</p>
+</div>
+<div data-l="en">
+  <p>From here you put the program (firmware) on a new board <b>without installing anything</b> on the computer: the USB cable is enough.</p>
+  <div class="box">
+    <ol>
+      <li>Use <b>Chrome</b> or <b>Edge</b> on a computer (Windows, Mac or Linux). Firefox, Safari and phones cannot.</li>
+      <li>Connect the board to the computer with a USB cable <b>that carries data</b> (some cables only charge).</li>
+      <li>Press <b>Install</b> under the right board and choose the port that appears (usually “USB”, “CP210x”, “CH340” or “USB JTAG”).</li>
+      <li>When asked “erase the device?” answer <b>yes</b> for a new board, <b>no</b> to keep WiFi and pairing.</li>
+      <li>Wait for the end (1 to 4 minutes) and unplug the cable. Then follow the manual: for the ESP rete connect the phone to its configuration network, nodes are paired with “Add device”.</li>
+    </ol>
+  </div>
+  <div class="box warn">
+    <b>The board is not found or it stops at “Connecting”?</b> Hold the <b>BOOT</b> button (on the AI-Thinker and S3-CAM cameras: the <b>IO0/BOOT</b> button; the ESP-01S needs the adapter with the button), press and release <b>RST</b>, then release BOOT and try again. On Windows, CH340 boards may need the WCH driver.
+  </div>
+  <p class="muted">Boards already installed do not need the cable: they are updated from the ESP rete page (Settings → System → Updates).</p>
+</div>
+
+<div id="schede"></div>
+<p class="muted" id="nonsup" hidden></p>
+</main>
+<script>
+// L'elenco delle schede è in dispositivi.json, scritto da tools/installa_sito.py con i file dell'ultima release.
+const L = {it: {inst: "Installa", nonsup: "Questo browser non può scrivere sulle schede: apri la pagina con Chrome o Edge su un computer.", ver: "Versione {0}"},
+           en: {inst: "Install", nonsup: "This browser cannot write to the boards: open the page with Chrome or Edge on a computer.", ver: "Version {0}"}};
+let lang = localStorage.getItem("lang") || (navigator.language || "it").slice(0, 2);
+if (!L[lang]) lang = "en";
+let dati = null;
+function disegna() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-set]").forEach(b => b.classList.toggle("on", b.dataset.set === lang));
+  if (!dati) return;
+  document.getElementById("ver").textContent = L[lang].ver.replace("{0}", dati.versione);
+  let h = "";
+  for (const g of dati.gruppi) {
+    h += `<h2>${g[lang]}</h2><div class="grid">`;
+    for (const d of g.schede)
+      h += `<div class="dev"><b>${d[lang]}</b><span class="muted">${d["note_" + lang] || ""}</span>
+        <esp-web-install-button manifest="${d.manifest}"><button slot="activate">${L[lang].inst}</button>
+        <span slot="unsupported"></span><span slot="not-allowed"></span></esp-web-install-button></div>`;
+    h += `</div>`;
+  }
+  document.getElementById("schede").innerHTML = h;
+  const ok = "serial" in navigator && window.isSecureContext;
+  const n = document.getElementById("nonsup");
+  n.hidden = ok; n.textContent = L[lang].nonsup;
+}
+document.querySelectorAll("[data-set]").forEach(b => b.onclick = () => { lang = b.dataset.set; localStorage.setItem("lang", lang); disegna(); });
+fetch("dispositivi.json").then(r => r.json()).then(j => { dati = j; disegna(); });
+disegna();
+</script>
+</body>
+</html>

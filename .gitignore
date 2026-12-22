@@ -40,3 +40,6 @@ case/ESP32-Cam tripod/Le_zap/
 # file del programma di stampa (slicer): solo sul PC
 case/**/*.gcode
 stampante/.pio
+
+# file delle release preparati da tools/rilascio.py (si caricano su GitHub, non nel repository)
+rilascio/

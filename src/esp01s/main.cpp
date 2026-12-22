@@ -13,9 +13,11 @@
 //   LED_PIN       LED blu dell'ESP-01S, acceso a livello basso  (predefinito 2; -1 = non usato)
 //                 lampeggia finché il nodo non è abbinato, poi resta spento
 //   BUTTON_PIN    tasto facoltativo verso GND                   (predefinito -1 = nessun tasto; il modulo non ne ha)
-//                 pressione breve = commuta, 5 s = dimentica l'abbinamento
-// Senza tasto: per dimenticare l'abbinamento si accende e spegne il modulo 3 volte di fila, restando acceso
-// meno di 5 s ogni volta (alla terza accensione il LED lampeggia: è pronto per "Aggiungi dispositivo").
+//                 pressione breve = commuta
+// Per dimenticare l'abbinamento, come su tutti i dispositivi: 5 volte di fila RST (se il pin è raggiungibile)
+// oppure spegni e riaccendi, restando acceso meno di 5 s ogni volta (alla quinta il LED lampeggia: è pronto per
+// "Aggiungi dispositivo"). Contano solo accensioni e RST: un riavvio dopo un aggiornamento o un crash azzera il
+// conteggio (come lib/protocol/fabbrica.h sugli ESP32).
 // Aggiornamento del firmware via ESP-NOW dall'ESP rete come gli altri nodi (MSG_OTA).
 #include <Arduino.h>
 #include "protocol.h"
@@ -51,8 +53,8 @@
 
 #define HELLO_EVERY_MS  3000
 #define STATE_RETRY_MS  10000
-#define QUICK_BOOT_MS   5000   // acceso meno di così = accensione "rapida" (3 di fila = reset abbinamento)
-#define QUICK_BOOTS     3
+#define QUICK_BOOT_MS   5000   // acceso meno di così = accensione "rapida" (5 di fila = reset abbinamento)
+#define QUICK_BOOTS     5
 
 static const char FW_ID[] = ENH_FW_ID("nodo8266", NODE_TYPE, 0);
 static const HelloPayload helloInfo = {NODE_TYPE, 1, (uint8_t)(CAP_ESP8266 | (BUTTON_PIN >= 0 && !SENSORI ? CAP_BUTTON : 0)),
@@ -324,14 +326,13 @@ static void handlePacket(RxPacket& p) {
 // ---------------- Tasto facoltativo, LED, console ----------------
 static void serviceButton() {
 #if BUTTON_PIN >= 0 && !SENSORI
-  static bool pressed = false, longDone = false;
+  static bool pressed = false;
   static uint32_t since = 0;
   bool now = digitalRead(BUTTON_PIN) == LOW;
-  if (now && !pressed) { pressed = true; longDone = false; since = millis(); }
-  else if (now && pressed && !longDone && millis() - since >= HOLD_RESET_MS) { longDone = true; unpair(); }
+  if (now && !pressed) { pressed = true; since = millis(); }
   else if (!now && pressed) {
     pressed = false;
-    if (!longDone && millis() - since >= 30) { setRelay(!relayOn); persistRelay(); printState(); }
+    if (millis() - since >= 30) { setRelay(!relayOn); persistRelay(); printState(); }
   }
 #endif
 }
@@ -428,15 +429,33 @@ void setup() {
   if (!storeRead("pairing", &pairing, sizeof(pairing))) memset(&pairing, 0, sizeof(pairing));
   storeRead("rxseq", &lastRxSeq, sizeof(lastRxSeq));
 
-  // accensioni rapide di fila: alla terza si dimentica l'abbinamento
+  // accensioni rapide di fila: alla quinta si dimentica l'abbinamento. Contano solo accensione e RST
   uint8_t boots = 0;
   storeRead("boots", &boots, 1);
-  boots++;
-  if (boots >= QUICK_BOOTS) {
+  uint32_t motivo = ESP.getResetInfoPtr()->reason;
+  if (motivo != REASON_DEFAULT_RST && motivo != REASON_EXT_SYS_RST) {
     boots = 0;
-    if (pairing.id) { Serial.println("3 accensioni rapide di fila."); unpair(); }
+    quickBootCleared = true;
+  } else if (++boots >= QUICK_BOOTS) {
+    boots = 0;
+    quickBootCleared = true;
+    if (pairing.id) { Serial.println("5 accensioni rapide di fila."); unpair(); }
   }
   storeWrite("boots", &boots, 1);
+
+  // firmware caricato con il cavo (non arrivato via radio): si dimentica l'abbinamento e il nodo si fa trovare
+  // dalla ricerca della pagina (come lib/protocol/fw_usb.h sugli ESP32; qui l'impronta è l'MD5 del firmware)
+  {
+    String md5 = ESP.getSketchMD5();
+    char vecchia[32];
+    bool cera = storeRead("fwmd5", vecchia, 32);
+    uint8_t daOta = 0;
+    bool ota = storeRead("daota", &daOta, 1) && daOta;
+    bool cambiato = md5.length() == 32 && (!cera || memcmp(vecchia, md5.c_str(), 32));
+    if (cambiato) storeWrite("fwmd5", md5.c_str(), 32);
+    if (ota) storeRemove("daota");
+    if (cera && cambiato && !ota && pairing.id) { Serial.println("Firmware nuovo caricato via USB."); unpair(); }
+  }
 
   if (!linkBegin()) {
     Serial.println("ERRORE: ESP-NOW non avviato");

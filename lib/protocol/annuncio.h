@@ -4,6 +4,7 @@
 //   - HTTP: GET /enh.json, senza chiave né PIN: solo che cos'è il dispositivo, mai password o chiavi
 // Tipi: rete, camera, citofono, stampante, hmi (gli stessi ruoli della carta d'identità del firmware).
 #pragma once
+#include "versione.h"
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <ESPmDNS.h>
@@ -85,6 +86,8 @@ inline String annuncioJson(const char* tipo, const char* versione, bool chiusa) 
   if (annuncioUnico[0]) d["indirizzo"] = String(annuncioUnico) + ".local";
   d["mac"] = WiFi.macAddress();
   d["versione"] = versione;
+  d["rilascio"] = ENH_VERSIONE;              // versione della release (versione.h): per "Aggiorna tutto"
+  d["chip"] = CONFIG_IDF_TARGET;            // "esp32", "esp32s3"...: quale .bin gli va bene
   d["chiusa"] = chiusa;
   d["wifi"] = WiFi.status() == WL_CONNECTED;
   String s;

@@ -17,8 +17,8 @@
 //                 anche in deep sleep. A batteria costa ~70 µA a porta chiusa; con una resistenza esterna da 1 MΩ
 //                 verso 3,3 V (~3 µA) si può spegnere quello interno: build_flags = -DSENSOR_PULLUP=0
 //   Batteria      BATT_PIN = GPIO4 tramite partitore 1 MΩ + 1 MΩ (tensione / 2), condensatore 100 nF verso GND.
-//   Tasto         BOOT (GPIO9): tenuto 5 s = dimentica l'abbinamento.
-//                 A batteria: premi RESET, poi entro 1 s tieni premuto BOOT per 5 s.
+//   Reset         RST premuto 5 volte di fila (ognuna entro 5 s dall'avvio, fabbrica.h) = dimentica l'abbinamento.
+//                 Anche a batteria: ogni pressione è un avvio "a freddo".
 #include <Arduino.h>
 #include <Preferences.h>
 #include <sys/time.h>
@@ -30,6 +30,8 @@
 #include "ota_rx.h"
 #include "riavvio.h"
 #include "maglia.h"
+#include "fabbrica.h"
+#include "fw_usb.h"
 #include <esp_wifi.h>
 
 #ifndef NODE_TYPE
@@ -60,9 +62,6 @@
 #ifndef BATT_DIVIDER
 #define BATT_DIVIDER 2.0f
 #endif
-#ifndef BUTTON_PIN
-#define BUTTON_PIN 9
-#endif
 #ifndef SENSOR_PULLUP          // pull-up interno sul pin del reed (anche durante il deep sleep)
 #define SENSOR_PULLUP (NODE_TYPE == 4)
 #endif
@@ -71,7 +70,6 @@
 #define READ_EVERY_MS    (BATTERY ? 60000 : 10000)  // lettura dei sensori (tipo 6)
 #define HELLO_EVERY_MS   3000
 #define UNPAIRED_AWAKE_MS 180000                     // a batteria: HELLO per 3 min, poi dorme fino al RESET
-#define RESET_WINDOW_MS  1000                        // a batteria: tempo per iniziare a premere BOOT dopo il RESET
 #define FAIL_RETRY_S     30                          // a batteria: invio fallito, si riprova tra 30 s
 
 #if NODE_TYPE == 6
@@ -388,6 +386,24 @@ static void loadPairing() {
 
 static const char* typeName() { return nodeTypeName(NODE_TYPE); }
 
+// RST premuto 5 volte di fila = dimentica l'abbinamento (fabbrica.h). A batteria il sensore dorme prima dei 5 s:
+// il conteggio si azzera al primo risveglio da timer o da pin (un RST cancella la memoria RTC, un risveglio no).
+RTC_DATA_ATTR static bool fabbricaDaAzzerare = false;
+static void checkReset(bool cold) {
+  if (!cold) {
+    if (fabbricaDaAzzerare) { fabbricaAzzera(); fabbricaDaAzzerare = false; }
+    return;
+  }
+  if (fabbricaPressioni()) {
+    Serial.println("RST premuto 5 volte.");
+    unpair();
+  } else if (fwCaricatoViaUsb() && pairing.id) {   // fw_usb.h: caricato con il cavo = pronto per l'abbinamento
+    Serial.println("Firmware nuovo caricato via USB: abbinamento dimenticato.");
+    unpair();
+  }
+  if (fabbricaAperta) fabbricaDaAzzerare = BATTERY;
+}
+
 #if BATTERY
 // ============================================================
 // A batteria: tutto in setup(), poi deep sleep
@@ -409,23 +425,6 @@ static void sleepNow(uint32_t seconds, int wakeLevel) {
   esp_deep_sleep_start();
 }
 
-// Dopo un RESET: BOOT tenuto 5 s = dimentica l'abbinamento
-static void checkResetButton() {
-  pinMode(BUTTON_PIN, INPUT_PULLUP);
-  Serial.println("Per cancellare l'abbinamento tieni premuto BOOT per 5 s, ora.");
-  uint32_t t0 = millis();
-  while (millis() - t0 < RESET_WINDOW_MS) {
-    if (digitalRead(BUTTON_PIN) == LOW) {
-      uint32_t p0 = millis();
-      while (digitalRead(BUTTON_PIN) == LOW) {
-        if (millis() - p0 >= HOLD_RESET_MS) { unpair(); return; }
-        delay(10);
-      }
-      return;  // rilasciato prima dei 5 s
-    }
-    delay(10);
-  }
-}
 
 // Non abbinato: HELLO ogni 3 s per 3 minuti
 static void pairingLoop() {
@@ -445,8 +444,8 @@ static void batteryCycle() {
   if (cold) {
     Serial.printf("\nESP-NOW Home: sensore %s a batteria\n%s\n", typeName(), FW_ID);
     last.magic = 0;  // dopo un reset si invia subito
-    checkResetButton();
   }
+  checkReset(cold);
   if (!pairing.id) {
     pairingLoop();
     if (!pairing.id) {
@@ -507,15 +506,6 @@ static void sendHeartbeat() {
   lastHeartbeat = millis();
 }
 
-static void serviceButton() {
-  static bool pressed = false, done = false;
-  static uint32_t since = 0;
-  bool now = digitalRead(BUTTON_PIN) == LOW;
-  if (now && !pressed) { pressed = true; done = false; since = millis(); }
-  else if (now && pressed && !done && millis() - since >= HOLD_RESET_MS) { done = true; unpair(); }
-  else if (!now) pressed = false;
-}
-
 // Comandi dal monitor seriale, una riga alla volta: stato (abbinamento, rete a maglia, sensori, lettura) e reset.
 static void readSerial() {
   static char line[32];
@@ -551,7 +541,7 @@ void setup() {
   Serial.printf("\nESP-NOW Home: sensore %s da USB\n%s\n", typeName(), FW_ID);
   loadPairing();
   seqCounter.begin("nodoseq");
-  pinMode(BUTTON_PIN, INPUT_PULLUP);
+  checkReset(true);
   sensorBegin(true);
   ensureLink();
   last.magic = 0;
@@ -593,7 +583,7 @@ void loop() {
     }
   }
 
-  serviceButton();
+  fabbricaPoll();
   readSerial();
   otaRxPoll();
   if (linkReceive(p, 5)) handlePacket(p, 0);  // attesa breve che si interrompe all'arrivo di un pacchetto

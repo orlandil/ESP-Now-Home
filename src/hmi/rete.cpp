@@ -29,7 +29,7 @@ uint32_t verNodi, verMeteo, verCal, verStato, verMsg, verSuono, verRisposto;
 uint32_t verSistema = 0, alexaLinkFine = 0, alimRicevuto = 0;
 static JsonDocument sis;             // ultimi dati di sistema dell'ESP rete (vedi sistema())
 static std::string pinNuovo;         // PIN appena chiesto all'ESP rete, in attesa della sua risposta
-static const char* const SISTEMA[] = {"wifi", "casa", "fan", "alim", "mqtt", "sd", "alexa"};
+static const char* const SISTEMA[] = {"wifi", "casa", "fan", "alim", "mqtt", "sd", "alexa", "aggiorna"};
 
 static void prendiSistema(JsonDocument& d) {
   bool cambiato = false;
@@ -519,11 +519,13 @@ static void devComando(uint16_t tag, uint8_t code) {
   if (res == ACK_OK && code == CMD_GET) { devT = NAN; devStato(); }
 }
 
+static uint16_t memBassa = 0;   // dal battito "hb" dell'ESP rete (campo mem)
+
 static void messaggio(const std::string& testo) {
   JsonDocument d;
   if (deserializeJson(d, testo)) return;
   const char* evt = d["evt"] | "";
-  if (!strcmp(evt, "hb")) return;
+  if (!strcmp(evt, "hb")) { memBassa = d["mem"] | 0; return; }
   if (!strcmp(evt, "auth")) {
     if (d["ok"] | false) {
       dentro = true;
@@ -602,7 +604,7 @@ static void messaggio(const std::string& testo) {
     leggiMeteo(d["meteo"]);
   } else if (!strcmp(evt, "calendario")) {
     leggiCalendario(d["calendario"]);
-  } else if (!strcmp(evt, "info") || !strcmp(evt, "wifi") || !strcmp(evt, "casa") || !strcmp(evt, "fan") || !strcmp(evt, "alim") || !strcmp(evt, "sd")) {
+  } else if (!strcmp(evt, "info") || !strcmp(evt, "wifi") || !strcmp(evt, "casa") || !strcmp(evt, "fan") || !strcmp(evt, "alim") || !strcmp(evt, "sd") || !strcmp(evt, "aggiorna")) {
     prendiSistema(d);
   } else if (!strcmp(evt, "msg")) {
     if (d["error"] | false) pinNuovo.clear();   // "PIN attuale errato", "Il nuovo PIN deve avere..."
@@ -860,6 +862,7 @@ const Calendari& calendari() { return cals; }
 bool reteInvia(JsonDocument& d) { return inviaJson(d); }
 
 uint32_t reteIp() { return dentro && ws == WS_OPEN ? ipRete : 0; }
+uint16_t reteMemBassa() { return memBassa; }
 bool reteSdPronta() { return sistema("sd")["ok"] | false; }
 const std::vector<EventoStorico>& eventiNuovi() { return evNuovi; }
 

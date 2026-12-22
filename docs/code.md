@@ -112,10 +112,12 @@ Nodes ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / HMI
 | `riavvio.h` | `riavvia()`: reliable restart through the RTC watchdog (S3 boards sometimes hang after `esp_restart()`). |
 | `reset_altra.h` | Radio and ESP rete restart each other through the EN/RST pin after 10 minutes of silence. |
 | `ap_pass.h` | Random password of the configuration WiFi network, created once per board. |
-| `annuncio.h` | Devices with a web page make themselves findable: mDNS service `_esp-now-home._tcp` and `GET /enh.json` (type, name, MAC, version; no key needed). |
+| `annuncio.h` | Devices with a web page make themselves findable: mDNS service `_esp-now-home._tcp` and `GET /enh.json` (type, name, MAC, version, release, chip; no key needed). |
+| `versione.h` | `ENH_VERSIONE`, the release version ("2.2.0") compared with the latest GitHub release by the automatic updates; `tools/rilascio.py` checks it. |
 | `etichetta.h` | Printable `/etichetta` page (label) with two QR codes generated in the browser (`qr()`): cameras, doorbell, printer. |
 | `wifi_prova.h` | Tries another WiFi without restarting or turning the configuration network off; it is saved only if it works (cameras, doorbell, printer). |
-| `fabbrica.h` | Counts the RST presses (5 in a row = factory settings); each firmware decides what to delete (cameras, doorbell, printer). |
+| `fw_usb.h` | A node whose firmware changed without arriving over the radio (loaded with the USB cable) forgets its pairing at start-up and shows up in the search; `ota_rx.cpp` marks the firmware that came over the radio. The ESP-01S does the same with the sketch MD5 in `src/esp01s/main.cpp`. |
+| `fabbrica.h` | Counts the RST presses (5 in a row), the same reset on every ESP32 device; each firmware decides what it clears: factory settings (cameras, doorbell, printer, C++ panel), the pairing (nodes), only the PIN (ESP rete). The ESP-01S counts its own power-ons in `src/esp01s/main.cpp`. |
 
 ## 5. ESP radio (`src/radio`)
 
@@ -141,11 +143,14 @@ on core 0 and exchange data with `loop()` through queues of PSRAM copies (see [r
 | File | What it does |
 |---|---|
 | `core.*` | Heart of the system. **Registry** of nodes in NVS (`nodes[]`, blocks of 20, `loadNodes`/`saveNodes`), runtime state `rt[]` in PSRAM, **UART with the radio** (`onUart`: HELLO, STATE, HEARTBEAT, RESULT, LINK), **pairing** (`pairOpen`, `onHello`, `pairAccept`), **commands** (`node*()` → `sendCmd` → radio, WiFi device or Home Assistant), online/offline, `radioSync()` after every radio start, **WiFi devices** (`wifiDev*()`), thermostat temperature feed. |
-| `web.*` | WiFi (home network, configuration network with captive portal, saving mode during a power cut), mDNS, HTTP server (page, `/ota`, `/auto`, `/storico/file`, `/calendario/file`), **WebSocket** `/ws`: authentication (PIN → token), `sendSnapshot`, `handleCmd` (every page/panel command), `handleDevCmd` (`dev_*` from WiFi devices), doorbell audio relay. **The full WebSocket protocol is described at the top of `web.cpp`.** |
+| `web.*` | WiFi (home network, configuration network with captive portal, saving mode during a power cut), mDNS, HTTP server (page, `/ota`, `/auto`, `/regole`, `/copia`, `/etichetta`, `/storico/file`, `/calendario/file`), **WebSocket** `/ws`: authentication (PIN → token), `sendSnapshot`, `handleCmd` (every page/panel command), `handleDevCmd` (`dev_*` from WiFi devices), doorbell audio relay. **The full WebSocket protocol is described at the top of `web.cpp`.** |
 | `console.*` | Serial console (115200): the same commands as the page, plus diagnostics. |
 | `ota.*` | OTA of radio and nodes: image in PSRAM, chunks with ACK (window of 4 to the nodes), rewind, MD5, identity card check (`otaCheckId`). The ESP rete's own firmware and page are written directly by `web.cpp`. |
 | `auto_api.h`, `auto_engine.cpp`, `automazioni.cpp` | Automations written in C++ by the user (`automazioni.cpp`): Italian API (`temperatura("name")`, `accendi`, `quando`, `dopo_tramonto`...), engine, crash protection, pause. |
 | `auto_script.*` + `lib/picoc` | Automations written in the page: the same API in C interpreted by PicoC, run 10 times a second in `loop()`. |
+| `regole.*` | Rules made with the page's menus ("when… then…", `/regole.json`): evaluated natively with the same API, same pause; the page can turn a rule into C. |
+| `aggiorna.*` | Automatic updates: daily check of the latest GitHub release, "update everything" (nodes, WiFi devices, radio, page, ESP rete last) in its own task. |
+| `copia.*` | Backup copy: one JSON file with the NVS namespaces and the page's files (`GET`/`POST /copia`), restore and restart. |
 | `casa.*` | Home location, NTP time, sunrise and sunset. |
 | `storico.*` | History on microSD: measurements every 5 minutes, hourly averages, events, script backups, registry copy; writes in its own task. |
 | `alexa.*` | Local Alexa: emulated Philips Hue bridge (SSDP + HTTP), only authorised Echo devices. |
@@ -161,7 +166,7 @@ on core 0 and exchange data with `loop()` through queues of PSRAM copies (see [r
 | `ventola.*` | Enclosure fan driven by the chip temperature. |
 | `alimentazione.*` | Power-cut warning (UPS input and battery through ADC dividers), deep sleep when the UPS battery is flat. |
 | `led.*` | Status RGB LED. |
-| `memoria.*` | Internal RAM and task stack monitoring. |
+| `memoria.*` | Internal RAM and task stack monitoring; `memoriaBassaKb()` for the page's health warning. |
 
 ## 7. Web page (`data/index.html`)
 
@@ -227,6 +232,8 @@ tasks and hand results over through PSRAM buffers.
 | `ui.*`, `ui_int.h` | Home (room tiles), rest screen, weather detail, calendar, photo, settings, shared widgets. |
 | `dettaglio.cpp` | Full-page detail of a device (long press). |
 | `abbina.cpp` | "Add device". |
+| `configura.*` | First start without a screen keyboard: the panel's own network with a captive page (`/configura`: WiFi, PIN, ESP rete) and the label page. |
+| `telefono.cpp` | QR codes on the screen: configure from the phone, label to print. |
 | `sistema.cpp` | ESP rete settings (integrations, fan, power, PIN). |
 | `storico.cpp` | Charts and events from the ESP rete's microSD. |
 | `gruppo.cpp` | Screen of a group (several devices in a single tile). |
@@ -251,6 +258,8 @@ For panels that stay on ESPHome:
 |---|---|
 | `ota.py` | PlatformIO custom targets `ota` / `otafs`: chooses the destination from the environment and uploads through the ESP rete (radio, nodes) or directly (cameras, panel). |
 | `screenshot.py` | Screenshots and the README GIF with Playwright and a simulated ESP rete. |
+| `rilascio.py` | Builds every environment of a release and collects the files with the names the automatic updates and the browser installer expect (`rilascio/<version>/`). |
+| `installa_sito.py` | Builds the "install from the browser" site (`installa/` + ESP Web Tools manifests + the release's `.bin`); run by `.github/workflows/installatore.yml` at every release, published on GitHub Pages. |
 | `scatole.py` | `case/overview.png` / `overview.it.png`: every enclosure at the same scale (OpenSCAD views + Playwright). |
 | `hmi_font.py`, `hmi_emoji.py`, `hmi_logo.py` | Generate the panel's fonts, emoji and logo as C arrays. |
 

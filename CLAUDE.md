@@ -46,7 +46,7 @@ Nodes ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / HMI
 
 ### Pairing
 1. "Aggiungi dispositivo" (add device) from web/HMI → radio listens for 60 s.
-2. A new node (or one reset by holding the button 5 s) sends a broadcast HELLO: MAC, type, capabilities.
+2. A new node (or one reset with RST pressed 5 times, since 2026-12-21) sends a broadcast HELLO: MAC, type, capabilities.
 3. Web/HMI show the device found (type, RSSI) → confirm, name, room.
 4. The radio sends PAIR_OK with ID and key → encrypted communication from then on.
 5. HELLOs outside the 60 s window are ignored.
@@ -262,7 +262,7 @@ console stay in Italian.
   (-DBUTTON_PIN=3, then the serial is TX only). One channel, NODE_RELAY, HELLO with CAP_ESP8266 (0x08).
 - Same protocol: ESP-NOW with espnow.h (COMBO role, fixed channel), AES-128-GCM with BearSSL (br_gcm, tag shortened
   to 8 = first 8 bytes, as PSA), values in LittleFS files (wear levelling), OTA with Update + ESP.restart().
-- Pairing reset without a button: 3 power-ons in a row under 5 s ("boots" counter in LittleFS).
+- Pairing reset without a button: 5 power-ons in a row under 5 s (3 until 2026-12-21; "boots" counter in LittleFS).
 - Identity card role "nodo8266": the ESP rete (otaCheckId) requires "nodo8266" for nodes with CAP_ESP8266 and "nodo"
   for the others; node JSON with `esp8266`; tools/ota.py picks the right nodes (ESP01S define). Firmware ~318 KB out
   of ~958 KB. **Tested by the user on 2026-11-28** (no clicks at power-on and pairing reset with 3 quick power-ons: OK, 2026-11-30): upload via CH340 (auto-reset OK; since 2026-12-10 `upload_resetmethod = nodemcu` in the environment: the esp01_1m board does no reset by default and with the user's "ESP PROG" adapter the upload failed with "Timed out waiting for packet header"), pairing and encrypted commands
@@ -1246,6 +1246,60 @@ every month of 2026-2027 of the 3 files.
   during an OTA; with a print to resume (`stampaDaRiprendere()`) the presses do not count.
 - Tested on the test camera (RST from the cable: 4 = nothing, 5 = deleted, not back after a restart, same password; and
   from the page). Printer, doorbell and S3: built, printer page simulated; to be tested on the hardware.
+- **Unified reset** (2026-12-21, the user's choice: "let's unify", no differences between devices): RST 5 times on
+  **every** device; the "BOOT held 5 s" is gone (C3 nodes, sensors, also the battery "RESET + BOOT"; `HOLD_RESET_MS`
+  removed from protocol.h; a short BOOT press stays the node's command). Nodes = forget the pairing
+  (`fabbricaPressioni()` after the pairing is loaded); battery sensors sleep before the 5 s, the count is cleared at
+  the first timer/pin wake-up (`fabbricaDaAzzerare` in RTC, new `fabbricaAzzera()`). ESP-01S: 5 quick power-ons (were
+  3), only REASON_DEFAULT_RST/EXT_SYS_RST count (before, the restart after an OTA counted too). C++ panel: clears the
+  "hmi" namespace (WiFi, PIN, preferences), no new pairing needed (known by its MAC). Radio: nothing.
+  **ESP rete = forgotten PIN** (the user's choice: only physically on the board, no hole in the box, nothing lost):
+  RST 5 times → `webSetPin(DEFAULT_PIN)` (tokens cleared) + avviso event "PIN riportato a quello predefinito dalla
+  scheda (RST premuto 5 volte)" (SRV). The mutual-restart pulses (≥ 10 min apart) never reach 5.
+  Manual ch. 4 (forgotten PIN) and 11 ("Reset" table), Aggiungi texts on page and panel.
+
+### Easier for beginners (2026-12-21, 10 points agreed with the user; all written, built and tested on the PC, **nothing uploaded yet**, to be tried one by one)
+- **Install from the browser**: `installa/index.html` (it/en, ESP Web Tools 10 from unpkg) + `tools/installa_sito.py` (one
+  ESP Web Tools manifest per board, `.bin` copied into the site: release assets have no CORS) +
+  `.github/workflows/installatore.yml` (at every published release: `gh release download`, site, GitHub Pages; once:
+  Settings → Pages → Source = GitHub Actions). URL https://orlandil.github.io/ESP-Now-Home/. ESP rete = `rete-app-factory.bin`
+  at 0 + `rete-page-littlefs.bin` at 0xC90000 (not the padded 16 MB one), ESP-01S = the full `.bin`. No Improv. Site
+  tested in Chromium with fake files; never tried with a board.
+- **Releases**: `tools/rilascio.py <version>` builds every environment with the prefix map, checks `ENH_VERSIONE` in
+  `lib/protocol/versione.h`, collects `<env>.bin`, `<env>-factory.bin`, `rete-page-littlefs.bin`, `rete-app-factory.bin`,
+  merged `rete-factory.bin`, stampante (factory merged by hand: core 3.0.4 makes none) into `rilascio/<version>/`
+  (gitignored); stops if a `.bin` contains the PC's home path.
+- **Automatic updates** (`src/rete/aggiorna.*`): task "aggiorna" asks api.github.com/repos/orlandil/ESP-Now-Home/releases/latest
+  (tls_turno, PSRAM) 2 min after boot and every day; new version → avviso event once (NVS "agg"/"avvisata").
+  `aggiorna_tutto`: steps nodes (env by type/battery/ESP8266, skipped if no asset, offline, or NVS "agg"/"n<id>" already =
+  version) → WiFi devices (`/enh.json` tipo+chip → camera/camera_s3/citofono with X-Key, hmi with X-Pin, stampante; POST
+  /api/ota, then waits for `rilascio` = version) → radio → page (keeps automazioni.c, regole.json, calendar files) →
+  ESP rete last (restart). Nodes/radio through `ota.cpp` from loop() (otaCheckId first). A manual OTA clears the stored
+  version (`aggiornaDimentica`). WebSocket `aggiorna_controlla/aggiorna_tutto/aggiorna_ferma`, event/snapshot `aggiorna`.
+  `/enh.json` now has `rilascio` and `chip` (annuncio.h). Page: Settings → System → **Aggiornamenti** first section, banner
+  "È disponibile..." (Più tardi = localStorage "aggVisto"); C++ panel: same section in Sistema (Aggiorna tutto with PIN),
+  summary line.
+- **Rules "Quando… allora…"** (`src/rete/regole.*`, the user chose menus + C code + "Trasforma in codice"):
+  `/regole.json` (max 32, 4 actions), GET/POST `/regole`, evaluated in autoPoll after scriptTick (same pause, same reset),
+  rising edge + days mask + "solo se" (buio/giorno/fascia), "for N minutes", soglia with hysteresis; `regola_prova`.
+  Page: </> → tabs **Regole** / Codice C, `#regDlg` form; **In codice** writes `regola_N()` before `void automazioni()` and
+  a call inside it, saves the script, removes the rule (code checked with PicoC built on the PC: correct). Not on the panel
+  (writing automations stays on the page).
+- **First-start guide** on the page (`guidaDlg`: language, PIN, province, how to add a device) when the PIN is the default,
+  no nodes and NVS "web"/"guida" unset; `guida_fatta`.
+- **Backup copy** (`src/rete/copia.*`): `GET /copia` JSON with every NVS namespace except net80211/phy/fabbrica/storico/misc/
+  otadata + automazioni.c, regole.json, calendar files (base64); `POST /copia` restores in loop (namespaces erased and
+  rewritten, radio seq = max + 50 000 000), restart. Page: Settings → System → Copia di sicurezza.
+- **QR labels** for the ESP rete (`/etichetta`, `/etichetta.json` from the configuration network or with the token; link in
+  Settings → Network → WiFi) and the C++ panel (`src/hmi/configura.*`: `/etichetta`, `/api/stato`).
+- **Health warnings** (page banners, panel orange strip): radio link < 70 % or WiFi ≤ −82 dBm, ESP rete low memory
+  (`hb.mem` = `memoriaBassaKb()`, below 20 KB for 60 s), ESP rete microSD < 5 % free.
+- **Forgotten PIN / unified reset**: see "Unified reset" above. 2026-12-22 (the user's request): the ESP rete LED confirms the presses (white flashes = presses so far, 3 long green = PIN reset), counted at the start of setup().
+- **Node loaded over USB = pairing mode** (2026-12-22, the user's request): `lib/protocol/fw_usb.h` compares the ELF SHA-256 (8 bytes, NVS "fwusb") at a cold start; changed and not marked "ota" by ota_rx.cpp → unpair (C3 nodes, sensors; ESP-01S with ESP.getSketchMD5() and LittleFS files fwmd5/daota). First boot of a firmware with the feature: only saved. The ESP rete keeps name/room (known MAC).
+- **Panel first start from the phone** (`src/hmi/configura.*`, `telefono.cpp`): AP "ESP-NOW-Home-Pannello-XXXX" with its own
+  random password (`apPassword("hmiap")`, kept by the factory reset), captive `/configura` (WiFi, PIN, ESP rete), two QR
+  codes on screen (lv_qrcode); on when there is no WiFi/PIN, a wrong PIN or WiFi missing for 2 min, off 2 min after all is
+  OK; Settings → Rete → "Configura dal telefono", Sistema → "Etichetta da stampare".
 
 ### Robustness review (2026-12-10, requested by the user: RAM, space, bugs under heavy use)
 - Reviewed the ESP rete (web, core, tasks, PicoC), the radio, the node receive path, OTA, cameras and the C++ panel.

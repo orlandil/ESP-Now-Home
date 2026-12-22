@@ -238,7 +238,7 @@ void mostraAvviso(const char* t, bool errore) {
 // Home: barra, eventi, dispositivi
 // ============================================================
 static lv_obj_t *battRiga, *battCorpo, *battPolo, *battPieno, *battFulmine, *battPct;   // batteria dell'UPS accanto all'ora
-static lv_obj_t *lblOra, *lblData, *icMeteo, *lblMeteo, *icStato, *banner, *lblBanner, *lista, *agenda, *corrente, *lblCorrente;
+static lv_obj_t *lblOra, *lblData, *icMeteo, *lblMeteo, *icStato, *banner, *lblBanner, *lista, *agenda, *corrente, *lblCorrente, *avvisi, *lblAvvisi;
 // att: stato mostrato subito al tocco di un relè (vedi Attesa in ui_int.h)
 struct Tessera { uint16_t id; int8_t ch; lv_obj_t *box, *ic, *nome, *stato; Attesa att; uint8_t gruppo = 0; };   // gruppo: id, 0 = dispositivo
 static std::vector<Tessera> tessere;
@@ -402,7 +402,7 @@ static void costruisciLista() {
   firma = f;
   int32_t sy = lv_obj_get_scroll_y(lista);
   // tutto tranne la scheda degli eventi (la prima)
-  while (lv_obj_get_child_count(lista) > 2) lv_obj_delete(lv_obj_get_child(lista, 2));   // 0 blackout, 1 agenda
+  while (lv_obj_get_child_count(lista) > 3) lv_obj_delete(lv_obj_get_child(lista, 3));   // 0 blackout, 1 avvisi, 2 agenda
   tessere.clear();
   tessere.reserve(v.size() * 8);  // i puntatori alle tessere sono nei callback: il vettore non deve spostarle
   std::string stanza = "\x01";
@@ -587,6 +587,51 @@ static void aggiornaCorrente() {
   else lv_obj_add_flag(corrente, LV_OBJ_FLAG_HIDDEN);
 }
 
+// Avvisi sulla salute del sistema, come la pagina (avvisiSalute): dispositivi troppo lontani (pochi messaggi arrivati
+// o WiFi scarso), poca memoria nell'ESP rete, microSD quasi piena. Tocco = dettaglio del dispositivo o Sistema.
+#define LINK_SCARSO 70
+static uint16_t avvisoNodo = 0;
+static String testoAvvisi(uint16_t& id) {
+  String t;
+  id = 0;
+  int altri = 0;
+  for (auto& n : nodi()) {
+    if (!n.online) continue;
+    char b[260];
+    if (n.haMaglia && n.link >= 0 && n.link < LINK_SCARSO)
+      snprintf(b, sizeof(b), "\u00AB%s\u00BB riceve solo il %d%% dei messaggi: \u00E8 troppo lontano dalla radio. Avvicinalo, "
+                             "oppure metti a met\u00E0 strada un dispositivo alimentato a rete (fa da ripetitore).", n.nome.c_str(), n.link);
+    else if (n.wifi && n.entitaHa.empty() && n.rssi && n.rssi <= -82)
+      snprintf(b, sizeof(b), "\u00AB%s\u00BB ha il segnale WiFi scarso: avvicinalo al router o metti un ripetitore WiFi.", n.nome.c_str());
+    else continue;
+    if (!id) { id = n.id; t = b; } else altri++;
+  }
+  if (altri) t += "\nAltri " + String(altri) + " dispositivi hanno un collegamento scarso.";
+  auto riga = [&](const String& r) { if (t.length()) t += "\n"; t += r; };
+  if (uint16_t kb = reteMemBassa())
+    riga("L'ESP rete ha poca memoria libera (" + String(kb) + " KB): spegni qualche collegamento che non usi "
+         "o riavviala togliendo e ridando corrente.");
+  JsonObjectConst sd = sistema("sd");
+  float mb = sd["mb"] | 0.0f, lib = sd["liberiMb"] | -1.0f;
+  if ((sd["ok"] | false) && mb > 0 && lib >= 0 && lib < mb * 0.05f)
+    riga("La microSD dell'ESP rete \u00E8 quasi piena (" + String((int)((mb - lib) * 100 / mb)) + "% usato): conviene una scheda pi\u00F9 grande.");
+  return t;
+}
+
+static void aggiornaAvvisi() {
+  static String prima = "-";
+  String t = testoAvvisi(avvisoNodo);
+  if (t == prima) return;
+  prima = t;
+  if (t.length()) { lv_label_set_text(lblAvvisi, t.c_str()); lv_obj_remove_flag(avvisi, LV_OBJ_FLAG_HIDDEN); }
+  else lv_obj_add_flag(avvisi, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void apriAvviso(lv_event_t* e) {
+  if (avvisoNodo && nodo(avvisoNodo)) dettaglioApri(avvisoNodo);
+  else apriSistema(e);
+}
+
 static void creaHome() {
   scrHome = schermata();
   lblOra = etichetta(scrHome, "--:--", 40);
@@ -676,6 +721,17 @@ static void creaHome() {
   lv_obj_set_width(lblCorrente, lv_pct(100));
   lv_label_set_long_mode(lblCorrente, LV_LABEL_LONG_WRAP);
   lv_obj_add_flag(corrente, LV_OBJ_FLAG_HIDDEN);
+
+  avvisi = scheda(lista, 0x7A4A00);   // avvisi sulla salute del sistema, arancio scuro
+  lv_obj_set_size(avvisi, lv_pct(100), LV_SIZE_CONTENT);
+  lv_obj_add_flag(avvisi, LV_OBJ_FLAG_CLICKABLE);
+  premuto(avvisi);
+  lv_obj_add_event_cb(avvisi, apriAvviso, LV_EVENT_CLICKED, nullptr);
+  lblAvvisi = etichetta(avvisi, "", 18, 0xFFFFFF);
+  lv_obj_set_width(lblAvvisi, lv_pct(100));
+  lv_label_set_long_mode(lblAvvisi, LV_LABEL_LONG_WRAP);
+  lv_obj_remove_flag(lblAvvisi, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_flag(avvisi, LV_OBJ_FLAG_HIDDEN);
 
   agenda = scheda(lista);
   lv_obj_set_size(agenda, lv_pct(100), LV_SIZE_CONTENT);
@@ -1427,6 +1483,9 @@ static void aggiornaSommari() {
   lv_label_set_text(iSom[G_COLLEGAMENTI], b);
   JsonObjectConst f = sistema("fan"), sd = sistema("sd"), al = sistema("alim");
   String t = (al["on"] | false) && al["corrente"].is<bool>() && !(al["corrente"] | true) ? String("Manca la corrente \xC2\xB7 ") : String("");
+  JsonObjectConst ag = sistema("aggiorna");
+  if (ag["attivo"] | false) t += "Aggiornamento in corso \xC2\xB7 ";
+  else if (ag["nuova"] | false) t += String("Versione ") + (ag["ultima"] | "") + " disponibile \xC2\xB7 ";
   t += f["temp"].is<float>() ? String("Scheda a ") + String((int)lroundf(f["temp"].as<float>())) + " \xC2\xB0" "C" : String("ESP rete");
   if (sd["ok"] | false) {
     uint32_t mb = sd["mb"] | 0, lib = sd["liberiMb"] | 0;
@@ -1475,6 +1534,9 @@ static void apriImp(lv_event_t*) {
   else impElenco();
   iRiapri = -1;
 }
+
+void uiApriWifi() { apriWifi(nullptr); }
+void uiVaiHome() { lv_screen_load(scrHome); }
 
 void impRiapri(int gruppo) {
   iRiapri = gruppo;
@@ -1601,6 +1663,7 @@ static void creaImp() {
   sistemaStato(iGr[G_SISTEMA]);   // ESP rete e microSD
   s = sezione(iGr[G_SISTEMA], "Questo pannello");
   iInfo = etichetta(s, "", 16, C_TENUE);
+  bottone(s, "Etichetta del pannello", [](lv_event_t*) { tastieraFine(nullptr); etichettaPannelloApri(); });
 
   iTastiera = lv_keyboard_create(scrImp);
   lv_obj_set_size(iTastiera, SCHERMO_L, 210);
@@ -1676,6 +1739,9 @@ static void pollWifi() {
   lv_obj_t* b = lv_list_add_button(wLista, nullptr, "Cerca di nuovo");
   lv_obj_set_style_text_font(b, testo(20), 0);
   lv_obj_add_event_cb(b, [](lv_event_t*) { wifiRicerca(); }, LV_EVENT_CLICKED, nullptr);
+  b = lv_list_add_button(wLista, nullptr, "Configura dal telefono");
+  lv_obj_set_style_text_font(b, testo(20), 0);
+  lv_obj_add_event_cb(b, [](lv_event_t*) { WiFi.scanDelete(); wCerca = false; telefonoApri(false); }, LV_EVENT_CLICKED, nullptr);
 }
 
 static void creaWifi() {
@@ -1715,7 +1781,7 @@ void uiBegin() {
   aggiornaBarra();
   aggiornaStato();
   costruisciLista();
-  if (!imp.ssid.length()) apriWifi(nullptr);
+  if (!imp.ssid.length()) telefonoApri(true);   // primo avvio: dal telefono con i QR, oppure qui sul pannello
   else if (!imp.pin.length()) apriImp(nullptr);
   else lv_screen_load(scrHome);
   schermoLuce(imp.luce);
@@ -1831,6 +1897,7 @@ void uiPoll() {
     ultimoSec = millis();
     aggiornaBarra();
     aggiornaCorrente();
+    aggiornaAvvisi();
     aggiornaBatteria();
     static int giornoPrima = -1;
     struct tm t;
@@ -1841,6 +1908,7 @@ void uiPoll() {
   dettaglioPoll();
   gruppoPoll();
   abbinaPoll();
+  telefonoPoll();
   storicoPoll();
   sistemaPoll(lv_screen_active() == scrImp);
   ordinePoll();

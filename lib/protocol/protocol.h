@@ -20,7 +20,6 @@
 #define KEY_LEN              16
 #define TAG_LEN              8
 #define SEQ_BLOCK            1000   // il contatore si salva in NVS ogni SEQ_BLOCK messaggi
-#define HOLD_RESET_MS        5000   // tasto premuto 5 s = reset abbinamento
 #define SENSOR_REPORT_MS     300000 // i sensori inviano comunque ogni 5 min (a batteria fa da heartbeat)
 #define SENSOR_LISTEN_MS     100    // a batteria: ascolto dopo l'ACK dello STATE, per i comandi in coda
 #define LOW_BATT_MV          3400   // sotto questa tensione: avviso batteria scarica

@@ -86,10 +86,12 @@ Nodi ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / pann
 | `riavvio.h` | `riavvia()`: riavvio affidabile con il watchdog RTC (le S3 a volte si bloccano dopo `esp_restart()`). |
 | `reset_altra.h` | Radio ed ESP rete si riavviano a vicenda dal pin EN/RST dopo 10 minuti di silenzio. |
 | `ap_pass.h` | Password casuale della rete di configurazione, creata una volta per scheda. |
-| `annuncio.h` | I dispositivi con una pagina web si fanno trovare: servizio mDNS `_esp-now-home._tcp` e `GET /enh.json` (tipo, nome, MAC, versione; senza chiave). |
+| `annuncio.h` | I dispositivi con una pagina web si fanno trovare: servizio mDNS `_esp-now-home._tcp` e `GET /enh.json` (tipo, nome, MAC, versione, rilascio, chip; senza chiave). |
+| `versione.h` | `ENH_VERSIONE`, la versione pubblicata ("2.2.0") che gli aggiornamenti automatici confrontano con l'ultima release su GitHub; `tools/rilascio.py` la controlla. |
 | `etichetta.h` | Pagina `/etichetta` da stampare, con i due QR generati nel browser (`qr()`): telecamere, citofono, stampante. |
 | `wifi_prova.h` | Prova un'altra WiFi senza riavviare né spegnere la rete di configurazione; si salva solo se va (telecamere, citofono, stampante). |
-| `fabbrica.h` | Conta le pressioni di RST (5 di fila = impostazioni di fabbrica); cosa cancellare lo decide il firmware (telecamere, citofono, stampante). |
+| `fw_usb.h` | Un nodo il cui firmware è cambiato senza arrivare via radio (caricato con il cavo USB) dimentica l'abbinamento all'avvio e si fa trovare dalla ricerca; `ota_rx.cpp` segna il firmware arrivato via radio. L'ESP-01S fa lo stesso con l'MD5 del firmware in `src/esp01s/main.cpp`. |
+| `fabbrica.h` | Conta le pressioni di RST (5 di fila), lo stesso reset su tutti i dispositivi ESP32; cosa azzerare lo decide il firmware: impostazioni di fabbrica (telecamere, citofono, stampante, pannello C++), l'abbinamento (nodi), solo il PIN (ESP rete). L'ESP-01S conta le sue accensioni in `src/esp01s/main.cpp`. |
 
 ## 5. ESP radio (`src/radio`)
 
@@ -116,11 +118,14 @@ sul core 0 e si scambiano i dati con `loop()` tramite code di copie in PSRAM (ve
 | File | Cosa fa |
 |---|---|
 | `core.*` | Il cuore del sistema. **Registro** dei nodi in NVS (`nodes[]`, blocchi da 20, `loadNodes`/`saveNodes`), stato in tempo reale `rt[]` in PSRAM, **UART con la radio** (`onUart`: HELLO, STATE, HEARTBEAT, RESULT, LINK), **abbinamento** (`pairOpen`, `onHello`, `pairAccept`), **comandi** (`node*()` → `sendCmd` → radio, dispositivo WiFi o Home Assistant), online/offline, `radioSync()` a ogni avvio della radio, **dispositivi WiFi** (`wifiDev*()`), temperatura ai termostati. |
-| `web.*` | WiFi (rete di casa, rete di configurazione con portale, risparmio durante il blackout), mDNS, server HTTP (pagina, `/ota`, `/auto`, `/storico/file`, `/calendario/file`), **WebSocket** `/ws`: accesso (PIN → token), `sendSnapshot`, `handleCmd` (tutti i comandi di pagina e pannelli), `handleDevCmd` (`dev_*` dei dispositivi WiFi), audio del citofono. **Il protocollo WebSocket completo è descritto in testa a `web.cpp`.** |
+| `web.*` | WiFi (rete di casa, rete di configurazione con portale, risparmio durante il blackout), mDNS, server HTTP (pagina, `/ota`, `/auto`, `/regole`, `/copia`, `/etichetta`, `/storico/file`, `/calendario/file`), **WebSocket** `/ws`: accesso (PIN → token), `sendSnapshot`, `handleCmd` (tutti i comandi di pagina e pannelli), `handleDevCmd` (`dev_*` dei dispositivi WiFi), audio del citofono. **Il protocollo WebSocket completo è descritto in testa a `web.cpp`.** |
 | `console.*` | Console seriale (115200): gli stessi comandi della pagina, più la diagnostica. |
 | `ota.*` | OTA di radio e nodi: immagine in PSRAM, pezzi con conferma (finestra di 4 verso i nodi), ripresa, MD5, controllo della carta d'identità (`otaCheckId`). Firmware e pagina dell'ESP rete li scrive direttamente `web.cpp`. |
 | `auto_api.h`, `auto_engine.cpp`, `automazioni.cpp` | Automazioni scritte in C++ dall'utente (`automazioni.cpp`): funzioni in italiano (`temperatura("nome")`, `accendi`, `quando`, `dopo_tramonto`...), motore, protezione dai crash, pausa. |
 | `auto_script.*` + `lib/picoc` | Automazioni scritte nella pagina: le stesse funzioni in C interpretato da PicoC, 10 volte al secondo in `loop()`. |
+| `regole.*` | Regole fatte con i menu della pagina ("quando… allora…", `/regole.json`): valutate direttamente con le stesse funzioni, stessa pausa; la pagina sa trasformare una regola in C. |
+| `aggiorna.*` | Aggiornamenti automatici: controllo giornaliero dell'ultima release su GitHub, "aggiorna tutto" (nodi, dispositivi WiFi, radio, pagina, per ultima l'ESP rete) in un task suo. |
+| `copia.*` | Copia di sicurezza: un file JSON con i namespace NVS e i file della pagina (`GET`/`POST /copia`), ripristino e riavvio. |
 | `casa.*` | Posizione della casa, ora NTP, alba e tramonto. |
 | `storico.*` | Storico su microSD: misure ogni 5 minuti, medie orarie, eventi, copie degli script, copia del registro; scrive in un task suo. |
 | `alexa.*` | Alexa in locale: bridge Philips Hue emulato (SSDP + HTTP), solo gli Echo autorizzati. |
@@ -136,7 +141,7 @@ sul core 0 e si scambiano i dati con `loop()` tramite code di copie in PSRAM (ve
 | `ventola.*` | Ventola della scatola comandata dalla temperatura del chip. |
 | `alimentazione.*` | Avviso di blackout (ingresso e batteria dell'UPS con partitori sull'ADC), deep sleep a batteria scarica. |
 | `led.*` | LED RGB di stato. |
-| `memoria.*` | Controllo di RAM interna e stack dei task. |
+| `memoria.*` | Controllo di RAM interna e stack dei task; `memoriaBassaKb()` per l'avviso sulla salute della pagina. |
 
 ## 7. Pagina web (`data/index.html`)
 
@@ -203,6 +208,8 @@ girano in task e passano i risultati in buffer in PSRAM.
 | `ui.*`, `ui_int.h` | Home (tessere per stanza), riposo, dettaglio del meteo, calendario, foto, impostazioni, oggetti comuni. |
 | `dettaglio.cpp` | Dettaglio a tutta pagina di un dispositivo (pressione lunga). |
 | `abbina.cpp` | "Aggiungi dispositivo". |
+| `configura.*` | Primo avvio senza tastiera sullo schermo: rete del pannello con una pagina che si apre da sola (`/configura`: WiFi, PIN, ESP rete) e la pagina dell'etichetta. |
+| `telefono.cpp` | Codici QR sullo schermo: configura dal telefono, etichetta da stampare. |
 | `sistema.cpp` | Impostazioni dell'ESP rete (collegamenti, ventola, alimentazione, PIN). |
 | `storico.cpp` | Grafici ed eventi dalla microSD dell'ESP rete. |
 | `gruppo.cpp` | Schermata di un gruppo (più dispositivi in una tessera sola). |
@@ -227,6 +234,8 @@ Per i pannelli che restano su ESPHome:
 |---|---|
 | `ota.py` | Target `ota` / `otafs` di PlatformIO: sceglie la destinazione dall'ambiente e carica tramite l'ESP rete (radio, nodi) o direttamente (telecamere, pannello). |
 | `screenshot.py` | Schermate e GIF del README con Playwright e un'ESP rete simulata. |
+| `rilascio.py` | Compila tutti gli ambienti di una release e raccoglie i file con i nomi che cercano gli aggiornamenti automatici e l'installatore dal browser (`rilascio/<versione>/`). |
+| `installa_sito.py` | Costruisce il sito "installa dal browser" (`installa/` + manifest di ESP Web Tools + i `.bin` della release); lo lancia `.github/workflows/installatore.yml` a ogni release, pubblicato su GitHub Pages. |
 | `scatole.py` | `case/overview.png` / `overview.it.png`: tutte le scatole alla stessa scala (viste OpenSCAD + Playwright). |
 | `hmi_font.py`, `hmi_emoji.py`, `hmi_logo.py` | Generano caratteri, emoji e logo del pannello come array C. |
 

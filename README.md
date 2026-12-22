@@ -184,6 +184,11 @@ pio run -e rete -t ota         # then over the air (PIN: ENH_PIN variable or the
 pio run -e rete -t otafs       # web page
 ```
 
+**Install from the browser**: open [orlandil.github.io/ESP-Now-Home](https://orlandil.github.io/ESP-Now-Home/)
+with Chrome or Edge, connect the board with a USB cable and press **Install**: nothing to install on the computer.
+Afterwards the ESP rete checks GitHub every day and updates every device with one button (*Settings → System →
+Updates*).
+
 **Ready-made firmware**: every [release](https://github.com/orlandil/ESP-Now-Home/releases/latest) has the `.bin`
 files of each board. The `*-factory.bin` files are complete images for the first upload over USB at address 0x0
 (e.g. `esptool.py write_flash 0x0 rete-factory.bin`, or the browser-based

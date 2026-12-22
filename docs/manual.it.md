@@ -67,7 +67,14 @@ Tutto funziona anche senza internet.
 
 ## 3. Caricare il firmware
 
-Serve [PlatformIO](https://platformio.org/) (in VS Code). Ogni scheda ha il suo **ambiente** in `platformio.ini`:
+**Il modo facile, dal browser** (senza installare niente): apri **https://orlandil.github.io/ESP-Now-Home/** con Chrome o Edge su un computer, collega
+la scheda con un cavo USB che porta i dati, premi **Installa** sotto la scheda giusta e scegli la porta. Scrive il
+firmware dell'ultima versione pubblicata (per l'ESP rete anche la sua pagina web). Alla domanda se cancellare il
+dispositivo rispondi sì per una scheda nuova, no per tenere WiFi e abbinamento. Se la scheda non si trova, tieni
+premuto **BOOT**, premi e lascia **RST**, lascia BOOT e riprova. Telefoni, Firefox e Safari non possono (niente Web
+Serial).
+
+**Con PlatformIO** (per cambiare il codice): serve [PlatformIO](https://platformio.org/) (in VS Code). Ogni scheda ha il suo **ambiente** in `platformio.ini`:
 
 | Scheda | Ambiente |
 |---|---|
@@ -149,7 +156,25 @@ resta bloccata per 10 minuti, l'altra la riavvia dal suo pin di reset.
    (o sull'indirizzo IP che il router le dà: conviene **prenotarlo** nel router, così non cambia).
 5. Cambia il PIN da *Impostazioni → Generali → PIN di accesso*.
 
+**PIN dimenticato?** Apri la scatola e premi il tasto **RST** dell'ESP rete **5 volte di fila** (una ogni 2 secondi
+circa, aspettando ogni volta i lampi del LED): a ogni pressione contata il LED fa tanti lampi bianchi quante le
+pressioni fino a lì, alla quinta 3 lampi verdi lunghi. Il PIN torna `1234` e i browser devono rifare l'accesso. Non si perde nient'altro (dispositivi, automazioni,
+impostazioni restano); nella cronologia resta "PIN riportato a quello predefinito dalla scheda". Funziona solo con
+le mani sulla scheda, quindi nessuno può farlo dalla rete.
+
 Se il WiFi di casa non va per più di 30 s, la rete `ESP-NOW-Home` si riaccende da sola per riconfigurarla.
+
+**Guida di benvenuto**: la prima volta che la pagina si apre sul WiFi di casa (PIN ancora `1234`, nessun
+dispositivo) una breve guida chiede la lingua, un PIN nuovo e la provincia (per alba e tramonto), poi spiega come
+aggiungere il primo dispositivo. Ogni passo si può saltare; non torna più.
+
+**Etichetta**: *Impostazioni → Rete → WiFi → Stampa l'etichetta con i codici QR* apre una pagina da stampare e
+attaccare alla scatola: un codice QR collega il telefono alla rete di configurazione, l'altro apre la pagina.
+
+**Copia di sicurezza**: *Impostazioni → Sistema → Copia di sicurezza → Scarica la copia* salva un file con tutti i
+dispositivi (con le loro chiavi), le impostazioni, i collegamenti, le automazioni e le regole. Con un'ESP rete nuova,
+o dopo un guasto, **Ripristina da un file…** rimette tutto com'era senza riabbinare niente: l'ESP rete si riavvia e
+i nodi la riconoscono. Il file contiene le password (WiFi, Telegram, Home Assistant): tienilo per te.
 
 ### Ventola della scatola (facoltativa)
 
@@ -330,7 +355,7 @@ Scheda ESP32-C3 DevKitM-1 + un modulo relè (meglio se con optoisolatore).
   │  5V      ├─────────────────┤ VCC         COM  ────┼──────┤
   │  GND     ├─────────────────┤ GND         NO   ────┼──────┘  (NO = aperto a riposo)
   └──────────┘                 └──────────────────────┘
-       tasto BOOT (GPIO9): pressione breve = accendi/spegni · tenuto 5 s = dimentica l'abbinamento
+       tasto BOOT (GPIO9): pressione breve = accendi/spegni · RST 5 volte = dimentica l'abbinamento
 ```
 
 - Più canali: in `platformio.ini` aggiungi all'ambiente `build_flags = -DNODE_TYPE=1 -DRELAY_PINS=4,5,6,7`.
@@ -365,7 +390,7 @@ acceso). In **⋯ → Termostato**:
 Fra due cambi del relè decisi dalla temperatura passa almeno **1 minuto** (caldaie e compressori non amano gli scatti
 ravvicinati); i tuoi comandi (modo, soglia) valgono subito. Modo, soglia, isteresi e funzione restano nel nodo: dopo un
 blackout riparte com'era, con il relè spento finché non arriva la prima temperatura. Tasto BOOT: pressione breve =
-Auto ↔ Spento, 5 s = dimentica l'abbinamento. Sull'HMI e con Alexa è un interruttore (acceso = automatico, spento =
+Auto ↔ Spento. Sull'HMI e con Alexa è un interruttore (acceso = automatico, spento =
 spento); nelle automazioni `accendi`/`spegni` mettono automatico/spento, `acceso` dice se il relè è acceso adesso,
 `imposta_soglia(n, °C)` e `soglia(n)` cambiano e leggono la soglia (capitolo 14).
 
@@ -394,12 +419,12 @@ dedicato, ambiente `nodo_esp01s`. Sulla pagina compaiono come un normale relè a
 2. All'accensione il LED blu lampeggia: dalla pagina **Aggiungi dispositivo** e si conferma come per gli altri nodi.
 3. Gli aggiornamenti successivi arrivano senza cavo: `pio run -e nodo_esp01s -t ota` o dalla pagina.
 
-- Il modulo **non ha tasti**. Per fargli dimenticare l'abbinamento: **accendi e spegni 3 volte di fila**, restando
-  acceso meno di 5 s ogni volta; alla terza accensione il LED lampeggia. Di solito non serve: rimuovendo il
+- Il modulo **non ha tasti**. Per fargli dimenticare l'abbinamento: **accendi e spegni 5 volte di fila**, restando
+  acceso meno di 5 s ogni volta; alla quinta accensione il LED lampeggia (capitolo 11, "Reset"). Di solito non serve: rimuovendo il
   dispositivo dalla pagina il modulo se ne accorge da solo.
 - Il relè si accende con GPIO0 basso (provato con la basetta "ESP-01S Relay"). Se il tuo fa il contrario di
   quello che mostra la pagina: aggiungi `-DRELAY_ACTIVE=HIGH` ai `build_flags` dell'ambiente.
-- Un tasto si può aggiungere su GPIO3 (RX) verso GND con `-DBUTTON_PIN=3`: breve = commuta, 5 s = dimentica.
+- Un tasto si può aggiungere su GPIO3 (RX) verso GND con `-DBUTTON_PIN=3`: pressione breve = commuta.
 - Alcune basette vecchie per "ESP-01" (non S) comandano il relè con un microcontrollore e comandi seriali:
   con quelle questo firmware non funziona.
 - Solo alimentazione da rete: l'ESP-01S non può dormire a batteria.
@@ -447,7 +472,7 @@ quello del capitolo 6: ambiente `nodo_esp01s_sensori`. All'accensione cerca da s
   `pio run -e nodo_esp01s_sensori -t ota` o dalla pagina. Un ESP-01S che oggi gira con ESPHome si può provare a
   caricare senza cavo con l'OTA di ESPHome (`esphome upload <suo file .yaml> --file .pio/build/nodo_esp01s_sensori/firmware.bin`);
   se non riesce, con l'adattatore.
-- Dimenticare l'abbinamento: 3 accensioni rapide di fila, come il relè. Legge ogni 10 s e invia come il nodo C3
+- Dimenticare l'abbinamento: 5 accensioni rapide di fila, come il relè. Legge ogni 10 s e invia come il nodo C3
   (0,3 °C, 2 %, ... e comunque ogni 5 min); fa anche da ripetitore della rete a maglia.
 - L'ESP-01S scalda un po' il sensore se è attaccato al modulo: meglio tenerlo a qualche centimetro, con i fili.
 
@@ -694,7 +719,7 @@ Ambienti `*_batt`: il nodo dorme (deep sleep), si sveglia, misura, invia e torna
 - La pagina mostra la tensione; sotto **3,4 V** avvisa che è scarica.
 - **Togli il LED rosso** di alimentazione della Super Mini: da solo consuma ~1 mA (svuota la batteria in poche settimane).
 - Sensori: una lettura al minuto, invio se cambia qualcosa e comunque ogni 5 minuti. Offline dopo 16 minuti di silenzio.
-- **Dimenticare l'abbinamento** a batteria: premi **RESET**, poi entro 1 secondo tieni premuto **BOOT** per 5 secondi.
+- **Dimenticare l'abbinamento**: premi **RESET 5 volte di fila**, come su tutti i dispositivi (capitolo 11, "Reset").
 
 ## 10. Telecamera
 
@@ -713,7 +738,7 @@ Non tutti i browser li aprono: l'indirizzo IP funziona sempre. La pagina in cui 
 un tasto per copiarlo; se la password è sbagliata o la rete non si trova lo dice, e non cambia niente. Per preparare una
 telecamera per un'altra casa usa **Salva lo stesso**.
 
-**Impostazioni di fabbrica** (telecamere e citofono): premi **RST 5 volte di fila**, una ogni 2 secondi circa (va bene
+**Impostazioni di fabbrica** (telecamere e citofono; lo stesso gesto vale su tutti i dispositivi, capitolo 11): premi **RST 5 volte di fila**, una ogni 2 secondi circa (va bene
 anche togliere e ridare corrente). A ogni pressione la telecamera fa un debole colpetto di luce, lo stesso di ogni
 accensione; alla quinta fa 6 lampi, cancella le impostazioni e riaccende la sua rete di configurazione. Oppure dalla sua
 pagina: ⚙ → **Generali** → *Impostazioni di fabbrica* → **Ripristina**. Si cancellano WiFi, nome a scelta, abbinamento,
@@ -782,14 +807,28 @@ prima volta via USB dalla presa COM (tieni BOOT, premi RST).
 ## 11. Aggiungere un dispositivo
 
 1. Sulla pagina premi **+** (*Aggiungi dispositivo*): la ricerca resta aperta **60 secondi**.
-2. Accendi il dispositivo nuovo (oppure, se era già abbinato, tieni premuto il suo tasto **BOOT per 5 secondi**).
+2. Accendi il dispositivo nuovo (oppure, se era già abbinato, premi il suo tasto **RST 5 volte di fila**). Un nodo
+   appena caricato **con il cavo USB** si fa trovare da solo, anche se era abbinato: l'ESP rete lo riconosce e tiene
+   nome e stanza. Un aggiornamento via radio invece non gli fa perdere l'abbinamento.
 3. Compare nell'elenco con tipo e segnale: premi **Aggiungi ›**, scegli **nome** e **stanza**.
 4. Fatto: da qui i messaggi sono cifrati con una chiave solo sua.
 
 Dispositivi accesi fuori dai 60 secondi vengono ignorati (nessuno può aggiungersi da solo).
 
 **Rimuovere**: *⋯* sul dispositivo → *Rimuovi dispositivo* (tocca due volte per confermare).
-Un nodo a batteria va poi resettato a mano (RESET + BOOT 5 s) per poterlo riabbinare.
+Un nodo a batteria va poi resettato a mano (RST 5 volte) per poterlo riabbinare.
+
+**Reset: uguale su tutti i dispositivi.** Premi **RST 5 volte di fila**, una ogni 2 secondi circa (ognuna entro 5 s
+dall'avvio precedente). Va bene anche togliere e ridare corrente 5 volte: è il modo per l'ESP-01S, che non ha tasti.
+Non contano i riavvii dopo un aggiornamento, un crash o un calo di tensione. Che cosa fa dipende dal dispositivo:
+
+| Dispositivo | RST 5 volte |
+|---|---|
+| Nodi (relè, motore, termostato, sensori, PIR, contatto, ESP-01S) | dimentica l'abbinamento: il nodo rimanda gli HELLO, pronto per **Aggiungi** |
+| Telecamere, citofono, stampante 3D | impostazioni di fabbrica: WiFi, nome, abbinamento, impostazioni (capitolo 10) |
+| Pannello C++ | impostazioni di fabbrica: WiFi, PIN e preferenze; riparte dalla schermata del WiFi e non va riabbinato |
+| ESP rete | **solo il PIN** torna `1234` (capitolo 4): non si perde nient'altro |
+| Radio | niente: non ha impostazioni sue |
 
 **Muri spessi e più piani (rete a maglia)**: i nodi alimentati dalla corrente (relè, motore, termostato, sensori da USB,
 ESP-01S) fanno anche da **ripetitori**. Non c'è niente da impostare: se un dispositivo non arriva alla radio, il
@@ -812,6 +851,10 @@ telecamere). Un nodo con più relè o sensori vale uno.
 ## 12. La pagina web e l'app sul telefono
 
 - Indirizzo: **`http://esp-now-home.local`** oppure l'IP dell'ESP rete. Si entra con il PIN; il browser lo ricorda.
+- **Avvisi sulla salute** in alto nella pagina, in parole semplici e con che cosa fare: un dispositivo che riceve meno
+  del 70 % dei messaggi (troppo lontano dalla radio: avvicinalo, o metti a metà strada un nodo alimentato a rete, fa
+  da ripetitore da solo) o con il segnale WiFi scarso, un'ESP rete con poca memoria libera, la microSD dell'ESP rete
+  quasi piena. Il pannello con il suo firmware mostra gli stessi avvisi in una striscia arancione nella home.
 - **Conferma**: per un relè importante (per esempio il teleruttore generale), **⋯** → **Chiedi conferma prima di
   accendere o spegnere**: il primo tocco chiede "Spegnere?", il comando parte solo toccando di nuovo entro 4 secondi.
   Vale sulla pagina e sui pannelli con il firmware proprio, non per automazioni, Alexa, Telegram e MQTT.
@@ -942,8 +985,15 @@ rimette con `write-flash 0 backup.bin`). Poi `pio run -e hmi -t upload`. Da lì 
 aggiornamento il pannello mostra la percentuale mentre riceve il file, poi scrive "Installo..." e spegne lo schermo
 per qualche secondo: è normale.
 
-**Primo avvio**: si apre la schermata del WiFi (scegli la rete, password con la tastiera), poi le impostazioni
-chiedono il **PIN della pagina**; l'ESP rete la trova da solo (`esp-now-home.local`, oppure scrivi il suo IP).
+**Primo avvio**: il pannello mostra due codici QR. Con il telefono, il primo collega alla rete del pannello
+(`ESP-NOW-Home-Pannello-XXXX`), il secondo apre la sua pagina di configurazione: scegli il WiFi di casa, scrivi la
+password e il **PIN della pagina**, **Salva**. Il pannello si collega e va da solo alla home. Senza telefono,
+**Configura qui sul pannello** apre la schermata del WiFi (password con la tastiera), poi le impostazioni chiedono il
+PIN della pagina; l'ESP rete la trova da solo (`esp-now-home.local`, oppure scrivi il suo IP). La rete del pannello
+si riaccende da sola quando il PIN è sbagliato o il WiFi manca da 2 minuti, e *Impostazioni → Rete → Configura dal
+telefono* mostra di nuovo i codici QR. *Impostazioni → Sistema → Questo pannello → Etichetta del pannello* mostra i
+due QR dell'etichetta (rete del pannello, indirizzo del pannello); *Stampa l'etichetta* mostra il QR della pagina da
+stampare dal telefono.
 
 **Schermate**: il pannello fa quasi tutto quello che fa la pagina web; restano solo sulla pagina la scrittura delle
 automazioni e la configurazione delle integrazioni (broker MQTT, calendari, telecamere di altri sistemi).
@@ -992,6 +1042,25 @@ suo altoparlante. Una chiamata dura al massimo 3 minuti. Sul pannello **con i re
 relè: lì l'audio non va usato.
 
 ## 14. Automazioni
+
+### Regole (con i menu, senza codice)
+
+**</>** → **Regole** → **+ Nuova regola**. Una regola è "**quando** succede qualcosa, **allora** fai qualcosa":
+- **Quando**: un dispositivo cambia stato (si apre, si chiude, si accende o si spegne, vede movimento, non risponde
+  più...), una misura supera o scende sotto un valore (temperatura, umidità, luce, potenza...), a un'ora precisa,
+  oppure all'alba o al tramonto (con minuti prima o dopo). Per stati e misure si può chiedere "da almeno N minuti di
+  fila" (per esempio: porta aperta da 10 minuti).
+- **Quali giorni** e **solo se**: è buio, è giorno, oppure tra due ore.
+- **Allora** (fino a 4 azioni): accendi, spegni o commuta un relè, accendi per N minuti, manda un avviso (pagina,
+  pannelli, cronologia, Telegram), porta una tenda a una posizione, imposta un termostato.
+
+Una regola scatta una volta, nell'istante in cui il suo "quando" diventa vero. Nell'elenco: casella attiva/spenta,
+la regola in una frase, l'ultima volta che è scattata, **Prova adesso** (esegue subito le azioni), **Modifica** e
+**In codice** (scrive la stessa regola in C nel codice qui sotto, come funzione `regola_N()`, e la toglie
+dall'elenco; da lì si cambia come codice). Le regole seguono la stessa pausa del codice e restano nella copia di
+sicurezza e negli aggiornamenti.
+
+### Codice (per i casi più complicati)
 
 Si scrivono in un C semplificato direttamente dalla pagina (**</>**), poi *Verifica* e *Salva e attiva*.
 Girano sull'ESP rete 10 volte al secondo. Con la microSD ogni versione salvata viene copiata anche sulla scheda
@@ -1168,6 +1237,16 @@ I nomi `.local` da fuori non funzionano.
 
 ## 17. Aggiornare il firmware senza cavo
 
+**Aggiornamenti automatici** (il modo facile): ogni giorno l'ESP rete chiede a GitHub se c'è una versione nuova; se
+c'è, compare un avviso in alto nella pagina e in *Impostazioni → Sistema → Aggiornamenti*, con la versione installata
+e quella nuova. **Aggiorna tutto** aggiorna un dispositivo alla volta, con un elenco che mostra come è andata per
+ognuno: prima i nodi radio (quelli a batteria al prossimo risveglio), poi telecamere, citofono, pannelli e stampante
+3D, poi la radio, la pagina e per ultima l'ESP rete. Un dispositivo che non risponde, o il cui firmware non è nella
+versione pubblicata (per esempio il reed a batteria), viene saltato e va
+aggiornato a mano come sotto. **Ferma** si ferma dopo il dispositivo in corso. Il pannello con il suo firmware ha la
+stessa sezione (*Impostazioni → Sistema*), con il PIN. Il firmware caricato a mano (sotto) non viene confrontato con
+la versione pubblicata: si aggiorna di nuovo al prossimo "Aggiorna tutto".
+
 - **Dalla pagina**: *Impostazioni → Sistema → Aggiornamento del firmware* → scegli il dispositivo e il file `.bin`
   (si trova in `.pio/build/<ambiente>/firmware.bin`) → **Aggiorna**.
 - **Da PlatformIO**:
@@ -1246,7 +1325,7 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 | **ESP radio** (ESP32) | GPIO17 → / GPIO16 ← | UART verso l'ESP rete (TX / RX) |
 | | GPIO33 | → 1 kΩ → RST dell'ESP rete (riavvio reciproco, facoltativo) |
 | **Nodo relè** (C3 DevKitM-1) | GPIO4 (o `RELAY_PINS`) | relè |
-| | GPIO9 (BOOT) | tasto: breve = commuta, 5 s = dimentica |
+| | GPIO9 (BOOT) | tasto: breve = commuta |
 | **Relè ESP-01S** (ESP8266) | GPIO0 | relè (sulla basetta) |
 | | GPIO2 | LED blu: lampeggia se non abbinato |
 | | GPIO3 (facoltativo) | tasto con `-DBUTTON_PIN=3` |
@@ -1256,12 +1335,11 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 | | GPIO1 | MAX4466 |
 | | GPIO0 (facoltativo) | MiCS-5524 con `-DMICS_PIN=0` (partitore 100 kΩ + 100 kΩ) |
 | | GPIO4 | batteria (partitore 1 MΩ + 1 MΩ) |
-| | GPIO9 (BOOT) | 5 s = dimentica l'abbinamento |
 | **Nodo motore** (C3 Super Mini) | GPIO4, 5, 6, 7 | IN1-IN4 del driver ULN2003 |
 | | GPIO3 / GPIO10 (facoltativi) | finecorsa del chiuso / dell'aperto, verso GND |
-| | GPIO9 (BOOT) | breve = altro capo / ferma, 5 s = dimentica |
+| | GPIO9 (BOOT) | breve = altro capo / ferma |
 | **Termostato** (C3 Super Mini) | GPIO4 | relè (temperatura da un sensore scelto nella pagina) |
-| | GPIO9 (BOOT) | breve = automatico / spento, 5 s = dimentica |
+| | GPIO9 (BOOT) | breve = automatico / spento |
 | **PIR / contatto** (C3 Super Mini) | GPIO3 | uscita PIR / reed verso GND |
 | | GPIO4 | batteria (partitore) |
 | **Citofono** (ESP32-S3-CAM + scheda ES8388) | GPIO21 | pulsante K2 |
@@ -1281,7 +1359,7 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 | `esp-now-home.local` non si apre | usa l'IP; su Firefox con "DNS su HTTPS" i nomi `.local` non vanno |
 | La pagina non si aggiorna dopo un aggiornamento | ricaricala (su telefono: chiudi e riapri l'app) |
 | Manca il pulsante ↺ e le schede non hanno 📈 | la microSD non è pronta: ⚙ → Sistema → Storico (microSD) dice perché (scheda assente, non FAT32, collegamenti) |
-| Il dispositivo nuovo non compare | ricerca aperta (60 s)? Il nodo è già abbinato? Tieni BOOT 5 s e riprova |
+| Il dispositivo nuovo non compare | ricerca aperta (60 s)? Il nodo è già abbinato? Premi RST 5 volte e riprova |
 | Un nodo è "Non raggiungibile" | alimentazione, distanza dalla radio; a batteria guarda la tensione. Troppo lontano: un nodo a corrente a metà strada fa da ripetitore da solo (capitolo 11) |
 | Il nodo sensori non trova un sensore | fili SDA/SCL invertiti? Alimentazione 3,3 V? Premi RESET dopo aver collegato |
 | Dopo un riavvio la S3 non riparte (caratteri strani sulla seriale) | togli e ridai corrente |

@@ -18,6 +18,7 @@
 #include <esp_http_server.h>
 #include "protocol.h"
 #include "riavvio.h"
+#include "fabbrica.h"
 #include "annuncio.h"
 #include "schermo.h"
 #include "rete.h"
@@ -25,6 +26,7 @@
 #include "ui.h"
 #include "sensore.h"
 #include "audio.h"
+#include "configura.h"
 
 static const char FW_ID[] = ENH_FW_ID("hmi", 0, 0);
 static httpd_handle_t web;
@@ -36,6 +38,11 @@ static esp_err_t rispondi(httpd_req_t* r, const char* stato, const char* json) {
 }
 
 static esp_err_t hStato(httpd_req_t* r) {
+  if (configuraDallAp(r)) {   // dalla rete di configurazione: la pagina per scegliere WiFi e PIN
+    httpd_resp_set_status(r, "302 Found");
+    httpd_resp_set_hdr(r, "Location", "/configura");
+    return httpd_resp_send(r, nullptr, 0);
+  }
   char b[256], sha[9];
   // impronta del firmware che gira: __DATE__/__TIME__ cambiano solo se si ricompila questo file
   esp_app_get_elf_sha256(sha, sizeof(sha));
@@ -114,6 +121,7 @@ static void httpBegin() {
   httpd_config_t c = HTTPD_DEFAULT_CONFIG();
   c.stack_size = 8192;
   c.lru_purge_enable = true;
+  c.max_uri_handlers = 16;
   if (httpd_start(&web, &c) != ESP_OK) return;
   httpd_uri_t u = {};
   u.uri = "/";
@@ -131,6 +139,7 @@ static void httpBegin() {
   u.method = HTTP_GET;
   u.handler = hSuono;
   httpd_register_uri_handler(web, &u);
+  configuraBegin(web);   // /configura, /api/reti, /api/configura, /etichetta, /api/stato
 }
 
 void setup() {
@@ -138,6 +147,14 @@ void setup() {
   delay(200);
   Serial.println("\nESP-NOW Home: hmi");
   Serial.println(FW_ID);
+  // RST premuto 5 volte di fila (o 5 accensioni rapide): impostazioni di fabbrica, come su tutti i dispositivi.
+  // Si cancellano WiFi, PIN e preferenze del pannello; si riparte dalla schermata del WiFi. L'ESP rete lo riconosce
+  // dal MAC: non va riabbinato.
+  if (fabbricaPressioni()) {
+    Preferences p;
+    if (p.begin("hmi", false)) { p.clear(); p.end(); }
+    Serial.println("RST premuto 5 volte: impostazioni di fabbrica");
+  }
   schermoBegin();
   reteBegin();
   schermoRuota(imp.rotazione);   // orientamento delle impostazioni (letto da reteBegin), prima del primo disegno
@@ -159,6 +176,8 @@ void loop() {
   }
   static uint32_t riall = 0;
   if (millis() - riall > 1000) { riall = millis(); schermoRiallinea(); }
+  fabbricaPoll();
+  configuraPoll();
   retePoll();
   sensorePoll();
   uiPoll();

@@ -8,6 +8,7 @@
 #include "core.h"
 #include "casa.h"
 #include "auto_script.h"
+#include "regole.h"
 #include "enh_bridge.h"
 #include "storico.h"
 #include <esp_system.h>
@@ -380,6 +381,7 @@ void autoPausa(bool on) {
     // si riparte da capo: appena()/cambiato() non scattano per quello che è cambiato durante la pausa
     memset(seen, 0, sizeof(seen));
     scriptResetEvents();
+    regoleResetEventi();
   }
   notify(false, on ? "Automazioni in pausa" : "Automazioni riprese");
   storicoEvento(EV_AVVISO, -1, on ? "Automazioni messe in pausa" : "Automazioni riprese");
@@ -405,6 +407,7 @@ void autoPoll() {
   if (timeNow && !timeWas) {
     memset(seen, 0, sizeof(seen));
     scriptResetEvents();
+    regoleResetEventi();
   }
   timeWas = timeNow;
 
@@ -414,6 +417,7 @@ void autoPoll() {
   if (pausa) return;
   automazioni();
   scriptTick();
+  regoleTick();
 }
 
 // ============================================================

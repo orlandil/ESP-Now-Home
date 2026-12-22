@@ -71,7 +71,13 @@ Everything works without internet too.
 
 ## 3. Uploading the firmware
 
-You need [PlatformIO](https://platformio.org/) (in VS Code). Each board has its own **environment** in
+**The easy way, from the browser** (nothing to install): open **https://orlandil.github.io/ESP-Now-Home/** with Chrome or Edge on a computer, connect
+the board with a USB cable that carries data, press **Install** under the right board and choose the port. It writes
+the firmware of the latest release (for the ESP rete also its web page). When asked whether to erase the device,
+answer yes for a new board, no to keep WiFi and pairing. If the board is not found, hold **BOOT**, press and release
+**RST**, release BOOT and try again. Phones, Firefox and Safari cannot do it (no Web Serial).
+
+**With PlatformIO** (to change the code): you need [PlatformIO](https://platformio.org/) (in VS Code). Each board has its own **environment** in
 `platformio.ini`:
 
 | Board | Environment |
@@ -154,8 +160,28 @@ stuck for 10 minutes, the other restarts it through its reset pin.
    (or at the IP address the router gives it: it is worth **reserving** it in the router so it does not change).
 5. Change the PIN from **Impostazioni → Generali → PIN di accesso** (Settings → General → access PIN).
 
+**Forgot the PIN?** Open the box and press the **RST** button of the ESP rete **5 times in a row** (about every
+2 seconds, waiting each time for the LED flashes): at each counted press the LED gives as many white flashes as the
+presses so far, at the fifth 3 long green flashes. The PIN goes back to `1234` and the browsers have to log in again. Nothing else is lost (devices,
+automations, settings stay); the history records "PIN riportato a quello predefinito dalla scheda". It only works
+with your hands on the board, so nobody can do it from the network.
+
 If the home WiFi is unavailable for more than 30 s, the `ESP-NOW-Home` network turns on again by itself so you can
 reconfigure it.
+
+**Welcome guide**: the first time the page opens on the home WiFi (PIN still `1234`, no devices yet) a short guide
+asks the language, a new PIN and the province (for sunrise and sunset), then explains how to add the first device.
+Every step can be skipped; it does not come back.
+
+**Label**: *Impostazioni → Rete → WiFi → Stampa l'etichetta con i codici QR* (print the label with the QR codes)
+opens a page to print and stick on the box: one QR code joins the phone to the configuration network, the other
+opens the page.
+
+**Backup copy**: *Impostazioni → Sistema → Copia di sicurezza → Scarica la copia* (download the copy) saves one file
+with every device (with its keys), the settings, the connections, the automations and the rules. With a new ESP
+rete, or after a fault, **Ripristina da un file…** (restore from a file) puts everything back as it was without
+pairing anything again: the ESP rete restarts and the nodes recognise it. The file contains the passwords (WiFi,
+Telegram, Home Assistant): keep it to yourself.
 
 ### Enclosure fan (optional)
 
@@ -333,7 +359,7 @@ An ESP32-C3 DevKitM-1 board + a relay module (preferably with an optocoupler).
   │  5V      ├─────────────────┤ VCC         COM  ────┼──────┤
   │  GND     ├─────────────────┤ GND         NO   ────┼──────┘  (NO = open at rest)
   └──────────┘                 └──────────────────────┘
-       BOOT button (GPIO9): short press = on/off · held 5 s = forget the pairing
+       BOOT button (GPIO9): short press = on/off · RST 5 times = forget the pairing
 ```
 
 - More channels: in `platformio.ini` add to the environment `build_flags = -DNODE_TYPE=1 -DRELAY_PINS=4,5,6,7`.
@@ -369,7 +395,7 @@ the **set point** with **− / +** (steps of 0.5 °C) and three buttons: **Spent
 Between two relay changes decided by the temperature at least **1 minute** passes (boilers and compressors do not
 like rapid clicks); your commands (mode, set point) apply at once. Mode, set point, hysteresis and function stay in
 the node: after a power cut it starts again as it was, with the relay off until the first temperature arrives.
-BOOT button: short press = Auto ↔ Spento, 5 s = forget the pairing. On the HMI and with Alexa it is a switch
+BOOT button: short press = Auto ↔ Spento. On the HMI and with Alexa it is a switch
 (on = automatic, off = off); in automations `accendi`/`spegni` set automatic/off, `acceso` says whether the relay is on
 now, `imposta_soglia(n, °C)` and `soglia(n)` change and read the set point (chapter 14).
 
@@ -399,12 +425,12 @@ environment `nodo_esp01s`. On the page they appear as a normal single-channel re
    nodes.
 3. Later updates arrive over the air: `pio run -e nodo_esp01s -t ota` or from the page.
 
-- The module **has no buttons**. To make it forget the pairing: **power it on and off 3 times in a row**, staying
-  on for less than 5 s each time; at the third power-on the LED blinks. It is usually not needed: when you remove
+- The module **has no buttons**. To make it forget the pairing: **power it on and off 5 times in a row**, staying
+  on for less than 5 s each time; at the fifth power-on the LED blinks (chapter 11, "Reset"). It is usually not needed: when you remove
   the device from the page, the module notices by itself.
 - The relay switches on with GPIO0 low (tested with the "ESP-01S Relay" board). If yours does the opposite of what
   the page shows: add `-DRELAY_ACTIVE=HIGH` to the environment's `build_flags`.
-- A button can be added on GPIO3 (RX) to GND with `-DBUTTON_PIN=3`: short = toggle, 5 s = forget.
+- A button can be added on GPIO3 (RX) to GND with `-DBUTTON_PIN=3`: short press = toggle.
 - Some old boards for the "ESP-01" (not S) drive the relay through a microcontroller with serial commands: this
   firmware does not work with those.
 - Mains power only: the ESP-01S cannot sleep on battery.
@@ -452,7 +478,7 @@ one in chapter 6: environment `nodo_esp01s_sensori`. At power-on it looks for wh
   `pio run -e nodo_esp01s_sensori -t ota` or from the page. An ESP-01S that runs ESPHome today can be tried without
   the cable through ESPHome's OTA (`esphome upload <its .yaml file> --file .pio/build/nodo_esp01s_sensori/firmware.bin`);
   if that fails, with the adapter.
-- Forgetting the pairing: 3 quick power-ons in a row, like the relay. It reads every 10 s and sends like the C3
+- Forgetting the pairing: 5 quick power-ons in a row, like the relay. It reads every 10 s and sends like the C3
   node (0.3 °C, 2 %, ... and in any case every 5 min); it is also a repeater of the mesh network.
 - The ESP-01S warms the sensor a little if it sits on the module: better keep it a few centimetres away, on wires.
 
@@ -701,7 +727,7 @@ M3 × 10 self-tapping screws.
 - **Remove the red power LED** of the Super Mini: on its own it draws ~1 mA (it drains the battery in a few weeks).
 - Sensors: one reading per minute, sent if something changed and in any case every 5 minutes. Offline after 16
   minutes of silence.
-- **Forgetting the pairing** on battery: press **RESET**, then within 1 second hold **BOOT** for 5 seconds.
+- **Forgetting the pairing**: press **RESET 5 times in a row**, as on every device (chapter 11, "Reset").
 
 ## 10. Camera
 
@@ -720,7 +746,7 @@ Not every browser opens them: the IP address always works. The page where you ch
 a button to copy it; if the password is wrong or the network is not found it says so and nothing changes. To prepare a
 camera for another home, use **Save anyway**.
 
-**Factory settings** (cameras and doorbell): press **RST 5 times in a row**, about every 2 seconds (unplugging and
+**Factory settings** (cameras and doorbell; the same gesture on every device, chapter 11): press **RST 5 times in a row**, about every 2 seconds (unplugging and
 plugging the power works too). At every press the camera gives a faint blink, the same as at every power-on; at the fifth
 it blinks 6 times, deletes its settings and turns its configuration network on again. Or from its page: ⚙ → **General** →
 *Factory settings* → **Restore**. WiFi, name of your choice, pairing, image, periodic photos and motion settings are
@@ -789,14 +815,28 @@ USB from the COM socket (hold BOOT, press RST).
 ## 11. Adding a device
 
 1. On the page press **+** (**Aggiungi dispositivo**, add device): the search stays open for **60 seconds**.
-2. Power the new device (or, if it was already paired, hold its **BOOT** button **for 5 seconds**).
+2. Power the new device (or, if it was already paired, press its **RST** button **5 times in a row**). A node just
+   loaded **with the USB cable** shows up by itself, even if it was paired: the ESP rete recognises it and keeps its
+   name and room. An update over the radio does not make it lose the pairing.
 3. It appears in the list with its type and signal: press **Aggiungi ›** (add), choose a **name** and a **room**.
 4. Done: from now on its messages are encrypted with a key of its own.
 
 Devices switched on outside the 60 seconds are ignored (nobody can add themselves).
 
 **Removing**: **⋯** on the device → **Rimuovi dispositivo** (remove device; tap twice to confirm).
-A battery node must then be reset by hand (RESET + BOOT 5 s) before it can be paired again.
+A battery node must then be reset by hand (RST 5 times) before it can be paired again.
+
+**Reset: the same on every device.** Press **RST 5 times in a row**, about every 2 seconds (each press within 5 s
+of the previous start). Unplugging and plugging the power 5 times works too: that is the way for the ESP-01S, which
+has no buttons. Restarts after an update, a crash or a voltage drop do not count. What it does depends on the device:
+
+| Device | RST 5 times |
+|---|---|
+| Nodes (relay, motor, thermostat, sensors, PIR, contact, ESP-01S) | forget the pairing: the node sends HELLOs again, ready for **Aggiungi** |
+| Cameras, doorbell, 3D printer | factory settings: WiFi, name, pairing, settings (chapter 10) |
+| C++ panel | factory settings: WiFi, PIN and preferences; it starts again from the WiFi screen and needs no new pairing |
+| ESP rete | **only the PIN** goes back to `1234` (chapter 4): nothing else is lost |
+| Radio | nothing: it has no settings of its own |
 
 **Thick walls and several floors (mesh network)**: mains-powered nodes (relay, motor, thermostat, USB sensors, ESP-01S)
 also act as **repeaters**. There is nothing to set: if a device cannot reach the radio, the message goes through
@@ -820,6 +860,10 @@ relays or sensors counts as one.
 
 - Address: **`http://esp-now-home.local`** or the IP of the ESP rete. You log in with the PIN; the browser
   remembers it.
+- **Health warnings** at the top of the page, in plain words and with what to do: a device that receives less than
+  70 % of its messages (too far from the radio: move it closer, or put a mains-powered node half way, it repeats by
+  itself) or with a weak WiFi signal, an ESP rete with little free memory, the ESP rete's microSD almost full. The
+  panel with its own firmware shows the same warnings as an orange strip on the home.
 - **Confirmation**: for an important relay (for example the main contactor), **⋯** → **Chiedi conferma prima di
   accendere o spegnere** (ask for confirmation before switching on or off): the first tap asks, the command is sent only
   if you tap again within 4 seconds. It applies to the page and to the panels with their own firmware, not to
@@ -952,8 +996,15 @@ flash to go back: `esptool.py --port /dev/ttyUSB0 read-flash 0 0x1000000 backup.
 panel shows the percentage while it receives the file, then writes "Installo..." and turns the screen off for a few
 seconds: it is normal.
 
-**First start**: the WiFi screen opens (choose the network, password with the keyboard), then the settings ask for
-the **page PIN**; the ESP rete is found by itself (`esp-now-home.local`, or type its IP).
+**First start**: the panel shows two QR codes. With the phone, the first joins the panel's own network
+(`ESP-NOW-Home-Pannello-XXXX`), the second opens its configuration page: choose the home WiFi, type its password
+and the **page PIN**, **Salva** (save). The panel connects and goes to its home by itself. Without a phone,
+**Configura qui sul pannello** (configure here on the panel) opens the WiFi screen (password with the keyboard),
+then the settings ask for the page PIN; the ESP rete is found by itself (`esp-now-home.local`, or type its IP).
+The panel's network turns on again by itself when the PIN is wrong or the WiFi is missing for 2 minutes, and
+*Impostazioni → Rete → Configura dal telefono* shows the QR codes again. *Impostazioni → Sistema → Questo pannello →
+Etichetta del pannello* shows the label's two QR codes (the panel's network, the panel's address); *Stampa
+l'etichetta* shows the QR code of the label page to print from the phone.
 
 **Screens**: the panel does almost everything the web page does; only writing automations and configuring the
 integrations (MQTT broker, calendars, cameras of other systems) stay on the page.
@@ -1000,6 +1051,25 @@ removes the echo of its own speaker. A call lasts 3 minutes at most. On the pane
 the relays: do not use the audio there.
 
 ## 14. Automations
+
+### Rules (with the menus, no code)
+
+**</>** → **Regole** (rules) → **+ Nuova regola** (new rule). A rule is "**when** something happens, **then** do
+something":
+- **When**: a device changes state (opens, closes, switches on or off, detects motion, stops answering...), a
+  measurement goes above or below a value (temperature, humidity, light, power...), at a set time, or at sunrise or
+  sunset (with minutes before or after). For states and measurements you can ask "for at least N minutes in a row"
+  (for example: door open for 10 minutes).
+- **Which days** and **only if**: it is dark, it is daytime, or between two times.
+- **Then** (up to 4 actions): switch on, off or toggle a relay, switch on for N minutes, send a warning (page, panels,
+  history, Telegram), move a curtain, set a thermostat.
+
+A rule fires once, at the moment its "when" becomes true. In the list: on/off box, the rule in one sentence, the last
+time it fired, **Prova adesso** (try now: runs the actions at once), **Modifica** (edit) and **In codice** (to code:
+writes the same rule in C in the code below, as a function `regola_N()`, and removes it from the list; from then on
+you change it as code). Rules follow the same pause as the code and are kept in the backup copy and during updates.
+
+### Code (for more complicated cases)
 
 They are written in a simplified C directly from the page (**</>**), then **Verifica** (check) and **Salva e
 attiva** (save and enable). They run on the ESP rete 10 times per second. With the microSD, every saved version is
@@ -1179,6 +1249,16 @@ from outside.
 
 ## 17. Updating the firmware over the air
 
+**Automatic updates** (the easy way): every day the ESP rete asks GitHub whether there is a new release; if there
+is, a notice appears at the top of the page and in *Impostazioni → Sistema → Aggiornamenti* (updates), with the
+installed version and the new one. **Aggiorna tutto** (update everything) updates one device at a time, with a
+list showing how each one went: first the radio nodes (battery ones at their next wake-up), then cameras, doorbell,
+panels and the 3D printer, then the radio, the page and the ESP rete last. A device that does not answer, or whose
+firmware is not in the release (for example the battery reed), is skipped and
+must be updated by hand as below. **Ferma** (stop) stops after the device in progress. The panel with its own
+firmware has the same section (*Impostazioni → Sistema*), with the PIN. The firmware you load by hand (below) is
+not compared with the release: it is updated again at the next "Aggiorna tutto".
+
 - **From the page**: **Impostazioni → Sistema → Aggiornamento del firmware** (firmware update) → choose the device and the
   `.bin` file (it is in `.pio/build/<environment>/firmware.bin`) → **Aggiorna** (update).
 - **From PlatformIO**:
@@ -1257,7 +1337,7 @@ The system works only inside the home: there is no cloud and no account, and not
 | **ESP radio** (ESP32) | GPIO17 → / GPIO16 ← | UART to the ESP rete (TX / RX) |
 | | GPIO33 | → 1 kΩ → ESP rete RST (mutual restart, optional) |
 | **Relay node** (C3 DevKitM-1) | GPIO4 (or `RELAY_PINS`) | relay |
-| | GPIO9 (BOOT) | button: short = toggle, 5 s = forget |
+| | GPIO9 (BOOT) | button: short = toggle |
 | **ESP-01S relay** (ESP8266) | GPIO0 | relay (on the base board) |
 | | GPIO2 | blue LED: blinks when not paired |
 | | GPIO3 (optional) | button with `-DBUTTON_PIN=3` |
@@ -1267,12 +1347,11 @@ The system works only inside the home: there is no cloud and no account, and not
 | | GPIO1 | MAX4466 |
 | | GPIO0 (optional) | MiCS-5524 with `-DMICS_PIN=0` (100 kΩ + 100 kΩ divider) |
 | | GPIO4 | battery (1 MΩ + 1 MΩ divider) |
-| | GPIO9 (BOOT) | 5 s = forget the pairing |
 | **Motor node** (C3 Super Mini) | GPIO4, 5, 6, 7 | IN1-IN4 of the ULN2003 driver |
 | | GPIO3 / GPIO10 (optional) | closed / open end stop, to GND |
-| | GPIO9 (BOOT) | short = other end / stop, 5 s = forget |
+| | GPIO9 (BOOT) | short = other end / stop |
 | **Thermostat** (C3 Super Mini) | GPIO4 | relay (temperature from a sensor chosen on the page) |
-| | GPIO9 (BOOT) | short = automatic / off, 5 s = forget |
+| | GPIO9 (BOOT) | short = automatic / off |
 | **PIR / contact** (C3 Super Mini) | GPIO3 | PIR output / reed to GND |
 | | GPIO4 | battery (divider) |
 | **Doorbell** (ESP32-S3-CAM + ES8388 board) | GPIO21 | K2 button |
@@ -1292,7 +1371,7 @@ The system works only inside the home: there is no cloud and no account, and not
 | `esp-now-home.local` does not open | use the IP; in Firefox with "DNS over HTTPS" `.local` names do not work |
 | The page does not refresh after an update | reload it (on a phone: close and reopen the app) |
 | No ↺ button and no 📈 on the cards | the microSD is not ready: ⚙ → Sistema → Storico (microSD) says why (card missing, not FAT32, wiring) |
-| The new device does not appear | search open (60 s)? Is the node already paired? Hold BOOT 5 s and try again |
+| The new device does not appear | search open (60 s)? Is the node already paired? Press RST 5 times and try again |
 | A node is "Non raggiungibile" (unreachable) | power, distance from the radio; on battery check the voltage. Too far: a mains node half-way acts as a repeater by itself (chapter 11) |
 | The sensors node does not find a sensor | SDA/SCL swapped? 3.3 V power? Press RESET after connecting |
 | After a restart the S3 does not come back (garbage on the serial) | remove and restore power |

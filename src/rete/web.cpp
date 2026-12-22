@@ -9,7 +9,12 @@
 //   {"cmd":"auth","pin":"1234"}  oppure  {"cmd":"auth","token":"..."}
 //   -> {"evt":"auth","ok":true,"token":"..."} e subito {"evt":"snapshot",...}
 // Poi solo variazioni: {"evt":"node",...}, {"evt":"removed","id":7}, {"evt":"pair",...},
-// {"evt":"wifi",...}, {"evt":"msg","error":true,"text":"..."}, {"evt":"hb","up":s} ogni 5 s (battito).
+// {"evt":"wifi",...}, {"evt":"msg","error":true,"text":"..."}, {"evt":"hb","up":s[,"mem":KB]} ogni 5 s (battito; mem = RAM interna poca).
+// Snapshot con "guida":true = ESP rete nuova (PIN predefinito, nessun dispositivo): la pagina propone la procedura del
+// primo avvio; {"cmd":"guida_fatta"} la chiude per sempre.
+// Regole "Quando... allora..." (regole.h): GET/POST /regole; {"cmd":"regola_prova","id"} esegue subito le azioni.
+// Aggiornamenti da GitHub (aggiorna.h): {"cmd":"aggiorna_controlla"}, {"cmd":"aggiorna_tutto"}, {"cmd":"aggiorna_ferma"};
+// evento {"evt":"aggiorna","aggiorna":{versione, ultima, pagina, nuova, attivo, passi:[{nome, stato, msg}]}} (anche nello snapshot).
 // {"evt":"ring","id":7,"name":"Porta"}: hanno suonato al citofono 7 (telecamera con pulsante; HMI: apre la camera).
 // {"cmd":"ring","id":7}: prova, come se avessero premuto il pulsante del citofono 7.
 // {"cmd":"ring_ack","id":7,"da":"iPhone"}: qualcuno ha preso la chiamata (tocco sulla finestra, diretta, audio; anche
@@ -57,6 +62,9 @@
 //   POST /ota?dev=rete|fs|radio|<id del nodo>   corpo = file .bin, intestazione X-Token o X-Pin
 //   GET  /ota/status                            avanzamento (JSON)
 //   GET  /ota/devices                           nodi registrati (X-Token o X-Pin)
+//   GET  /copia, POST /copia                    copia di sicurezza: scarica / ripristina (copia.h), X-Token o X-Pin
+//   GET  /etichetta                             etichetta da stampare con i QR (etichetta.h); dati da /etichetta.json
+//                                               (token della pagina, o senza dalla rete di configurazione)
 //
 // Storico su microSD (storico.h), X-Token o X-Pin:
 //   GET  /storico/file?p=eventi/2026-11.csv     un file sotto /storico (404 = non c'è; 503 = scheda assente;
@@ -104,6 +112,10 @@
 #include "ordine.h"
 #include "gruppi.h"
 #include "memoria.h"
+#include "etichetta.h"
+#include "copia.h"
+#include "aggiorna.h"
+#include "regole.h"
 #include <SD.h>
 
 #define MAX_SESSIONS     16       // token ricordati (dispositivi che restano collegati)
@@ -443,7 +455,14 @@ static void sendSnapshot(uint32_t client) {
   pairJson(d["pair"].to<JsonObject>());
   wifiJson(d["wifi"].to<JsonObject>());
   d["defaultPin"] = pin == DEFAULT_PIN;
+  // procedura del primo avvio sulla pagina: solo su un'ESP rete nuova, finché non la si finisce o la si salta
+  if (pin == DEFAULT_PIN && !wprefs.getBool("guida", false)) {
+    bool vuota = true;
+    for (int i = 0; i < MAX_PEERS && vuota; i++) if (nodes[i].id) vuota = false;
+    if (vuota) d["guida"] = true;
+  }
   otaStatusJson(d["ota"].to<JsonObject>());
+  aggiornaJson(d["aggiorna"].to<JsonObject>());
   JsonObject casa = d["casa"].to<JsonObject>();
   casaJson(casa);
   casa["auto"] = autoEnabled();
@@ -681,6 +700,16 @@ void uiOta() {
   otaStatusJson(d["ota"].to<JsonObject>());
   broadcast(d);
 }
+
+void uiAggiorna() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "aggiorna";
+  aggiornaJson(d["aggiorna"].to<JsonObject>());
+  broadcast(d);
+}
+
+String webPin() { return pin; }
 
 void uiMessage(bool error, const char* text) {
   if (!anyAuthed()) return;
@@ -1223,6 +1252,17 @@ static void handleCmd(uint32_t client, const char* text) {
     const char* o = d["old"] | "";
     if (pin != o) { msgTo(client, true, "PIN attuale errato"); return; }
     if (!webSetPin(d["new"] | "")) msgTo(client, true, "Il nuovo PIN deve avere da 4 a 8 cifre");
+  } else if (!strcmp(cmd, "regola_prova")) {   // regole.h: le azioni della regola subito
+    if (!regolaProva(d["id"] | 0)) msgTo(client, true, "Regola non trovata: salvala prima");
+  } else if (!strcmp(cmd, "aggiorna_controlla")) {   // aggiorna.h: chiede subito l'ultima release a GitHub
+    aggiornaControlla(d["url"] | (const char*)nullptr);   // "url": release di prova (aggiorna.cpp)
+  } else if (!strcmp(cmd, "aggiorna_tutto")) {
+    String e;
+    if (!aggiornaTutto(e)) msgTo(client, true, e.c_str());
+  } else if (!strcmp(cmd, "aggiorna_ferma")) {
+    aggiornaFerma();
+  } else if (!strcmp(cmd, "guida_fatta")) {   // procedura del primo avvio finita o saltata: non si ripropone
+    wprefs.putBool("guida", true);
   } else if (!strcmp(cmd, "alexa")) {
     alexaSetEnabled(d["on"] | false);
   } else if (!strcmp(cmd, "alexa_link")) {
@@ -1396,10 +1436,10 @@ static volatile bool startPending = false;
 static String fsKeep;  // script delle automazioni durante l'aggiornamento della pagina
 // file dei calendari caricati, tenuti in PSRAM durante l'aggiornamento della pagina
 struct FsFile { char path[20]; uint8_t* dati; size_t len; };
-static FsFile fsFiles[CAL_MAX_FONTI];
+static FsFile fsFiles[CAL_MAX_FONTI + 1];   // calendari caricati come file + regole
 static int fsNFiles = 0;
 static void fsTieni(const char* p) {
-  if (fsNFiles >= CAL_MAX_FONTI) return;
+  if (fsNFiles >= CAL_MAX_FONTI + 1) return;
   File f = LittleFS.open(p, "r");
   if (!f) return;
   FsFile& k = fsFiles[fsNFiles];
@@ -1427,6 +1467,32 @@ static bool httpAuth(AsyncWebServerRequest* req) {
   if (pin == h->value()) { loginFails = 0; return true; }
   if (++loginFails >= LOGIN_MAX_FAIL) { loginFails = 0; lockUntil = millis() + LOGIN_LOCK_MS; }
   return false;
+}
+
+// Etichetta da stampare (lib/protocol/etichetta.h, la stessa delle telecamere): QR della rete di configurazione e
+// dell'indirizzo. I dati vengono da /etichetta.json (non /api/stato: /api/... è di Alexa) con il token della pagina,
+// che l'etichetta legge dal browser; dalla rete di configurazione bastano senza token (ci si è già entrati).
+static void onEtichetta(AsyncWebServerRequest* req) {
+  String h = PAGINA_ETICHETTA;
+  h.replace("fetch(\"/api/stato\"", "fetch(\"/etichetta.json\"");
+  h.replace("localStorage.getItem(\"camk\")", "localStorage.getItem(\"token\")");
+  AsyncWebServerResponse* r = req->beginResponse(200, "text/html; charset=utf-8", h);
+  r->addHeader("Cache-Control", "no-cache");
+  req->send(r);
+}
+
+static void onEtichettaJson(AsyncWebServerRequest* req) {
+  IPAddress da = req->client()->remoteIP();
+  bool dallAp = (WiFi.getMode() & WIFI_AP) && da[0] == 192 && da[1] == 168 && da[2] == 4;
+  bool ok = dallAp || httpAuth(req) || (req->hasParam("k") && validToken(req->getParam("k")->value().c_str()));
+  if (!ok) { req->send(401, "application/json", "{\"ok\":false}"); return; }
+  JsonDocument d;
+  d["indirizzo"] = HOSTNAME ".local";
+  d["apSsid"] = AP_SSID;
+  d["apPass"] = apPassword("web");
+  String s;
+  serializeJson(d, s);
+  req->send(200, "application/json", s);
 }
 
 static ReqCtx* ctxOf(AsyncWebServerRequest* req) {
@@ -1482,6 +1548,7 @@ static void otaBegin(AsyncWebServerRequest* req, size_t total, const uint8_t* fi
       // lo script delle automazioni sta nella stessa partizione: si tiene da parte e si rimette dopo
       fsKeep = LittleFS.exists(SCRIPT_PATH) ? scriptSource() : String();
       fsLibera();
+      fsTieni(REGOLE_PATH);
       calFileDaTenere(fsTieni);
       LittleFS.end();  // si riscrive la sua partizione; dopo si riavvia
     }
@@ -1641,6 +1708,38 @@ static void onAutoPost(AsyncWebServerRequest* req) {
   req->send(b ? 200 : 401, "application/json", s);
 }
 
+// Regole "Quando... allora..." (regole.h): GET = elenco, POST = elenco intero (application/json)
+static void onRegoleGet(AsyncWebServerRequest* req) {
+  if (!httpAuth(req)) { req->send(401, "text/plain", "PIN o accesso non valido"); return; }
+  AsyncWebServerResponse* r = req->beginResponse(200, "application/json", regoleJson());
+  r->addHeader("Cache-Control", "no-store");
+  req->send(r);
+}
+static void onRegoleBody(AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t index, size_t total) {
+  if (index == 0) {
+    if (!httpAuth(req) || total > REGOLE_FILE_MAX) return;
+    AutoBody* b = (AutoBody*)ps_malloc(sizeof(AutoBody) + total + 1);
+    if (!b) return;
+    b->code = 200;
+    b->len = total;
+    b->text[total] = 0;
+    req->_tempObject = b;
+  }
+  AutoBody* b = (AutoBody*)req->_tempObject;
+  if (b && index + len <= b->len) memcpy(b->text + index, data, len);
+}
+static void onRegolePost(AsyncWebServerRequest* req) {
+  AutoBody* b = (AutoBody*)req->_tempObject;
+  JsonDocument d;
+  String e;
+  if (!b) e = "accesso non valido o troppe regole";
+  d["ok"] = b && regoleSalva(b->text, b->len, e);
+  if (e.length()) d["errore"] = e;
+  String s;
+  serializeJson(d, s);
+  req->send(b ? 200 : 401, "application/json", s);
+}
+
 // ============================================================
 // Calendari: file .ics caricato dalla pagina (POST /calendario/file?id=<id>, corpo = file)
 // ============================================================
@@ -1671,6 +1770,61 @@ static void onCalPost(AsyncWebServerRequest* req) {
     if (id < 1 || id > 255 || !calSalvaFile(id, (const uint8_t*)b->text, b->len, errore)) {
       code = 400;
       if (!errore.length()) errore = "Calendario sconosciuto";
+    }
+  }
+  d["ok"] = code == 200;
+  if (errore.length()) d["errore"] = errore;
+  String s;
+  serializeJson(d, s);
+  req->send(code, "application/json", s);
+}
+
+// Copia di sicurezza (copia.h): GET scarica il file, POST lo ripristina (poi riavvio)
+#define COPIA_MAX (4 * 1024 * 1024)
+static void onCopiaGet(AsyncWebServerRequest* req) {
+  if (!httpAuth(req)) { req->send(401, "application/json", "{\"ok\":false,\"errore\":\"PIN o accesso non valido\"}"); return; }
+  size_t len = 0;
+  char* buf = copiaCrea(len);
+  if (!buf) { req->send(507, "application/json", "{\"ok\":false,\"errore\":\"Memoria insufficiente\"}"); return; }
+  AsyncWebServerResponse* r = req->beginResponse("application/json", len, [buf, len](uint8_t* out, size_t max, size_t index) -> size_t {
+    size_t n = std::min(max, len - index);
+    memcpy(out, buf + index, n);
+    return n;
+  });
+  r->addHeader("Content-Disposition", "attachment; filename=\"esp-now-home-copia.json\"");
+  r->addHeader("Cache-Control", "no-store");
+  req->onDisconnect([buf]() { free(buf); });
+  req->send(r);
+}
+
+static void onCopiaBody(AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t index, size_t total) {
+  if (index == 0) {
+    if (!httpAuth(req)) return;  // _tempObject vuoto: risposta 401
+    if (total > COPIA_MAX) return;
+    AutoBody* b = (AutoBody*)ps_malloc(sizeof(AutoBody) + total + 1);
+    if (!b) return;
+    b->code = 200;
+    b->len = total;
+    b->text[total] = 0;
+    req->_tempObject = b;
+  }
+  AutoBody* b = (AutoBody*)req->_tempObject;
+  if (b && index + len <= b->len) memcpy(b->text + index, data, len);
+}
+
+static void onCopiaPost(AsyncWebServerRequest* req) {
+  AutoBody* b = (AutoBody*)req->_tempObject;
+  JsonDocument d;
+  String errore;
+  int code = 200;
+  if (!httpAuth(req)) { code = 401; errore = "PIN o accesso non valido"; }
+  else if (!b) { code = 413; errore = "File troppo grande"; }
+  else {
+    char* copia = (char*)ps_malloc(b->len + 1);   // il corpo lo libera il server: la copia passa a copia.cpp
+    if (!copia) { code = 507; errore = "Memoria insufficiente"; }
+    else {
+      memcpy(copia, b->text, b->len + 1);
+      if (!copiaAccetta(copia, b->len, errore)) code = 400;
     }
   }
   d["ok"] = code == 200;
@@ -1789,7 +1943,13 @@ void webBegin() {
   server.addHandler(&ws);
   alexaBegin(server);  // /description.xml e /api/... (prima della pagina)
   server.on("/enh.json", HTTP_GET, [](AsyncWebServerRequest* r) { r->send(200, "application/json", annuncioJson("rete", annuncioVersione(), false)); });
+  server.on("/etichetta", HTTP_GET, onEtichetta);
+  server.on("/copia", HTTP_GET, onCopiaGet);
+  server.on("/copia", HTTP_POST, onCopiaPost, nullptr, onCopiaBody);
+  server.on("/etichetta.json", HTTP_GET, onEtichettaJson);
   server.on("/auto", HTTP_GET, onAutoGet);
+  server.on("/regole", HTTP_GET, onRegoleGet);
+  server.on("/regole", HTTP_POST, onRegolePost, nullptr, onRegoleBody);
   server.on("/auto", HTTP_POST, onAutoPost, nullptr, onAutoBody);
   server.on("/storico/file", HTTP_GET, onStoricoFile);
   server.on("/calendario/file", HTTP_POST, onCalPost, nullptr, onCalBody);
@@ -1817,12 +1977,14 @@ void webPoll() {
       JsonDocument d;
       d["evt"] = "hb";
       d["up"] = millis() / 1000;
+      if (uint16_t kb = memoriaBassaKb()) d["mem"] = kb;   // RAM interna poca da un minuto: avviso su pagina e pannelli
       broadcast(d);
     }
   }
 
   if (startPending) {
     startPending = false;
+    aggiornaDimentica(startTarget == OTA_NODE ? nodes[startIdx].id : 0);   // firmware scelto a mano: versione non nota
     otaStart(startTarget, startIdx, startBuf, startSize);
   }
   if (upStalled()) upClose("trasferimento interrotto");
