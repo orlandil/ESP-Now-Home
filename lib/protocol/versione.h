@@ -2,4 +2,4 @@
 // confronta con l'ultima release per proporre "Aggiorna tutto" (src/rete/aggiorna.h), i dispositivi WiFi la dicono in
 // /enh.json ("rilascio"). Si cambia solo per fare una release (tools/rilascio.py la controlla).
 #pragma once
-#define ENH_VERSIONE "2.2.0"
+#define ENH_VERSIONE "2.3.0"

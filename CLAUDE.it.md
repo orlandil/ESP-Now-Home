@@ -93,7 +93,7 @@ HMI e console seriale restano in italiano.
 - Release con i `.bin` di ogni scheda: `<ambiente>.bin` per l'OTA, `<ambiente>-factory.bin` per il primo caricamento
   via USB a 0x0 (firmware.factory.bin di pioarduino; per l'ESP rete unito al littlefs della pagina a 0xc90000),
   `nodo_esp01s.bin` già completo. Compilazione per le release: `PLATFORMIO_BUILD_FLAGS="-fmacro-prefix-map=$HOME=."`, altrimenti i .bin
-  contengono i percorsi del PC (nome utente). 2.0 = v2.0.0 (2026-12-03), 2.1 = v2.1.0, 2.2 = v2.2.0 (2026-12-08, rete a maglia; le note elencano cosa non è ancora provato sull'hardware). Immagine completa dell'ESP rete: `esptool merge-bin --flash-size 16MB --pad-to-size 16MB 0x0 rete-factory.bin 0xc90000 rete-page-littlefs.bin` (indirizzo prima di ogni file). reed_batt non c'è (progetto a parte, compilazione lunghissima).
+  contengono i percorsi del PC (nome utente). 2.0 = v2.0.0 (2026-12-03), 2.1 = v2.1.0, 2.2 = v2.2.0 (2026-12-08, rete a maglia; le note elencano cosa non è ancora provato sull'hardware), 2.3 = v2.3.0 (2026-12-22, più facile per gli inesperti: installazione dal browser, aggiornamenti automatici, regole, nodi orfani). Immagine completa dell'ESP rete: `esptool merge-bin --flash-size 16MB --pad-to-size 16MB 0x0 rete-factory.bin 0xc90000 rete-page-littlefs.bin` (indirizzo prima di ogni file). reed_batt non c'è (progetto a parte, compilazione lunghissima).
 - Anteprima social `logo/social-preview.png` (inglese, telefono con la pagina): GitHub non ha un'API, la carica
   l'utente da Settings → Social preview. Bozze dei post (Reddit, forum di HA...) in `privato/` (fuori da git).
 
