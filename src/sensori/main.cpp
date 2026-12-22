@@ -32,6 +32,8 @@
 #include "maglia.h"
 #include "fabbrica.h"
 #include "fw_usb.h"
+#include "orfano.h"
+static Orfano orfano;   // orfano.h (solo da USB): abbinato ma la radio non risponde = si fa trovare
 #include <esp_wifi.h>
 
 #ifndef NODE_TYPE
@@ -265,10 +267,12 @@ static bool handlePacket(RxPacket& p, uint32_t waitSeq, bool* gotCmd = nullptr) 
   uint8_t* pl = protoPayload(p.data);
 
   if (h.type == MSG_PAIR_OK) {
-    if (pairing.id) return false;
+    if (pairing.id && (BATTERY || !orfano.attivo(true))) return false;   // da USB: anche se la sua radio tace
     PairOkPayload po;
     uint8_t radio[6];
     if (!magliaPairOk(p.mac, pl, h.len, po, radio) || !po.nodeId) return false;
+    if (pairing.id) unpair();   // un'altra ESP rete lo ha accettato: si lascia la vecchia
+    orfano.senti();
     pairing.id = po.nodeId;
     memcpy(pairing.radioMac, radio, 6);
     memcpy(pairing.key, po.key, KEY_LEN);
@@ -283,6 +287,7 @@ static bool handlePacket(RxPacket& p, uint32_t waitSeq, bool* gotCmd = nullptr) 
   if (!pairing.id || !protoIsEncrypted(h.type)) return false;
   if (h.nodeId != pairing.id) return false;
   if (!protoDecrypt(p.data, p.len, pairing.key, DIR_TO_NODE)) return false;
+  orfano.senti();
 
   if (h.type == MSG_ACK) {
     if (!waitSeq || h.seq != waitSeq) return false;
@@ -389,12 +394,22 @@ static const char* typeName() { return nodeTypeName(NODE_TYPE); }
 // RST premuto 5 volte di fila = dimentica l'abbinamento (fabbrica.h). A batteria il sensore dorme prima dei 5 s:
 // il conteggio si azzera al primo risveglio da timer o da pin (un RST cancella la memoria RTC, un risveglio no).
 RTC_DATA_ATTR static bool fabbricaDaAzzerare = false;
+#ifndef LED_STATO_PIN
+#define LED_STATO_PIN 8   // LED blu della C3 Super Mini (acceso basso): lampi del reset con RST; -1 = nessuno
+#endif
+static bool rst5 = false;
+// Prima cosa di setup() (solo ad accensione o RST): conta la pressione subito, così vale anche chi preme svelto,
+// e la conferma con il LED (lampi = pressioni contate, 3 lunghi = abbinamento dimenticato)
+static void contaReset() {
+  rst5 = fabbricaPressioni();
+  fabbricaLampi(LED_STATO_PIN, true, rst5);
+}
 static void checkReset(bool cold) {
   if (!cold) {
     if (fabbricaDaAzzerare) { fabbricaAzzera(); fabbricaDaAzzerare = false; }
     return;
   }
-  if (fabbricaPressioni()) {
+  if (rst5) {
     Serial.println("RST premuto 5 volte.");
     unpair();
   } else if (fwCaricatoViaUsb() && pairing.id) {   // fw_usb.h: caricato con il cavo = pronto per l'abbinamento
@@ -483,6 +498,7 @@ static void batteryCycle() {
 }
 
 void setup() {
+  if (!(esp_sleep_get_wakeup_causes() & (BIT(ESP_SLEEP_WAKEUP_TIMER) | BIT(ESP_SLEEP_WAKEUP_GPIO)))) contaReset();
   Serial.begin(115200);
   loadPairing();
   seqCounter.begin("nodoseq", &seqRtc);
@@ -536,6 +552,7 @@ static void readSerial() {
 }
 
 void setup() {
+  contaReset();
   Serial.begin(115200);
   delay(300);
   Serial.printf("\nESP-NOW Home: sensore %s da USB\n%s\n", typeName(), FW_ID);
@@ -557,6 +574,9 @@ void loop() {
   if (!pairing.id) {
     if (millis() - lastHello >= HELLO_EVERY_MS) { sendHello(); lastHello = millis(); }
   } else {
+    // la radio non risponde (schedina portata in un'altra casa, ESP rete spenta): anche HELLO, per farsi trovare
+    // (gli STATE ogni 5 min con ACK bastano come sonda)
+    if (orfano.attivo(true) && millis() - lastHello >= HELLO_EVERY_MS) { sendHello(); lastHello = millis(); }
 #if NODE_TYPE == 6
     // niente letture durante un aggiornamento (alcune bloccano per qualche centinaio di ms)
     if (!otaRxBusy()) {

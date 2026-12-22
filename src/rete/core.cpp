@@ -481,8 +481,19 @@ bool pairAccept(int k, const char* name, const char* room) {
   if (i < 0) for (int s = 0; s < MAX_PEERS; s++) if (!nodes[s].id) { i = s; break; }
   if (i < 0 || !id) { notify(true, "Registro pieno (massimo %d dispositivi)", MAX_PEERS); return false; }
 
+  // scheda già nel registro e dello stesso tipo (caricata via USB, RST 5 volte, tornata da un'altra casa): restano
+  // le scelte fatte dalla pagina (Alexa/MQTT, conferma, ripetitore, strada, sensore del termostato, misure viste)
+  Node prima = nodes[i];
+  bool stessa = prima.id && prima.type == c.hello.nodeType;
   memset(&nodes[i], 0, sizeof(Node));
   memset(&rt[i], 0, sizeof(NodeRt));
+  if (stessa) {
+    nodes[i].opts = prima.opts;
+    nodes[i].route = prima.route;
+    nodes[i].thermoSrc = prima.thermoSrc;
+    nodes[i].thermoKind = prima.thermoKind;
+    nodes[i].measKinds = prima.measKinds;
+  }
   nodes[i].id = id;
   memcpy(nodes[i].mac, c.mac, 6);
   bool wifi = c.hello.caps & CAP_WIFI;

@@ -40,6 +40,20 @@ inline bool fabbricaPressioni(bool conta = true) {
   return fatto;
 }
 
+// Conferma con un LED semplice (acceso/spento) appena contato: tanti lampi brevi quante le pressioni fino a lì, alla
+// quinta 3 lampi lunghi. Così si sa quando premere di nuovo ("premi, aspetta il lampo, premi"). pin < 0 = nessun LED.
+inline void fabbricaLampi(int pin, bool attivoBasso, bool fatto) {
+  if (pin < 0 || (!fatto && !fabbricaAperta)) return;
+  pinMode(pin, OUTPUT);
+  int volte = fatto ? 3 : fabbricaContate, acceso = fatto ? 400 : 90, spento = fatto ? 250 : 160;
+  for (int i = 0; i < volte; i++) {
+    digitalWrite(pin, attivoBasso ? LOW : HIGH);
+    delay(acceso);
+    digitalWrite(pin, attivoBasso ? HIGH : LOW);
+    delay(spento);
+  }
+}
+
 // Si ricomincia a contare da zero
 inline void fabbricaAzzera() {
   fabbricaAperta = false;

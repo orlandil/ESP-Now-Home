@@ -116,6 +116,7 @@ Nodes ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / HMI
 | `versione.h` | `ENH_VERSIONE`, the release version ("2.2.0") compared with the latest GitHub release by the automatic updates; `tools/rilascio.py` checks it. |
 | `etichetta.h` | Printable `/etichetta` page (label) with two QR codes generated in the browser (`qr()`): cameras, doorbell, printer. |
 | `wifi_prova.h` | Tries another WiFi without restarting or turning the configuration network off; it is saved only if it works (cameras, doorbell, printer). |
+| `orfano.h` | A paired mains node whose radio does not answer (30 s after power-on, or 10 min of silence, with a STATE as a probe) also sends HELLO and accepts a PAIR_OK from another ESP rete; used by `src/nodi`, `src/sensori` (USB only) and `src/esp01s`. |
 | `fw_usb.h` | A node whose firmware changed without arriving over the radio (loaded with the USB cable) forgets its pairing at start-up and shows up in the search; `ota_rx.cpp` marks the firmware that came over the radio. The ESP-01S does the same with the sketch MD5 in `src/esp01s/main.cpp`. |
 | `fabbrica.h` | Counts the RST presses (5 in a row), the same reset on every ESP32 device; each firmware decides what it clears: factory settings (cameras, doorbell, printer, C++ panel), the pairing (nodes), only the PIN (ESP rete). The ESP-01S counts its own power-ons in `src/esp01s/main.cpp`. |
 

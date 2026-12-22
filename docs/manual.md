@@ -817,7 +817,10 @@ USB from the COM socket (hold BOOT, press RST).
 1. On the page press **+** (**Aggiungi dispositivo**, add device): the search stays open for **60 seconds**.
 2. Power the new device (or, if it was already paired, press its **RST** button **5 times in a row**). A node just
    loaded **with the USB cable** shows up by itself, even if it was paired: the ESP rete recognises it and keeps its
-   name and room. An update over the radio does not make it lose the pairing.
+   name, room and the choices made on the page (Alexa, MQTT, confirmation, thermostat sensor, route). An update
+   over the radio does not make it lose the pairing. A mains-powered node already paired elsewhere (for example tested by whoever prepared it) also shows up by itself if its radio does not answer
+   **within 30 seconds** of power-on, and likewise if its radio stays silent for 10 minutes. It stays paired to the old
+   radio until another ESP rete accepts it. Not battery nodes: for those press RST 5 times.
 3. It appears in the list with its type and signal: press **Aggiungi ›** (add), choose a **name** and a **room**.
 4. Done: from now on its messages are encrypted with a key of its own.
 
@@ -828,7 +831,10 @@ A battery node must then be reset by hand (RST 5 times) before it can be paired 
 
 **Reset: the same on every device.** Press **RST 5 times in a row**, about every 2 seconds (each press within 5 s
 of the previous start). Unplugging and plugging the power 5 times works too: that is the way for the ESP-01S, which
-has no buttons. Restarts after an update, a crash or a voltage drop do not count. What it does depends on the device:
+has no buttons. Restarts after an update, a crash or a voltage drop do not count. **Press, wait for the flash, press again**: at
+each counted press the device's LED gives as many flashes as the presses so far (blue LED of the C3 Super Mini and
+of the ESP-01S relay, RGB LED of the ESP rete, camera flash), at the fifth 3 long flashes. What it does depends on
+the device:
 
 | Device | RST 5 times |
 |---|---|

@@ -23,6 +23,7 @@
 #include "protocol.h"
 #include "esp8266.h"
 #include "maglia.h"
+#include "orfano.h"
 #include <ESP8266WiFi.h>
 
 #ifndef NODE_TYPE
@@ -57,8 +58,11 @@
 #define QUICK_BOOTS     5
 
 static const char FW_ID[] = ENH_FW_ID("nodo8266", NODE_TYPE, 0);
-static const HelloPayload helloInfo = {NODE_TYPE, 1, (uint8_t)(CAP_ESP8266 | (BUTTON_PIN >= 0 && !SENSORI ? CAP_BUTTON : 0)),
+static const HelloPayload helloInfo = {NODE_TYPE, 1,
+                                       (uint8_t)(CAP_ESP8266 | (BUTTON_PIN >= 0 && !SENSORI ? CAP_BUTTON : 0)),
                                        FW_VERSION};
+
+static Orfano orfano;   // orfano.h: abbinato ma la radio non risponde = si fa trovare
 
 // ---------------- Stato salvato (LittleFS) ----------------
 struct Pairing {
@@ -269,10 +273,12 @@ static void handlePacket(RxPacket& p) {
   uint8_t* pl = protoPayload(p.data);
 
   if (h.type == MSG_PAIR_OK) {
-    if (pairing.id) return;
+    if (pairing.id && !orfano.attivo(true)) return;   // accettato solo se non abbinato, o se la sua radio tace
     PairOkPayload po;
     uint8_t radio[6];
     if (!magliaPairOk(p.mac, pl, h.len, po, radio) || !po.nodeId) return;
+    if (pairing.id) unpair();   // un'altra ESP rete lo ha accettato: si lascia la vecchia
+    orfano.senti();
     pairing.id = po.nodeId;
     memcpy(pairing.radioMac, radio, 6);
     memcpy(pairing.key, po.key, KEY_LEN);
@@ -286,6 +292,7 @@ static void handlePacket(RxPacket& p) {
   if (!pairing.id || !protoIsEncrypted(h.type)) return;
   if (h.nodeId != pairing.id) return;
   if (!protoDecrypt(p.data, p.len, pairing.key, DIR_TO_NODE)) return;
+  orfano.senti();
 
   if (h.type == MSG_ACK) {
     if (tx.busy && h.seq == tx.seq) { tx.busy = false; magliaImpara(p.mac); }
@@ -433,6 +440,7 @@ void setup() {
   uint8_t boots = 0;
   storeRead("boots", &boots, 1);
   uint32_t motivo = ESP.getResetInfoPtr()->reason;
+  bool reset5 = false;
   if (motivo != REASON_DEFAULT_RST && motivo != REASON_EXT_SYS_RST) {
     boots = 0;
     quickBootCleared = true;
@@ -440,8 +448,18 @@ void setup() {
     boots = 0;
     quickBootCleared = true;
     if (pairing.id) { Serial.println("5 accensioni rapide di fila."); unpair(); }
+    reset5 = true;
   }
   storeWrite("boots", &boots, 1);
+#if LED_PIN >= 0
+  // conferma col LED blu (come fabbrica.h sugli ESP32): lampi = accensioni contate, 3 lunghi = abbinamento dimenticato
+  for (int i = 0, n = reset5 ? 3 : boots; i < n; i++) {
+    digitalWrite(LED_PIN, LOW);
+    delay(reset5 ? 400 : 90);
+    digitalWrite(LED_PIN, HIGH);
+    delay(reset5 ? 250 : 160);
+  }
+#endif
 
   // firmware caricato con il cavo (non arrivato via radio): si dimentica l'abbinamento e il nodo si fa trovare
   // dalla ricerca della pagina (come lib/protocol/fw_usb.h sugli ESP32; qui l'impronta è l'MD5 del firmware)
@@ -483,6 +501,9 @@ void loop() {
   if (!pairing.id) {
     if (millis() - lastHello >= HELLO_EVERY_MS) sendHello();
   } else {
+    // la radio non risponde (schedina portata in un'altra casa, ESP rete spenta): anche HELLO, per farsi trovare
+    if (orfano.attivo(true) && millis() - lastHello >= HELLO_EVERY_MS) sendHello();
+    if (orfano.sonda()) stateDirty = true;
     if (tx.busy && millis() - tx.sentAt >= ACK_TIMEOUT_MS) {
       if (tx.attempts <= MAX_RETRIES) {
         tx.attempts++;

@@ -809,7 +809,10 @@ prima volta via USB dalla presa COM (tieni BOOT, premi RST).
 1. Sulla pagina premi **+** (*Aggiungi dispositivo*): la ricerca resta aperta **60 secondi**.
 2. Accendi il dispositivo nuovo (oppure, se era già abbinato, premi il suo tasto **RST 5 volte di fila**). Un nodo
    appena caricato **con il cavo USB** si fa trovare da solo, anche se era abbinato: l'ESP rete lo riconosce e tiene
-   nome e stanza. Un aggiornamento via radio invece non gli fa perdere l'abbinamento.
+   nome, stanza e le scelte fatte dalla pagina (Alexa, MQTT, conferma, sensore del termostato, strada). Un
+   aggiornamento via radio invece non gli fa perdere l'abbinamento. Anche un nodo alimentato già abbinato altrove (per esempio provato da chi l'ha preparato) si fa trovare da solo se **entro 30 secondi**
+   dall'accensione la sua radio non risponde; lo stesso se la sua radio tace per 10 minuti. Resta abbinato alla radio
+   di prima finché un'altra ESP rete non lo accetta. I nodi a batteria no: per loro serve RST 5 volte.
 3. Compare nell'elenco con tipo e segnale: premi **Aggiungi ›**, scegli **nome** e **stanza**.
 4. Fatto: da qui i messaggi sono cifrati con una chiave solo sua.
 
@@ -820,7 +823,10 @@ Un nodo a batteria va poi resettato a mano (RST 5 volte) per poterlo riabbinare.
 
 **Reset: uguale su tutti i dispositivi.** Premi **RST 5 volte di fila**, una ogni 2 secondi circa (ognuna entro 5 s
 dall'avvio precedente). Va bene anche togliere e ridare corrente 5 volte: è il modo per l'ESP-01S, che non ha tasti.
-Non contano i riavvii dopo un aggiornamento, un crash o un calo di tensione. Che cosa fa dipende dal dispositivo:
+Non contano i riavvii dopo un aggiornamento, un crash o un calo di tensione. **Premi, aspetta il lampo, premi di
+nuovo**: a ogni pressione contata il LED del dispositivo fa tanti lampi quante le pressioni fino a lì (LED blu del
+C3 Super Mini e dell'ESP-01S relè, LED RGB dell'ESP rete, flash delle telecamere), alla quinta 3 lampi lunghi.
+Che cosa fa dipende dal dispositivo:
 
 | Dispositivo | RST 5 volte |
 |---|---|

@@ -90,6 +90,7 @@ Nodi ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / pann
 | `versione.h` | `ENH_VERSIONE`, la versione pubblicata ("2.2.0") che gli aggiornamenti automatici confrontano con l'ultima release su GitHub; `tools/rilascio.py` la controlla. |
 | `etichetta.h` | Pagina `/etichetta` da stampare, con i due QR generati nel browser (`qr()`): telecamere, citofono, stampante. |
 | `wifi_prova.h` | Prova un'altra WiFi senza riavviare né spegnere la rete di configurazione; si salva solo se va (telecamere, citofono, stampante). |
+| `orfano.h` | Un nodo alimentato e abbinato la cui radio non risponde (30 s dopo l'accensione, oppure 10 min di silenzio, con uno STATE come sonda) manda anche gli HELLO e accetta il PAIR_OK di un'altra ESP rete; usato da `src/nodi`, `src/sensori` (solo da USB) e `src/esp01s`. |
 | `fw_usb.h` | Un nodo il cui firmware è cambiato senza arrivare via radio (caricato con il cavo USB) dimentica l'abbinamento all'avvio e si fa trovare dalla ricerca; `ota_rx.cpp` segna il firmware arrivato via radio. L'ESP-01S fa lo stesso con l'MD5 del firmware in `src/esp01s/main.cpp`. |
 | `fabbrica.h` | Conta le pressioni di RST (5 di fila), lo stesso reset su tutti i dispositivi ESP32; cosa azzerare lo decide il firmware: impostazioni di fabbrica (telecamere, citofono, stampante, pannello C++), l'abbinamento (nodi), solo il PIN (ESP rete). L'ESP-01S conta le sue accensioni in `src/esp01s/main.cpp`. |
 

@@ -17,6 +17,8 @@
 #include "maglia.h"
 #include "fabbrica.h"
 #include "fw_usb.h"
+#include "orfano.h"
+static Orfano orfano;   // orfano.h: abbinato ma la radio non risponde = si fa trovare
 #include <esp_wifi.h>
 
 #ifndef NODE_TYPE
@@ -24,6 +26,9 @@
 #endif
 #ifndef RELAY_PINS
 #define RELAY_PINS 4
+#endif
+#ifndef LED_STATO_PIN
+#define LED_STATO_PIN 8   // LED blu della C3 Super Mini (acceso basso): lampi del reset con RST; -1 = nessuno
 #endif
 #ifndef RELAY_ACTIVE
 #define RELAY_ACTIVE HIGH
@@ -243,10 +248,12 @@ static void handlePacket(RxPacket& p) {
   uint8_t* pl = protoPayload(p.data);
 
   if (h.type == MSG_PAIR_OK) {
-    if (pairing.id) return;  // accettato solo se non abbinato
+    if (pairing.id && !orfano.attivo(true)) return;  // accettato solo se non abbinato, o se la sua radio tace
     PairOkPayload po;
     uint8_t radio[6];
     if (!magliaPairOk(p.mac, pl, h.len, po, radio) || !po.nodeId) return;
+    if (pairing.id) unpair();   // un'altra ESP rete lo ha accettato: si lascia la vecchia
+    orfano.senti();
     pairing.id = po.nodeId;
     memcpy(pairing.radioMac, radio, 6);
     memcpy(pairing.key, po.key, KEY_LEN);
@@ -260,6 +267,7 @@ static void handlePacket(RxPacket& p) {
   if (!pairing.id || !protoIsEncrypted(h.type)) return;
   if (h.nodeId != pairing.id) return;
   if (!protoDecrypt(p.data, p.len, pairing.key, DIR_TO_NODE)) { stats.authFail++; return; }
+  orfano.senti();
 
   if (h.type == MSG_ACK) {
     if (tx.busy && h.seq == tx.seq) { tx.busy = false; stats.stateOk++; magliaImpara(p.mac); }
@@ -353,12 +361,15 @@ static void readSerial() {
 
 // ============================================================
 void setup() {
+  prefs.begin("nodo", false);
+  hwBegin();  // prima di tutto: relè allo stato giusto / motore fermo, anche senza radio
+  // RST premuto 5 volte di fila (fabbrica.h): si conta subito, così vale anche chi preme svelto; il LED blu della
+  // Super Mini lo conferma (lampi = pressioni contate, 3 lunghi = abbinamento dimenticato)
+  bool rst5 = fabbricaPressioni();
+  fabbricaLampi(LED_STATO_PIN, true, rst5);
   Serial.begin(115200);
   delay(300);
   Serial.printf("\nESP-NOW Home: nodo %s\n%s\n", nodeTypeName(helloInfo.nodeType), FW_ID);
-
-  prefs.begin("nodo", false);
-  hwBegin();  // prima di tutto: relè allo stato giusto / motore fermo, anche senza radio
   pinMode(BUTTON_PIN, INPUT_PULLUP);
   seqCounter.begin("nodoseq");
 
@@ -372,8 +383,8 @@ void setup() {
   esp_wifi_get_mac(WIFI_IF_STA, self);
   magliaBegin(self, pairing.radioMac, &pairing.id, prefs.getBool("ripetitore", true));
   lastRxSeq = prefs.getUInt("rxseq", 0);
-  // RST premuto 5 volte di fila (fabbrica.h): si dimentica l'abbinamento, come su tutti i dispositivi
-  if (fabbricaPressioni()) {
+  // RST premuto 5 volte di fila (contato all'inizio): si dimentica l'abbinamento, come su tutti i dispositivi
+  if (rst5) {
     Serial.println("RST premuto 5 volte.");
     unpair();
   } else if (fwCaricatoViaUsb() && pairing.id) {   // fw_usb.h: caricato con il cavo = pronto per l'abbinamento
@@ -393,6 +404,9 @@ void loop() {
   if (!pairing.id) {
     if (millis() - lastHello >= HELLO_EVERY_MS) sendHello();
   } else {
+    // la radio non risponde (schedina portata in un'altra casa, ESP rete spenta): anche HELLO, per farsi trovare
+    if (orfano.attivo(true) && millis() - lastHello >= HELLO_EVERY_MS) sendHello();
+    if (orfano.sonda()) stateDirty = true;
     // ritrasmissione dello STATE
     if (tx.busy && millis() - tx.sentAt >= ACK_TIMEOUT_MS) {
       if (tx.attempts <= MAX_RETRIES) {
