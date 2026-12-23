@@ -1260,8 +1260,9 @@ is, a notice appears at the top of the page and in *Impostazioni → Sistema →
 installed version and the new one. **Aggiorna tutto** (update everything) updates one device at a time, with a
 list showing how each one went: first the radio nodes (battery ones at their next wake-up), then cameras, doorbell,
 panels and the 3D printer, then the radio, the page and the ESP rete last. A device that does not answer, or whose
-firmware is not in the release (for example the battery reed), is skipped and
-must be updated by hand as below. **Ferma** (stop) stops after the device in progress. The panel with its own
+firmware is not in the release (for example the battery reed), is skipped: if it was only switched off or
+unreachable, the ESP rete remembers it and "Aggiorna tutto" stays available (with the list of devices *left behind*)
+to update just that one once it is back on. One whose firmware is not in the release must be updated by hand as below. **Ferma** (stop) stops after the device in progress. The panel with its own
 firmware has the same section (*Impostazioni → Sistema*), with the PIN. The firmware you load by hand (below) is
 not compared with the release: it is updated again at the next "Aggiorna tutto".
 

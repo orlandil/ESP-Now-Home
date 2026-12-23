@@ -1313,6 +1313,13 @@ tutti i mesi 2026-2027 dei 3 file.
   `aggiorna_controlla/aggiorna_tutto/aggiorna_ferma`, evento/snapshot `aggiorna`. `/enh.json` ora ha `rilascio` e `chip`
   (annuncio.h). Pagina: Impostazioni → Sistema → **Aggiornamenti** prima sezione, banner "È disponibile..." (Più tardi =
   localStorage "aggVisto"); pannello C++: stessa sezione in Sistema (Aggiorna tutto con il PIN), riga nel riassunto.
+  **Dispositivi rimasti indietro** (2026-12-23, bug trovato dall'utente: Campanello_Smart spento durante
+  l'aggiornamento restava alla versione vecchia e, con l'ESP rete già nuova, "Controlla adesso" diceva "aggiornato" e
+  nascondeva il pulsante): NVS "agg" `rim` (id, 0 = radio) + `rimver`. Li riempie il riepilogo (errore, fermato,
+  spento/non risponde = `Passo.rimanda`) e ogni controllo, che legge `rilascio` in `/enh.json` dei dispositivi WiFi
+  accesi; ne escono con la riuscita, "già aggiornato" o un OTA a mano (`aggiornaDimentica`). JSON `rimasti` = nomi; con
+  l'ESP rete alla versione, `aggiorna_tutto` mette in piano solo loro (niente pagina/ESP rete). Primo avvio con questa
+  funzione: lista ricavata dall'`esito` salvato (per nome).
 - **Regole "Quando… allora…"** (`src/rete/regole.*`, scelta dell'utente: menu + codice C + "Trasforma in codice"):
   `/regole.json` (max 32, 4 azioni), GET/POST `/regole`, valutate in autoPoll dopo scriptTick (stessa pausa, stesso
   azzeramento), fronte di salita + giorni + "solo se" (buio/giorno/fascia), "da N minuti", soglia con isteresi;

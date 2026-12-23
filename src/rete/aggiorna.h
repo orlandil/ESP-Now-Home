@@ -12,6 +12,8 @@
 // quello che la release non ha si salta. Un dispositivo già alla versione si salta: i nodi e la radio non dicono la
 // loro versione, l'ESP rete ricorda quella che ha installato (NVS "agg"); i dispositivi WiFi la dicono in /enh.json.
 // Spenti, non raggiungibili, senza file: saltati, con il motivo. "Ferma" non interrompe il dispositivo in corso.
+// Chi è rimasto indietro (spento, errore, fermato, o WiFi che in /enh.json dice una versione più vecchia) si ricorda:
+// con l'ESP rete già alla versione "Aggiorna tutto" resta proposto e aggiorna solo loro ("rimasti" nel JSON).
 #pragma once
 #include <Arduino.h>
 #include <ArduinoJson.h>

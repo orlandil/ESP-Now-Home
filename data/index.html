@@ -1172,6 +1172,9 @@ const EN = {
   "Installata": "Installed", "Ultima su GitHub": "Latest on GitHub", "nuova": "new", "sei aggiornato": "up to date", "Controllato": "Checked", "Chiedo a GitHub…": "Asking GitHub…",
   "Controllo non riuscito: {0}": "Check failed: {0}", "È disponibile la versione {0}: premi «Aggiorna tutto»": "Version {0} is available: press “Update everything”",
   "Sei già aggiornato (versione {0})": "You are up to date (version {0})",
+  "Non ancora alla versione {0}: {1}. Premi «Aggiorna tutto»": "Not yet on version {0}: {1}. Press «Update everything»",
+  "Non ancora alla versione {0}: {1}.": "Not yet on version {0}: {1}.", "Rimasti indietro": "Left behind",
+  "{0} da aggiornare": "{0} to update",
   "Copia di sicurezza": "Backup copy", "Scarica la copia": "Download the copy", "Ripristina da un file…": "Restore from a file…",
   "Un file con tutti i dispositivi (con le loro chiavi), le impostazioni, i collegamenti e le automazioni: con un'ESP rete nuova o dopo un guasto si rimette tutto com'era, senza riabbinare niente. Contiene anche le password (WiFi, Telegram, Home Assistant): tienilo per te.": "A file with every device (with their keys), the settings, the connections and the automations: with a new ESP rete or after a failure everything goes back as it was, without pairing anything again. It also holds the passwords (WiFi, Telegram, Home Assistant): keep it to yourself.",
   "Copia scaricata. Tienila al sicuro: contiene chiavi e password.": "Copy downloaded. Keep it safe: it holds keys and passwords.",
@@ -1509,6 +1512,7 @@ const SRV = [
   [/^non riesco a salvare \(memoria della pagina piena\?\)$/, "cannot save (page memory full?)"], [/^accesso non valido o troppe regole$/, "invalid access or too many rules"],
   [/^È disponibile ESP-NOW Home (.*) \(installata (.*)\)$/, "ESP-NOW Home $1 is available (installed $2)"],
   [/^Aggiornamento a ESP-NOW Home (.*): parto \((\d+) passi\)$/, "Update to ESP-NOW Home $1: starting ($2 steps)"],
+  [/^Aggiorno a ESP-NOW Home (.*) i dispositivi rimasti indietro \((\d+)\)$/, "Updating the devices left behind to ESP-NOW Home $1 ($2)"],
   [/^Aggiornamento finito: (\d+) aggiornati, (\d+) non riusciti$/, "Update finished: $1 updated, $2 failed"],
   [/^aggiornamento a ESP-NOW Home (.*)$/, "update to ESP-NOW Home $1"],
   [/^Aggiornamento già in corso$/, "Update already running"], [/^C'è già un aggiornamento in corso$/, "An update is already running"],
@@ -1665,13 +1669,21 @@ const handlers = {
     }
   },
   snapshot(m) {
+    // "Aggiorna tutto" finito mentre eravamo scollegati (riavvio dell'ESP rete): se ha cambiato anche la pagina,
+    // questa è quella vecchia e si ricarica; altrimenti basta ridisegnare l'elenco dei passi
+    const aggEra = S.agg && S.agg.attivo, aggOra = m.aggiorna || {};
+    if (aggEra && !aggOra.attivo && (aggOra.passi || []).some(p => p.nome === "Pagina web" && p.stato === "fatto")) {
+      sessionStorage.setItem("aggEsito", "1"); location.reload(); return;
+    }
     S.nodes.clear();
     m.nodes.forEach(n => { n._t = Date.now(); S.nodes.set(n.id, n); });
     S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.meteo = m.meteo || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.alim = m.alim || {}; S.alimRx = Date.now(); S.mqtt = m.mqtt || {}; S.telegram = m.telegram || {}; S.ha = m.ha || {}; S.ordine = m.ordine || {}; S.gruppi = m.gruppi || []; S.ext = m.extcams || []; S.cal = m.calendario || {}; S.sd = m.sd || {}; S.info = !!m.info; S.agg = m.aggiorna || {};
     pairDeadline = Date.now() + S.pair.left * 1000;
-    renderAll();
+    renderAll(); renderAgg();
     // primo avvio senza WiFi: impostazioni subito aperte
     if (!S.wifi.configured && !$("#setDlg").open) openSettings("rete");
+    // pagina ricaricata alla fine di "Aggiorna tutto": si riapre sull'esito
+    if (sessionStorage.getItem("aggEsito")) { sessionStorage.removeItem("aggEsito"); if (!$("#setDlg").open) openSettings("sis"); }
     else if (m.guida && S.wifi.connected && !$("#setDlg").open && !$("#guidaDlg").open) guidaApri();
     camDaIndirizzo();
   },
@@ -1713,6 +1725,7 @@ const handlers = {
       aggAtteso = null;
       if (S.agg.errore) toast(T("Controllo non riuscito: {0}", trAgg(S.agg.errore)), true);
       else if (S.agg.nuova) toast(T("È disponibile la versione {0}: premi «Aggiorna tutto»", S.agg.ultima));
+      else if (S.agg.rimasti) toast(T("Non ancora alla versione {0}: {1}. Premi «Aggiorna tutto»", S.agg.ultima, rimastiNomi(S.agg)));
       else toast(T("Sei già aggiornato (versione {0})", S.agg.versione));
     }
     renderAgg(); renderSum(); renderBanners();
@@ -1923,8 +1936,10 @@ function renderBanners() {
     b.push(...avvisiSalute());
     const ag = S.agg || {};
     if (ag.attivo) b.push(`${T("Aggiornamento a ESP-NOW Home {0} in corso…", esc(ag.ultima || ""))} <button data-act="settings" data-g="sis">${T("Dettagli")}</button>`);
-    else if (ag.nuova && localStorage.getItem("aggVisto") !== ag.ultima)
+    else if (ag.nuova && localStorage.getItem("aggVisto") !== aggChiave(ag))
       b.push(`${T("È disponibile ESP-NOW Home {0} (hai la {1}).", esc(ag.ultima), esc(ag.versione))} <button data-act="settings" data-g="sis">${T("Aggiorna")}</button> <button data-act="aggnascondi">${T("Più tardi")}</button>`);
+    else if (ag.rimasti && localStorage.getItem("aggVisto") !== aggChiave(ag))
+      b.push(`${T("Non ancora alla versione {0}: {1}.", esc(ag.ultima), esc(rimastiNomi(ag)))} <button data-act="settings" data-g="sis">${T("Aggiorna")}</button> <button data-act="aggnascondi">${T("Più tardi")}</button>`);
   }
   const bo = bannerBlackout();
   $("#banners").innerHTML = (bo ? `<div class="banner blackout">${bo}</div>` : "") + b.map(t => `<div class="banner">${t}</div>`).join("");
@@ -2699,6 +2714,7 @@ function renderSum() {
   if (S.ota.active) put("sis", otaLine(S.ota));
   else if (S.agg?.attivo) put("sis", T("aggiornamento in corso"));
   else if (S.agg?.nuova) put("sis", T("versione {0} disponibile", S.agg.ultima), T(S.sd.ok ? "microSD pronta" : "microSD non disponibile"));
+  else if (S.agg?.rimasti) put("sis", T("{0} da aggiornare", rimastiNomi(S.agg)), T(S.sd.ok ? "microSD pronta" : "microSD non disponibile"));
   else put("sis", S.alim.on && S.alim.corrente === false && T("manca la corrente"), f.mode && T("Ventola {0}", T(FAN_MODE[f.mode] || f.mode)), T(S.sd.ok ? "microSD pronta" : "microSD non disponibile"));
 }
 function openSettings(g) {
@@ -3649,6 +3665,10 @@ function trAgg(s) {
   for (const [re, rep] of AGG_MSG) if (re.test(s)) return s.replace(re, rep);
   return tr(s);
 }
+// dispositivi rimasti alla versione di prima (spenti durante "Aggiorna tutto"...): l'ESP rete è già aggiornata
+function rimastiNomi(a) { return (a.rimasti || []).map(trAgg).join(", "); }
+// "Più tardi" nasconde l'avviso finché non cambia: versione nuova, o elenco dei rimasti
+function aggChiave(a) { return a.nuova ? a.ultima : "rim " + a.ultima + " " + (a.rimasti || []).join(","); }
 const AGG_ICONA = {attesa: "○", corso: "⟳", fatto: "✔", saltato: "–", errore: "✖"};
 function renderAgg() {
   const a = S.agg || {};
@@ -3656,9 +3676,10 @@ function renderAgg() {
   let rows = `<dt>${T("Installata")}</dt><dd>${esc(a.versione || "—")}</dd>
     <dt>${T("Ultima su GitHub")}</dt><dd>${a.ultima ? esc(a.ultima) + (a.nuova ? " · " + T("nuova") : " · " + T("sei aggiornato")) : "—"}</dd>
     <dt>${T("Controllato")}</dt><dd>${quando}</dd>`;
+  if (a.rimasti) rows += `<dt>${T("Rimasti indietro")}</dt><dd>${esc(rimastiNomi(a))}</dd>`;
   if (a.errore) rows += `<dt>${T("Errore")}</dt><dd>${esc(trAgg(a.errore))}</dd>`;
   setHtml($("#agInfo"), rows);
-  $("#agTutto").classList.toggle("hidden", !a.nuova || !!a.attivo);
+  $("#agTutto").classList.toggle("hidden", !(a.nuova || a.rimasti) || !!a.attivo);
   $("#agFerma").classList.toggle("hidden", !a.attivo);
   $("#agControlla").disabled = !!a.attivo;
   setHtml($("#agPassi"), (a.passi || []).map((p, k) =>
@@ -4556,7 +4577,7 @@ document.addEventListener("click", e => {
     case "settings": openSettings(el.dataset.g); break;
     case "setgo": setGo(el.dataset.g); break;
     case "auto": openAuto(); break;
-    case "aggnascondi": localStorage.setItem("aggVisto", (S.agg || {}).ultima || ""); renderBanners(); break;
+    case "aggnascondi": localStorage.setItem("aggVisto", aggChiave(S.agg || {})); renderBanners(); break;
     case "autopausa": send({cmd: "auto_pausa", on: !(S.script || {}).pausa}); break;
     case "alexa-forget": send({cmd:"alexa_forget", ip: el.dataset.ip}); break;
     case "pair-start": send({cmd:"pair"}); break;

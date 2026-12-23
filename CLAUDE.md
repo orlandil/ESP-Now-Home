@@ -1279,6 +1279,12 @@ every month of 2026-2027 of the 3 files.
   `/enh.json` now has `rilascio` and `chip` (annuncio.h). Page: Settings → System → **Aggiornamenti** first section, banner
   "È disponibile..." (Più tardi = localStorage "aggVisto"); C++ panel: same section in Sistema (Aggiorna tutto with PIN),
   summary line.
+  **Devices left behind** (2026-12-23, bug found by the user: Campanello_Smart off during the update stayed on the
+  old version, and with the ESP rete already new "Controlla adesso" said "up to date" and hid the button): NVS "agg"
+  `rim` (ids, 0 = radio) + `rimver`. Filled by the summary (error, stopped, offline/no answer = `Passo.rimanda`) and by
+  each check, which reads `/enh.json` `rilascio` of the online WiFi devices; emptied by success, "already updated" or a
+  manual OTA (`aggiornaDimentica`). JSON `rimasti` = names; with the ESP rete current, `aggiorna_tutto` plans only them
+  (no page/ESP rete). First boot with it: list derived from the stored `esito` (by name).
 - **Rules "Quando… allora…"** (`src/rete/regole.*`, the user chose menus + C code + "Trasforma in codice"):
   `/regole.json` (max 32, 4 actions), GET/POST `/regole`, evaluated in autoPoll after scriptTick (same pause, same reset),
   rising edge + days mask + "solo se" (buio/giorno/fascia), "for N minutes", soglia with hysteresis; `regola_prova`.

@@ -413,14 +413,19 @@ static void aggiorna() {
   JsonObjectConst ag = sistema("aggiorna");
   if (ag["versione"].is<const char*>()) {
     bool nuova = ag["nuova"] | false, attivo = ag["attivo"] | false;
+    // ESP rete già aggiornata ma qualche dispositivo rimasto alla versione di prima: "Aggiorna tutto" aggiorna loro
+    String rimasti;
+    for (JsonVariantConst r : ag["rimasti"].as<JsonArrayConst>()) rimasti += (rimasti.length() ? ", " : "") + String(r | "");
     if (aggAtteso >= 0 && (int)(ag["controlli"] | 0) != aggAtteso) {   // risposta a "Controlla adesso"
       aggAtteso = -1;
       if (ag["errore"].is<const char*>()) mostraAvviso((String("Controllo non riuscito: ") + (ag["errore"] | "")).c_str(), true);
       else if (nuova) mostraAvviso((String("\xC3\x88 disponibile la versione ") + (ag["ultima"] | "") + ": premi \"Aggiorna tutto\"").c_str(), false);
+      else if (rimasti.length()) mostraAvviso((String("Non ancora alla versione ") + (ag["ultima"] | "") + ": " + rimasti + ". Premi \"Aggiorna tutto\"").c_str(), false);
       else mostraAvviso((String("Sei gi\xC3\xA0 aggiornato (versione ") + (ag["versione"] | "") + ")").c_str(), false);
     }
     t = String("Installata ") + (ag["versione"] | "");
     if (ag["ultima"].is<const char*>()) t += String(" \xC2\xB7 ultima su GitHub ") + (ag["ultima"] | "") + (nuova ? " (nuova)" : " (sei aggiornato)");
+    if (rimasti.length()) t += String("\nRimasti indietro: ") + rimasti;
     if (ag["errore"].is<const char*>()) t += String("\nErrore: ") + (ag["errore"] | "");
     int k = 0, corr = ag["corrente"] | -1;
     for (JsonObjectConst p : ag["passi"].as<JsonArrayConst>()) {
@@ -430,7 +435,7 @@ static void aggiorna() {
       k++;
     }
     lv_label_set_text(sAgg, t.c_str());
-    if (nuova && !attivo) lv_obj_remove_flag(bAggTutto, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(bAggTutto, LV_OBJ_FLAG_HIDDEN);
+    if ((nuova || rimasti.length()) && !attivo) lv_obj_remove_flag(bAggTutto, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(bAggTutto, LV_OBJ_FLAG_HIDDEN);
     if (attivo) lv_obj_remove_flag(bAggFerma, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(bAggFerma, LV_OBJ_FLAG_HIDDEN);
     if (attivo) lv_obj_add_state(bAggControlla, LV_STATE_DISABLED); else lv_obj_remove_state(bAggControlla, LV_STATE_DISABLED);
   } else {

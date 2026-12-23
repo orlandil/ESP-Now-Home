@@ -43,6 +43,7 @@ struct Passo {
   char nome[24];
   char env[24];         // ambiente = nome del .bin (P_WIFI: si decide al momento da /enh.json)
   char msg[96];
+  bool rimanda;         // saltato ma da riprovare (spento, non raggiungibile, fermato): resta tra i "rimasti"
 };
 
 struct Asset { char nome[40]; char url[200]; uint32_t size; };
@@ -79,6 +80,55 @@ static struct {
 static Preferences prefs;   // "agg": n<id> / radio = versione installata da qui, avvisata = ultima già segnalata
 
 static void sporco() { A.dirty = true; }
+
+// Dispositivi rimasti indietro rispetto all'ultima release (spenti o non raggiungibili durante "Aggiorna tutto", non
+// riusciti, fermati; i dispositivi WiFi anche se in /enh.json dicono una versione più vecchia). Con l'ESP rete già
+// alla versione nuova "Aggiorna tutto" resta proposto e aggiorna solo loro. NVS "rim" = id separati da virgole
+// (0 = la radio), "rimver" = la release a cui si riferiscono. Si usano con A.mtx preso.
+static uint16_t rim[MAX_PEERS + 1];
+static int nRim = 0;
+static char rimVer[16] = "";
+
+static bool rimHa(uint16_t id) {
+  if (strcmp(rimVer, A.ultima)) return false;
+  for (int k = 0; k < nRim; k++) if (rim[k] == id) return true;
+  return false;
+}
+// la lista vale per la release ver: se era di un'altra, si riparte da vuota
+static void rimPer(const char* ver) {
+  if (strcmp(rimVer, ver)) { nRim = 0; strlcpy(rimVer, ver, sizeof(rimVer)); }
+}
+static void rimMetti(uint16_t id) {
+  for (int k = 0; k < nRim; k++) if (rim[k] == id) return;
+  if (nRim < MAX_PEERS + 1) rim[nRim++] = id;
+}
+static void rimTogli(uint16_t id) {
+  for (int k = 0; k < nRim; k++) if (rim[k] == id) { rim[k] = rim[--nRim]; return; }
+}
+static void rimSalva() {
+  String v;
+  for (int k = 0; k < nRim; k++) v += (k ? "," : "") + String(rim[k]);
+  prefs.putString("rim", v);
+  prefs.putString("rimver", rimVer);
+}
+static void rimCarica() {
+  strlcpy(rimVer, prefs.getString("rimver", "").c_str(), sizeof(rimVer));
+  String v = prefs.getString("rim", "");
+  nRim = 0;
+  for (int a = 0; a < (int)v.length() && nRim < MAX_PEERS + 1;) {
+    int b = v.indexOf(',', a);
+    if (b < 0) b = v.length();
+    rim[nRim++] = v.substring(a, b).toInt();
+    a = b + 1;
+  }
+}
+// quelli ancora abbinati (la radio c'è sempre); 0 se la lista è di un'altra release
+static int rimContati() {
+  if (!A.ultima[0] || strcmp(rimVer, A.ultima)) return 0;
+  int n = 0;
+  for (int k = 0; k < nRim; k++) if (rim[k] == 0 || findById(rim[k]) >= 0) n++;
+  return n;
+}
 
 // confronto tra versioni "a.b.c": >0 se a è più nuova di b
 static int confronta(const char* a, const char* b) {
@@ -204,6 +254,30 @@ static bool mandaWifi(uint32_t ip, const char* hdr, const String& val, const uin
 // ============================================================
 // Controllo dell'ultima release
 // ============================================================
+static bool chiediEnh(uint32_t ip, JsonDocument& d);
+// i dispositivi WiFi accesi dicono la loro versione in /enh.json: chi è più vecchio dell'ultima release va tra i
+// rimasti (anche se era spento durante "Aggiorna tutto" o è stato aggiornato a mano), chi è alla versione ne esce
+static void controllaWifi() {
+  struct { uint16_t id; uint32_t ip; } da[MAX_PEERS];
+  int n = 0;
+  for (int i = 0; i < MAX_PEERS; i++)
+    if (nodes[i].id && nodeOnWifi(i) && !(nodes[i].caps & CAP_HA) && rt[i].online && rt[i].ip) da[n++] = {nodes[i].id, rt[i].ip};
+  bool cambiato = false;
+  for (int k = 0; k < n; k++) {
+    JsonDocument e;
+    if (!chiediEnh(da[k].ip, e)) continue;   // spento o firmware senza /enh.json: resta com'era
+    const char* r = e["rilascio"] | "";
+    if (!r[0]) continue;
+    xSemaphoreTake(A.mtx, portMAX_DELAY);
+    rimPer(A.ultima);
+    bool era = rimHa(da[k].id);
+    if (confronta(r, A.ultima) < 0) rimMetti(da[k].id); else rimTogli(da[k].id);
+    if (era != rimHa(da[k].id)) cambiato = true;
+    xSemaphoreGive(A.mtx);
+  }
+  if (cambiato) { xSemaphoreTake(A.mtx, portMAX_DELAY); rimSalva(); xSemaphoreGive(A.mtx); }
+}
+
 static void controlla() {
   char err[96] = "";
   size_t n = 0;
@@ -251,6 +325,7 @@ static void controlla() {
   xSemaphoreGive(A.mtx);
   sporco();
   Serial.printf("Aggiornamenti: ultima release %s (installata %s)\n", ver[0] ? ver : "?", ENH_VERSIONE);
+  if (ver[0] && !A.attivo) controllaWifi();
   // la prima volta che si vede una versione nuova: un avviso (anche su Telegram, se è acceso)
   if (nuova && prefs.getString("avvisata", "") != ver) {
     prefs.putString("avvisata", ver);
@@ -301,8 +376,10 @@ static void salta(Passo& p, const char* perche) {
 bool aggiornaTutto(String& errore) {
   if (A.attivo) { errore = "Aggiornamento già in corso"; return false; }
   if (otaBusy()) { errore = "C'è già un aggiornamento in corso"; return false; }
-  if (!cePiuNuova()) { errore = "Non ci sono versioni nuove"; return false; }
   xSemaphoreTake(A.mtx, portMAX_DELAY);
+  // ESP rete più vecchia della release = tutto; altrimenti solo i dispositivi rimasti indietro
+  const bool tutto = cePiuNuova();
+  if (!tutto && !rimContati()) { xSemaphoreGive(A.mtx); errore = "Non ci sono versioni nuove"; return false; }
   A.nPassi = 0;
   A.corrente = -1;
   const char* ver = A.ultima;
@@ -311,36 +388,43 @@ bool aggiornaTutto(String& errore) {
     for (int i = 0; i < MAX_PEERS; i++) {
       const Node& n = nodes[i];
       if (!n.id || nodeOnWifi(i) || nodeOnBattery(i) != (giro == 1)) continue;
+      if (!tutto && !rimHa(n.id)) continue;
       const char* env = ambienteNodo(n);
       Passo& p = nuovoPasso(P_NODO, n.id, n.name, env);
       String bin = env ? String(env) + ".bin" : "";
       if (!env || !trovaAsset(bin.c_str())) salta(p, "la release non ha il suo firmware: aggiornalo a mano");
       else if (prefs.getString(chiaveNodo(n.id).c_str(), "") == ver) salta(p, "già aggiornato");
-      else if (!rt[i].online && !nodeOnBattery(i)) salta(p, "non raggiungibile");
+      else if (!rt[i].online && !nodeOnBattery(i)) { salta(p, "non raggiungibile"); p.rimanda = true; }
     }
   }
   // 2. dispositivi WiFi (non quelli di Home Assistant): il file si sceglie al momento da /enh.json
   for (int i = 0; i < MAX_PEERS; i++) {
     const Node& n = nodes[i];
     if (!n.id || !nodeOnWifi(i) || (n.caps & CAP_HA)) continue;
+    if (!tutto && !rimHa(n.id)) continue;
     Passo& p = nuovoPasso(P_WIFI, n.id, n.name, nullptr);
-    if (!rt[i].online || !rt[i].ip) salta(p, "non raggiungibile");
+    if (!rt[i].online || !rt[i].ip) { salta(p, "non raggiungibile"); p.rimanda = true; }
   }
-  // 3. radio, 4. pagina ed ESP rete
-  Passo& r = nuovoPasso(P_RADIO, 0, "Radio", "radio");
-  if (!trovaAsset("radio.bin")) salta(r, "la release non ha il suo firmware");
-  else if (prefs.getString("radio", "") == ver) salta(r, "già aggiornata");
-  else if (!radioAlive()) salta(r, "non risponde");
-  Passo& pg = nuovoPasso(P_PAGINA, 0, "Pagina web", "rete-page-littlefs");
-  Passo& rr = nuovoPasso(P_RETE, 0, "ESP rete", "rete");
-  if (!trovaAsset("rete-page-littlefs.bin")) salta(pg, "la release non ha la pagina");
-  if (!trovaAsset("rete.bin")) salta(rr, "la release non ha il suo firmware");
+  // 3. radio, 4. pagina ed ESP rete (questi due solo se l'ESP rete è indietro)
+  if (tutto || rimHa(0)) {
+    Passo& r = nuovoPasso(P_RADIO, 0, "Radio", "radio");
+    if (!trovaAsset("radio.bin")) salta(r, "la release non ha il suo firmware");
+    else if (prefs.getString("radio", "") == ver) salta(r, "già aggiornata");
+    else if (!radioAlive()) { salta(r, "non risponde"); r.rimanda = true; }
+  }
+  if (tutto) {
+    Passo& pg = nuovoPasso(P_PAGINA, 0, "Pagina web", "rete-page-littlefs");
+    Passo& rr = nuovoPasso(P_RETE, 0, "ESP rete", "rete");
+    if (!trovaAsset("rete-page-littlefs.bin")) salta(pg, "la release non ha la pagina");
+    if (!trovaAsset("rete.bin")) salta(rr, "la release non ha il suo firmware");
+  }
   A.attivo = true;
   A.ferma = false;
   xSemaphoreGive(A.mtx);
   A.parti = true;
   sporco();
-  notify(false, "Aggiornamento a ESP-NOW Home %s: parto (%d passi)", ver, A.nPassi);
+  if (tutto) notify(false, "Aggiornamento a ESP-NOW Home %s: parto (%d passi)", ver, A.nPassi);
+  else notify(false, "Aggiorno a ESP-NOW Home %s i dispositivi rimasti indietro (%d)", ver, A.nPassi);
   return true;
 }
 
@@ -358,6 +442,14 @@ void aggiornaControlla(const char* url) {
 void aggiornaDimentica(uint16_t id) {
   String k = id ? chiaveNodo(id) : String("radio");
   if (prefs.isKey(k.c_str())) prefs.remove(k.c_str());
+  if (!A.mtx) return;
+  // aggiornato a mano: non è più "rimasto indietro" (se è un dispositivo WiFi vecchio, il prossimo controllo lo rivede)
+  xSemaphoreTake(A.mtx, portMAX_DELAY);
+  int prima = nRim;
+  rimTogli(id);
+  if (nRim != prima) rimSalva();
+  xSemaphoreGive(A.mtx);
+  sporco();
 }
 
 // ============================================================
@@ -527,6 +619,18 @@ static bool eseguiPagina(Passo& p) {
 static void riepilogo() {
   int fatti = 0, errori = 0;
   String e;
+  // chi non si è aggiornato per un motivo passeggero resta tra i rimasti; chi è andato (o non si può fare) ne esce
+  xSemaphoreTake(A.mtx, portMAX_DELAY);
+  rimPer(A.ultima);
+  for (int k = 0; k < A.nPassi; k++) {
+    const Passo& q = A.passi[k];
+    if (q.tipo != P_NODO && q.tipo != P_WIFI && q.tipo != P_RADIO) continue;
+    uint16_t id = q.tipo == P_RADIO ? 0 : q.id;
+    if (q.stato == S_ERRORE || q.stato == S_ATTESA || (q.stato == S_SALTATO && q.rimanda)) rimMetti(id);
+    else rimTogli(id);
+  }
+  rimSalva();
+  xSemaphoreGive(A.mtx);
   for (int k = 0; k < A.nPassi; k++) {
     const Passo& q = A.passi[k];
     if (q.stato == S_FATTO) fatti++;
@@ -544,6 +648,8 @@ static void riepilogo() {
 static void rileggiEsito() {
   String e = prefs.getString("esito", "");
   String ver = prefs.getString("esitover", "");
+  const bool ricava = !prefs.isKey("rimver") && ver == ENH_VERSIONE;   // primo avvio con i "rimasti"
+  if (ricava) rimPer(ver.c_str());
   int a = 0;
   while (a < (int)e.length() && A.nPassi < MAX_PASSI) {
     int b = e.indexOf('\n', a);
@@ -558,11 +664,17 @@ static void rileggiEsito() {
     q.stato = riga.substring(0, x).toInt();
     strlcpy(q.nome, riga.substring(x + 1, y).c_str(), sizeof(q.nome));
     strlcpy(q.msg, riga.substring(y + 1).c_str(), sizeof(q.msg));
+    if (ricava && (q.stato == S_ERRORE || (q.stato == S_SALTATO && (!strcmp(q.msg, "non raggiungibile") ||
+                                                                    !strcmp(q.msg, "non risponde") || !strcmp(q.msg, "fermato"))))) {
+      if (!strcmp(q.nome, "Radio")) rimMetti(0);
+      else for (int i = 0; i < MAX_PEERS; i++) if (nodes[i].id && !strcmp(nodes[i].name, q.nome)) { rimMetti(nodes[i].id); break; }
+    }
     if (!strcmp(q.nome, "ESP rete") && q.stato == S_FATTO) {
       if (ver == ENH_VERSIONE) strlcpy(q.msg, "aggiornata", sizeof(q.msg));
       else { q.stato = S_ERRORE; strlcpy(q.msg, "è ripartita con la versione di prima", sizeof(q.msg)); }
     }
   }
+  if (ricava) rimSalva();
 }
 
 static void eseguiRete(Passo& p) {
@@ -592,7 +704,7 @@ static void esegui() {
     Passo& p = A.passi[k];
     A.corrente = k;
     if (p.stato != S_ATTESA) continue;
-    if (A.ferma) { passoStato(p, S_SALTATO, "fermato"); continue; }
+    if (A.ferma) { p.rimanda = true; passoStato(p, S_SALTATO, "fermato"); continue; }
     switch (p.tipo) {
       case P_NODO: eseguiNodo(p, false); break;
       case P_RADIO: eseguiNodo(p, true); break;
@@ -637,6 +749,7 @@ void aggiornaBegin() {
   A.corrente = -1;
   prefs.begin("agg", false);
   if (!A.asset || !A.passi) return;
+  rimCarica();
   rileggiEsito();
   xTaskCreatePinnedToCore(task, "aggiorna", 8192, nullptr, 1, nullptr, 0);
 }
@@ -682,6 +795,15 @@ void aggiornaJson(JsonObject o) {
   if (A.errore[0]) o["errore"] = (const char*)A.errore;
   o["nuova"] = cePiuNuova();
   o["attivo"] = A.attivo;
+  // ESP rete alla versione ma qualcuno rimasto indietro: "Aggiorna tutto" aggiorna solo loro
+  if (rimContati()) {
+    JsonArray r = o["rimasti"].to<JsonArray>();
+    for (int k = 0; k < nRim; k++) {
+      if (!rim[k]) { r.add("Radio"); continue; }
+      int i = findById(rim[k]);
+      if (i >= 0) r.add((const char*)nodes[i].name);
+    }
+  }
   if (A.nPassi && A.passi) {
     o["corrente"] = A.corrente;
     JsonArray a = o["passi"].to<JsonArray>();
