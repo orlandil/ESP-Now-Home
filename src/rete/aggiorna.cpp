@@ -122,11 +122,18 @@ static void rimCarica() {
     a = b + 1;
   }
 }
-// quelli ancora abbinati (la radio c'è sempre); 0 se la lista è di un'altra release
+// si propone solo chi adesso si vede (acceso, online; 0 = la radio che risponde): uno spento resta nell'elenco ma
+// non fa comparire avvisi finché non torna
+static bool rimVisibile(uint16_t id) {
+  if (!id) return radioAlive();
+  int i = findById(id);
+  return i >= 0 && rt[i].online;
+}
+// quanti dei rimasti si vedono adesso; 0 se la lista è di un'altra release
 static int rimContati() {
   if (!A.ultima[0] || strcmp(rimVer, A.ultima)) return 0;
   int n = 0;
-  for (int k = 0; k < nRim; k++) if (rim[k] == 0 || findById(rim[k]) >= 0) n++;
+  for (int k = 0; k < nRim; k++) if (rimVisibile(rim[k])) n++;
   return n;
 }
 
@@ -388,7 +395,7 @@ bool aggiornaTutto(String& errore) {
     for (int i = 0; i < MAX_PEERS; i++) {
       const Node& n = nodes[i];
       if (!n.id || nodeOnWifi(i) || nodeOnBattery(i) != (giro == 1)) continue;
-      if (!tutto && !rimHa(n.id)) continue;
+      if (!tutto && !(rimHa(n.id) && rt[i].online)) continue;   // solo i rimasti che adesso si vedono
       const char* env = ambienteNodo(n);
       Passo& p = nuovoPasso(P_NODO, n.id, n.name, env);
       String bin = env ? String(env) + ".bin" : "";
@@ -401,12 +408,12 @@ bool aggiornaTutto(String& errore) {
   for (int i = 0; i < MAX_PEERS; i++) {
     const Node& n = nodes[i];
     if (!n.id || !nodeOnWifi(i) || (n.caps & CAP_HA)) continue;
-    if (!tutto && !rimHa(n.id)) continue;
+    if (!tutto && !(rimHa(n.id) && rt[i].online)) continue;
     Passo& p = nuovoPasso(P_WIFI, n.id, n.name, nullptr);
     if (!rt[i].online || !rt[i].ip) { salta(p, "non raggiungibile"); p.rimanda = true; }
   }
   // 3. radio, 4. pagina ed ESP rete (questi due solo se l'ESP rete è indietro)
-  if (tutto || rimHa(0)) {
+  if (tutto || (rimHa(0) && radioAlive())) {
     Passo& r = nuovoPasso(P_RADIO, 0, "Radio", "radio");
     if (!trovaAsset("radio.bin")) salta(r, "la release non ha il suo firmware");
     else if (prefs.getString("radio", "") == ver) salta(r, "già aggiornata");
@@ -776,6 +783,17 @@ void aggiornaPoll() {
     if (!C.ok) strlcpy(C.msg, "invio non riuscito (vedi il messaggio dell'aggiornamento)", sizeof(C.msg));
     C.fatta = true;
   }
+  // un rimasto che si accende (o si spegne) cambia l'avviso della pagina e dei pannelli
+  static uint32_t visto = 0, firmaVisti = 0;
+  if (A.mtx && millis() - visto > 2000) {
+    visto = millis();
+    uint32_t f = 0;
+    xSemaphoreTake(A.mtx, portMAX_DELAY);
+    if (A.ultima[0] && !strcmp(rimVer, A.ultima))
+      for (int k = 0; k < nRim; k++) if (rimVisibile(rim[k])) f = f * 31 + rim[k] + 1;
+    xSemaphoreGive(A.mtx);
+    if (f != firmaVisti) { firmaVisti = f; sporco(); }
+  }
   static uint32_t ultimo = 0;
   if (A.dirty && millis() - ultimo > 700) {
     ultimo = millis();
@@ -799,9 +817,9 @@ void aggiornaJson(JsonObject o) {
   if (rimContati()) {
     JsonArray r = o["rimasti"].to<JsonArray>();
     for (int k = 0; k < nRim; k++) {
+      if (!rimVisibile(rim[k])) continue;
       if (!rim[k]) { r.add("Radio"); continue; }
-      int i = findById(rim[k]);
-      if (i >= 0) r.add((const char*)nodes[i].name);
+      r.add((const char*)nodes[findById(rim[k])].name);
     }
   }
   if (A.nPassi && A.passi) {

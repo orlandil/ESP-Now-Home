@@ -1283,7 +1283,8 @@ every month of 2026-2027 of the 3 files.
   old version, and with the ESP rete already new "Controlla adesso" said "up to date" and hid the button): NVS "agg"
   `rim` (ids, 0 = radio) + `rimver`. Filled by the summary (error, stopped, offline/no answer = `Passo.rimanda`) and by
   each check, which reads `/enh.json` `rilascio` of the online WiFi devices; emptied by success, "already updated" or a
-  manual OTA (`aggiornaDimentica`). JSON `rimasti` = names; with the ESP rete current, `aggiorna_tutto` plans only them
+  manual OTA (`aggiornaDimentica`). JSON `rimasti` = names of those **online now** only (the user's choice,
+  2026-12-24: no warning for devices that are off; aggiornaPoll re-sends when one comes online); with the ESP rete current, `aggiorna_tutto` plans only them
   (no page/ESP rete). First boot with it: list derived from the stored `esito` (by name).
 - **Rules "Quando… allora…"** (`src/rete/regole.*`, the user chose menus + C code + "Trasforma in codice"):
   `/regole.json` (max 32, 4 actions), GET/POST `/regole`, evaluated in autoPoll after scriptTick (same pause, same reset),

@@ -1250,7 +1250,7 @@ ognuno: prima i nodi radio (quelli a batteria al prossimo risveglio), poi teleca
 3D, poi la radio, la pagina e per ultima l'ESP rete. Un dispositivo che non risponde, o il cui firmware non è nella
 versione pubblicata (per esempio il reed a batteria), viene saltato: se era solo spento o
 non raggiungibile, l'ESP rete se lo ricorda e "Aggiorna tutto" resta disponibile (con l'elenco dei *rimasti indietro*)
-per aggiornare solo lui quando torna acceso. Quello il cui firmware non è nella versione pubblicata va aggiornato a
+per aggiornare solo lui: l'avviso compare quando torna acceso, non finché è spento. Quello il cui firmware non è nella versione pubblicata va aggiornato a
 mano come sotto. **Ferma** si ferma dopo il dispositivo in corso. Il pannello con il suo firmware ha la
 stessa sezione (*Impostazioni → Sistema*), con il PIN. Il firmware caricato a mano (sotto) non viene confrontato con
 la versione pubblicata: si aggiorna di nuovo al prossimo "Aggiorna tutto".
