@@ -9,6 +9,10 @@
 
 🇬🇧 English · 🇮🇹 [Italiano](README.it.md)
 
+<p align="center">
+  <a href="https://orlandil.github.io/ESP-Now-Home/"><img alt="Install from the browser" src="https://img.shields.io/badge/Install%20from%20the%20browser-Chrome%20%2F%20Edge%20%C2%B7%20USB-2ea44f?style=for-the-badge"></a>
+</p>
+
 A **fully local** home automation system built only on ESP32 hardware: a cloud-free alternative to Tuya Smart.
 Relays, sensors and cameras are controlled from a web page and a touch panel; lights, curtains and thermostats also
 by voice with Alexa. Everything stays at home: no accounts, no external servers, and it keeps working without
