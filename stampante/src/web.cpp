@@ -59,6 +59,11 @@ static uint32_t caricoRiprese = 0;   // scritture riuscite al secondo tentativo 
 
 // controllo del file appena caricato, fatto da loop() a pezzi
 static volatile bool verificaPronta = false;
+// Caricato da uno slicer con "Carica e stampa": loop() lo fa partire quando il controllo è finito (octoPoll)
+static char octoStampa[96];
+static volatile bool octoChiesta = false;
+static String controllatoNome;   // ultimo controllo finito (da verificaPoll, in loop())
+static bool controllatoOk = false;
 static String verificaNome, verificaMd5;
 static size_t verificaTot = 0;
 
@@ -205,9 +210,31 @@ static void caricoFine(AsyncWebServerRequest *req) {
   else req->send(200, "text/plain; charset=utf-8", "Caricato");
 }
 
+// Slicer (Creality Print, OrcaSlicer, PrusaSlicer, Cura...) con il tipo di host "OctoPrint": risponde come
+// OctoPrint solo a quello che serve per mandare un file. POST /api/files/local, modulo con "file" e, per "Carica e
+// stampa", print=true. La chiave (X-Api-Key) non si controlla. Tutto il resto si fa dalla pagina.
+static void octoFine(AsyncWebServerRequest *req) {
+  if (caricoErrore.length()) return req->send(400, "text/plain; charset=utf-8", caricoErrore);
+  if (caricoDi == req) return req->send(400, "text/plain; charset=utf-8", "Trasferimento interrotto");
+  const AsyncWebParameter *pr = req->getParam("print", true);
+  if (pr && pr->value() == "true") {
+    strlcpy(octoStampa, caricoNome.c_str(), sizeof(octoStampa));
+    octoChiesta = true;
+  }
+  JsonDocument d;
+  d["done"] = true;
+  JsonObject f = d["files"]["local"].to<JsonObject>();
+  f["name"] = caricoNome;
+  f["origin"] = "local";
+  String out;
+  serializeJson(d, out);
+  req->send(201, "application/json", out);
+}
+
 bool webVerificaInCorso(const String &nome) { return verificaPronta && verificaNome == nome; }
 
 static void mandaControllo(const String &nome, bool ok, const String &testo);
+static void messaggio(uint32_t id, const String &testo);
 
 // loop(): rilegge il file appena caricato a pezzi di 4 KB e lo confronta con l'MD5 dell'arrivo
 static void verificaPoll() {
@@ -243,6 +270,17 @@ static void verificaPoll() {
   }
   verificaPronta = false;
   mandaControllo(verificaNome, ok, ok ? "" : n < 0 ? "errore di lettura" : "rovinato sulla microSD");
+  controllatoNome = verificaNome;
+  controllatoOk = ok;
+}
+
+static void octoPoll() {
+  if (!octoChiesta || verificaPronta) return;
+  octoChiesta = false;
+  String n = octoStampa;
+  if (n != controllatoNome || !controllatoOk) return;   // rovinato: l'ha già detto mandaControllo
+  String e = stampaInizia(n, false);   // dallo slicer non si può chiedere se livellare: mesh salvata
+  messaggio(0, e.length() ? "Dallo slicer: " + n + " non parte: " + e : "Dallo slicer: stampo " + n);
 }
 
 // ---- aggiornamento del firmware ----
@@ -750,6 +788,11 @@ void webAvvia() {
   });
   server.on("/api/ota", HTTP_POST, otaFine, nullptr, otaCorpo);
   server.on("/api/carica", HTTP_POST, caricoFine, caricoCorpo);
+  // slicer con il tipo di host OctoPrint: "Test" e invio del file (vedi octoFine)
+  server.on("/api/version", HTTP_GET, [](AsyncWebServerRequest *r) {
+    r->send(200, "application/json", "{\"api\":\"0.1\",\"server\":\"1.10.0\",\"text\":\"OctoPrint 1.10.0\"}");
+  });
+  server.on("/api/files/local", HTTP_POST, octoFine, caricoCorpo);
   // GET /api/scarica?p=nome.gcode  oppure  ?p=parametri/2026-12-14_10-00-00.txt
   server.on("/api/scarica", HTTP_GET, [](AsyncWebServerRequest *r) {
     String p = r->hasParam("p") ? r->getParam("p")->value() : "";
@@ -791,6 +834,7 @@ void webPoll() {
     mandaParametri(0);
   }
   verificaPoll();
+  octoPoll();
   if (schedaVersione() != fileInviati) {
     fileInviati = schedaVersione();
     if (ws.count()) mandaFile(0);
