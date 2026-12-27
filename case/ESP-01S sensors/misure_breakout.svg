@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="640" font-family="sans-serif" font-size="13">
+<rect width="100%" height="100%" fill="white"/>
+<defs><marker id="f" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#c00"/></marker></defs>
+<text x="10" y="22" font-size="16" font-weight="bold">ESP-01S sulla basetta "ESP01 Breakout"</text>
+<text x="10" y="40" fill="#555">Misure x dal bordo SINISTRO della basetta (lato dello zoccolo giallo), y dal bordo DAVANTI.</text>
+
+<text x="10" y="72" font-weight="bold">1. Vista dall'alto (ESP-01S infilato, antenna a sinistra)</text>
+<!-- ESP-01S sporge a sinistra oltre la basetta -->
+<rect x="60" y="120" width="250" height="140" fill="#444" stroke="#333"/>
+<text x="150" y="195" fill="white" text-anchor="middle">ESP-01S</text>
+<text x="150" y="212" fill="#ccc" text-anchor="middle" font-size="11">(antenna)</text>
+<!-- basetta -->
+<rect x="260" y="110" width="200" height="160" fill="#2c2c2c" stroke="#000" opacity="0.85"/>
+<rect x="268" y="135" width="44" height="110" fill="#ffd966" stroke="#333"/>
+<text x="290" y="194" text-anchor="middle" font-size="11" transform="rotate(-90 290 194)">zoccolo</text>
+<circle cx="335" cy="140" r="11" fill="#e69138" stroke="#333"/>
+<text x="335" y="128" text-anchor="middle" font-size="10" fill="#e69138">cond.</text>
+<g fill="#ccc"><circle cx="400" cy="140" r="5"/><circle cx="430" cy="140" r="5"/><circle cx="400" cy="170" r="5"/><circle cx="430" cy="170" r="5"/><circle cx="400" cy="200" r="5"/><circle cx="430" cy="200" r="5"/><circle cx="400" cy="230" r="5"/><circle cx="430" cy="230" r="5"/></g>
+<text x="415" y="262" fill="#ccc" text-anchor="middle" font-size="11">pin 2×4</text>
+<!-- quote -->
+<line x1="260" y1="295" x2="460" y2="295" stroke="#c00" marker-start="url(#f)" marker-end="url(#f)"/><text x="360" y="312" fill="#c00" text-anchor="middle">A</text>
+<line x1="485" y1="110" x2="485" y2="270" stroke="#c00" marker-start="url(#f)" marker-end="url(#f)"/><text x="498" y="194" fill="#c00">B</text>
+<line x1="60" y1="95" x2="260" y2="95" stroke="#c00" marker-start="url(#f)" marker-end="url(#f)"/><text x="160" y="90" fill="#c00" text-anchor="middle">E1 (quanto sporge)</text>
+<line x1="40" y1="120" x2="40" y2="260" stroke="#c00" marker-start="url(#f)" marker-end="url(#f)"/><text x="18" y="194" fill="#c00">E2</text>
+<line x1="260" y1="330" x2="312" y2="330" stroke="#c00" marker-start="url(#f)" marker-end="url(#f)"/><text x="286" y="347" fill="#c00" text-anchor="middle">D1</text>
+<line x1="260" y1="360" x2="400" y2="360" stroke="#c00" marker-start="url(#f)" marker-end="url(#f)"/><text x="330" y="377" fill="#c00" text-anchor="middle">F1 (al 1° pin)</text>
+
+<text x="10" y="420" font-weight="bold">2. Vista di fianco</text>
+<rect x="260" y="500" width="200" height="8" fill="#2c2c2c"/>
+<rect x="268" y="470" width="44" height="30" fill="#ffd966" stroke="#333"/>
+<rect x="60" y="462" width="250" height="8" fill="#444"/>
+<ellipse cx="335" cy="488" rx="8" ry="12" fill="#e69138"/>
+<rect x="392" y="508" width="46" height="10" fill="#222"/>
+<line x1="400" y1="518" x2="400" y2="560" stroke="#999" stroke-width="3"/><line x1="430" y1="518" x2="430" y2="560" stroke="#999" stroke-width="3"/>
+<line x1="480" y1="500" x2="480" y2="508" stroke="#c00"/><text x="488" y="508" fill="#c00">C (spessore)</text>
+<line x1="235" y1="470" x2="235" y2="500" stroke="#c00" marker-start="url(#f)" marker-end="url(#f)"/><text x="200" y="490" fill="#c00">D2</text>
+<line x1="355" y1="476" x2="355" y2="500" stroke="#c00" marker-start="url(#f)" marker-end="url(#f)"/><text x="360" y="470" fill="#c00">G</text>
+<line x1="470" y1="508" x2="470" y2="560" stroke="#c00" marker-start="url(#f)" marker-end="url(#f)"/><text x="478" y="540" fill="#c00">F2</text>
+<text x="10" y="600" fill="#555">D2 = da sopra la basetta a sotto l'ESP-01S · G = altezza del condensatore · F2 = pin sotto la basetta (plastica compresa)</text>
+<text x="10" y="618" fill="#555">I cavetti Dupont infilati sui pin: misura anche quanto è lunga la loro parte rigida (H).</text>
+</svg>

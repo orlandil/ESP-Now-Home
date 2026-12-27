@@ -1,0 +1,32 @@
+{
+    "parameterSets": {
+        "design default values": {
+            "$fn": "40",
+            "ant_largo": "18",
+            "ant_sporge": "6.3",
+            "antenna": "true",
+            "fronte": "2",
+            "gioco_cam": "0.5",
+            "logo": "true",
+            "modulo_grandangolo": "[14, 4, 7.5]",
+            "modulo_normale": "[14, 4, 6.5]",
+            "mostra_scheda": "true",
+            "obiettivo": "grandangolo",
+            "parete": "2",
+            "parte": "assemblato",
+            "pcb": "[57.2, 27.94]",
+            "pcb_s": "1.1",
+            "r_spigolo": "3",
+            "retro_h": "2.6",
+            "retro_s": "2.5",
+            "schermo": "[17.6, 15.8, 3.1]",
+            "schermo_da_bordo": "0.6",
+            "sezione": "false",
+            "usb_sporge": "0.6",
+            "usb_y": "[-5.65, 5.85]",
+            "usb_z": "1.1",
+            "vite_d": "3"
+        }
+    },
+    "fileFormatVersion": "1"
+}

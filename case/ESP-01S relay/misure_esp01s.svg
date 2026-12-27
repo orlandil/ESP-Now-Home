@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="589" height="524" font-family="sans-serif" font-size="13">
+<rect width="100%" height="100%" fill="white"/>
+<defs><marker id="f" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#c00"/></marker></defs>
+<text x="10" y="20" font-size="16" font-weight="bold">Basetta "ESP-01S Relay": vista dall'alto, morsetti in basso</text>
+<text x="10" y="38" fill="#555">Tutte le misure x partono dal bordo SINISTRO del circuito, le y dal bordo DAVANTI (lato morsetti).</text>
+<rect x="40" y="150.0" width="296" height="204.0" fill="#9fc5e8" stroke="#333"/>
+<text x="188.0" y="256.0" fill="black" text-anchor="middle"></text>
+<rect x="40" y="170.0" width="152" height="124.0" fill="#6fa8dc" stroke="#333"/>
+<text x="116.0" y="236.0" fill="black" text-anchor="middle">relè</text>
+<rect x="208" y="190.0" width="181.60000000000002" height="116.0" fill="#444" stroke="#333"/>
+<text x="298.8" y="252.0" fill="white" text-anchor="middle">ESP-01S</text>
+<rect x="280" y="274.0" width="48" height="48" fill="#ffd966" stroke="#333"/>
+<text x="304.0" y="302.0" fill="black" text-anchor="middle">RST</text>
+<rect x="44.8" y="298.0" width="103.2" height="60.0" fill="#93c47d" stroke="#333"/>
+<text x="96.4" y="332.0" fill="black" text-anchor="middle">morsetto 230 V</text>
+<rect x="152.8" y="298.0" width="80.8" height="60.0" fill="#93c47d" stroke="#333"/>
+<text x="193.2" y="332.0" fill="black" text-anchor="middle">morsetto 5 V</text>
+<line x1="40" y1="60" x2="40" y2="504.0" stroke="#999" stroke-dasharray="3"/>
+<line x1="40" y1="354.0" x2="539.6" y2="354.0" stroke="#999" stroke-dasharray="3"/>
+<line x1="40" y1="60" x2="336" y2="60" stroke="#c00" stroke-width="1.4" marker-end="url(#f)"/>
+<circle cx="40" cy="60" r="2.5" fill="#c00"/>
+<text x="342" y="65" fill="#c00" font-weight="bold" font-size="15">A  lunghezza</text>
+<line x1="40" y1="80" x2="192" y2="80" stroke="#c00" stroke-width="1.4" marker-end="url(#f)"/>
+<circle cx="40" cy="80" r="2.5" fill="#c00"/>
+<text x="198" y="85" fill="#c00" font-weight="bold" font-size="15">E1  fine del relè</text>
+<line x1="40" y1="100" x2="208" y2="100" stroke="#c00" stroke-width="1.4" marker-end="url(#f)"/>
+<circle cx="40" cy="100" r="2.5" fill="#c00"/>
+<text x="214" y="105" fill="#c00" font-weight="bold" font-size="15">F1  inizio ESP-01S</text>
+<line x1="40" y1="120" x2="389.6" y2="120" stroke="#c00" stroke-width="1.4" marker-end="url(#f)"/>
+<circle cx="40" cy="120" r="2.5" fill="#c00"/>
+<text x="395.6" y="125" fill="#c00" font-weight="bold" font-size="15">F2  fine ESP-01S</text>
+<line x1="40" y1="404.0" x2="44.8" y2="404.0" stroke="#c00" stroke-width="1.4" marker-end="url(#f)"/>
+<circle cx="40" cy="404.0" r="2.5" fill="#c00"/>
+<text x="50.8" y="409.0" fill="#c00" font-weight="bold" font-size="15">C1  inizio morsetto 230 V</text>
+<line x1="40" y1="424.0" x2="148.0" y2="424.0" stroke="#c00" stroke-width="1.4" marker-end="url(#f)"/>
+<circle cx="40" cy="424.0" r="2.5" fill="#c00"/>
+<text x="154.0" y="429.0" fill="#c00" font-weight="bold" font-size="15">C2  fine morsetto 230 V</text>
+<line x1="40" y1="449.0" x2="152.8" y2="449.0" stroke="#c00" stroke-width="1.4" marker-end="url(#f)"/>
+<circle cx="40" cy="449.0" r="2.5" fill="#c00"/>
+<text x="158.8" y="454.0" fill="#c00" font-weight="bold" font-size="15">D1  inizio morsetto 5 V</text>
+<line x1="40" y1="469.0" x2="233.6" y2="469.0" stroke="#c00" stroke-width="1.4" marker-end="url(#f)"/>
+<circle cx="40" cy="469.0" r="2.5" fill="#c00"/>
+<text x="239.6" y="474.0" fill="#c00" font-weight="bold" font-size="15">D2  fine morsetto 5 V</text>
+<line x1="414.6" y1="354.0" x2="414.6" y2="150.0" stroke="#c00" stroke-width="1.4" marker-end="url(#f)"/>
+<circle cx="414.6" cy="354.0" r="2.5" fill="#c00"/>
+<text x="414.6" y="144.0" fill="#c00" font-weight="bold" font-size="15" text-anchor="middle">B</text>
+<line x1="444.6" y1="354.0" x2="444.6" y2="294.0" stroke="#c00" stroke-width="1.4" marker-end="url(#f)"/>
+<circle cx="444.6" cy="354.0" r="2.5" fill="#c00"/>
+<text x="444.6" y="288.0" fill="#c00" font-weight="bold" font-size="15" text-anchor="middle">E2</text>
+<line x1="474.6" y1="354.0" x2="474.6" y2="306.0" stroke="#c00" stroke-width="1.4" marker-end="url(#f)"/>
+<circle cx="474.6" cy="354.0" r="2.5" fill="#c00"/>
+<text x="474.6" y="300.0" fill="#c00" font-weight="bold" font-size="15" text-anchor="middle">F3</text>
+<line x1="504.6" y1="354.0" x2="504.6" y2="190.0" stroke="#c00" stroke-width="1.4" marker-end="url(#f)"/>
+<circle cx="504.6" cy="354.0" r="2.5" fill="#c00"/>
+<text x="504.6" y="184.0" fill="#c00" font-weight="bold" font-size="15" text-anchor="middle">F4</text>
+<text x="404.6" y="376.0" fill="#555" font-size="12">B larghezza · E2 inizio del relè</text>
+<text x="404.6" y="392.0" fill="#555" font-size="12">F3 / F4 lati dell'ESP-01S</text>
+</svg>
