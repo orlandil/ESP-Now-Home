@@ -6,6 +6,7 @@
 #include <Preferences.h>
 #include "annuncio.h"
 #include "wifi_prova.h"
+#include "wifi_vivo.h"
 
 #define ATTESA_AP_MS     60000UL    // senza WiFi di casa per tanto: rete di configurazione
 #define RIPROVA_MS       120000UL   // ogni quanto si riprova la WiFi di casa
@@ -14,16 +15,33 @@
 static String ssid, pass, apSsid;
 static DNSServer dns;
 static bool apAcceso = false, mdnsAvviato = false, eraCollegata = false;
-static unsigned long persaDa = 0, ultimoTentativo = 0, collegataDa = 0;
+static unsigned long persaDa = 0, ultimoTentativo = 0, collegataDa = 0, ultimoAp = 0;
 
 static void accendiAp() {
-  if (apAcceso) return;
+  if (apAcceso || (ultimoAp && millis() - ultimoAp < 10000)) return;
+  ultimoAp = millis();
   WiFi.mode(WIFI_AP_STA);
   // con una WiFi di casa salvata la sua password protegge anche questa (se è valida per un AP)
-  if (ssid.length() && pass.length() >= 8) WiFi.softAP(apSsid.c_str(), pass.c_str());
-  else WiFi.softAP(apSsid.c_str());
+  bool ok = ssid.length() && pass.length() >= 8 ? WiFi.softAP(apSsid.c_str(), pass.c_str()) : WiFi.softAP(apSsid.c_str());
+  if (!ok) return;   // non si è accesa: si riprova tra 10 s (prima si credeva accesa e non si riprovava più)
   dns.start(53, "*", WiFi.softAPIP());   // captive portal: ogni nome porta alla pagina
   apAcceso = true;
+}
+
+static void spegniAp();
+
+// Il WiFi da capo (non tocca USB né microSD: va bene anche durante una stampa)
+static void rifaiWifi() {
+  bool ap = apAcceso;
+  if (ap) spegniAp();
+  WiFi.disconnect(true);
+  delay(100);
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  ultimoTentativo = millis();
+  persaDa = millis();
+  if (ssid.length()) WiFi.begin(ssid.c_str(), pass.c_str());
+  if (ap) accendiAp();
 }
 
 static void spegniAp() {
@@ -101,6 +119,10 @@ void retePoll() {
   if (mdnsAvviato) annuncioPoll();
   if (wifiProvaStato == WP_CORSO) return;
 
+  if (wifiVivoPoll(coll)) {   // collegata solo per la scheda: il router non la sente più (wifi_vivo.h)
+    rifaiWifi();
+    return;
+  }
   if (coll) {
     if (apAcceso && ora - collegataDa > AP_DOPO_MS && WiFi.softAPgetStationNum() == 0) spegniAp();
     return;
@@ -112,6 +134,7 @@ void retePoll() {
 }
 
 bool reteCollegata() { return WiFi.status() == WL_CONNECTED; }
+uint32_t reteRipristini() { return wifiVivoRipristini(); }
 bool reteConfigurazioneAccesa() { return apAcceso; }
 String reteSsid() { return ssid; }
 String reteApSsid() { return apSsid; }

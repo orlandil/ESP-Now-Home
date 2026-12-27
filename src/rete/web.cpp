@@ -81,6 +81,7 @@
 //
 // I messaggi WebSocket arrivano nel task di AsyncTCP: si copiano in una coda e si elaborano in loop(),
 // così il nucleo (core.cpp) gira sempre in un solo task.
+#include "wifi_vivo.h"
 #include "ap_pass.h"
 #include "web.h"
 #include "core.h"
@@ -749,6 +750,16 @@ static void stopAp() {
 
 static void serviceWifi() {
   bool conn = WiFi.status() == WL_CONNECTED;
+  // collegato solo per la scheda: il router non lo sente più (wifi_vivo.h). Si rifà il WiFi: ESP-NOW si ferma
+  // un attimo (stessa radio), ma tanto senza WiFi da fuori non arrivava niente
+  if (!wifiRisparmio && wifiVivoPoll(conn)) {
+    Serial.printf("WiFi: il router non risponde piu', lo rifaccio (%lu)\n", (unsigned long)wifiVivoRipristini());
+    WiFi.disconnect();
+    delay(100);
+    WiFi.begin(ssid.c_str(), pass.c_str());
+    staLostAt = millis();
+    return;
+  }
   if (conn != staConnected) {
     staConnected = conn;
     if (conn) {

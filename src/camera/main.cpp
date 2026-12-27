@@ -1,4 +1,5 @@
 // ESP-NOW Home — firmware "camera" (ESP32-CAM AI-Thinker). Descrizione in camera.h.
+#include "wifi_vivo.h"
 #include "ap_pass.h"
 #include "camera.h"
 #include <WiFi.h>
@@ -355,6 +356,15 @@ static void stopAp() {
 static void serviceWifi() {
   serviceProva();
   bool c = WiFi.status() == WL_CONNECTED;
+  // collegata solo per la scheda: il router non la sente più (wifi_vivo.h)
+  if (wifiProvaStato != WP_CORSO && wifiVivoPoll(c)) {
+    Log.printf("WiFi: il router non risponde piu', lo rifaccio (%lu)\n", (unsigned long)wifiVivoRipristini());
+    WiFi.disconnect();
+    delay(100);
+    WiFi.begin(ssid.c_str(), pass.c_str());
+    staLostAt = millis();
+    return;
+  }
   if (c != staConn) {
     staConn = c;
     if (c) {

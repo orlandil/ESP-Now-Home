@@ -448,6 +448,7 @@ static String jsonStato() {
   }
   JsonObject w = d["wifi"].to<JsonObject>();
   w["ssid"] = reteSsid();
+  w["ripristini"] = reteRipristini();
   w["collegata"] = reteCollegata();
   if (reteCollegata()) {
     w["ip"] = WiFi.localIP().toString();

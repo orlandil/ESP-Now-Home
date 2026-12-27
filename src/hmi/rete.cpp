@@ -1,3 +1,4 @@
+#include "wifi_vivo.h"
 #include "rete.h"
 #include "schermo.h"
 #include "audio.h"
@@ -795,6 +796,13 @@ void retePoll() {
     prima = s;
     verStato++;
     if (s == WL_CONNECTED) Serial.printf("WiFi: collegato, %s\n", WiFi.localIP().toString().c_str());
+  }
+  // collegato solo per la scheda: il router non lo sente più (wifi_vivo.h)
+  if (wifiVivoPoll(s == WL_CONNECTED) && imp.ssid.length()) {
+    Serial.printf("WiFi: il router non risponde piu', lo rifaccio (%lu)\n", (unsigned long)wifiVivoRipristini());
+    WiFi.disconnect();
+    delay(100);
+    WiFi.begin(imp.ssid.c_str(), imp.pass.c_str());
   }
   wsPoll();
   devPoll();

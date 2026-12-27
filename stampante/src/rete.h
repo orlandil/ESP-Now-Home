@@ -7,6 +7,8 @@
 // - Rete salvata ma irraggiungibile per 1 minuto: si accende la stessa rete di configurazione, con
 //   password = quella della WiFi di casa (chi la conosce può rimediare; gli altri no).
 //   Intanto si riprova la WiFi di casa ogni 2 minuti; 2 minuti dopo il collegamento si spegne.
+// - Collegata ma il router non risponde più (staccata senza accorgersene): dopo 3 controlli di fila (1 ogni 30 s)
+//   il WiFi si chiude e si riapre da solo, anche durante una stampa.
 // - Cambio di WiFi: si prova senza spegnere la rete di configurazione e si salva solo se va (wifi_prova.h).
 // - Indirizzi: http://stampante-3d.local, http://stampante-3d-xxxx.local (quello dell'etichetta) e, se scelto,
 //   http://<nome>.local (annuncio.h)
@@ -18,6 +20,7 @@
 void reteAvvia();
 void retePoll();
 bool reteCollegata();
+uint32_t reteRipristini();   // quante volte il WiFi è stato rifatto perché il router non la sentiva più
 bool reteConfigurazioneAccesa();
 String reteSsid();
 String reteApSsid();
