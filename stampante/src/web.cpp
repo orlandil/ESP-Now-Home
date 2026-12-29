@@ -21,6 +21,7 @@
 #include "pagina.h"
 #include <esp_system.h>
 #include "riavvio.h"
+#include "diario.h"
 #include "annuncio.h"
 #include "etichetta.h"
 #include "wifi_prova.h"
@@ -59,13 +60,16 @@ static uint32_t caricoRiprese = 0;   // scritture riuscite al secondo tentativo 
 
 // controllo del file appena caricato, fatto da loop() a pezzi
 static volatile bool verificaPronta = false;
-// Caricato da uno slicer con "Carica e stampa": loop() lo fa partire quando il controllo è finito (octoPoll)
-static char octoStampa[96];
-static volatile bool octoChiesta = false;
+// Stampa chiesta mentre il file è ancora in controllo (dalla pagina, o da uno slicer con "Carica e stampa"):
+// loop() la fa partire appena il controllo finisce bene (attesaPoll)
+static char attesaNome[96];
+static volatile bool attesaChiesta = false;
+static bool attesaLivella = false, attesaSlicer = false;
 static String controllatoNome;   // ultimo controllo finito (da verificaPoll, in loop())
 static bool controllatoOk = false;
 static String verificaNome, verificaMd5;
 static size_t verificaTot = 0;
+static volatile size_t verificaLetti = 0;   // per la percentuale del controllo nella pagina
 
 static void caricoChiudi() {
   if (caricoFd >= 0) close(caricoFd);
@@ -218,8 +222,10 @@ static void octoFine(AsyncWebServerRequest *req) {
   if (caricoDi == req) return req->send(400, "text/plain; charset=utf-8", "Trasferimento interrotto");
   const AsyncWebParameter *pr = req->getParam("print", true);
   if (pr && pr->value() == "true") {
-    strlcpy(octoStampa, caricoNome.c_str(), sizeof(octoStampa));
-    octoChiesta = true;
+    strlcpy(attesaNome, caricoNome.c_str(), sizeof(attesaNome));
+    attesaLivella = false;   // dallo slicer non si può chiedere se livellare: mesh salvata
+    attesaSlicer = true;
+    attesaChiesta = true;
   }
   JsonDocument d;
   d["done"] = true;
@@ -247,6 +253,7 @@ static void verificaPoll() {
   if (fd < 0) {
     fd = open(p.c_str(), O_RDONLY);
     letti = 0;
+    verificaLetti = 0;
     md5.begin();
     if (fd < 0) {
       verificaPronta = false;
@@ -258,6 +265,7 @@ static void verificaPoll() {
   if (n > 0) {
     md5.add(buf, n);
     letti += n;
+    verificaLetti = letti;
     return;
   }
   close(fd);
@@ -274,13 +282,14 @@ static void verificaPoll() {
   controllatoOk = ok;
 }
 
-static void octoPoll() {
-  if (!octoChiesta || verificaPronta) return;
-  octoChiesta = false;
-  String n = octoStampa;
+static void attesaPoll() {
+  if (!attesaChiesta || verificaPronta) return;
+  attesaChiesta = false;
+  String n = attesaNome;
+  String da = attesaSlicer ? "Dallo slicer: " : "";
   if (n != controllatoNome || !controllatoOk) return;   // rovinato: l'ha già detto mandaControllo
-  String e = stampaInizia(n, false);   // dallo slicer non si può chiedere se livellare: mesh salvata
-  messaggio(0, e.length() ? "Dallo slicer: " + n + " non parte: " + e : "Dallo slicer: stampo " + n);
+  String e = azioneInCorso() ? String("Sta calibrando il piatto") : stampaInizia(n, attesaLivella);
+  messaggio(0, e.length() ? da + n + " non parte: " + e : da + "controllo finito, stampo " + n);
 }
 
 // ---- aggiornamento del firmware ----
@@ -368,7 +377,7 @@ static void otaFine(AsyncWebServerRequest *req) {
 
 bool webOtaInCorso() { return otaAttivo; }
 
-static const char *motivoAvvio() {
+const char *webMotivoAvvio() {
   switch (esp_reset_reason()) {
     case ESP_RST_POWERON: return "accensione";
     case ESP_RST_EXT: return "pulsante RST";
@@ -425,6 +434,12 @@ static String jsonStato() {
     if (p.inizio) j["inizio"] = (uint32_t)p.inizio;
     if (p.errore.length()) j["errore"] = p.errore;
   }
+  if (attesaChiesta) {   // stampa chiesta, parte quando il controllo del file finisce
+    JsonObject w = d["inAttesa"].to<JsonObject>();
+    w["file"] = (const char *)attesaNome;
+    w["livella"] = attesaLivella;
+    if (verificaPronta && verificaTot) w["pct"] = (int)(verificaLetti * 100 / verificaTot);
+  }
   const StatoAzione &a = azione();
   if (a.fase.length()) {
     JsonObject z = d["azione"].to<JsonObject>();
@@ -468,7 +483,7 @@ static String jsonStato() {
   d["versione"] = FW_VERSIONE;
   d["id"] = FW_MARCA;
   d["memoria"] = ESP.getFreeHeap();
-  d["avvio"] = motivoAvvio();
+  d["avvio"] = webMotivoAvvio();
   JsonObject e = d["enh"].to<JsonObject>();   // ESP-NOW Home: collegata all'ESP rete, id nel registro (0 = non abbinata)
   e["collegata"] = enhCollegata();
   e["id"] = enhId();
@@ -635,8 +650,15 @@ static void eseguiComando(uint32_t id, const char *testo) {
   } else if (cmd == "flusso") {
     if (!stampanteFlusso(d["v"] | 100)) messaggio(id, "Stampante non collegata");
   } else if (cmd == "stampa") {
-    if (webVerificaInCorso(d["n"] | "")) { messaggio(id, "Sto ancora controllando il file"); return; }
     if (azioneInCorso()) { messaggio(id, "Sta calibrando il piatto"); return; }
+    if (webVerificaInCorso(d["n"] | "")) {   // parte appena il controllo finisce
+      strlcpy(attesaNome, (d["n"] | ""), sizeof(attesaNome));
+      attesaLivella = d["livella"] | false;
+      attesaSlicer = false;
+      attesaChiesta = true;
+      messaggio(id, "Sto ancora controllando il file: la stampa parte appena ho finito");
+      return;
+    }
     String e = stampaInizia(d["n"] | "", d["livella"] | false);
     if (e.length()) messaggio(id, e);
   } else if (cmd == "pausa") {
@@ -790,6 +812,9 @@ void webAvvia() {
   server.on("/api/ota", HTTP_POST, otaFine, nullptr, otaCorpo);
   server.on("/api/carica", HTTP_POST, caricoFine, caricoCorpo);
   // slicer con il tipo di host OctoPrint: "Test" e invio del file (vedi octoFine)
+  server.on("/api/diario", HTTP_GET, [](AsyncWebServerRequest *r) {
+    r->send(200, "text/plain; charset=utf-8", diarioTesto());
+  });
   server.on("/api/version", HTTP_GET, [](AsyncWebServerRequest *r) {
     r->send(200, "application/json", "{\"api\":\"0.1\",\"server\":\"1.10.0\",\"text\":\"OctoPrint 1.10.0\"}");
   });
@@ -835,7 +860,7 @@ void webPoll() {
     mandaParametri(0);
   }
   verificaPoll();
-  octoPoll();
+  attesaPoll();
   if (schedaVersione() != fileInviati) {
     fileInviati = schedaVersione();
     if (ws.count()) mandaFile(0);

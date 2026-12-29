@@ -5,8 +5,9 @@
 // Qui si chiede al router se la sente ancora: ping al gateway (3 colpi) ogni WIFI_VIVO_OGNI_MS. Dopo WIFI_VIVO_MUTI
 // controlli di fila senza risposta wifiVivoPoll() restituisce true una volta: chi chiama rifà il WiFi a modo suo
 // (disconnessione e WiFi.begin, rete di configurazione compresa). Il controllo vale solo dopo che il router ha
-// risposto almeno una volta da quando la scheda è collegata: un router che non risponde mai ai ping non fa
-// rifare il WiFi per niente.
+// risposto almeno una volta da quando la scheda è accesa: un router che non risponde mai ai ping non fa
+// rifare il WiFi per niente. Non si dimentica dopo una riconnessione: se anche quella resta "solo per la scheda",
+// dopo altri WIFI_VIVO_MUTI controlli si rifà di nuovo (prima restava così per sempre).
 //
 //   loop():  if (wifiVivoPoll(WiFi.status() == WL_CONNECTED)) { ...rifai il WiFi... }
 #pragma once
@@ -67,8 +68,7 @@ inline bool wifiVivoPoll(bool collegata) {
   if (collegata != v.eraCollegata) {
     v.eraCollegata = collegata;
     wifiVivoChiudi();
-    v.risponde = false;
-    v.muti = 0;
+    v.muti = 0;   // risponde resta: se il router ha risposto una volta, dopo una riconnessione deve rispondere ancora
     v.ultimo = ora - WIFI_VIVO_OGNI_MS + 5000;   // primo controllo 5 s dopo il collegamento
   }
   if (!collegata) return false;
@@ -80,7 +80,6 @@ inline bool wifiVivoPoll(bool collegata) {
       v.muti = 0;
     } else if (v.risponde && ++v.muti >= WIFI_VIVO_MUTI) {
       v.muti = 0;
-      v.risponde = false;
       v.ripristini++;
       v.ultimo = ora;
       return true;

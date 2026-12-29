@@ -14,6 +14,7 @@
 #include "azioni.h"
 #include "scheda.h"
 #include "enh.h"
+#include "diario.h"
 
 #define LED_PIN 15
 
@@ -44,6 +45,7 @@ void setup() {
   } else if (fabbricaAperta) {
     lampo(60);   // pressione contata
   }
+  diarioAvvia(webMotivoAvvio());
   reteAvvia();
   schedaAvvia();
   webAvvia();
@@ -72,6 +74,7 @@ void loop() {
   }
   webPoll();
   enhPoll();
+  if (!webOtaInCorso()) diarioPoll();
   led();
   delay(2);
 }

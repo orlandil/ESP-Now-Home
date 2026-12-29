@@ -41,7 +41,7 @@ input[type=text],input[type=password],input[type=number],select{font:inherit;wid
 #log .s{color:var(--aranc)}#log .n{color:var(--tx2)}
 .nota{color:var(--tx2);font-size:13px}
 .err{color:var(--rosso)}
-#msg{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--tx);color:var(--card);padding:8px 14px;border-radius:8px;display:none;z-index:9;max-width:90%}
+#msg{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--tx);color:var(--card);padding:12px 18px;border-radius:8px;font-size:1.05em;font-weight:600;box-shadow:0 4px 16px #0006;display:none;z-index:9;max-width:90%}
 details summary{cursor:pointer;font-weight:600}
 progress{width:100%;height:10px;accent-color:var(--aranc)}
 #fase{font-size:20px;font-weight:600}
@@ -173,7 +173,7 @@ const EN={"Impostazioni di fabbrica":"Factory settings","Ripristina":"Restore","
 "Aggiornamento non riuscito":"Update failed","Trasferimento interrotto":"Transfer interrupted","Connessione persa":"Connection lost",
 "Stampa":"Print","Fatto":"Done","Trascorso":"Elapsed","Manca":"Remaining","Fine verso le":"Ends around","Pausa":"Pause",
 "Riprendi":"Resume","Ferma":"Stop","Stop d'emergenza":"Emergency stop","Sicuro?":"Sure?","Nessuna stampa":"No print",
-"Stampa in corso":"Printing","Riscalda l'ugello":"Heating the nozzle","Riscalda il piatto":"Heating the bed",
+"Stampa in corso":"Printing","Stampa avviata: controllo il file ({0} %), poi parte da sola":"Print started: checking the file ({0} %), then it starts by itself","Riscalda l'ugello":"Heating the nozzle","Riscalda il piatto":"Heating the bed",
 "Livellamento automatico completo: scalda il piatto (e l'ugello a 150°, senza farlo colare), azzera gli assi, misura il piano in tutti i punti, salva la mesh nella stampante e spegne. Togli prima eventuali residui dal piatto e dall'ugello.":"Full automatic leveling: heats the bed (and the nozzle to 150°, without oozing), homes the axes, probes the whole bed, saves the mesh in the printer and turns everything off. Clean any residue off the bed and the nozzle first.",
 "Piatto a":"Bed at","freddo":"cold","Calibra il piatto":"Calibrate the bed",
 "Scaldo piatto e ugello":"Heating bed and nozzle","Scaldo il piatto":"Heating the bed","Scaldo l'ugello":"Heating the nozzle",
@@ -217,7 +217,7 @@ const EN={"Impostazioni di fabbrica":"Factory settings","Ripristina":"Restore","
 "Caricato {0}, lo controllo...":"Uploaded {0}, checking it...","{0} caricato e controllato":"{0} uploaded and checked",
 "{0} non è integro ({1}): l'ho cancellato, caricalo di nuovo":"{0} is not intact ({1}): deleted, upload it again",
 "non riesco a rileggerlo":"cannot read it back","errore di lettura":"read error","rovinato sulla microSD":"damaged on the microSD",
-"Sto ancora controllando il file di prima":"Still checking the previous file","Sto ancora controllando il file":"Still checking the file",
+"Sto ancora controllando il file di prima":"Still checking the previous file","Sto ancora controllando il file":"Still checking the file","Sto ancora controllando il file: la stampa parte appena ho finito":"Still checking the file: printing starts as soon as I am done",
 "Memoria insufficiente":"Not enough memory","Pezzo troppo grande":"Chunk too large",
 "Non riesco a rinominare il file":"Cannot rename the file","Caricato":"Uploaded",
 "nessuna scheda, o non formattata FAT32":"no card, or not FAT32","non scrive (rovinata o protetta)":"does not write (damaged or protected)",
@@ -247,7 +247,7 @@ function tr(s){for(const [re,k] of SRV){const m=re.exec(s);if(m)return T(k,...m.
 function $(i){return document.getElementById(i)}
 if(!it){document.documentElement.lang='en';document.querySelectorAll('[data-t]').forEach(e=>e.textContent=T(e.textContent.trim()));
  document.title=T('Stampante 3D');$('ssid').placeholder=T('Nome della rete');$('nome').placeholder=T('Nome a scelta (stampante)')}
-function msg(s){const m=$('msg');m.textContent=s;m.style.display='block';clearTimeout(m.t);m.t=setTimeout(()=>m.style.display='none',4000)}
+function msg(s){const m=$('msg');m.textContent=s;m.style.display='block';clearTimeout(m.t);m.t=setTimeout(()=>m.style.display='none',8000)}
 let ws,S={stampa:{}},ultimaRiga=0;const storia=[];
 function manda(o){if(ws&&ws.readyState==1)ws.send(JSON.stringify(o))}
 function apri(){ws=new WebSocket('ws://'+location.host+'/ws');
@@ -275,10 +275,11 @@ function stampa(d){const p=d.stampa||{},f=p.fase||'niente',inCorso=IN_CORSO.incl
  else if(f=='vaInPausa')t=T('Va in pausa...');else if(f=='riprende')t=T('La S2 si è riavviata durante la stampa: cerco il punto e riparto...');else if(f=='pausa')t=T('In pausa');else if(f=='ferma')t=d.attesa=='G29'||d.attesa=='G28'?T('Si ferma: finisce il {0} (non si interrompe), poi spegne tutto',d.attesa):T('Si ferma...');
  else if(f=='finita')t=T('Finita in {0}',durata(p.secondi));else if(f=='fermata')t=T('Fermata');
  else if(f=='errore')t=T('Errore: {0}',tr(p.errore||''));else t=T('Nessuna stampa');
+ const w=d.inAttesa,att=w&&!inCorso;if(att)t=T('Stampa avviata: controllo il file ({0} %), poi parte da sola',w.pct??100);
  $('fase').textContent=t;$('fase').className=f=='errore'?'err':'';
- $('nomeFile').textContent=(p.file||'')+(p.livella?' · '+T('livella il piano'):'')+(d.rimandate?' · '+T('Righe rimandate: {0}',d.rimandate):'');
- const mostra=f!='niente';$('avanz').hidden=$('dati').hidden=!mostra;
- const pc=p.tot?p.letti/p.tot:0;$('avanz').value=pc*1000;$('pct').textContent=(pc*100).toFixed(1)+' %';
+ $('nomeFile').textContent=att?w.file+(w.livella?' · '+T('livella il piano'):''):(p.file||'')+(p.livella?' · '+T('livella il piano'):'')+(d.rimandate?' · '+T('Righe rimandate: {0}',d.rimandate):'');
+ const mostra=f!='niente'&&!att;$('avanz').hidden=!mostra&&!att;$('dati').hidden=!mostra;
+ const pc=att?(w.pct??100)/100:p.tot?p.letti/p.tot:0;$('avanz').value=pc*1000;$('pct').textContent=(pc*100).toFixed(1)+' %';
  $('tras').textContent=durata(p.secondi);$('manca').textContent=inCorso?durata(p.manca):'–';
  $('fine').textContent=inCorso&&p.manca!=null&&f!='pausa'?ora(new Date(Date.now()+p.manca*1000)):'–';
  $('bottoni').hidden=!inCorso;$('bPausa').textContent=T(f=='pausa'?'Riprendi':'Pausa');
