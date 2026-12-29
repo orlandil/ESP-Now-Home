@@ -138,8 +138,8 @@ h2.room{display:flex;align-items:center;gap:6px}
 .more{border:0;background:none;cursor:pointer;padding:2px 4px;margin:-2px -4px 0 0;color:var(--muted);font-size:20px;line-height:1}
 .more svg{display:block;margin-top:2px}
 /* gruppi (gruppi.h): più dispositivi in una scheda sola */
-.griga{display:flex;align-items:center;gap:8px;font-size:15px}
-.griga>span{flex:1;min-width:0;color:var(--muted);overflow-wrap:anywhere}.griga b{font-weight:600;text-align:right}
+.griga{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;font-size:15px}
+.griga>span{flex:1 1 7em;min-width:0;color:var(--muted);overflow-wrap:anywhere}.griga b{font-weight:600;text-align:right;margin-left:auto}
 .griga b.all{background:var(--bad);color:#fff;border-radius:8px;padding:2px 8px}
 .card.gruppo .switch{margin-top:0;text-align:left;gap:8px}
 .card.gruppo .gpiu{margin-top:auto;border:0;background:none;color:var(--brand);font:inherit;font-size:14px;padding:6px 0 0;cursor:pointer;text-align:left}
@@ -199,6 +199,7 @@ a.btn{text-decoration:none;display:flex;align-items:center;justify-content:cente
 .meas{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:8px 0 0;font-size:14px;font-variant-numeric:tabular-nums}
 .meas.alone{margin-top:auto}
 .meas dt{color:var(--muted)}.meas dd{margin:0;text-align:right}
+.meas.gmis{margin:0 0 4px 12px;font-size:15px}
 .binary{margin-top:auto;border-radius:10px;padding:9px 12px;background:var(--bg);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 8px;font-weight:600}
 .binary.on{background:var(--accent);color:var(--accent-text)}
 .binary small{font-weight:400;font-size:13px;opacity:.75}
@@ -1036,7 +1037,7 @@ const EN = {
   "Tocca di nuovo: i dispositivi tornano separati": "Tap again: the devices become separate again",
   "Più dispositivi in una scheda sola. \"In vista\" = sempre sulla scheda; gli altri si vedono quando la estendi, oppure da soli se vanno in allarme.": "Several devices in a single card. \"In view\" = always on the card; the others are shown when you expand it, or by themselves if they raise an alarm.",
   "Aggiungi altri dispositivi": "Add other devices", "In vista": "In view", "Non disponibile": "Unavailable", "Mostra altri {0}": "Show {0} more", "Mostra meno": "Show less",
-  "Etichetta": "Label", "Nessun altro dispositivo da aggiungere": "No other device to add", "{0} non disponibili": "{0} unavailable", "1 non disponibile": "1 unavailable",
+  "Etichetta": "Label", "Nessun altro dispositivo da aggiungere": "No other device to add", "ora nel gruppo {0}": "now in group {0}", "Misure": "Readings", "{0} non disponibili": "{0} unavailable", "1 non disponibile": "1 unavailable",
   "Allarme": "Alarm", "Attivo|bin": "On", "Non attivo": "Off", "Scegli almeno un dispositivo": "Choose at least one device",
   "Ordine delle stanze": "Order of the rooms", "Ordine in {0}": "Order in {0}", "Cambia l'ordine": "Change the order",
   "Con ▲ ▼ sposti i dispositivi: lo stesso ordine vale per la pagina e per i pannelli.": "Move the devices with ▲ ▼: the same order applies to the page and the panels.",
@@ -2160,17 +2161,20 @@ function groupRow({n, et}) {
     return `<button class="switch ${on ? "on" : ""} ${chiede(n.id, ch) ? "chiede" : ""} ${pending.has(`${n.id}/${ch}`) ? "pending" : ""}" data-act="switch" data-id="${n.id}" data-ch="${ch}"
       ${ok && n.on ? "" : "disabled"} aria-pressed="${on}"><span>${chiede(n.id, ch) ? T(on ? "Spegnere? Tocca ancora" : "Accendere? Tocca ancora") : esc(nome) + (n.channels > 1 ? " " + (ch + 1) : "")}</span><span class="knob"></span></button>`;
   }).join("");
-  let v = "–", all = false;
+  let v = "–", all = false, mis = null;
   if (ok && (n.typeId === 3 || n.typeId === 4)) { if (n.active != null) [v, all] = binTxt(n); }
   else if (ok) {
     const m = n.meas || {temp: n.temp, hum: n.hum}, a = [];
-    if (m.temp != null) a.push(`${m.temp.toFixed(1)} °C`);
-    if (m.hum != null) a.push(`${Math.round(m.hum)} %`);
-    for (const [k, , fmt] of MEAS_ROWS) if (m[k] != null) a.push(fmt(m[k]));
-    if (a.length) v = a.join(" · ");
+    if (m.temp != null) a.push([T("Temperatura"), `${m.temp.toFixed(1)} °C`]);
+    if (m.hum != null) a.push([T("Umidità"), `${Math.round(m.hum)} %`]);
+    for (const [k, label, fmt] of MEAS_ROWS) if (m[k] != null) a.push([T(label), fmt(m[k])]);
+    if (a.length > 1) mis = a;   // più misure: una per riga sotto l'etichetta (scelta dell'utente)
+    else if (a.length) v = a[0][1];
   }
-  return `<div class="griga"><span>${esc(nome)}</span><b class="${all ? "all" : ""}">${esc(v)}</b>${
-    hasHist(n) ? `<button class="more" data-act="chart" data-id="${n.id}" aria-label="${T("Storico di {0}", esc(nome))}">${chartIcon}</button>` : ""}</div>`;
+  const storico = hasHist(n) ? `<button class="more" data-act="chart" data-id="${n.id}" aria-label="${T("Storico di {0}", esc(nome))}">${chartIcon}</button>` : "";
+  if (mis) return `<div class="griga"><span>${esc(nome)}</span>${storico}</div><dl class="meas gmis">${
+    mis.map(([e, x]) => `<dt>${esc(e)}</dt><dd>${esc(x)}</dd>`).join("")}</dl>`;
+  return `<div class="griga"><span>${esc(nome)}</span><b class="${all ? "all" : ""}">${esc(v)}</b>${storico}</div>`;
 }
 function groupCard(g) {
   const tutti = gMembri(g), est = gEstesi.has(g.id);
@@ -2198,7 +2202,8 @@ const gPezzi = n => n.ha ? n.ha[0].split(".")[1].split("_") : [];   // "switch.t
 const gUguali = (a, b) => { let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++; return i; };
 const gFrase = a => { const t = a.join(" "); return t.charAt(0).toUpperCase() + t.slice(1); };
 // dispositivo nuovo del gruppo: etichetta dal nome dell'entità senza la parte comune, in vista interruttore e misure
-function gVoce(n, comuni) {
+function gVoce(n, comuni, tuya) {
+  if (tuya) return {id: n.id, et: (n.typeId === 6 ? T("Misure") : n.name).slice(0, 23), vista: true};
   const t = gPezzi(n).slice(comuni).join(" ");
   // misura sola senza un nome suo (Tuya chiama potenza ed energia come l'apparecchio): il nome della misura
   const mis = Object.keys(n.meas || {}), una = mis.length === 1 && MEAS_ROWS.find(r => r[0] === mis[0]);
@@ -2212,11 +2217,13 @@ function openGruppo(id, daNodo) {
     $("#gNome").value = g.nome; $("#gStanza").value = g.stanza;
   } else {   // nuovo: il dispositivo da cui si parte e, da Home Assistant, le altre entità dello stesso apparecchio
     const n = S.nodes.get(daNodo), p = gPezzi(n), inG = gruppoDi();
-    const simili = [...S.nodes.values()].filter(x => x.id === n.id || p.length > 2 && x.ha && x.room === n.room && G_TIPI.includes(x.typeId) && !inG.has(x.id) && gUguali(p, gPezzi(x)) >= 2);
+    const stesso = x => n.tuya && x.tuya?.id === n.tuya.id && G_TIPI.includes(x.typeId) && (!inG.has(x.id) || inG.get(x.id).membri.length === 1);
+    const simili = [...S.nodes.values()].filter(x => x.id === n.id || stesso(x) || p.length > 2 && x.ha && x.room === n.room && G_TIPI.includes(x.typeId) && !inG.has(x.id) && gUguali(p, gPezzi(x)) >= 2);
     const comuni = simili.length > 1 ? Math.min(...simili.map(x => gUguali(p, gPezzi(x))), p.length - 1) : 0;
     const peso = x => x.typeId === 1 ? 0 : x.typeId === 6 || x.typeId === 2 ? 1 : 2;
-    gB = {id: 0, m: simili.map(x => ({...gVoce(x, comuni), p: peso(x)})).sort((a, b) => b.vista - a.vista || a.p - b.p || a.et.localeCompare(b.et))};
-    $("#gNome").value = (comuni ? gFrase(p.slice(0, comuni)) : n.name).slice(0, 23); $("#gStanza").value = n.room || "";
+    gB = {id: 0, m: simili.map(x => ({...gVoce(x, comuni, !!n.tuya), p: peso(x)})).sort((a, b) => b.vista - a.vista || a.p - b.p || a.et.localeCompare(b.et))};
+    const capo = simili.find(x => x.typeId === 1) || n;   // Tuya: il nome e la stanza dell'interruttore, non di "... misure"
+    $("#gNome").value = (comuni ? gFrase(p.slice(0, comuni)) : capo.name).slice(0, 23); $("#gStanza").value = capo.room || n.room || "";
   }
   $("#gTitolo").textContent = g ? T("Gruppo {0}", g.nome) : T("Nuovo gruppo");
   $("#gDel").classList.toggle("hidden", !g);
@@ -2237,9 +2244,10 @@ function renderGruppo() {
       <button class="btn" type="button" data-g="mod" aria-label="${T("Modifica {0}", esc(n.name))}">⋯</button>
       <button class="btn" type="button" data-g="via" aria-label="${T("Togli")}">×</button></div>`;
   }).join("");
-  const altri = [...S.nodes.values()].filter(n => G_TIPI.includes(n.typeId) && !miei.has(n.id) && (!inG.has(n.id) || inG.get(n.id).id === gB.id))
-    .sort((a, b) => (a.room || "").localeCompare(b.room || "") || a.name.localeCompare(b.name));
-  $("#gAltri").innerHTML = altri.map(n => `<button class="item" type="button" data-id="${n.id}"><span class="grow">${esc(n.name)}<small>${esc(n.room || T("Senza stanza"))} · ${esc(typeLabel(n.type, n.channels))}</small></span><span>+</span></button>`).join("")
+  const altri = [...S.nodes.values()].filter(n => G_TIPI.includes(n.typeId) && !miei.has(n.id))
+    .sort((a, b) => !!inG.get(a.id) - !!inG.get(b.id) || (a.room || "").localeCompare(b.room || "") || a.name.localeCompare(b.name));
+  const dove = n => { const g = inG.get(n.id); return g && g.id !== gB.id ? " · " + T("ora nel gruppo {0}", esc(g.nome)) : ""; };
+  $("#gAltri").innerHTML = altri.map(n => `<button class="item" type="button" data-id="${n.id}"><span class="grow">${esc(n.name)}<small>${esc(n.room || T("Senza stanza"))} · ${esc(typeLabel(n.type, n.channels))}${dove(n)}</small></span><span>+</span></button>`).join("")
     || `<p class="muted">${T("Nessun altro dispositivo da aggiungere")}</p>`;
 }
 $("#gMembri").addEventListener("input", e => {
@@ -2261,7 +2269,8 @@ $("#gAltri").addEventListener("click", e => {
     // stesso apparecchio di quelli già dentro: si toglie la parte di nome in comune
     const n = S.nodes.get(+b.dataset.id), altre = gB.m.map(m => gPezzi(S.nodes.get(m.id))).filter(p => p.length);
     const c = altre.length ? Math.min(...altre.map(p => gUguali(p, gPezzi(n))), ...altre.map(p => gUguali(p, altre[0]))) : 0;
-    const v = gVoce(n, c >= 2 ? c : 0), i = v.vista ? gB.m.findLastIndex(m => m.vista) + 1 : gB.m.length;
+    const tuya = n.tuya && gB.m.some(m => S.nodes.get(m.id)?.tuya?.id === n.tuya.id);
+    const v = gVoce(n, c >= 2 ? c : 0, tuya), i = v.vista ? gB.m.findLastIndex(m => m.vista) + 1 : gB.m.length;
     gB.m.splice(i, 0, v);   // dopo gli altri in vista
     renderGruppo();
   }
