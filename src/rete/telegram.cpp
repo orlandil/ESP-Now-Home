@@ -404,6 +404,7 @@ static String statoDi(int i) {
       s += b;
       if (p.manca >= 0) { snprintf(b, sizeof(b), ", mancano %ld min", (long)(p.manca / 60)); s += b; }
     }
+    if (p.prossimo[0]) s += String(", in coda ") + p.inCoda + (printerInCorso(p.fase) ? "" : " (aspetta Piatto libero)");
   }
   struct { uint8_t k; const char* u; int dec; } el[] = {{M_POWER, " W", 0}, {M_ENERGY, " kWh", 2}, {M_CURRENT, " A", 2}, {M_VOLTAGE, " V", 0}};
   for (auto& e : el) {   // consumi (Home Assistant)

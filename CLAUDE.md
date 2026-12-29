@@ -1222,6 +1222,15 @@ every month of 2026-2027 of the 3 files.
   (`diario.*`): 40 lines in RTC_NOINIT, copied every 30 s to `/sd/rete.log` (rotates at 256 KB), `/api/diario`; STA
   down + AP off for 5 min → WiFi off/on. `wifi_vivo.h` (all boards): `risponde` is no longer forgotten on a
   reconnection (the printer stayed offline mid-print).
+- **0.19 (2026-12-29, the user's request: multi-plate prints)**: print queue (`coda.*`, max 8, NVS "coda"/"file" as
+  "name\tlevel" lines). "stampa" (page, or after the check of an "Upload and print") while busy is queued; commands
+  "coda", "coda_togli", "avanti"; state `coda:[[name,level]]`. The next one starts ONLY with "Plate clear" (the
+  user's choice: never by itself, the bed may not be empty): "avanti" from the page or CMD_PAUSE value 2 from
+  ESP-NOW Home. dev_state has `prossimo` (max 60 characters: the ESP rete takes messages up to 400 bytes) and `coda`;
+  the ESP rete keeps them in PrinterRt, shows them on the card ("Plate clear: print the next one" button,
+  {"cmd":"stampante","avanti":true}), adds them to the "finished" event and to Telegram. Also **Rename** ("rinomina"
+  {n, nuovo}: extension put back if missing, not the file being printed or checked, updates the queue). Tested on
+  hardware with the printer off: queue, ESP-NOW Home card, rename and back; a real two-plate print is still to do.
 
 ### Device finder (`finder/`, 2026-12-19, requested by the user: giving a camera to someone who does not want the whole system)
 - Single executable in **Go** (standard library only; `finder/compila.sh` → dist/, not in git: Windows, Mac Apple

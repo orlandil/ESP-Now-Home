@@ -351,6 +351,7 @@ static void nodeJson(JsonObject o, int i) {
       if (p.fase == PF_ERRORE) j["errore"] = (const char*)p.errore;
     }
     if (p.attesa[0]) j["attesa"] = (const char*)p.attesa;
+    if (p.prossimo[0]) { j["prossimo"] = (const char*)p.prossimo; j["coda"] = p.inCoda; }
     if (p.u != PR_NONE) j["ugello"] = p.u / 10.0;
     if (p.uo != PR_NONE) j["ugelloObj"] = p.uo / 10.0;
     if (p.p != PR_NONE) j["piatto"] = p.p / 10.0;
@@ -1025,6 +1026,8 @@ static void handleDevCmd(uint32_t client, const char* cmd, JsonDocument& d) {
     strlcpy(p.file, j["file"] | "", sizeof(p.file));
     strlcpy(p.attesa, j["attesa"] | "", sizeof(p.attesa));
     strlcpy(p.errore, j["errore"] | "", sizeof(p.errore));
+    strlcpy(p.prossimo, j["prossimo"] | "", sizeof(p.prossimo));
+    p.inCoda = j["coda"] | 0;
     wifiDevPrinter(i, p);
   } else if (!strcmp(cmd, "dev_state") && d["motion"].is<int>()) {
     wifiDevMotion(i, d["motion"].as<int>());
@@ -1221,11 +1224,12 @@ static void handleCmd(uint32_t client, const char* text) {
              : !strcmp(w, "reset") ? CAL_RESET : !strcmp(w, "ends") ? CAL_ENDS : !strcmp(w, "auto") ? CAL_AUTO
              : !strcmp(w, "reverse") ? CAL_REVERSE : -1;
     if (i >= 0 && what >= 0) nodeCalib(i, what, d["value"] | 0);
-  } else if (!strcmp(cmd, "stampante")) {     // stampante 3D: {"id", "vel"? (%), "pausa"? (true = pausa, false = riprendi)}
+  } else if (!strcmp(cmd, "stampante")) {     // stampante 3D: {"id", "vel"? (%), "pausa"? (true = pausa, false = riprendi), "avanti"? (piatto libero)}
     int i = nodeFromJson(client, d);
     if (i < 0) return;
     if (d["vel"].is<int>()) nodePrinterSpeed(i, d["vel"].as<int>());
     if (d["pausa"].is<bool>()) nodePrinterPause(i, d["pausa"].as<bool>());
+    if (d["avanti"] | false) nodePrinterAvanti(i);
   } else if (!strcmp(cmd, "thermo")) {        // termostato: {"id", "mode"?, "set"?, "hyst"?, "cool"?, "src"?, "kind"?}
     int i = nodeFromJson(client, d);
     if (i < 0) return;

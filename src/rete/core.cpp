@@ -317,6 +317,7 @@ bool nodePrinterSpeed(int i, int pct) {
   return sendCmd16(i, CMD_SPEED, pct, newTag());
 }
 bool nodePrinterPause(int i, bool pausa) { return printerOk(i) && sendCmd(i, CMD_PAUSE, 0, pausa, newTag()); }
+bool nodePrinterAvanti(int i) { return printerOk(i) && sendCmd(i, CMD_PAUSE, 0, 2, newTag()); }
 bool nodeThermoCool(int i, bool cool) { return thermoOk(i) && sendCmd(i, CMD_THERMO, TC_COOL, cool, newTag()); }
 bool nodeThermoSource(int i, uint16_t srcId, uint8_t kind) {
   if (!thermoOk(i)) return false;
@@ -1126,7 +1127,8 @@ void wifiDevPrinter(int i, const PrinterRt& p) {
   if (r.hasPrinter && p.fase != r.printer.fase) {
     const char* f = p.file;
     if (p.fase == PF_STAMPA && !printerInCorso(r.printer.fase)) storicoEvento(EV_STAMPA, i, (String("iniziata: ") + f).c_str());
-    else if (p.fase == PF_FINITA) storicoEvento(EV_STAMPA, i, (String("finita in ") + durataTesto(p.sec) + ": " + f).c_str());
+    else if (p.fase == PF_FINITA) storicoEvento(EV_STAMPA, i, (String("finita in ") + durataTesto(p.sec) + ": " + f +
+                                                 (p.prossimo[0] ? String(". Togli il pezzo e premi Piatto libero: poi stampa ") + p.prossimo : String(""))).c_str());
     else if (p.fase == PF_FERMATA) storicoEvento(EV_STAMPA, i, (String("fermata: ") + f).c_str());
     else if (p.fase == PF_ERRORE) storicoEvento(EV_ERRORE, i, (String("stampa interrotta: ") + p.errore).c_str());
     Serial.printf("[nodo %u %s] stampa: %s\n", nodes[i].id, nodes[i].name, printerFaseNome(p.fase));

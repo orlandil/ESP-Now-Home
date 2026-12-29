@@ -41,6 +41,8 @@ input[type=text],input[type=password],input[type=number],select{font:inherit;wid
 #log .s{color:var(--aranc)}#log .n{color:var(--tx2)}
 .nota{color:var(--tx2);font-size:13px}
 .err{color:var(--rosso)}
+.avviso{color:var(--aranc);font-weight:600}
+#codaL{margin:6px 0 10px;padding-left:22px}#codaL li{margin:4px 0;word-break:break-all}
 #msg{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--tx);color:var(--card);padding:12px 18px;border-radius:8px;font-size:1.05em;font-weight:600;box-shadow:0 4px 16px #0006;display:none;z-index:9;max-width:90%}
 details summary{cursor:pointer;font-weight:600}
 progress{width:100%;height:10px;accent-color:var(--aranc)}
@@ -73,7 +75,9 @@ table{border-collapse:collapse;width:100%}
   <div><small data-t>Fine verso le</small><b id="fine">–</b></div></div>
  <div class="riga" id="bottoni"><button id="bPausa" class="pri" onclick="pausaRiprendi()" data-t>Pausa</button>
   <button id="bFerma" onclick="sicuro(this,()=>manda({cmd:'ferma'}))" data-t>Ferma</button>
-  <button id="bEmerg" class="per" onclick="sicuro(this,()=>manda({cmd:'emergenza'}))" data-t>Stop d'emergenza</button></div></section>
+  <button id="bEmerg" class="per" onclick="sicuro(this,()=>manda({cmd:'emergenza'}))" data-t>Stop d'emergenza</button></div>
+ <div id="coda" hidden><h2 style="margin-top:14px" data-t>In coda</h2><div id="codaNota" class="nota"></div><ol id="codaL"></ol>
+  <button id="bAvanti" class="pri" onclick="manda({cmd:'avanti'})" data-t>Piatto libero: stampa il prossimo</button></div></section>
 <section class="card"><h2 data-t>Temperature</h2>
  <div class="temp"><div><small data-t>Ugello</small><br><b id="tu">–</b> <small id="tuo"></small></div>
  <div><small data-t>Piatto</small><br><b id="tp">–</b> <small id="tpo"></small></div></div>
@@ -238,11 +242,20 @@ function T(s,...a){let r=it?s.split('|')[0]:(EN[s]||s.split('|')[0]);a.forEach((
 const SRV=[[/^Mi collego a (.*)$/,'Mi collego a {0}'],[/^Parametro non ammesso: (.*)$/,'Parametro non ammesso: {0}'],
  [/^la stampante segnala: (.*)$/,'la stampante segnala: {0}'],[/^la stampante chiede la riga (\d+), che non c'è più$/,"la stampante chiede la riga {0}, che non c'è più"],
  [/^la riga (\d+) non arriva giusta neanche dopo (\d+) tentativi$/,'la riga {0} non arriva giusta neanche dopo {1} tentativi'],
- [/^non si riprende: l'ugello non è dove dovrebbe \((.*)\)$/,"non si riprende: l'ugello non è dove dovrebbe ({0})"]];
+ [/^non si riprende: l'ugello non è dove dovrebbe \((.*)\)$/,"non si riprende: l'ugello non è dove dovrebbe ({0})"],
+ [/^(.*) in coda: parte dopo questa stampa, con Piatto libero$/,'{0} in coda: parte dopo questa stampa, con Piatto libero'],
+ [/^(.*) non va in coda: (.*)$/,'{0} non va in coda: {1}'],[/^Coda piena \(massimo (\d+) file\)$/,'Coda piena (massimo {0} file)']];
 Object.assign(EN,{"Parametro non ammesso: {0}":"Parameter not allowed: {0}","la stampante segnala: {0}":"the printer reports: {0}",
  "la stampante chiede la riga {0}, che non c'è più":"the printer asks for line {0}, which is no longer available",
  "la riga {0} non arriva giusta neanche dopo {1} tentativi":"line {0} still arrives wrong after {1} attempts",
- "non si riprende: l'ugello non è dove dovrebbe ({0})":"cannot resume: the nozzle is not where it should be ({0})"});
+ "non si riprende: l'ugello non è dove dovrebbe ({0})":"cannot resume: the nozzle is not where it should be ({0})",
+ "{0} in coda: parte dopo questa stampa, con Piatto libero":"{0} queued: it starts after this print, with Plate clear",
+ "{0} non va in coda: {1}":"{0} not queued: {1}","Coda piena (massimo {0} file)":"Queue full (at most {0} files)",
+ "In coda":"Queued","In coda: {0}":"Queue: {0}","Piatto libero: stampa il prossimo":"Plate clear: print the next one","Togli":"Remove",
+ "Partono uno alla volta: a fine stampa togli il pezzo e premi Piatto libero":"They start one at a time: when a print ends remove the part and press Plate clear",
+ "Stampa finita: togli il pezzo dal piatto, poi premi Piatto libero":"Print finished: remove the part from the plate, then press Plate clear",
+ "Il piatto deve essere libero":"The plate must be clear", "Rinomina":"Rename","Nuovo nome per {0}":"New name for {0}","Nome nuovo non valido (al massimo 80 caratteri, non deve iniziare con un punto)":"Invalid new name (at most 80 characters, must not start with a dot)",
+ "C'è già un file con quel nome":"A file with that name already exists","Non riesco a rinominarlo":"Cannot rename it","Sto ancora controllando il file":"Still checking the file","La coda è vuota":"The queue is empty","Sta ancora stampando":"Still printing"});
 function tr(s){for(const [re,k] of SRV){const m=re.exec(s);if(m)return T(k,...m.slice(1))}return T(s)}
 function $(i){return document.getElementById(i)}
 if(!it){document.documentElement.lang='en';document.querySelectorAll('[data-t]').forEach(e=>e.textContent=T(e.textContent.trim()));
@@ -258,7 +271,7 @@ function controllo(d){const t=d.ok?T('{0} caricato e controllato',d.n):T('{0} no
  ws.onclose=()=>{$('usb').textContent=T('Connessione persa');$('usb').className='chip no';setTimeout(apri,2000)}}
 // un'azione pericolosa: il primo tocco chiede "Sicuro?", il secondo (entro 4 s) la fa
 let daStampare='';
-function chiediStampa(n){daStampare=n;$('dLivFile').textContent=T('Stampa {0}',n);$('dLiv').showModal()}
+function chiediStampa(n){daStampare=n;$('dLivFile').textContent=T(IN_CORSO.includes(S.stampa.fase)?'In coda: {0}':'Stampa {0}',n);$('dLiv').showModal()}
 function partiStampa(liv){$('dLiv').close();manda({cmd:'stampa',n:daStampare,livella:liv})}
 function sicuro(b,f){if(b.dataset.s){delete b.dataset.s;b.textContent=b.dataset.t0;b.classList.remove('sicuro');f();return}
  b.dataset.t0=b.textContent;b.dataset.s=1;b.textContent=T('Sicuro?');b.classList.add('sicuro');
@@ -284,7 +297,8 @@ function stampa(d){const p=d.stampa||{},f=p.fase||'niente',inCorso=IN_CORSO.incl
  $('fine').textContent=inCorso&&p.manca!=null&&f!='pausa'?ora(new Date(Date.now()+p.manca*1000)):'–';
  $('bottoni').hidden=!inCorso;$('bPausa').textContent=T(f=='pausa'?'Riprendi':'Pausa');
  $('bPausa').disabled=f=='vaInPausa'||f=='ferma'||f=='riprende';$('bFerma').disabled=f=='ferma';
- document.querySelectorAll('.bStampa').forEach(b=>b.disabled=inCorso||!d.risponde);
+ document.querySelectorAll('.bStampa').forEach(b=>{b.disabled=!inCorso&&!d.risponde;b.textContent=T(inCorso?'In coda':'Stampa')});
+ coda(d.coda||[],inCorso,f);
  const a=d.azione||{},cal=a.fase=='calibra';azioni(a,inCorso);
  if(cal)document.querySelectorAll('.bStampa').forEach(b=>b.disabled=true);
  bloccaPar(inCorso||cal);if(cal&&PAR.length)$('parst').textContent=T('Bloccati durante la calibrazione')}
@@ -299,6 +313,12 @@ function azioni(a,inCorso){const cal=a.fase=='calibra',st=$('calSt');
 function prerisc(u,p){if(!(u>=0&&u<=280&&p>=0&&p<=110)){msg(T('Temperatura non valida'));return}
  manda({cmd:'preriscalda',u,p});$('azU').value=u;$('azP').value=p;localStorage.prerisc=JSON.stringify([u,p])}
 try{const v=JSON.parse(localStorage.prerisc||'[200,60]');$('azU').value=v[0];$('azP').value=v[1]}catch(e){}
+// coda di stampa (più vassoi): il prossimo parte solo con "Piatto libero", dopo aver tolto il pezzo
+function coda(c,inCorso,f){$('coda').hidden=!c.length;if(!c.length)return;
+ $('codaL').innerHTML=c.map((v,i)=>'<li>'+esc(v[0])+(v[1]?' · '+T('livella il piano'):'')+' <button class="pic" onclick="manda({cmd:\'coda_togli\',i:'+i+'})">'+T('Togli')+'</button></li>').join('');
+ $('codaNota').textContent=inCorso?T('Partono uno alla volta: a fine stampa togli il pezzo e premi Piatto libero'):f=='finita'?T('Stampa finita: togli il pezzo dal piatto, poi premi Piatto libero'):T('Il piatto deve essere libero');
+ $('codaNota').className=!inCorso&&f=='finita'?'nota avviso':'nota';
+ $('bAvanti').hidden=inCorso;$('bAvanti').disabled=!S.risponde}
 function pausaRiprendi(){manda({cmd:S.stampa.fase=='pausa'?'riprendi':'pausa'})}
 function stato(d){const prima=S.stampa&&S.stampa.file;S=d;const u=$('usb');
  if(!d.usb){u.textContent=T('Non collegata');u.className='chip no'}
@@ -350,12 +370,15 @@ function elenco(a){FILE=a;const t=$('file');if(!a.length){t.innerHTML='<tr><td c
  const inCorso=IN_CORSO.includes(S.stampa.fase);
  t.innerHTML=a.map(f=>{const n=esc(f[0]),dt=f[2]?new Date(f[2]*1000).toLocaleString(it?'it-IT':'en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
   return '<tr data-n="'+n+'"><td class="n">'+n+'<br><span class="nota">'+dim(f[1])+(dt?' · '+dt:'')+'</span></td><td class="b">'+
-  '<button class="pri pic bStampa"'+(inCorso||!S.risponde?' disabled':'')+' onclick="chiediStampa(this.closest(\'tr\').dataset.n)">'+T('Stampa')+'</button> '+
+  '<button class="pri pic bStampa"'+(!inCorso&&!S.risponde?' disabled':'')+' onclick="chiediStampa(this.closest(\'tr\').dataset.n)">'+T(inCorso?'In coda':'Stampa')+'</button> '+
   '<button class="pic" onclick="scarica(this)">'+T('Scarica')+'</button> '+
+  '<button class="pic" onclick="rinomina(this)">'+T('Rinomina')+'</button> '+
   '<button class="pic" onclick="sicuro(this,()=>manda({cmd:\'elimina\',n:this.closest(\'tr\').dataset.n}))">'+T('Elimina')+'</button></td></tr>'}).join('');
  evidenzia()}
 function evidenzia(){const n=IN_CORSO.includes(S.stampa.fase)?S.stampa.file:'';
  document.querySelectorAll('#file tr').forEach(r=>r.classList.toggle('att',!!n&&r.dataset.n==n))}
+function rinomina(b){const n=b.closest('tr').dataset.n,x=prompt(T('Nuovo nome per {0}',n),n.replace(/\.(gcode|gco|g)$/i,''));
+ if(x&&x.trim())manda({cmd:'rinomina',n,nuovo:x.trim()})}
 function scarica(b){location.href='/api/scarica?p='+encodeURIComponent(b.closest('tr').dataset.n)}
 const daCaricare=[];let caricando=false;
 function carica(files){for(const f of files)daCaricare.push(f);if(!caricando)prossimoCarico()}

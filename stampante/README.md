@@ -69,7 +69,7 @@ check is at the top of the file.
 **Web page** (`http://stampante-3d.local/`, Italian/English like the others):
 - state: waiting / heating / printing N % / paused / finished / error; file, elapsed and estimated time;
 - nozzle and bed temperatures (current / target), also in a small chart of the last minutes;
-- files on the microSD: upload (button or drag and drop), list, delete, **Print**;
+- files on the microSD: upload (button or drag and drop), list, **Rename** (the `.gcode` extension is put back by itself), delete, **Print**;
 - pressing **Print** opens a window asking **Level the bed before printing?** (chosen for each print, the user's
   request): with **Yes, level**,
   the S2 sends `G29` after the file's first `G28`, as soon as the bed is up to temperature (right after the
@@ -83,6 +83,11 @@ check is at the top of the file.
 - before the file's first `G28` the S2 heats the nozzle to 150 °C, unless the file already does: a blob of cold
   plastic on the tip is not pressed onto the bed (nothing to change in the slicer);
 - while printing: **Pause**, **Resume**, **Stop**, **Emergency stop**;
+- **print queue** (0.19, for projects with several plates): while printing **Print** becomes **Queue**, and an
+  "Upload and print" from the slicer is queued too (at most 8 files, saved: it survives a restart). When a print
+  ends the next file **does not start by itself** (the printer cannot tell whether the bed is clear): remove the
+  part and press **Plate clear: print the next one**, on the page or on the ESP-NOW Home card. The history and
+  Telegram say at the end of a print what is waiting. After a stop or an error the queue stays; **Remove** drops a file;
 - **machine limits from the Parameters** (0.10, the user's request): with the **Use these limits for prints too**
   box (at the top of the Parameters, ticked by default, saved) maximum speeds and accelerations per axis (`M203`,
   `M201`) are the ones saved in the printer; unticked, the slicer's. When ticked, the file's `M201`/`M203` lines are skipped (Creality Print puts

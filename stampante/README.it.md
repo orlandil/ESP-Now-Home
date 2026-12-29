@@ -71,7 +71,7 @@ da controllare è in cima al file.
 **Pagina web** (`http://stampante-3d.local/`, italiano/inglese come le altre):
 - stato: in attesa / riscalda / stampa N % / in pausa / finita / errore; file, tempo trascorso e stimato;
 - temperature di ugello e piatto (attuale / obiettivo), anche in un piccolo grafico degli ultimi minuti;
-- file sulla microSD: caricare (pulsante o trascinando), elenco, cancellare, **Stampa**;
+- file sulla microSD: caricare (pulsante o trascinando), elenco, **Rinomina** (l'estensione `.gcode` si rimette da sola), cancellare, **Stampa**;
 - premendo **Stampa** una finestra chiede **Livello il piano prima di stampare?** (scelta a ogni stampa,
   richiesta dell'utente): con **Sì, livella** la S2 manda `G29` dopo il primo `G28` del file, appena il piatto è in temperatura (subito dopo l'`M190`
   che segue; se il file non lo aspetta, prima della prima riga che estrude; senza `G28` nel file lo manda lei
@@ -83,6 +83,11 @@ da controllare è in cima al file.
 - prima del primo `G28` del file la S2 scalda l'ugello a 150 °C, se il file non lo fa già: un grumo di plastica
   fredda sulla punta non viene schiacciato sul piano (niente da cambiare nello slicer);
 - durante la stampa: **Pausa**, **Riprendi**, **Ferma**, **Stop d'emergenza**;
+- **coda di stampa** (0.19, per i progetti con più vassoi): durante una stampa **Stampa** diventa **In coda**, e anche
+  un "Carica e stampa" dallo slicer va in coda (al massimo 8 file, salvata: resta dopo un riavvio). Finita una
+  stampa il file dopo **non parte da solo** (la stampante non sa se il piatto è vuoto): si toglie il pezzo e si
+  preme **Piatto libero: stampa il prossimo**, dalla pagina o dalla scheda di ESP-NOW Home. Lo storico e Telegram
+  dicono a fine stampa che cosa aspetta. Dopo uno stop o un errore la coda resta; **Togli** leva un file;
 - **limiti della macchina dai Parametri** (0.10, richiesta dell'utente): con la spunta **Usa questi limiti anche
   nelle stampe** (in cima ai Parametri, accesa di serie, salvata) velocità e accelerazioni massime per asse (`M203`,
   `M201`) sono quelle salvate nella stampante; senza, quelle dello slicer. Con la spunta le righe `M201`/`M203` del file vengono saltate (Creality

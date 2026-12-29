@@ -9,7 +9,9 @@
 //      (manca assente = non si sa). Mandato a ogni cambio di fase, file, velocità, flusso o collegamento,
 //      e ogni 15 s mentre stampa (60 s ferma).
 //   -> {"cmd":"dev_hb","rssi":-60}   ogni 60 s
-//   <- dev_cmd: CMD_GET (stato subito), CMD_SPEED (value = %), CMD_PAUSE (1 pausa, 0 riprendi), CMD_UNPAIR.
+//      Con file in coda (coda.h) anche "prossimo" (il primo) e "coda" (quanti).
+//   <- dev_cmd: CMD_GET (stato subito), CMD_SPEED (value = %), CMD_PAUSE (1 pausa, 0 riprendi, 2 piatto libero:
+//      parte il primo della coda), CMD_UNPAIR.
 //
 // Il WebSocket gira in un suo task con WiFiClient bloccante (mDNS e connessione possono bloccare per secondi):
 // loop() non deve mai aspettare, sta mandando righe alla stampante. Lo stato lo prepara loop() (enhPoll) in un
@@ -26,6 +28,7 @@
 #include "rete.h"
 #include "stampante.h"
 #include "stampa.h"
+#include "coda.h"
 
 #define RETE_HOST      "esp-now-home"   // esp-now-home.local
 #define HELLO_MS       5000
@@ -299,7 +302,7 @@ static uint8_t esegui(const Comando &c) {
       if (c.val < 10 || c.val > 300) return ACK_ERR_ARG;
       return stampanteVelocita(c.val) ? ACK_OK : ACK_ERR_ARG;
     case CMD_PAUSE: {
-      String e = c.val ? stampaPausa() : stampaRiprendi();
+      String e = c.val == 2 ? codaAvanti() : c.val ? stampaPausa() : stampaRiprendi();
       statoSubito = true;
       return e.length() ? ACK_ERR_ARG : ACK_OK;
     }
@@ -326,7 +329,7 @@ void enhPoll() {
   const StatoStampante &st = stampante();
   const StatoStampa &sp = stampaStato();
   String f = String(stampaFaseNome(sp.fase == FS_RIPRENDE ? FS_STAMPA : sp.fase)) + "|" + sp.file + "|" + st.velocita + "|" + st.flusso + "|" + st.risponde +
-             "|" + st.usb + "|" + st.attesa;
+             "|" + st.usb + "|" + st.attesa + "|" + codaQuanti() + (codaQuanti() ? codaVoce(0).nome : String(""));
   unsigned long ora = millis();
   unsigned long ogni = stampaInCorso() ? STATO_STAMPA_MS : STATO_FERMA_MS;
   if (!statoSubito && f == firma && ora - ultimo < ogni) return;
@@ -347,6 +350,10 @@ void enhPoll() {
     if (sp.fase == FS_ERRORE) s["errore"] = sp.errore;
   }
   if (st.attesa.length()) s["attesa"] = st.attesa;
+  if (codaQuanti()) {
+    s["prossimo"] = codaVoce(0).nome.substring(0, 60);   // l'ESP rete prende messaggi fino a 400 byte
+    s["coda"] = codaQuanti();
+  }
   if (!isnan(st.ugello)) s["u"] = decimi(st.ugello);
   if (!isnan(st.ugelloObj)) s["uo"] = decimi(st.ugelloObj);
   if (!isnan(st.piatto)) s["p"] = decimi(st.piatto);

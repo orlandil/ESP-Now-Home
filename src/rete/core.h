@@ -58,6 +58,8 @@ struct PrinterRt {
   char     file[64];
   char     attesa[8];      // comando lungo in corso ("M109", "G29"...)
   char     errore[80];     // perché si è fermata (PF_ERRORE)
+  char     prossimo[64];   // primo file della coda di stampa ("" = coda vuota): parte con "Piatto libero"
+  uint8_t  inCoda;         // file in coda
 };
 const char* printerFaseNome(uint8_t f);   // "stampa", "pausa"... come la pagina della stampante
 uint8_t printerFaseDa(const char* nome);
@@ -144,6 +146,7 @@ float thermoSourceTemp(int i);                 // temperatura del sensore scelto
 // stampante 3D (NODE_PRINTER)
 bool nodePrinterSpeed(int i, int pct);         // velocità di stampa 10-300 %
 bool nodePrinterPause(int i, bool pausa);      // true = pausa, false = riprendi
+bool nodePrinterAvanti(int i);                 // piatto libero: parte il primo file della coda (CMD_PAUSE 2)
 bool nodeRemove(int i);
 void nodeEdit(int i, const char* name, const char* room);
 void nodeSetAlexa(int i, bool visible);

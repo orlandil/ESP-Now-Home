@@ -127,7 +127,7 @@ enum CmdCode : uint8_t {
   CMD_REPEATER = 13, // value 1/0: il nodo fa da ripetitore della rete a maglia (predefinito 1, salvato dal nodo)
   // stampante 3D (NODE_PRINTER)
   CMD_SPEED    = 14, // value = velocità di stampa in % (M220), 10-300
-  CMD_PAUSE    = 15, // value 1 = pausa, 0 = riprendi
+  CMD_PAUSE    = 15, // value 1 = pausa, 0 = riprendi, 2 = piatto libero (stampante: parte il primo file della coda)
 };
 enum ThermoCfg : uint8_t {
   TC_MODE = 0,       // value = ThermoMode

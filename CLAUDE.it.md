@@ -1259,6 +1259,15 @@ tutti i mesi 2026-2027 dei 3 file.
   (`diario.*`): 40 righe in RTC_NOINIT, copiate ogni 30 s in `/sd/rete.log` (ruota a 256 KB), `/api/diario`; STA giù
   e AP spento per 5 min → WiFi spento e riacceso. `wifi_vivo.h` (tutte le schede): `risponde` non si dimentica più a
   una riconnessione (la stampante restava offline a metà stampa).
+- **0.19 (2026-12-29, richiesta dell'utente: stampe a più vassoi)**: coda di stampa (`coda.*`, max 8, NVS "coda"/"file"
+  come righe "nome\tlivella"). "stampa" (pagina o dopo il controllo di un "Carica e stampa") a stampante occupata va in
+  coda; comandi "coda", "coda_togli", "avanti"; stato `coda:[[nome,livella]]`. Il prossimo parte SOLO con "Piatto
+  libero" (scelta dell'utente: mai da solo, il piatto potrebbe non essere vuoto): "avanti" dalla pagina o CMD_PAUSE
+  value 2 da ESP-NOW Home. dev_state ha `prossimo` (max 60 caratteri: l'ESP rete prende messaggi fino a 400 byte) e
+  `coda`; l'ESP rete li tiene in PrinterRt, li mostra nella scheda (pulsante "Piatto libero: stampa il prossimo",
+  {"cmd":"stampante","avanti":true}), li aggiunge all'evento "finita" e a Telegram. Anche **Rinomina** ("rinomina"
+  {n, nuovo}: estensione rimessa se manca, non il file in stampa o in controllo, aggiorna la coda). Provate su
+  hardware a stampante spenta: coda, scheda ESP-NOW Home, rinomina e ritorno; manca una stampa vera a due vassoi.
 
 ### Trova dispositivi (`finder/`, 2026-12-19, richiesto dall'utente: dare una telecamera a chi non vuole tutto il sistema)
 - Eseguibile unico in **Go** (solo libreria standard; `finder/compila.sh` → dist/, non in git: Windows, Mac Apple

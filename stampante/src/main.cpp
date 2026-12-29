@@ -15,6 +15,7 @@
 #include "scheda.h"
 #include "enh.h"
 #include "diario.h"
+#include "coda.h"
 
 #define LED_PIN 15
 
@@ -51,6 +52,7 @@ void setup() {
   webAvvia();
   stampanteAvvia();
   stampaAvvia();
+  codaAvvia();
   enhAvvia();
 }
 

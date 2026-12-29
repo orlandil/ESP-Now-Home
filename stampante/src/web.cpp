@@ -25,6 +25,7 @@
 #include "annuncio.h"
 #include "etichetta.h"
 #include "wifi_prova.h"
+#include "coda.h"
 
 #define CMD_MAX     1500    // la lista dei parametri cambiati può essere lunga
 #define FILE_MAX    100     // file mostrati nell'elenco
@@ -288,6 +289,11 @@ static void attesaPoll() {
   String n = attesaNome;
   String da = attesaSlicer ? "Dallo slicer: " : "";
   if (n != controllatoNome || !controllatoOk) return;   // rovinato: l'ha già detto mandaControllo
+  if (stampaInCorso()) {   // sta già stampando un altro vassoio: in coda
+    String e = codaAggiungi(n, attesaLivella);
+    messaggio(0, e.length() ? da + n + " non va in coda: " + e : da + n + " in coda: parte dopo questa stampa, con Piatto libero");
+    return;
+  }
   String e = azioneInCorso() ? String("Sta calibrando il piatto") : stampaInizia(n, attesaLivella);
   messaggio(0, e.length() ? da + n + " non parte: " + e : da + "controllo finito, stampo " + n);
 }
@@ -433,6 +439,14 @@ static String jsonStato() {
     if (p.stimaSlicer > 0) j["stima"] = p.stimaSlicer;
     if (p.inizio) j["inizio"] = (uint32_t)p.inizio;
     if (p.errore.length()) j["errore"] = p.errore;
+  }
+  if (codaQuanti()) {    // coda di stampa: [[nome, livella], ...]
+    JsonArray c = d["coda"].to<JsonArray>();
+    for (int i = 0; i < codaQuanti(); i++) {
+      JsonArray v = c.add<JsonArray>();
+      v.add(codaVoce(i).nome);
+      v.add(codaVoce(i).livella);
+    }
   }
   if (attesaChiesta) {   // stampa chiesta, parte quando il controllo del file finisce
     JsonObject w = d["inAttesa"].to<JsonObject>();
@@ -659,7 +673,20 @@ static void eseguiComando(uint32_t id, const char *testo) {
       messaggio(id, "Sto ancora controllando il file: la stampa parte appena ho finito");
       return;
     }
+    if (stampaInCorso()) {   // un altro vassoio: in coda, parte dopo con "Piatto libero"
+      String e = codaAggiungi(d["n"] | "", d["livella"] | false);
+      messaggio(0, e.length() ? e : String(d["n"] | "") + " in coda: parte dopo questa stampa, con Piatto libero");
+      return;
+    }
     String e = stampaInizia(d["n"] | "", d["livella"] | false);
+    if (e.length()) messaggio(id, e);
+  } else if (cmd == "coda") {          // {"n","livella"}: in coda anche a stampante ferma
+    String e = codaAggiungi(d["n"] | "", d["livella"] | false);
+    if (e.length()) messaggio(id, e);
+  } else if (cmd == "coda_togli") {    // {"i"}
+    codaTogli(d["i"] | -1);
+  } else if (cmd == "avanti") {        // piatto libero: parte il primo della coda
+    String e = codaAvanti();
     if (e.length()) messaggio(id, e);
   } else if (cmd == "pausa") {
     String e = stampaPausa();
@@ -694,8 +721,26 @@ static void eseguiComando(uint32_t id, const char *testo) {
       return;
     }
     errno = 0;
-    if (SD.remove("/" + n)) schedaCambiata();
+    if (SD.remove("/" + n)) { schedaCambiata(); codaTogliFile(n); }
     else messaggio(id, String("Non riesco a cancellarlo: ") + (SD.exists("/" + n) ? strerror(errno) : "non c'è (nome diverso sulla microSD?)"));
+  } else if (cmd == "rinomina") {     // {"n","nuovo"}: l'estensione si rimette se manca
+    String n = schedaNomeValido(d["n"] | "");
+    String nuovo = String(d["nuovo"] | "");
+    nuovo.trim();
+    String l = nuovo;
+    l.toLowerCase();
+    if (nuovo.length() && !l.endsWith(".gcode") && !l.endsWith(".gco") && !l.endsWith(".g")) nuovo += ".gcode";
+    String v = schedaNomeValido(nuovo);
+    if (!n.length()) { messaggio(id, "Nome del file non valido"); return; }
+    if (!v.length()) { messaggio(id, "Nome nuovo non valido (al massimo 80 caratteri, non deve iniziare con un punto)"); return; }
+    if (v == n) return;
+    if (!scheda().ok) { messaggio(id, "microSD non pronta"); return; }
+    if (stampaInCorso() && stampaStato().file == n) { messaggio(id, "È il file in stampa"); return; }
+    if (webVerificaInCorso(n)) { messaggio(id, "Sto ancora controllando il file"); return; }
+    if (SD.exists("/" + v)) { messaggio(id, "C'è già un file con quel nome"); return; }
+    if (!SD.rename("/" + n, "/" + v)) { messaggio(id, "Non riesco a rinominarlo"); return; }
+    codaRinomina(n, v);
+    schedaCambiata();
   } else if (cmd == "file") {
     mandaFile(id);
   } else if (cmd == "parametri") {
