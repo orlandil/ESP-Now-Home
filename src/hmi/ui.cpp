@@ -1908,6 +1908,7 @@ void uiPoll() {
   dettaglioPoll();
   gruppoPoll();
   abbinaPoll();
+  tuyaPoll();
   telefonoPoll();
   storicoPoll();
   sistemaPoll(lv_screen_active() == scrImp);

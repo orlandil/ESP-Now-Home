@@ -268,7 +268,7 @@ static void controllaWifi() {
   struct { uint16_t id; uint32_t ip; } da[MAX_PEERS];
   int n = 0;
   for (int i = 0; i < MAX_PEERS; i++)
-    if (nodes[i].id && nodeOnWifi(i) && !(nodes[i].caps & CAP_HA) && rt[i].online && rt[i].ip) da[n++] = {nodes[i].id, rt[i].ip};
+    if (nodes[i].id && nodeOnWifi(i) && !(nodes[i].caps & (CAP_HA | CAP_TUYA)) && rt[i].online && rt[i].ip) da[n++] = {nodes[i].id, rt[i].ip};
   bool cambiato = false;
   for (int k = 0; k < n; k++) {
     JsonDocument e;
@@ -407,7 +407,7 @@ bool aggiornaTutto(String& errore) {
   // 2. dispositivi WiFi (non quelli di Home Assistant): il file si sceglie al momento da /enh.json
   for (int i = 0; i < MAX_PEERS; i++) {
     const Node& n = nodes[i];
-    if (!n.id || !nodeOnWifi(i) || (n.caps & CAP_HA)) continue;
+    if (!n.id || !nodeOnWifi(i) || (n.caps & (CAP_HA | CAP_TUYA))) continue;
     if (!tutto && !(rimHa(n.id) && rt[i].online)) continue;
     Passo& p = nuovoPasso(P_WIFI, n.id, n.name, nullptr);
     if (!rt[i].online || !rt[i].ip) { salta(p, "non raggiungibile"); p.rimanda = true; }

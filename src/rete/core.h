@@ -122,6 +122,7 @@ float nodeMeasure(int i, uint8_t kind);
 inline bool nodeOnBattery(int i) { return nodes[i].caps & CAP_BATTERY; }
 inline bool nodeOnWifi(int i) { return nodes[i].caps & CAP_WIFI; }
 inline bool nodeFromHa(int i) { return nodes[i].caps & CAP_HA; }   // entità di Home Assistant (ha.h)
+inline bool nodeFromTuya(int i) { return nodes[i].caps & CAP_TUYA; }   // dispositivo Tuya in locale (tuya.h)
 
 // Comandi (false + messaggio sulla seriale/interfaccia se non partono)
 bool nodeSet(int i, uint8_t ch, bool on);

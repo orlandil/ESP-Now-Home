@@ -27,6 +27,7 @@
 #include "tls_turno.h"
 #include "camext.h"
 #include "ha.h"
+#include "tuya.h"
 #include "ordine.h"
 #include "gruppi.h"
 #include "memoria.h"
@@ -89,6 +90,7 @@ void setup() {
   coreBegin();
   mqttBegin();
   haBegin();         // dopo coreBegin (registro) e webBegin (WiFi)
+  tuyaBegin();
   telegramBegin();   // dopo webBegin: serve il MAC del WiFi; si collega quando c'è il WiFi
   scriptBegin();    // dopo webBegin (LittleFS)
   regoleBegin();    // regole "Quando... allora..." della pagina
@@ -113,6 +115,7 @@ void loop() {
   mqttPoll();
   telegramPoll();
   haPoll();
+  tuyaPoll();
   gruppiPoll();
   fanPoll();
   alimPoll();

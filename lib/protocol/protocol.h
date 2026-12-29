@@ -85,7 +85,9 @@ static_assert(sizeof(MsgHeader) == 9, "MsgHeader deve essere di 9 byte");
 // CAP_WIFI: dispositivo collegato al WebSocket dell'ESP rete invece che alla radio (es. il relè dell'HMI)
 // CAP_ESP8266: nodo ESP8266 (modulo relè ESP-01S, src/esp01s): l'OTA accetta solo firmware "nodo8266"
 // CAP_HA: entità di Home Assistant (insieme a CAP_WIFI) letta e comandata dall'ESP rete (src/rete/ha.*)
-enum Caps : uint8_t { CAP_BATTERY = 0x01, CAP_BUTTON = 0x02, CAP_WIFI = 0x04, CAP_ESP8266 = 0x08, CAP_HA = 0x10 };
+// CAP_TUYA: dispositivo Tuya (insieme a CAP_WIFI) comandato in locale dall'ESP rete (src/rete/tuya.*)
+enum Caps : uint8_t { CAP_BATTERY = 0x01, CAP_BUTTON = 0x02, CAP_WIFI = 0x04, CAP_ESP8266 = 0x08, CAP_HA = 0x10,
+                      CAP_TUYA = 0x40 };
 
 struct __attribute__((packed)) HelloPayload {
   uint8_t  nodeType;  // NodeType
@@ -185,7 +187,7 @@ enum MeasKind : uint8_t {
   M_SOUND_PEAK,     // rumore: picco nel periodo, % × 10
   M_GAS,            // BME680 o MiCS-5524: resistenza del sensore di gas in ohm (più alta = aria più pulita)
   M_TEMP2,          // seconda temperatura (sonda DS18B20 quando c'è già un altro sensore di temperatura)
-  M_POWER,          // potenza, W × 10 (queste quattro solo da Home Assistant, src/rete/ha.*)
+  M_POWER,          // potenza, W × 10 (queste quattro solo da Home Assistant e Tuya, src/rete/ha.*, tuya.*)
   M_ENERGY,         // energia, Wh
   M_CURRENT,        // corrente, mA
   M_VOLTAGE,        // tensione, V × 10
@@ -195,6 +197,7 @@ enum SensorChip : uint8_t {
   CHIP_NONE = 0, CHIP_AHT10, CHIP_AHT20, CHIP_BMP280, CHIP_BME280, CHIP_BME680, CHIP_SHT3X, CHIP_SHT4X,
   CHIP_HTU21D, CHIP_BH1750, CHIP_SCD4X, CHIP_DS18B20, CHIP_DHT22, CHIP_DHT11, CHIP_MAX4466, CHIP_MICS5524,
   CHIP_HA,   // misura che viene da Home Assistant (src/rete/ha.*)
+  CHIP_TUYA, // misura di un dispositivo Tuya (src/rete/tuya.*)
   CHIP_COUNT
 };
 struct __attribute__((packed)) Measure {

@@ -148,6 +148,7 @@ bool reteInvia(JsonDocument& d);     // comando qualsiasi del WebSocket (protoco
 // "sd", "alexa" (oggetti di wifiJson, casaJson, fanJson, alimJson, mqttJson, storicoJson, alexaStatusJson in src/rete)
 JsonObjectConst sistema(const char* chiave);
 extern uint32_t verSistema;
+extern uint32_t verTuya;          // cambia con i dati "tuya" (dispositivi Tuya e accesso al cloud)
 extern uint32_t alimRicevuto;       // millis() dell'ultimo "alim" (il suo "da" conta da lì)
 extern uint32_t alexaLinkFine;       // millis() di chiusura di "Collega un Echo" (0 = chiuso)
 void reteInfo();                     // {"cmd":"info"}: risponde solo a questo pannello (impostazioni aperte)

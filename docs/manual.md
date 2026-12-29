@@ -24,7 +24,7 @@ brackets: with the page in English you will see the text in brackets.
 12. [The web page and the phone app](#12-the-web-page-and-the-phone-app)
 13. [The HMI panel](#13-the-hmi-panel)
 14. [Automations](#14-automations)
-15. [Alexa, MQTT, Telegram and Home Assistant](#15-alexa-mqtt-telegram-and-home-assistant)
+15. [Alexa, MQTT, Telegram, Home Assistant and Tuya](#15-alexa-mqtt-telegram-home-assistant-and-tuya)
 16. [Access from outside the home](#16-access-from-outside-the-home)
 17. [Updating the firmware over the air](#17-updating-the-firmware-over-the-air)
 18. [Security](#18-security)
@@ -1129,7 +1129,7 @@ if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
 The full list is in the editor's **aiuto** (help). An error shows the line; if an automation crashes the board three
 times in a row, the automations disable themselves (warning on the page) until you fix them.
 
-## 15. Alexa, MQTT, Telegram and Home Assistant
+## 15. Alexa, MQTT, Telegram, Home Assistant and Tuya
 
 ### Alexa
 
@@ -1245,6 +1245,40 @@ entity); **Rimuovi** (remove) in **Modifica** removes the whole device. These de
 doubled in Home Assistant) and not on Alexa unless you tick **Visibile su Alexa**. If Home Assistant is off or
 unreachable they show as offline (one notice, not one event per device) and come back by themselves; the ESP-NOW
 devices are not affected. Plain WebSocket without TLS, inside the home network.
+
+### Tuya / Smart Life devices, locally
+
+Tuya plugs, switches and contactors (Smart Life or Tuya Smart app) controlled **directly on the network**, without the
+cloud and without Home Assistant: the ESP rete talks to each device with the Tuya local protocol (versions 3.3, 3.4
+and 3.5). They show up like the other devices ("Online · Tuya"): page, panels, automations, history, Telegram;
+Alexa and MQTT are switched on from the device's card (off by default, to avoid duplicates while they are still in
+the app or in Home Assistant).
+
+Each device needs its **local key**: the ESP rete downloads it by itself, once, without a computer.
+1. In the app: **Me → ⚙ Settings → Account and Security → User Code**.
+2. On the page **Settings → Connections → Tuya devices** (or on the panel **Settings → Connections → Add Tuya
+   devices**, with the PIN): enter the User Code and tap **Connect the Smart Life app**.
+3. A QR code appears (valid for 3 minutes). In the app **+ → Scan**, scan it and confirm (the app says "Home
+   Assistant": it is the same login, no developer account). The QR code must be scanned from another screen: if the
+   page is open on the phone, use the panel or a computer.
+4. The ESP rete downloads the devices and their keys and finds them on the network from their announcements: the list
+   appears, **Add** the ones you want (on the panel: tap the device, then name and room).
+
+The cloud login is not kept: once the download is over the ESP rete forgets it, and the keys stay only in the ESP
+rete. As an alternative you can get the keys on a computer with `tools/tuya_chiavi.py` (see the top of the file) and
+load the file it writes with **Load the devices file…**.
+
+| Tuya device | Becomes |
+|---|---|
+| switch (`switch_1`, `switch`, `switch_led`) | one-channel relay |
+| power, voltage, current, temperature, humidity | sensors device "*name* misure" |
+
+At most 16 devices. The ESP rete keeps a connection open with each one: changes made from the app or the button
+arrive at once. If the router changes a device's address, it finds it again by itself from its announcements.
+Not usable locally: battery devices (they sleep and only talk to the cloud), cameras and IR remotes. A device accepts
+**only one local connection at a time**: if another program uses it (LocalTuya, for example), the ESP rete cannot
+connect. The key changes only if you pair the device again in the app: then **Remove** the device, sign in again
+with the QR code and add it again.
 
 ## 16. Access from outside the home
 

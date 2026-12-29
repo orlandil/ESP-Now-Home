@@ -74,7 +74,7 @@ void sistemaPoll(bool aperte);          // ogni giro di loop()
 void ordineApri();           // dalle impostazioni (gruppo Schermo)
 void ordinePoll();
 void impRiapri(int gruppo);  // torna alle impostazioni sul gruppo (ui.cpp)
-enum { GRUPPO_RETE = 2, GRUPPO_SISTEMA = 4 };   // come G_RETE e G_SISTEMA di ui.cpp
+enum { GRUPPO_RETE = 2, GRUPPO_COLLEGAMENTI = 3, GRUPPO_SISTEMA = 4 };   // come G_RETE... di ui.cpp
 void uiApriWifi();           // elenco delle reti WiFi (ui.cpp)
 void uiVaiHome();
 
@@ -109,6 +109,11 @@ const char* testoBin(const struct Nodo& n, bool* allarme = nullptr);            
 void abbinaApri();           // chiede il PIN, apre la ricerca dell'ESP rete
 bool abbinaAttivo();
 void abbinaPoll();
+
+// ---- dispositivi Tuya: accesso con il QR dell'app Smart Life e aggiunta (tuya.cpp) ----
+void sistemaTuya(lv_obj_t* c);   // sezione in Collegamenti
+void tuyaApri();
+void tuyaPoll();
 
 // ---- storico della microSD dell'ESP rete (storico.cpp) ----
 void graficiApri(uint16_t id);  // grafici delle misure di un dispositivo (24 ore, 7 giorni, 30 giorni, anno)

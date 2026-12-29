@@ -10,6 +10,7 @@
 #include "ota.h"
 #include "storico.h"
 #include "ha.h"
+#include "tuya.h"
 
 #define TAG_SILENT        0     // comandi interni: esito segnalato solo se fallisce
 #define STRESS_TIMEOUT_MS 2000
@@ -205,7 +206,7 @@ static void sendPeerSync() {
 static bool sendCmd(int i, uint8_t code, uint8_t ch, uint8_t val, uint16_t tag) {
   if (nodeOnWifi(i)) {
     CmdPayload p = {code, ch, val};
-    if (!(nodeFromHa(i) ? haComando(i, tag, p) : wifiDevSendCmd(nodes[i].id, tag, p))) {
+    if (!(nodeFromHa(i) ? haComando(i, tag, p) : nodeFromTuya(i) ? tuyaComando(i, tag, p) : wifiDevSendCmd(nodes[i].id, tag, p))) {
       UResult r = {nodes[i].id, tag, RES_NO_ACK, 0, 1, 0, 0};  // non collegato: come un nodo che non risponde
       onResult(r);
     }

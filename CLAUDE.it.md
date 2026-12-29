@@ -858,6 +858,30 @@ tutti i mesi 2026-2027 dei 3 file.
   niente sudo); poi l'utente ha configurato il suo HA (2026.12.1) e aggiunto 2 interruttori: collegato, stati online.
   Manuale cap. 15.
 
+### Dispositivi Tuya / Smart Life, in locale (2026-12-28/29, chiesto dall'utente per spegnere Home Assistant; provato con 4 dispositivi veri e l'accesso con il QR)
+- `src/rete/tuya.*`: protocollo locale Tuya 3.3 (55AA, AES-ECB, CRC32), 3.4 (55AA, chiave di sessione, HMAC-SHA256)
+  e 3.5 (6699, AES-GCM), da tinytuya (MIT); cifratura con PSA (mbedtls 4 non ha gli header vecchi). Task "tuya" (core
+  0): un collegamento TCP 6668 non bloccante per dispositivo, battito 10 s, annunci UDP 6666/6667 (chiave
+  md5("yGAdlopoPVldABfn")) per seguire i cambi di IP ed elencare ogni dispositivo visto (`tuyaVisto`). Code da/per
+  loop(). NVS "tuya"/"disp" = TySalvato impacchettato (id, chiave locale, ip, ver 33/34/35, dp dell'interruttore,
+  nodi, fino a 6 MisTuya {dp, MeasKind, e}: valore Tuya × 10^e = unità di MeasKind). Ogni dispositivo = nodo relè e/o
+  nodo sensori "<nome> misure", `CAP_WIFI | CAP_TUYA` (0x40, lo 0x20 resta libero), Alexa/MQTT spenti
+  di serie, CHIP_TUYA; OTA e controllo versioni li saltano. Un dispositivo accetta UN collegamento locale: una prova
+  dal PC o LocalTuya lo rubano (dopo un riavvio dell'ESP il dispositivo può tenere il socket vecchio 1-2 min).
+- Chiavi senza PC (`tuyacloud.cpp`): l'accesso con il QR di Home Assistant (client HA_3y9q4ak7g4ephrvke, schema
+  haauthorize, tuya-device-sharing-sdk MIT). User Code → token del QR (apigw.iotbing.com) → attesa → access/refresh
+  token + endpoint → richieste firmate (rid uuid4, hk = md5hex(rid+refresh), segreto = hmac_sha256(rid, hk) hex[:16],
+  parametri ?encdata= GCM, X-sign HMAC) per case, dispositivi (local_key) e /status (dpId; alcune voci non l'hanno:
+  Smart IR). Il QR lo disegna l'ESP (qrcode di espressif → righe esadecimali "qrm" per la pagina; il pannello usa
+  lv_qrcode con il testo). Token cancellati dopo lo scaricamento; dispositivi trovati con le chiavi solo in PSRAM;
+  `tuya_aggiungi {id,name,room}` senza chiave la prende da lì. WebSocket `tuya_qr {uc}`, `tuya_qr_ferma`; "cloud"
+  dentro il JSON tuya. User Code in NVS "uc".
+- Pagina: Impostazioni → Collegamenti → Tuya (User Code, QR, elenco dei trovati con Aggiungi; il file di
+  tools/tuya_chiavi.py si accetta ancora). Pannello C++: Collegamenti → "Aggiungi dispositivi Tuya" (PIN, tastiera, QR,
+  tocco → nome, stanza), `src/hmi/tuya.cpp`.
+- Non usabili in locale: Smart IR (nessun dp), telecamere, dispositivi a batteria. Energia (add_ele, incrementale)
+  non ancora gestita.
+
 ### Ordine di stanze e dispositivi (2026-12-09, chiesto dall'utente: erano in ordine alfabetico, sembravano a caso)
 - `src/rete/ordine.*`: NVS "ordine": `disp` (id int16 in ordine: > 0 registro, < 0 telecamere di altri sistemi) e
   `stanze` (nomi separati da "\n", max 32). WebSocket `ordine {disp?, stanze?}` (mandati separati: i comandi sono al
@@ -1230,6 +1254,11 @@ tutti i mesi 2026-2027 dei 3 file.
   pagina (%, barra, file, tempo che manca e ora di fine, temperature, velocità − / + mandata 0,6 s dopo l'ultimo tocco,
   Pausa/Riprendi, link alla pagina della S2); pannello C++ riquadro + dettaglio (icone MDI printer-3d aggiunte).
   Velocità cambiata dall'ESP rete e confermata sulla stampante; il resto da provare durante stampe vere.
+- **0.18 (2026-12-28)**: "stampa" durante il controllo del file si mette in coda (`attesaNome/attesaLivella`,
+  `inAttesa{file,livella,pct}` nello stato, mostrato nella card Stampa) e parte a controllo finito. Diario di rete
+  (`diario.*`): 40 righe in RTC_NOINIT, copiate ogni 30 s in `/sd/rete.log` (ruota a 256 KB), `/api/diario`; STA giù
+  e AP spento per 5 min → WiFi spento e riacceso. `wifi_vivo.h` (tutte le schede): `risponde` non si dimentica più a
+  una riconnessione (la stampante restava offline a metà stampa).
 
 ### Trova dispositivi (`finder/`, 2026-12-19, richiesto dall'utente: dare una telecamera a chi non vuole tutto il sistema)
 - Eseguibile unico in **Go** (solo libreria standard; `finder/compila.sh` → dist/, non in git: Windows, Mac Apple

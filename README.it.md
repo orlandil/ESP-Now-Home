@@ -46,6 +46,11 @@ diversa: un sistema piccolo e autonomo in cui **la centrale è anch'essa un ESP3
 - **Dispositivi di Home Assistant** (facoltativo): luci, interruttori e sensori che stanno già in Home Assistant
   (Zigbee, Tuya, Shelly…) compaiono sulla pagina e sui pannelli e si usano nelle automazioni, con l'API WebSocket di
   Home Assistant (niente broker).
+- **Dispositivi Tuya / Smart Life, in locale** (facoltativo): prese, interruttori e teleruttori già abbinati nell'app
+  Smart Life si comandano dall'ESP rete sulla rete di casa (protocollo locale Tuya 3.3/3.4/3.5), senza cloud e senza
+  Home Assistant; potenza, tensione e corrente diventano misure. Le chiavi le scarica l'ESP rete, una volta,
+  inquadrando un QR con l'app, dalla pagina o dal pannello ([manuale, capitolo
+  15](docs/manual.it.md#i-dispositivi-tuya--smart-life-in-locale)).
 - **Stampante 3D via USB** (Ender 3 V3 SE, altre stampanti Marlin): una ESP32-S2 Mini da 3 € collegata alla USB della
   stampante fa da piccolo server di stampa come OctoPrint, senza Raspberry Pi. Si caricano i G-code dal browser sulla
   sua microSD, si stampa, si mette in pausa (l'ugello si parcheggia lontano dal pezzo), si cambiano velocità e flusso

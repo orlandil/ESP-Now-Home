@@ -853,6 +853,27 @@ every month of 2026-2027 of the 3 files.
 - Tested: page with the simulated ESP rete (it/en, no errors); the PC's fake HA was unreachable (ufw on the PC,
   no sudo); then the user configured their HA (2026.12.1) and added 2 switches: connected, states online. Manual ch. 15.
 
+### Tuya / Smart Life devices, locally (2026-12-28/29, requested by the user to switch Home Assistant off; tested with 4 real devices and the QR login)
+- `src/rete/tuya.*`: Tuya local protocol 3.3 (55AA, AES-ECB, CRC32), 3.4 (55AA, session key, HMAC-SHA256) and 3.5
+  (6699, AES-GCM), from tinytuya (MIT); crypto with PSA (mbedtls 4 has no legacy headers). Task "tuya" (core 0):
+  one non-blocking TCP 6668 connection per device, heartbeat 10 s, UDP announcements 6666/6667 (key
+  md5("yGAdlopoPVldABfn")) to follow IP changes and to list every device seen (`tuyaVisto`). Queues to/from loop().
+  NVS "tuya"/"disp" = packed TySalvato (id, local key, ip, ver 33/34/35, switch dp, nodes, up to 6 MisTuya
+  {dp, MeasKind, e}: Tuya value × 10^e = MeasKind unit). Each device = relay node and/or sensors node "<name> misure",
+  `CAP_WIFI | CAP_TUYA` (0x40, 0x20 is left free), Alexa/MQTT off by default, CHIP_TUYA; OTA and
+  version checks skip them. A device accepts ONE local connection: a PC probe or LocalTuya steals it (after an ESP
+  reboot the device may hold the stale socket for 1-2 min).
+- Keys without a PC (`tuyacloud.cpp`): the Home Assistant QR login (client HA_3y9q4ak7g4ephrvke, schema haauthorize,
+  tuya-device-sharing-sdk MIT). User Code → QR token (apigw.iotbing.com) → poll → access/refresh token + endpoint →
+  signed requests (rid uuid4, hk = md5hex(rid+refresh), secret = hmac_sha256(rid, hk) hex[:16], params ?encdata= GCM,
+  X-sign HMAC) for homes, devices (local_key) and /status (dpId; some entries have none: Smart IR). The ESP draws the QR
+  (espressif qrcode → hex rows "qrm" for the page; the panel uses lv_qrcode with the text). Tokens wiped after the
+  download; found devices with keys only in PSRAM; `tuya_aggiungi {id,name,room}` without key takes them from there.
+  WebSocket `tuya_qr {uc}`, `tuya_qr_ferma`; "cloud" inside the tuya JSON. User Code in NVS "uc".
+- Page: Settings → Connections → Tuya (User Code, QR, found list with Aggiungi; file from tools/tuya_chiavi.py still
+  accepted). C++ panel: Collegamenti → "Aggiungi dispositivi Tuya" (PIN, keyboard, QR, tap → name, room), `src/hmi/tuya.cpp`.
+- Not usable locally: Smart IR (no dps), cameras, battery devices. Energy (add_ele, incremental) not handled yet.
+
 ### Order of rooms and devices (2026-12-09, requested by the user: they were in alphabetical order, felt random)
 - `src/rete/ordine.*`: NVS "ordine": `disp` (int16 ids in order: > 0 registry, < 0 cameras of other systems) and
   `stanze` (names separated by "\n", max 32). WebSocket `ordine {disp?, stanze?}` (sent separately: commands are
@@ -1196,6 +1217,11 @@ every month of 2026-2027 of the 3 files.
   and end time, temperatures, speed − / + sent 0.6 s after the last tap, Pausa/Riprendi, link to the S2 page);
   C++ panel tile + detail (MDI printer-3d icons added). Speed changed via the ESP rete and confirmed on the
   printer; the rest still to be tested during real prints.
+- **0.18 (2026-12-28)**: "stampa" during the file check is queued (`attesaNome/attesaLivella`, `inAttesa{file,
+  livella,pct}` in the state, shown in the Stampa card) and starts when the check ends. Network diary
+  (`diario.*`): 40 lines in RTC_NOINIT, copied every 30 s to `/sd/rete.log` (rotates at 256 KB), `/api/diario`; STA
+  down + AP off for 5 min → WiFi off/on. `wifi_vivo.h` (all boards): `risponde` is no longer forgotten on a
+  reconnection (the printer stayed offline mid-print).
 
 ### Device finder (`finder/`, 2026-12-19, requested by the user: giving a camera to someone who does not want the whole system)
 - Single executable in **Go** (standard library only; `finder/compila.sh` → dist/, not in git: Windows, Mac Apple

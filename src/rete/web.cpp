@@ -22,7 +22,7 @@
 // (da = nome del pannello se è un dispositivo WiFi, altrimenti quello mandato dalla pagina; "" = sconosciuto): chiudono
 // la finestra del citofono. Solo la prima risposta entro 3 minuti dallo squillo conta.
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
-// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), stampante {"id","vel","pausa"} (stampante 3D), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), alim {"on","batt","sonno","soglia"} (alimentazione.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), telegram {"on","token","notif"} / telegram_link / telegram_link_stop / telegram_forget {"chat"} / telegram_test (telegram.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), ha {"on","host","port","token"} / ha_elenco / ha_aggiungi {"entity","name","room","to"} / ha_togli {"entity"} (ha.h), ordine {"disp","stanze"} (ordine.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}, mqtt_dev {"id","visible"}, route {"id","via"}, repeater {"id","on"} (rete a maglia),
+// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), stampante {"id","vel","pausa"} (stampante 3D), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), alim {"on","batt","sonno","soglia"} (alimentazione.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), telegram {"on","token","notif"} / telegram_link / telegram_link_stop / telegram_forget {"chat"} / telegram_test (telegram.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), ha {"on","host","port","token"} / ha_elenco / ha_aggiungi {"entity","name","room","to"} / ha_togli {"entity"} (ha.h), tuya_aggiungi {...} / tuya_togli {"id"} / tuya_qr {"uc"} / tuya_qr_ferma (tuya.h), ordine {"disp","stanze"} (ordine.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}, mqtt_dev {"id","visible"}, route {"id","via"}, repeater {"id","on"} (rete a maglia),
 // sd_ripristina (dispositivi dalla copia sulla microSD, poi riavvio), storico_cancella {"periodo":"ora|oggi|settimana|tutto"}
 // (eventi dello storico sulla microSD; l'esito arriva con l'evento "sd" → cancella)
 // (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Previsioni del tempo: {"evt":"meteo","meteo":{...}}
@@ -110,6 +110,7 @@
 #include "telegram.h"
 #include "camext.h"
 #include "ha.h"
+#include "tuya.h"
 #include "ordine.h"
 #include "gruppi.h"
 #include "memoria.h"
@@ -279,7 +280,7 @@ static void nodeJson(JsonObject o, int i) {
     JsonArray on = o["on"].to<JsonArray>();
     for (int c = 0; c < rt[i].relay.channels; c++) on.add((bool)((rt[i].relay.mask >> c) & 1));
     static const char* po[] = {"off", "on", "ultimo"};
-    if (!nodeFromHa(i)) o["powerOn"] = rt[i].relay.powerOn <= 2 ? po[rt[i].relay.powerOn] : "?";
+    if (!nodeFromHa(i) && !nodeFromTuya(i)) o["powerOn"] = rt[i].relay.powerOn <= 2 ? po[rt[i].relay.powerOn] : "?";
   }
   if (rt[i].hasTH) {
     o["temp"] = rt[i].temp_c100 / 100.0;
@@ -369,6 +370,7 @@ static void nodeJson(JsonObject o, int i) {
   if (n.type == NODE_RELAY && (n.opts & OPT_CONFERMA)) o["conferma"] = true;
   if (!nodeFromHa(i)) o["mqtt"] = !(n.opts & OPT_NO_MQTT);   // quelli di Home Assistant su MQTT mai
   haNodoJson(i, o);
+  tuyaNodoJson(i, o);
   if (!nodeOnWifi(i)) {   // rete a maglia e qualità del collegamento
     JsonObject m = o["mesh"].to<JsonObject>();
     m["via"] = rt[i].via;                         // da dove passa adesso: id del ripetitore, 0 = diretto
@@ -475,6 +477,7 @@ static void sendSnapshot(uint32_t client) {
   telegramJson(d["telegram"].to<JsonObject>());
   camextJson(d["extcams"].to<JsonArray>());
   haJson(d["ha"].to<JsonObject>());
+  tuyaJson(d["tuya"].to<JsonObject>());
   ordineJson(d["ordine"].to<JsonObject>());
   gruppiJson(d["gruppi"].to<JsonArray>());
   storicoJson(d["sd"].to<JsonObject>());
@@ -565,6 +568,14 @@ void uiHa() {
 }
 
 void uiHaElenco(uint32_t client, JsonDocument& d) { sendTo(client, d); }
+
+void uiTuya() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "tuya";
+  tuyaJson(d["tuya"].to<JsonObject>());
+  broadcast(d);
+}
 
 void uiOrdine() {
   if (!anyAuthed()) return;
@@ -1374,6 +1385,19 @@ static void handleCmd(uint32_t client, const char* text) {
   } else if (!strcmp(cmd, "ha_togli")) {      // {"entity"}
     String err;
     if (!haTogli(d["entity"] | "", err)) msgTo(client, true, err.c_str());
+  } else if (!strcmp(cmd, "tuya_aggiungi")) {   // {"id","key","name","room","ip","ver","sw","mis":[{"dp","k","e"}]}
+    String err;
+    if (tuyaAggiungi(d.as<JsonObjectConst>(), err)) msgTo(client, false, "Aggiunto");
+    else msgTo(client, true, err.c_str());
+  } else if (!strcmp(cmd, "tuya_togli")) {      // {"id"}
+    String err;
+    if (tuyaTogli(d["id"] | "", err)) msgTo(client, false, "Tolto");
+    else msgTo(client, true, err.c_str());
+  } else if (!strcmp(cmd, "tuya_qr")) {         // {"uc"}: accesso al cloud Tuya con il QR (tuyacloud.cpp)
+    String err;
+    if (!tuyaCloudAvvia(d["uc"] | "", err)) msgTo(client, true, err.c_str());
+  } else if (!strcmp(cmd, "tuya_qr_ferma")) {
+    tuyaCloudFerma();
   } else if (!strcmp(cmd, "extcam_del")) {
     if (camextDel(d["id"] | 0)) msgTo(client, false, "Telecamera tolta");
     else msgTo(client, true, "Telecamera non trovata");

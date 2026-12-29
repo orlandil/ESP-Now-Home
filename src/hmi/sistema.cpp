@@ -221,6 +221,7 @@ void sistemaCollegamenti(lv_obj_t* c) {
   s = sezione(c, "MQTT");
   swMqtt = interruttore(s, "Acceso", mqttCambia);
   sMqtt = testoLungo(s);
+  sistemaTuya(c);
   lv_obj_t* l = testoLungo(c);
   lv_label_set_text(l, "Broker, calendari e telecamere di altri sistemi si configurano dalla pagina web.");
   lv_obj_set_style_pad_hor(l, 10, 0);

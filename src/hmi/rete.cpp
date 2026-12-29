@@ -27,10 +27,10 @@ static const size_t MAX_MESSAGE = 65536;           // fotografia con 60 disposit
 
 Impostazioni imp;
 uint32_t verNodi, verMeteo, verCal, verStato, verMsg, verSuono, verRisposto;
-uint32_t verSistema = 0, alexaLinkFine = 0, alimRicevuto = 0;
+uint32_t verSistema = 0, verTuya = 0, alexaLinkFine = 0, alimRicevuto = 0;
 static JsonDocument sis;             // ultimi dati di sistema dell'ESP rete (vedi sistema())
 static std::string pinNuovo;         // PIN appena chiesto all'ESP rete, in attesa della sua risposta
-static const char* const SISTEMA[] = {"wifi", "casa", "fan", "alim", "mqtt", "sd", "alexa", "aggiorna"};
+static const char* const SISTEMA[] = {"wifi", "casa", "fan", "alim", "mqtt", "sd", "alexa", "aggiorna", "tuya"};
 
 static void prendiSistema(JsonDocument& d) {
   bool cambiato = false;
@@ -39,6 +39,7 @@ static void prendiSistema(JsonDocument& d) {
       sis[k] = d[k];
       cambiato = true;
       if (!strcmp(k, "alim")) alimRicevuto = millis();   // "da" (secondi) vale da questo momento
+      if (!strcmp(k, "tuya")) verTuya++;
       if (!strcmp(k, "alexa")) {
         int s = d[k]["link"] | 0;
         alexaLinkFine = s > 0 ? millis() + s * 1000UL : 0;
@@ -605,7 +606,7 @@ static void messaggio(const std::string& testo) {
     leggiMeteo(d["meteo"]);
   } else if (!strcmp(evt, "calendario")) {
     leggiCalendario(d["calendario"]);
-  } else if (!strcmp(evt, "info") || !strcmp(evt, "wifi") || !strcmp(evt, "casa") || !strcmp(evt, "fan") || !strcmp(evt, "alim") || !strcmp(evt, "sd") || !strcmp(evt, "aggiorna")) {
+  } else if (!strcmp(evt, "info") || !strcmp(evt, "wifi") || !strcmp(evt, "casa") || !strcmp(evt, "fan") || !strcmp(evt, "alim") || !strcmp(evt, "sd") || !strcmp(evt, "aggiorna") || !strcmp(evt, "tuya")) {
     prendiSistema(d);
   } else if (!strcmp(evt, "msg")) {
     if (d["error"] | false) pinNuovo.clear();   // "PIN attuale errato", "Il nuovo PIN deve avere..."

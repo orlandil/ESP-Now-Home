@@ -308,6 +308,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 #login h1{margin:0;font-size:22px}
 #pinInput{font-size:28px;letter-spacing:.4em;text-align:center}
 .err{color:var(--bad);font-size:14px;min-height:1.2em;margin:0}
+.tuyaQr{display:block;width:240px;max-width:70vw;margin:4px 0;border-radius:6px}
 
 /* ---- avvisi ---- */
 #toasts{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:20;width:min(440px,calc(100vw - 24px))}
@@ -897,6 +898,20 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     </div>
   </section>
   <section class="sect">
+    <h4>Dispositivi Tuya / Smart Life</h4>
+    <p class="muted">Prese, interruttori e teleruttori Tuya comandati direttamente in rete, senza cloud e senza Home Assistant. Per aggiungerli serve una volta sola l'accesso con l'app Smart Life (o Tuya Smart): l'ESP rete scarica i dispositivi e le loro chiavi, che restano lì.</p>
+    <div class="list" id="tuyaList"></div>
+    <div id="tuyaCollega" class="dlg" style="padding:0">
+      <label>User Code dell'app <input id="tuyaUc" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="es. Ab12cd3"></label>
+      <p class="muted">Nell'app: Io → ⚙ Impostazioni → Account e sicurezza → User Code.</p>
+      <button class="btn" type="button" id="tuyaQrBtn">Collega l'app Smart Life</button>
+    </div>
+    <div id="tuyaCloud" class="dlg hidden" style="padding:0"></div>
+    <div class="list" id="tuyaNuovi"></div>
+    <button class="btn" type="button" id="tuyaFileBtn">Carica il file dei dispositivi…</button>
+    <input type="file" id="tuyaFile" accept=".json,application/json" hidden>
+  </section>
+  <section class="sect">
     <h4>Telecamere di altri sistemi</h4>
     <p class="muted">Anteprima e diretta di telecamere già in rete (per esempio ESPHome con esp32_camera_web_server). Le legge il browser, solo con la pagina aperta.</p>
     <div class="list" id="extList"></div>
@@ -919,6 +934,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       <button class="btn primary" type="button" id="agTutto">Aggiorna tutto</button>
       <button class="btn danger hidden" type="button" id="agFerma">Ferma</button>
     </div>
+    <p class="hidden" id="agTitolo" style="margin:10px 0 2px;font-weight:600"></p>
     <ul class="punti" id="agPassi"></ul>
     <p class="muted">L'ESP rete controlla ogni giorno se su GitHub c'è una versione nuova. "Aggiorna tutto" aggiorna un dispositivo alla volta: prima i nodi, poi telecamere e pannelli, la radio, la pagina e per ultima l'ESP rete. I nodi a batteria si aggiornano quando si svegliano. Puoi continuare a usare la casa mentre aggiorna.</p>
   </section>
@@ -1038,7 +1054,27 @@ const EN = {
   "Entità in uso ({0} di {1}):": "Entities in use ({0} of {1}):", "Nessuna entità aggiunta.": "No entity added.",
   "Interruttore": "Switch", "Movimento": "Motion", "Contatto": "Contact", "Sensore": "Sensor",
   "Insieme a {0}": "Together with {0}", "Home Assistant collegato": "Home Assistant connected",
-  "Home Assistant non collegato": "Home Assistant not connected", "Online · Home Assistant": "Online · Home Assistant", "mi collego…": "connecting…", "versione {0}": "version {0}",
+  "Home Assistant non collegato": "Home Assistant not connected", "Online · Tuya": "Online · Tuya",
+  "Dispositivi Tuya / Smart Life": "Tuya / Smart Life devices", "Carica il file dei dispositivi…": "Load the devices file…",
+  "Prese, interruttori e teleruttori Tuya comandati direttamente in rete, senza cloud e senza Home Assistant. Per aggiungerli serve una volta sola l'accesso con l'app Smart Life (o Tuya Smart): l'ESP rete scarica i dispositivi e le loro chiavi, che restano lì.":
+    "Tuya plugs, switches and contactors controlled directly on the network, without the cloud and without Home Assistant. To add them you sign in once with the Smart Life (or Tuya Smart) app: the ESP rete downloads the devices and their keys, which stay there.",
+  "User Code dell'app": "App User Code", "Nell'app: Io → ⚙ Impostazioni → Account e sicurezza → User Code.": "In the app: Me → ⚙ Settings → Account and Security → User Code.",
+  "Collega l'app Smart Life": "Connect the Smart Life app", "Chiedo il QR al cloud Tuya…": "Asking the Tuya cloud for the QR code…",
+  "Apri l'app Smart Life, tocca ⊕ (o l'icona di scansione) e inquadra questo QR. Poi conferma l'accesso nell'app.": "Open the Smart Life app, tap ⊕ (or the scan icon) and scan this QR code. Then confirm the sign-in in the app.",
+  "Scade fra {0} s": "Expires in {0} s", "Accesso fatto. Scarico i dispositivi… {0}": "Signed in. Downloading the devices… {0}",
+  "Trovati nell'app ({0}). Quelli già aggiunti non sono in elenco.": "Found in the app ({0}). Devices already added are not listed.",
+  "Tutti i dispositivi dell'app sono già aggiunti.": "All the devices in the app are already added.", "non si comanda in locale": "cannot be controlled locally",
+  "non ancora visto in rete (spento?)": "not seen on the network yet (switched off?)", "Scrivi lo User Code dell'app Smart Life": "Enter the User Code of the Smart Life app",
+  "potenza": "power", "tensione": "voltage", "corrente": "current", "temperatura": "temperature", "umidità": "humidity", "misura": "measure",
+  "User Code non accettato ({0})": "User Code not accepted ({0})", "QR scaduto: nessuno l'ha inquadrato": "QR code expired: nobody scanned it",
+  "l'ora non è ancora sincronizzata: riprova fra un minuto": "the clock is not synchronised yet: try again in a minute",
+  "Dispositivo non più nell'elenco: rifai l'accesso con il QR": "Device no longer in the list: sign in again with the QR code",
+  "interruttore": "switch", "{0} misure": "{0} measures", "niente che si possa usare in locale": "nothing usable locally", "non trovato in rete": "not found on the network",
+  "nessun dispositivo con la chiave": "no device with a key", "File non valido: {0}": "Invalid file: {0}",
+  "non raggiungibile": "unreachable", "chiave rifiutata": "key refused", "chiave sbagliata": "wrong key",
+  "chiave sbagliata o versione diversa": "wrong key or different version", "collegamento chiuso": "connection closed",
+  "indirizzo cambiato": "address changed", "WiFi scollegata": "WiFi disconnected", "dati non validi": "invalid data",
+  "invio non riuscito": "send failed", "trama troppo lunga": "frame too long", "Online · Home Assistant": "Online · Home Assistant", "mi collego…": "connecting…", "versione {0}": "version {0}",
   "spento": "off", "collegato": "connected",
   "indirizzo di Home Assistant non trovato": "Home Assistant address not found", "memoria esaurita": "out of memory",
   "Home Assistant non raggiungibile": "Home Assistant unreachable",
@@ -1165,6 +1201,8 @@ const EN = {
   "Apri": "Open", "Dettagli": "Details", "Modifica": "Edit",
   "Regole": "Rules", "Codice C": "C code", "Una regola dice che cosa fare quando succede qualcosa: «quando la porta si apre e fa buio, accendi la luce». Per i casi più complicati c'è il codice C; ogni regola si può trasformare in codice con «In codice».": "A rule says what to do when something happens: “when the door opens and it is dark, switch the light on”. For more complicated cases there is C code; any rule can be turned into code with “To code”.", "+ Nuova regola": "+ New rule", "Nuova regola": "New rule", "Elimina la regola": "Delete the rule", "Modifica la regola": "Edit the rule", "si apre": "opens", "si chiude": "closes", "si accende": "switches on", "si spegne": "switches off", "vede movimento": "detects motion", "non vede più movimento": "no longer detects motion", "torna raggiungibile": "is reachable again", "non risponde più": "stops answering", "Accendi": "Switch on", "Spegni": "Switch off", "Commuta (acceso ↔ spento)": "Toggle (on ↔ off)", "Accendi per un po'": "Switch on for a while", "Manda un avviso": "Send a warning", "Porta il motore a": "Move the motor to", "Imposta la temperatura del termostato": "Set the thermostat temperature", "L|lunedì": "M", "M|martedì": "T", "M|mercoledì": "W", "G|giovedì": "T", "V|venerdì": "F", "S|sabato": "S", "D|domenica": "S", "quando «{0}» {1}": "when “{0}” {1}", " (canale {0})": " (channel {0})", "quando {0} di «{1}» supera {2}": "when the {0} of “{1}” goes above {2}", "quando {0} di «{1}» scende sotto {2}": "when the {0} of “{1}” goes below {2}", "alle {0}": "at {0}", "all'alba": "at sunrise", "al tramonto": "at sunset", "{0} min prima {1}": "{0} min before {1}", "{0} min dopo {1}": "{0} min after {1}", "dell'alba": "sunrise", "del tramonto": "sunset", ", da almeno {0} min": ", for at least {0} min", "dal lunedì al venerdì": "Monday to Friday", "sabato e domenica": "Saturday and Sunday", "solo se è buio": "only if it is dark", "solo se è giorno": "only if it is daytime", "solo tra le {0} e le {1}": "only between {0} and {1}", "avviso «{0}»": "warning “{0}”", "accendi «{0}» per {1} min": "switch on “{0}” for {1} min", "porta «{0}» al {1} %": "move “{0}” to {1} %", "termostato «{0}» a {1} °C": "thermostat “{0}” at {1} °C", "accendi «{0}»": "switch on “{0}”", "spegni «{0}»": "switch off “{0}”", "commuta «{0}»": "toggle “{0}”", "Regola {0}": "Rule {0}", "Regola «{0}»": "Rule “{0}”", "fatta con i menu della pagina": "made with the page menus", "attiva": "on", "Ultima volta: {0}": "Last time: {0}", "Non è ancora scattata": "Not triggered yet", "Prova adesso": "Try now", "In codice": "To code", "Nessuna regola: premi «+ Nuova regola».": "No rules: press “+ New rule”.", "Non riesco a leggere le regole (firmware dell'ESP rete da aggiornare?)": "Cannot read the rules (ESP rete firmware to be updated?)", "Regole non salvate: {0}": "Rules not saved: {0}", "Eseguo le azioni della regola": "Running the rule's actions", "Sicuro? Tocca ancora": "Sure? Tap again", "non trovato": "not found", "Canale": "Channel", "Nome (facoltativo)": "Name (optional)", "per esempio Luce delle scale": "for example Stairs light", "Quando": "When", "un dispositivo cambia stato": "a device changes state", "una misura supera o scende sotto un valore": "a measurement goes above or below a value", "a un'ora precisa": "at a set time", "all'alba o al tramonto": "at sunrise or sunset", "Che cosa": "What", "Misura": "Measurement", "supera": "goes above", "scende sotto": "goes below", "Valore": "Value", "Momento": "Moment", "tramonto": "sunset", "alba": "sunrise", "Minuti": "Minutes", "Prima o dopo": "Before or after", "dopo": "after", "prima": "before", "Da almeno quanti minuti di fila (0 = subito)": "For at least how many minutes in a row (0 = at once)", "Quali giorni": "Which days", "Solo se": "Only if", "sempre": "always", "è buio": "it is dark", "è giorno": "it is daytime", "è tra due ore": "it is between two times", "Dalle": "From", "Alle": "To", "Allora": "Then", "testo dell'avviso": "warning text", "Posizione %": "Position %", "Un'altra azione": "Another action", "Scegli il dispositivo del «Quando».": "Choose the device of “When”.", "Scegli che cosa deve succedere.": "Choose what must happen.", "Scegli la misura e scrivi il valore.": "Choose the measurement and write the value.", "Scegli almeno un giorno.": "Choose at least one day.", "Completa le azioni: manca un dispositivo o il testo.": "Complete the actions: a device or the text is missing.", "Sicuro? Tocca ancora per eliminarla": "Sure? Tap again to delete it", "riga {0}: {1}": "line {0}: {1}", "Regola trasformata in codice: ora è la funzione regola_{0}()": "Rule turned into code: it is now the function regola_{0}()", "Non riesco a trasformarla: {0}": "Cannot turn it into code: {0}",
   "Aggiornamenti": "Updates", "Controlla adesso": "Check now", "Aggiorna tutto": "Update everything",
+  "Da aggiornare alla versione {0}:": "To update to version {0}:", "Aggiornamento in corso:": "Updating:", "Ultimo aggiornamento:": "Last update:",
+  "tutti i dispositivi, la radio, la pagina e per ultima l'ESP rete": "every device, the radio, the page and last the ESP rete",
   "L'ESP rete controlla ogni giorno se su GitHub c'è una versione nuova. \"Aggiorna tutto\" aggiorna un dispositivo alla volta: prima i nodi, poi telecamere e pannelli, la radio, la pagina e per ultima l'ESP rete. I nodi a batteria si aggiornano quando si svegliano. Puoi continuare a usare la casa mentre aggiorna.":
     "The ESP rete checks every day whether GitHub has a new version. \"Update everything\" updates one device at a time: first the nodes, then cameras and panels, the radio, the page and the ESP rete last. Battery nodes update when they wake up. You can keep using the home while it updates.",
   "Aggiornamento a ESP-NOW Home {0} in corso…": "Updating to ESP-NOW Home {0}…", "È disponibile ESP-NOW Home {0} (hai la {1}).": "ESP-NOW Home {0} is available (you have {1}).",
@@ -1677,7 +1715,7 @@ const handlers = {
     }
     S.nodes.clear();
     m.nodes.forEach(n => { n._t = Date.now(); S.nodes.set(n.id, n); });
-    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.meteo = m.meteo || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.alim = m.alim || {}; S.alimRx = Date.now(); S.mqtt = m.mqtt || {}; S.telegram = m.telegram || {}; S.ha = m.ha || {}; S.ordine = m.ordine || {}; S.gruppi = m.gruppi || []; S.ext = m.extcams || []; S.cal = m.calendario || {}; S.sd = m.sd || {}; S.info = !!m.info; S.agg = m.aggiorna || {};
+    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.meteo = m.meteo || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.alim = m.alim || {}; S.alimRx = Date.now(); S.mqtt = m.mqtt || {}; S.telegram = m.telegram || {}; S.ha = m.ha || {}; S.tuya = m.tuya || {}; S.ordine = m.ordine || {}; S.gruppi = m.gruppi || []; S.ext = m.extcams || []; S.cal = m.calendario || {}; S.sd = m.sd || {}; S.info = !!m.info; S.agg = m.aggiorna || {};
     pairDeadline = Date.now() + S.pair.left * 1000;
     renderAll(); renderAgg();
     // primo avvio senza WiFi: impostazioni subito aperte
@@ -1735,6 +1773,7 @@ const handlers = {
   calendario(m) { S.cal = m.calendario || {}; renderCal(); renderSum(); calInvia(); renderAgenda(); if ($("#meseDlg").open) renderMese(); },
   mqtt(m) { S.mqtt = m.mqtt || {}; renderMqtt(); },
   ha(m) { S.ha = m.ha || {}; renderHa(); renderSum(); },
+  tuya(m) { S.tuya = m.tuya || {}; renderTuya(); },
   ordine(m) { S.ordine = m.ordine || {}; renderRooms(); if ($("#ordDlg").open) renderOrd(); },
   gruppi(m) { S.gruppi = m.gruppi || []; renderRooms(); },
   ha_elenco(m) { haElencoArrivato(m); },
@@ -1955,7 +1994,7 @@ function avvisiSalute() {
   for (const n of S.nodes.values()) {
     if (n.status !== "online") continue;
     if (n.mesh && n.mesh.link != null && n.mesh.link < LINK_SCARSO) lontani.push([n, T("riceve solo il {0} % dei messaggi", n.mesh.link)]);
-    else if (n.wifi && !n.ha && n.rssi != null && n.rssi <= -82) lontani.push([n, T("ha il segnale WiFi scarso")]);
+    else if (n.wifi && !n.ha && !n.tuya && n.rssi != null && n.rssi <= -82) lontani.push([n, T("ha il segnale WiFi scarso")]);
   }
   for (const [n, cosa] of lontani.slice(0, 3)) {
     const consiglio = n.wifi ? T("Avvicinalo al router, oppure avvicina il router o un ripetitore WiFi.")
@@ -1996,6 +2035,7 @@ function signal(rssi) {
 function statusText(n) {
   switch (n.status) {
     case "online": if (n.ha) return [T("Online · Home Assistant"), false];
+      if (n.tuya) return [T("Online · Tuya"), false];
       return [T(n.battery ? "A batteria · {0}" : n.wifi ? "Online · WiFi {0}" : "Online · {0}", signal(n.rssi)), false];
     case "offline": return [T("Non raggiungibile"), true];
     case "attesa": return [T("In attesa di conferma…"), false];
@@ -2719,7 +2759,7 @@ function renderSum() {
 }
 function openSettings(g) {
   wifiEdit = false;
-  renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillAlim(); fillMqtt(); fillTg(); fillHa(); renderExt(); renderCal(); fillOtaDevices(); renderOta(); renderAgg(); renderSum();
+  renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillAlim(); fillMqtt(); fillTg(); fillHa(); renderTuya(); renderExt(); renderCal(); fillOtaDevices(); renderOta(); renderAgg(); renderSum();
   $("#netList").innerHTML = "";
   $("#setDlg").showModal();
   setGo(g);
@@ -3064,6 +3104,111 @@ $("#haList").addEventListener("click", e => {
   if (!b) return;
   if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = T("Tocca di nuovo per togliere"); return; }
   send({cmd: "ha_togli", entity: b.dataset.e});
+});
+// ---------------- Dispositivi Tuya (tuya.h) ----------------
+// Il file viene da tools/tuya_chiavi.py: [{nome, id, chiave, categoria, dps: {dp: {status_code, config_item}}, ip?, ver?}].
+// Qui si sceglie che cosa usare: l'interruttore e le misure (con la scala per MeasKind, vedi protocol.h).
+let tuyaFileDisp = [];
+const TUYA_SW = ["switch_1", "switch", "switch_led", "switch_led_1"];
+// codice Tuya -> [MeasKind, esponente dell'unità di MeasKind rispetto all'unità Tuya]
+const TUYA_MIS = {cur_power: [10, 1], cur_voltage: [13, 1], temp_value: [1, 2], va_temperature: [1, 2], temp_current: [1, 2],
+  humidity_value: [2, 2], va_humidity: [2, 2]};
+function tuyaMappa(d) {
+  let sw = 0;
+  const mis = [];
+  for (const [dp, v] of Object.entries(d.dps || {})) {
+    const ci = v.config_item || {}, code = v.status_code;
+    let desc = ci.valueDesc || {};
+    if (typeof desc === "string") try { desc = JSON.parse(desc); } catch (e) { desc = {}; }
+    const scala = desc.scale || 0;
+    if (!sw && TUYA_SW.includes(code) && ci.valueType === "Boolean") sw = +dp;
+    else if (TUYA_MIS[code] && ci.valueType === "Integer") mis.push({dp: +dp, k: TUYA_MIS[code][0], e: TUYA_MIS[code][1] - scala});
+    else if (code === "cur_current" && ci.valueType === "Integer") mis.push({dp: +dp, k: 12, e: (desc.unit === "A" ? 3 : 0) - scala});
+  }
+  return {sw, mis: mis.slice(0, 6)};
+}
+const TUYA_MIS_NOMI = {10: "potenza", 13: "tensione", 12: "corrente", 1: "temperatura", 2: "umidità"};
+// QR disegnato dall'ESP rete: righe in esadecimale, 4 moduli per cifra
+function tuyaQrSvg(righe) {
+  const n = righe.length, q = 4;
+  let p = "";
+  righe.forEach((r, y) => { for (let x = 0; x < n; x++) if (parseInt(r[x >> 2], 16) & (8 >> (x & 3))) p += `M${x + q} ${y + q}h1v1h-1z`; });
+  return `<svg class="tuyaQr" viewBox="0 0 ${n + 2 * q} ${n + 2 * q}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${p}" fill="#000"/></svg>`;
+}
+function tuyaCosa(sw, mis) {
+  return [sw ? T("interruttore") : "", ...mis.map(k => T(TUYA_MIS_NOMI[k] || "misura"))].filter(Boolean).join(" + ");
+}
+function renderTuya() {
+  const t = S.tuya || {}, gia = new Set((t.disp || []).map(d => d.id)), c = t.cloud || {};
+  $("#tuyaList").innerHTML = (t.disp || []).map(d => `<div class="item"><span class="grow">${esc(d.name || d.id)}<small>${
+    esc(d.online ? T("collegato") + " · " + d.ip + " · v" + d.ver : (d.ip ? d.ip + " · v" + d.ver + " · " : "") + T(d.errore || "mi collego…"))}</small></span>
+    <button class="btn" type="button" data-act="tuya-togli" data-id="${esc(d.id)}">${T("Togli")}</button></div>`).join("");
+  if (document.activeElement !== $("#tuyaUc") && !$("#tuyaUc").value) $("#tuyaUc").value = t.uc || "";
+  const box = $("#tuyaCloud"), attivo = c.fase === "chiede" || c.fase === "qr" || c.fase === "scarica";
+  $("#tuyaCollega").classList.toggle("hidden", attivo);
+  box.classList.toggle("hidden", !c.fase);
+  const annulla = `<button class="btn" type="button" data-act="tuya-qr-ferma">${T("Annulla")}</button>`;
+  if (c.fase === "chiede") box.innerHTML = `<p class="muted">${T("Chiedo il QR al cloud Tuya…")}</p>${annulla}`;
+  else if (c.fase === "qr") box.innerHTML = `<p>${T("Apri l'app Smart Life, tocca ⊕ (o l'icona di scansione) e inquadra questo QR. Poi conferma l'accesso nell'app.")}</p>
+    ${tuyaQrSvg(c.qrm || [])}<p class="muted">${T("Scade fra {0} s", c.sec)}</p>${annulla}`;
+  else if (c.fase === "scarica") box.innerHTML = `<p>${T("Accesso fatto. Scarico i dispositivi… {0}", c.tot ? c.fatti + "/" + c.tot : "")}</p>`;
+  else if (c.fase === "errore") box.innerHTML = `<p class="err">${esc(T(c.errore || "errore"))}</p>`;
+  else if (c.fase === "fatto") {
+    const nuovi = (c.trovati || []).filter(d => !gia.has(d.id));
+    box.innerHTML = `<p class="muted">${esc(nuovi.length ? T("Trovati nell'app ({0}). Quelli già aggiunti non sono in elenco.", c.casa || "") : T("Tutti i dispositivi dell'app sono già aggiunti."))}</p>`;
+    $("#tuyaNuovi").innerHTML = nuovi.map(d => {
+      const usa = !d.noKey && (d.sw || (d.mis || []).length);
+      const nota = d.noKey ? T("non si comanda in locale") : !usa ? T("niente che si possa usare in locale")
+        : tuyaCosa(d.sw, d.mis || []) + " · " + (d.ip ? d.ip + (d.ver ? " · v" + d.ver : "") : T("non ancora visto in rete (spento?)"));
+      return `<div class="item"><span class="grow">${esc(d.name || d.id)}<small>${esc(nota)}</small></span>
+        ${usa ? `<button class="btn primary" type="button" data-act="tuya-aggiungi" data-id="${esc(d.id)}" data-cloud="1">${T("Aggiungi")}</button>` : ""}</div>`;
+    }).join("");
+    return;
+  } else box.innerHTML = "";
+  $("#tuyaNuovi").innerHTML = tuyaFileDisp.filter(d => !gia.has(d.id)).map(d => {
+    const m = tuyaMappa(d), usa = m.sw || m.mis.length;
+    const cosa = [m.sw ? T("interruttore") : "", m.mis.length ? T("{0} misure", m.mis.length) : ""].filter(Boolean).join(" + ");
+    const dove = usa && !d.ip ? " · " + T("non trovato in rete") : "";
+    return `<div class="item"><span class="grow">${esc((d.nome || d.id).trim())}<small>${esc((usa ? cosa : T("niente che si possa usare in locale")) + dove)}</small></span>
+      ${usa ? `<button class="btn primary" type="button" data-act="tuya-aggiungi" data-id="${esc(d.id)}">${T("Aggiungi")}</button>` : ""}</div>`;
+  }).join("");
+}
+$("#tuyaQrBtn").onclick = () => {
+  const uc = $("#tuyaUc").value.trim();
+  if (!uc) { toast(T("Scrivi lo User Code dell'app Smart Life"), true); return; }
+  send({cmd: "tuya_qr", uc});
+};
+$("#tuyaCloud").addEventListener("click", e => { if (e.target.closest("[data-act=tuya-qr-ferma]")) send({cmd: "tuya_qr_ferma"}); });
+$("#tuyaFileBtn").onclick = () => { $("#tuyaFile").value = ""; $("#tuyaFile").click(); };
+$("#tuyaFile").onchange = async () => {
+  const f = $("#tuyaFile").files[0];
+  if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    tuyaFileDisp = (Array.isArray(j) ? j : j.dispositivi || []).filter(d => d && d.id && (d.chiave || d.key));
+    if (!tuyaFileDisp.length) throw new Error(T("nessun dispositivo con la chiave"));
+    renderTuya();
+  } catch (e) { toast(T("File non valido: {0}", e.message), true); }
+};
+$("#tuyaNuovi").addEventListener("click", e => {
+  const b = e.target.closest("[data-act=tuya-aggiungi]");
+  if (!b) return;
+  if (b.dataset.cloud) {   // trovato nel cloud: chiave, interruttore e misure li ha già l'ESP rete
+    const d = ((S.tuya || {}).cloud.trovati || []).find(x => x.id === b.dataset.id);
+    if (d) send({cmd: "tuya_aggiungi", id: d.id, name: (d.name || d.id).trim().slice(0, 23), room: ""});
+    return;
+  }
+  const d = tuyaFileDisp.find(x => x.id === b.dataset.id);
+  if (!d) return;
+  const m = tuyaMappa(d);
+  send({cmd: "tuya_aggiungi", id: d.id, key: d.chiave || d.key, name: (d.nome || d.id).trim().slice(0, 23), room: "",
+        ip: d.ip || "", ver: d.ver || 33, sw: m.sw, mis: m.mis});
+});
+$("#tuyaList").addEventListener("click", e => {
+  const b = e.target.closest("[data-act=tuya-togli]");
+  if (!b) return;
+  if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = T("Tocca di nuovo per togliere"); return; }
+  send({cmd: "tuya_togli", id: b.dataset.id});
 });
 // Finestra "Aggiungi": true = scelta dall'elenco (altezza fissa), false = nome e stanza
 function haPasso(scegli) {
@@ -3676,13 +3821,20 @@ function renderAgg() {
   let rows = `<dt>${T("Installata")}</dt><dd>${esc(a.versione || "—")}</dd>
     <dt>${T("Ultima su GitHub")}</dt><dd>${a.ultima ? esc(a.ultima) + (a.nuova ? " · " + T("nuova") : " · " + T("sei aggiornato")) : "—"}</dd>
     <dt>${T("Controllato")}</dt><dd>${quando}</dd>`;
-  if (a.rimasti) rows += `<dt>${T("Rimasti indietro")}</dt><dd>${esc(rimastiNomi(a))}</dd>`;
   if (a.errore) rows += `<dt>${T("Errore")}</dt><dd>${esc(trAgg(a.errore))}</dd>`;
   setHtml($("#agInfo"), rows);
-  $("#agTutto").classList.toggle("hidden", !(a.nuova || a.rimasti) || !!a.attivo);
+  // C'è qualcosa da aggiornare e non sta aggiornando: si dice chi (non l'esito del giro di prima)
+  const proposta = !a.attivo && (a.nuova || (a.rimasti || []).length);
+  $("#agTutto").classList.toggle("hidden", !proposta);
   $("#agFerma").classList.toggle("hidden", !a.attivo);
   $("#agControlla").disabled = !!a.attivo;
-  setHtml($("#agPassi"), (a.passi || []).map((p, k) =>
+  $("#agTitolo").classList.toggle("hidden", !proposta && !(a.passi || []).length);
+  $("#agTitolo").textContent = proposta ? T("Da aggiornare alla versione {0}:", a.ultima)
+    : a.attivo ? T("Aggiornamento in corso:") : T("Ultimo aggiornamento:");
+  if (proposta) setHtml($("#agPassi"), a.nuova
+    ? `<li>${AGG_ICONA.attesa} ${T("tutti i dispositivi, la radio, la pagina e per ultima l'ESP rete")}</li>`
+    : a.rimasti.map(n => `<li>${AGG_ICONA.attesa} ${esc(trAgg(n))}</li>`).join(""));
+  else setHtml($("#agPassi"), (a.passi || []).map((p, k) =>
     `<li${k === a.corrente && a.attivo ? ' style="font-weight:600"' : ""}>${AGG_ICONA[p.stato] || ""} ${esc(trAgg(p.nome))}${p.msg ? ": " + esc(trAgg(p.msg)) : ""}</li>`).join(""));
 }
 let aggAtteso = null;

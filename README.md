@@ -51,6 +51,11 @@ different trade-off: a small, self-contained system where **the hub is itself an
 - **Home Assistant devices** (optional): lights, switches and sensors already in Home Assistant (Zigbee, Tuya,
   Shelly…) show up on the page and the panels and can be used in the automations, through Home Assistant's WebSocket
   API (no broker).
+- **Tuya / Smart Life devices, locally** (optional): plugs, switches and contactors already paired in the Smart Life
+  app are controlled by the ESP rete over the home network (Tuya local protocol 3.3/3.4/3.5), without the cloud and
+  without Home Assistant; their power, voltage and current become measures. The ESP rete downloads the keys once, when
+  you scan a QR code with the app from the page or the panel ([manual, chapter
+  15](docs/manual.md#tuya--smart-life-devices-locally)).
 - **3D printer over USB** (Ender 3 V3 SE, other Marlin printers): a €3 ESP32-S2 Mini plugged into the printer's USB
   port is a small OctoPrint-style print server without a Raspberry Pi. Upload G-code from the browser to its microSD,
   print, pause (the nozzle parks off the part), change speed and flow live, preheat, run a full bed calibration, edit

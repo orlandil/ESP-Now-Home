@@ -20,7 +20,7 @@ Come montare, collegare e usare il sistema. Per i dettagli tecnici (protocolli, 
 12. [La pagina web e l'app sul telefono](#12-la-pagina-web-e-lapp-sul-telefono)
 13. [Il pannello HMI](#13-il-pannello-hmi)
 14. [Automazioni](#14-automazioni)
-15. [Alexa, MQTT, Telegram e Home Assistant](#15-alexa-mqtt-telegram-e-home-assistant)
+15. [Alexa, MQTT, Telegram, Home Assistant e Tuya](#15-alexa-mqtt-telegram-home-assistant-e-tuya)
 16. [Accesso da fuori casa](#16-accesso-da-fuori-casa)
 17. [Aggiornare il firmware senza cavo](#17-aggiornare-il-firmware-senza-cavo)
 18. [Sicurezza](#18-sicurezza)
@@ -1119,7 +1119,7 @@ if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
 L'elenco completo è nell'**aiuto** dell'editor. Un errore mostra la riga; se un'automazione blocca la scheda per
 tre volte di fila, le automazioni si disattivano da sole (avviso sulla pagina) finché non le correggi.
 
-## 15. Alexa, MQTT, Telegram e Home Assistant
+## 15. Alexa, MQTT, Telegram, Home Assistant e Tuya
 
 ### Alexa
 
@@ -1233,6 +1233,40 @@ entità); **Rimuovi** in **Modifica** toglie tutto il dispositivo. Questi dispos
 doppi in Home Assistant) e su Alexa solo se spunti **Visibile su Alexa**. Se Home Assistant è spento o non risponde
 risultano offline (un solo avviso, non un evento per dispositivo) e tornano da soli; i dispositivi ESP-NOW non ne
 risentono. WebSocket semplice senza TLS, dentro la rete di casa.
+
+### I dispositivi Tuya / Smart Life, in locale
+
+Prese, interruttori e teleruttori Tuya (app Smart Life o Tuya Smart) comandati **direttamente in rete**, senza cloud e
+senza Home Assistant: l'ESP rete parla con ogni dispositivo con il protocollo locale Tuya (versioni 3.3, 3.4 e 3.5).
+Compaiono come gli altri dispositivi ("Online · Tuya"): pagina, pannelli, automazioni, storico, Telegram; Alexa e MQTT
+si accendono dalla scheda del dispositivo (spenti di serie, per non avere doppioni se ci sono ancora nell'app o in
+Home Assistant).
+
+Serve la **chiave locale** di ogni dispositivo: l'ESP rete la scarica da solo, una volta sola, senza computer.
+1. Nell'app: **Io → ⚙ Impostazioni → Account e sicurezza → User Code**.
+2. Nella pagina **Impostazioni → Collegamenti → Dispositivi Tuya** (o sul pannello **Impostazioni → Collegamenti →
+   Aggiungi dispositivi Tuya**, con il PIN): scrivi lo User Code e tocca **Collega l'app Smart Life**.
+3. Compare un QR (vale 3 minuti). Nell'app **+ → Scansiona**, inquadralo e conferma (l'app dice "Home Assistant": è
+   lo stesso accesso, niente account sviluppatore). Il QR va inquadrato da un altro schermo: se la pagina è aperta sul
+   telefono, usa il pannello o un computer.
+4. L'ESP rete scarica dispositivi e chiavi e li trova in rete dai loro annunci: compare l'elenco, **Aggiungi** quelli
+   che vuoi (sul pannello: tocca il dispositivo, poi nome e stanza).
+
+L'accesso al cloud non si conserva: finito lo scaricamento l'ESP rete lo dimentica, e le chiavi restano solo
+nell'ESP rete. In alternativa le chiavi si prendono sul computer con `tools/tuya_chiavi.py` (vedi l'inizio del file)
+e si carica il file che scrive con **Carica il file dei dispositivi…**.
+
+| Dispositivo Tuya | Diventa |
+|---|---|
+| interruttore (`switch_1`, `switch`, `switch_led`) | relè a un canale |
+| potenza, tensione, corrente, temperatura, umidità | dispositivo sensori "*nome* misure" |
+
+Al massimo 16 dispositivi. L'ESP rete tiene un collegamento sempre aperto con ciascuno: i cambi fatti dall'app o dal
+pulsante arrivano subito. Se il router cambia l'indirizzo di un dispositivo, lo ritrova da solo dai suoi annunci.
+Non si usano in locale: i dispositivi a batteria (dormono e parlano solo con il cloud), le telecamere e i telecomandi
+IR. Un dispositivo accetta **un solo collegamento locale alla volta**: se lo usa un altro programma (per esempio
+LocalTuya), l'ESP rete non riesce a collegarsi. La chiave cambia solo se riabbini il dispositivo nell'app: in quel
+caso **Togli** il dispositivo, rifai l'accesso con il QR e aggiungilo di nuovo.
 
 ## 16. Accesso da fuori casa
 
