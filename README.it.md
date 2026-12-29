@@ -81,10 +81,15 @@ questo progetto, passa dal componente Tailscale di Home Assistant).
           ▼                                         │
  ┌──────────────────┐   UART (cavo)   ┌─────────────┴────┐  WiFi · Hue locale
  │    ESP radio     │◀───────────────▶│     ESP rete     │◀──────────────────▶ Amazon Echo (Alexa)
- │     (ESP32)      │  921600 baud    │    (ESP32-S3)    │
- │ solo ESP-NOW     │                 │ registro, pagina │  WiFi · HTTP
- └──────────────────┘                 │ automazioni, OTA │◀──────────────────▶ Telecamere
-                                      └────────▲─────────┘                    (ESP32-S3-CAM)
+ │     (ESP32)      │  921600 baud    │    (ESP32-S3)    │  WiFi · HTTP
+ │ solo ESP-NOW     │                 │ registro, pagina │◀──────────────────▶ Telecamere (ESP32-S3-CAM)
+ └──────────────────┘                 │ automazioni, OTA │  WiFi · protocollo locale Tuya (facoltativo)
+                                      │                  │◀──────────────────▶ prese e interruttori Tuya / Smart Life
+                                      │                  │  WiFi · MQTT, API WebSocket (facoltativo)
+                                      │                  │◀──────────────────▶ Home Assistant, Node-RED, openHAB…
+                                      │                  │  Internet · HTTPS (facoltativo)
+                                      │                  │───────────────────▶ bot Telegram
+                                      └────────▲─────────┘
                                                │
                                                │ router di casa
                                                │
@@ -108,6 +113,7 @@ e offre i comandi a pagina web, pannello e Alexa.
 | ESP rete ⇄ Alexa | **WiFi**, l'ESP rete si presenta come un bridge Philips Hue (SSDP + HTTP) | Comandi vocali senza skill e senza cloud del produttore; solo gli Echo autorizzati |
 | ESP rete ⇄ broker MQTT (facoltativo) | **WiFi**, MQTT 3.1.1 su TCP: stati in JSON, comandi semplici, discovery di Home Assistant | Home Assistant, Node-RED, openHAB… vedono e comandano i dispositivi; spento di serie |
 | ESP rete ⇄ Home Assistant (facoltativo) | **WiFi**, API WebSocket di Home Assistant con un token a lunga durata: solo le entità scelte, `call_service` per i comandi | Dispositivi di altre marche già in Home Assistant usati come quelli ESP-NOW; spento di serie |
+| ESP rete ⇄ dispositivi Tuya (facoltativo) | **WiFi**, protocollo locale Tuya 3.3/3.4/3.5 su TCP (AES, un collegamento sempre aperto per dispositivo), annunci UDP per trovarli; chiavi scaricate una volta dal cloud Tuya con il QR dell'app | Prese e interruttori già nell'app Smart Life usati senza cloud e senza Home Assistant; niente finché non se ne aggiungono |
 | ESP rete ⇄ Telegram (facoltativo) | **Internet**, HTTPS verso la Bot API di Telegram (è l'ESP rete che chiama, non entra niente) | Notifiche e comandi semplici sul telefono, anche fuori casa; spento di serie |
 | ESP rete ⇄ telecamere | **WiFi**, WebSocket per abbinamento e movimento, HTTP per foto, diretta (MJPEG) e archivio | Le immagini sono troppo pesanti per ESP-NOW |
 | Fuori casa | **Tailscale** (VPN) tramite Home Assistant come subnet router | Nessuna porta aperta sul router: gli ESP restano invisibili da internet |

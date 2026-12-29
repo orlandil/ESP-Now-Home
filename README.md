@@ -86,10 +86,15 @@ it by themselves ([manual, chapter 15](docs/manual.md#mqtt-home-assistant-node-r
           ▼                                         │
  ┌──────────────────┐  UART (cable)   ┌─────────────┴────┐  WiFi · local Hue
  │    ESP radio     │◀───────────────▶│     ESP rete     │◀──────────────────▶ Amazon Echo (Alexa)
- │     (ESP32)      │  921600 baud    │    (ESP32-S3)    │
- │ ESP-NOW only     │                 │ registry, page   │  WiFi · HTTP
- └──────────────────┘                 │ automations, OTA │◀──────────────────▶ Cameras
-                                      └────────▲─────────┘                    (ESP32-S3-CAM)
+ │     (ESP32)      │  921600 baud    │    (ESP32-S3)    │  WiFi · HTTP
+ │ ESP-NOW only     │                 │ registry, page   │◀──────────────────▶ Cameras (ESP32-S3-CAM)
+ └──────────────────┘                 │ automations, OTA │  WiFi · Tuya local protocol (optional)
+                                      │                  │◀──────────────────▶ Tuya / Smart Life plugs and switches
+                                      │                  │  WiFi · MQTT, WebSocket API (optional)
+                                      │                  │◀──────────────────▶ Home Assistant, Node-RED, openHAB…
+                                      │                  │  Internet · HTTPS (optional)
+                                      │                  │───────────────────▶ Telegram bot
+                                      └────────▲─────────┘
                                                │
                                                │ home router
                                                │
@@ -113,6 +118,7 @@ controls to the web page, the panel and Alexa.
 | ESP rete ⇄ Alexa | **WiFi**, the ESP rete presents itself as a Philips Hue bridge (SSDP + HTTP) | Voice control without skills or the manufacturer's cloud; only authorised Echo devices |
 | ESP rete ⇄ MQTT broker (optional) | **WiFi**, MQTT 3.1.1 over TCP: JSON states, simple commands, Home Assistant discovery | Home Assistant, Node-RED, openHAB… see and control the devices; off by default |
 | ESP rete ⇄ Home Assistant (optional) | **WiFi**, Home Assistant's WebSocket API with a long-lived token: only the chosen entities, `call_service` for the commands | Devices of other brands already in Home Assistant used like the ESP-NOW ones; off by default |
+| ESP rete ⇄ Tuya devices (optional) | **WiFi**, Tuya local protocol 3.3/3.4/3.5 over TCP (AES, one connection per device kept open), UDP announcements to find them; keys downloaded once from the Tuya cloud with the app's QR code | Plugs and switches already in the Smart Life app used without the cloud and without Home Assistant; off until devices are added |
 | ESP rete ⇄ Telegram (optional) | **Internet**, HTTPS to the Telegram Bot API (the ESP rete calls out, nothing comes in) | Notifications and simple commands on the phone, also away from home; off by default |
 | ESP rete ⇄ cameras | **WiFi**, WebSocket for pairing and motion, HTTP for snapshots, live view (MJPEG) and archive | Images are too heavy for ESP-NOW |
 | Away from home | **Tailscale** (VPN) with Home Assistant as subnet router | No port open on the router: the ESPs stay invisible from the internet |
