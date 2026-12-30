@@ -29,7 +29,7 @@ speaks ESP-NOW).
 
 <p align="center"><img src="docs/screenshot/demo.gif" alt="The web page on a phone: a relay switched on and off, a thermostat's target raised" width="300"></p>
 
-<p align="center"><a href="https://github.com/orlandil/ESP-Now-Home/blob/video/video_it.mp4"><img src="https://raw.githubusercontent.com/orlandil/ESP-Now-Home/video/video_it.png" alt="A cartoon house and the web page on a phone: the door opens and a notice arrives" width="640"></a><br>▶ <a href="https://github.com/orlandil/ESP-Now-Home/blob/video/video_it.mp4">Watch the video: 49 seconds, in Italian</a></p>
+<p align="center"><a href="https://github.com/orlandil/ESP-Now-Home/blob/video/video_en.mp4"><img src="https://raw.githubusercontent.com/orlandil/ESP-Now-Home/video/video_en.png" alt="A cartoon house and the web page on a phone: the door opens and a notice arrives" width="640"></a><br>▶ <a href="https://github.com/orlandil/ESP-Now-Home/blob/video/video_en.mp4">Watch the video: 49 seconds</a></p>
 
 ## Why not ESPHome + Home Assistant?
 
