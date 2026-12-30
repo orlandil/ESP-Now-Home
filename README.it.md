@@ -23,6 +23,8 @@ tiene aggiornati tutti i dispositivi da solo con le nuove versioni pubblicate qu
 
 <p align="center"><img src="docs/screenshot/demo.it.gif" alt="La pagina web sul telefono: un relè acceso e spento, la soglia di un termostato alzata" width="300"></p>
 
+<p align="center"><a href="https://github.com/orlandil/ESP-Now-Home/blob/video/video_it.mp4"><img src="https://raw.githubusercontent.com/orlandil/ESP-Now-Home/video/video_it.png" alt="La casa a cartone e la pagina web sul telefono: la porta si apre e arriva l'avviso" width="640"></a><br>▶ <a href="https://github.com/orlandil/ESP-Now-Home/blob/video/video_it.mp4">Guarda il video: 49 secondi</a></p>
+
 ## Perché non ESPHome + Home Assistant?
 
 ESPHome e Home Assistant sono ottimi, e anche i pannelli touch ESPHome possono far parte di questo progetto. ESP-NOW Home fa una scelta
