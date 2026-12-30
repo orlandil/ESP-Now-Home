@@ -2,19 +2,20 @@
 #include "stampa.h"
 #include "stampante.h"
 #include "scheda.h"
+#include "mappa.h"
 #include <SD.h>
 #include <Preferences.h>
 
 #define Z_MAX          250.0f   // altezza massima della Ender 3 V3 SE
 #define PAUSA_ALZA     10.0f    // mm di cui si alza l'ugello in pausa
 #define PAUSA_RITRAI   4.0f     // mm di filo ritratti in pausa (con 1 mm il PETG colava sul pezzo)
-// In pausa l'ugello va sul bordo sinistro del piatto, dietro alle linee di spurgo di Creality Print (X -2.1/-2.4,
-// Y 20-145): lì non c'è mai un pezzo. Alla ripresa scende sul piatto, rispinge il filo, tira una striscia corta
-// (la goccia colata resta lì e la punta si pulisce strisciando), si rialza, torna sopra il punto e riscende.
+// In pausa l'ugello va, alto sopra il pezzo, sul bordo sinistro del piatto (X -2.2 Y 155). Alla ripresa cerca
+// nella mappa del piatto (mappa.h) una striscia dove non c'è niente di stampato: ci scende, rispinge il filo, tira
+// la striscia (la goccia colata resta lì e la punta si pulisce strisciando), si rialza, torna sopra il punto e
+// riscende. Se un posto sicuro non c'è, non scende: spinge il filo in aria, sopra il parcheggio.
 #define PARCHEGGIO_X   -2.2f
 #define PARCHEGGIO_Y   155.0f
-#define SPURGO_Y       185.0f   // fine della striscia
-#define PULISCI_Y      190.0f   // ancora 5 mm senza estrudere
+#define SPURGO_LUNGO   30.0f    // mm della striscia che estrudono (poi altri 5 puliscono, MAPPA_STRISCIA)
 #define SPURGO_Z       0.3f
 #define SPURGO_E       1.5f     // mm di filo nella striscia (30 mm × 0.4 × 0.3)
 #define VIAGGIO_RITRAI 0.8f     // ritrazione durante il ritorno sul pezzo
@@ -125,6 +126,7 @@ bool stampaDaRiprendere() {
 }
 
 static void dimenticaRipresa() {
+  mappaDimentica();
   if (!ripresaSalvata) return;
   Preferences n;
   n.begin("stampa", false);
@@ -225,10 +227,17 @@ static void modello(const String &r) {
   String c = codice(r);
   float v;
   if (c == "G0" || c == "G1" || c == "G2" || c == "G3") {
+    float px = mx, py = my;
+    bool estrude = false;
     if (!isnan(v = parametro(r, 'X'))) mx = xyzRelativi ? mx + v : v;
     if (!isnan(v = parametro(r, 'Y'))) my = xyzRelativi ? my + v : v;
     if (!isnan(v = parametro(r, 'Z'))) mz = xyzRelativi ? mz + v : v;
-    if (!isnan(v = parametro(r, 'E'))) me = eRelativo ? me + v : v;
+    if (!isnan(v = parametro(r, 'E'))) {
+      estrude = eRelativo ? v > 0 : isnan(me) || v > me;
+      me = eRelativo ? me + v : v;
+    }
+    // filo sul piatto: lo segna nella mappa (un arco G2/G3 come la sua corda, il margine copre la pancia)
+    if (estrude) mappaSegna(px, py, mx, my, mz);
   } else if (c == "G92") {
     bool qualcuno = false;
     if (!isnan(v = parametro(r, 'X'))) mx = v, qualcuno = true;
@@ -279,6 +288,7 @@ static void salvaRipresa(const Punto &p, bool pausa) {
   r.ugello = p.ugello;
   r.piatto = p.piatto;
   strlcpy(r.file, s.file.c_str(), sizeof(r.file));
+  mappaSalva();
   Preferences n;
   n.begin("stampa", false);
   n.putBytes("ripresa", &r, sizeof(r));
@@ -526,6 +536,7 @@ void stampaAvvia() {
   rpDa = ultimoGiro;
   s.fase = FS_RIPRENDE;
   consoleScrivi("la S2 si è spenta mentre stampava " + s.file + ": provo a riprendere");
+  if (!mappaCarica()) consoleScrivi("la mappa del piatto non c'è: alla ripresa lo spurgo si fa in aria");
 }
 
 String stampaInizia(const String &nome, bool livella) {
@@ -566,6 +577,7 @@ String stampaInizia(const String &nome, bool livella) {
   ultimaF = NAN;
   m73Manca = -1;
   mx = my = mz = me = ugelloT = piattoT = NAN;
+  mappaAzzera();
   conferma.valido = salvaPresto = false;
   inizioMs = ultimoGiro = millis();
   tempoPause = riscaldoMs = 0;
@@ -614,12 +626,23 @@ static void parcheggia(float z) {
 // spintaIn = mm di filo spinti in più perché prima non era stato ritratto (per il conto della E)
 static void tornaSulPezzo(float spintaIn) {
   float su = min(pausaZ + PAUSA_ALZA, Z_MAX);
+  float x0, y0, x1, y1;
   stampanteInterno("G90");
   stampanteInterno("M83");
-  stampanteInterno("G1 Z" + fmt(SPURGO_Z) + " F600");                       // giù sul piatto, sul bordo
-  stampanteInterno("G1 E" + fmt(PAUSA_RITRAI) + " F1800");                  // rispinge il filo: la goccia resta qui
-  stampanteInterno("G1 Y" + fmt(SPURGO_Y) + " E" + fmt(SPURGO_E) + " F1200");   // striscia
-  stampanteInterno("G1 Y" + fmt(PULISCI_Y) + " F3000");                     // pulisce la punta
+  if (mappaSpurgo(x0, y0, x1, y1)) {
+    float k = SPURGO_LUNGO / MAPPA_STRISCIA;
+    consoleScrivi("spurgo da X" + fmt(x0) + " Y" + fmt(y0) + " a X" + fmt(x1) + " Y" + fmt(y1) + ": lì il piatto è libero");
+    stampanteInterno("G1 X" + fmt(x0) + " Y" + fmt(y0) + " F6000");          // in alto, sopra il posto libero
+    stampanteInterno("G1 Z" + fmt(SPURGO_Z) + " F600");                       // giù sul piatto
+    stampanteInterno("G1 E" + fmt(PAUSA_RITRAI) + " F1800");                  // rispinge il filo: la goccia resta qui
+    stampanteInterno("G1 X" + fmt(x0 + (x1 - x0) * k) + " Y" + fmt(y0 + (y1 - y0) * k) + " E" + fmt(SPURGO_E) + " F1200");   // striscia
+    stampanteInterno("G1 X" + fmt(x1) + " Y" + fmt(y1) + " F3000");          // pulisce la punta
+    mappaSegna(x0, y0, x1, y1, SPURGO_Z);   // filo basso: la prossima striscia non va qui sopra, ma accanto sì
+  } else {
+    consoleScrivi("sul piatto non c'è un posto sicuro per lo spurgo: lo faccio in aria");
+    stampanteInterno("G1 E" + fmt(PAUSA_RITRAI) + " F1800");
+    stampanteInterno("G1 E" + fmt(SPURGO_E) + " F300");
+  }
   stampanteInterno("G1 E-" + fmt(VIAGGIO_RITRAI) + " F2400");
   stampanteInterno("G1 Z" + fmt(su) + " F600");
   stampanteInterno("G1 X" + fmt(pausaX) + " Y" + fmt(pausaY) + " F6000");   // sopra il punto di prima

@@ -128,9 +128,13 @@ resume the RST presses do not count.
   the slicer in the file, if present);
 - **pause**: waits for the queued moves, retracts 4 mm of filament, lifts the nozzle 10 mm and parks
   it on the left edge of the bed (X −2.2, Y 155, behind the slicer's purge lines), so what oozes does
-  not fall on the part; temperatures stay. **Resume**: goes down onto the bed there, primes, draws a
+  not fall on the part; temperatures stay. **Resume**: finds a free spot on the bed, primes, draws a
   30 mm strip and wipes the tip (the ooze stays there: remove the strip after the print), lifts,
-  returns above the exact point (read with `M114`), goes down and continues. Until 2026-12-15 the
+  returns above the exact point (read with `M114`), goes down and continues. The free spot (since
+  0.20): while printing the board marks on a map of 5 mm squares where it has laid filament; the
+  strip goes where there is nothing underneath and no tall part within 30 mm (how far the head sticks
+  out), first on the left edge, then on the bed. If there is no such spot it does not go down: it
+  primes in the air. Until 2026-12-15 the
   nozzle stayed above the part and the PETG that oozed during the pause was smeared on it;
 - **speed always at hand** (the user changes it often while printing): − / + and 50/80/90/100 % buttons
   always visible (`M220 S<percent>`), the same for the flow (`M221`). If the speed is changed from the

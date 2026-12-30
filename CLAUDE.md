@@ -95,7 +95,7 @@ console stay in Italian.
 - Releases with the `.bin` of every board: `<env>.bin` for OTA, `<env>-factory.bin` for the first USB upload at 0x0
   (pioarduino's firmware.factory.bin; for the ESP rete merged with the page's littlefs at 0xc90000), `nodo_esp01s.bin`
   already full. Release builds: `PLATFORMIO_BUILD_FLAGS="-fmacro-prefix-map=$HOME=."`, otherwise the .bin files contain
-  the PC's paths (user name). 2.0 = v2.0.0 (2026-12-03), 2.1 = v2.1.0, 2.2 = v2.2.0 (2026-12-08, mesh network; the notes list what is not yet tested on hardware), 2.3 = v2.3.0 (2026-12-22, easier for beginners: install from the browser, automatic updates, rules, orphan nodes), 2.4 = v2.4.0 (2026-12-29, Tuya devices locally with the QR login, printer 0.18), 2.4.1 (same day, group cards), 2.4.2 (same day, print queue and Rename in printer 0.19), 2.4.3 (2026-12-30, panels reconnect without mDNS). The factory image of the ESP rete: `esptool merge-bin --flash-size 16MB --pad-to-size 16MB 0x0 rete-factory.bin 0xc90000 rete-page-littlefs.bin` (address before each file). reed_batt is not included (separate project, very long build).
+  the PC's paths (user name). 2.0 = v2.0.0 (2026-12-03), 2.1 = v2.1.0, 2.2 = v2.2.0 (2026-12-08, mesh network; the notes list what is not yet tested on hardware), 2.3 = v2.3.0 (2026-12-22, easier for beginners: install from the browser, automatic updates, rules, orphan nodes), 2.4 = v2.4.0 (2026-12-29, Tuya devices locally with the QR login, printer 0.18), 2.4.1 (same day, group cards), 2.4.2 (same day, print queue and Rename in printer 0.19), 2.4.3 (2026-12-30, panels reconnect without mDNS), 2.4.4 (same day, printer 0.20: the purge after a pause looks for a free spot on the bed). The factory image of the ESP rete: `esptool merge-bin --flash-size 16MB --pad-to-size 16MB 0x0 rete-factory.bin 0xc90000 rete-page-littlefs.bin` (address before each file). reed_batt is not included (separate project, very long build).
 - Social preview `logo/social-preview.png` (English, phone with the page): GitHub has no API for it, the user uploads
   it in Settings → Social preview. Drafts of the posts (Reddit, HA forum...) in `privato/` (not in git).
 
@@ -1233,7 +1233,18 @@ every month of 2026-2027 of the 3 files.
   the ESP rete keeps them in PrinterRt, shows them on the card ("Plate clear: print the next one" button,
   {"cmd":"stampante","avanti":true}), adds them to the "finished" event and to Telegram. Also **Rename** ("rinomina"
   {n, nuovo}: extension put back if missing, not the file being printed or checked, updates the queue). Tested on
-  hardware with the printer off: queue, ESP-NOW Home card, rename and back; a real two-plate print is still to do.
+  hardware with the printer off: queue, ESP-NOW Home card, rename and back; on 2026-12-30 a real two-plate print
+  (pod holder) moved to the second plate with "Plate clear".
+- **0.20 (2026-12-30, the user's report: when resuming from a pause the nozzle went down for the purge on the left
+  edge over a nearby part, straining the motor and breaking it)**: bed map (`mappa.*`): 5 mm squares from −10 to 240
+  mm, 2 bits (0 empty, 1 low filament up to Z 2 mm, 2 tall part), filled in `modello()` by every extruding move
+  (G2/G3 as the chord), saved in NVS "stampa"/"mappa" with the resume point (only if changed). On resume
+  `mappaSpurgo()` looks for a 35 mm strip (30 extrude + 5 wipe): first the left edge X −2.2 (Y from 155), then on the
+  bed. The user's rules: the head body sticks out **30 mm** from the nozzle on every side, so around the whole path
+  (where it goes down, the strip, where it ends: in the direction of motion 30 + the strip) no tall parts; under the
+  strip ±5 mm no filament at all. The strip drawn goes into the map as low filament (not a height obstacle: just no
+  purging on top of it). No safe place, or map lost after an S2 restart → purge in the air above the parking spot,
+  without going down. Parking stays X −2.2 Y 155 at the pause height + 10 (above everything printed).
 
 ### Device finder (`finder/`, 2026-12-19, requested by the user: giving a camera to someone who does not want the whole system)
 - Single executable in **Go** (standard library only; `finder/compila.sh` → dist/, not in git: Windows, Mac Apple

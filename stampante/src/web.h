@@ -22,7 +22,7 @@
 
 // Marca che il firmware cerca in un .bin prima di installarlo: resta nel file perché è usata.
 #define FW_MARCA "STAMPANTE-USB-FW1"
-#define FW_VERSIONE "0.19"
+#define FW_VERSIONE "0.20"
 const char *webMotivoAvvio();
 
 void webAvvia();

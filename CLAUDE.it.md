@@ -93,7 +93,7 @@ HMI e console seriale restano in italiano.
 - Release con i `.bin` di ogni scheda: `<ambiente>.bin` per l'OTA, `<ambiente>-factory.bin` per il primo caricamento
   via USB a 0x0 (firmware.factory.bin di pioarduino; per l'ESP rete unito al littlefs della pagina a 0xc90000),
   `nodo_esp01s.bin` già completo. Compilazione per le release: `PLATFORMIO_BUILD_FLAGS="-fmacro-prefix-map=$HOME=."`, altrimenti i .bin
-  contengono i percorsi del PC (nome utente). 2.0 = v2.0.0 (2026-12-03), 2.1 = v2.1.0, 2.2 = v2.2.0 (2026-12-08, rete a maglia; le note elencano cosa non è ancora provato sull'hardware), 2.3 = v2.3.0 (2026-12-22, più facile per gli inesperti: installazione dal browser, aggiornamenti automatici, regole, nodi orfani), 2.4 = v2.4.0 (2026-12-29, dispositivi Tuya in locale con l'accesso dal QR, stampante 0.18), 2.4.1 (stesso giorno, schede dei gruppi), 2.4.2 (stesso giorno, coda di stampa e Rinomina nella stampante 0.19), 2.4.3 (2026-12-30, pannelli che si ricollegano senza mDNS). Immagine completa dell'ESP rete: `esptool merge-bin --flash-size 16MB --pad-to-size 16MB 0x0 rete-factory.bin 0xc90000 rete-page-littlefs.bin` (indirizzo prima di ogni file). reed_batt non c'è (progetto a parte, compilazione lunghissima).
+  contengono i percorsi del PC (nome utente). 2.0 = v2.0.0 (2026-12-03), 2.1 = v2.1.0, 2.2 = v2.2.0 (2026-12-08, rete a maglia; le note elencano cosa non è ancora provato sull'hardware), 2.3 = v2.3.0 (2026-12-22, più facile per gli inesperti: installazione dal browser, aggiornamenti automatici, regole, nodi orfani), 2.4 = v2.4.0 (2026-12-29, dispositivi Tuya in locale con l'accesso dal QR, stampante 0.18), 2.4.1 (stesso giorno, schede dei gruppi), 2.4.2 (stesso giorno, coda di stampa e Rinomina nella stampante 0.19), 2.4.3 (2026-12-30, pannelli che si ricollegano senza mDNS), 2.4.4 (stesso giorno, stampante 0.20: lo spurgo dopo una pausa cerca un posto libero sul piatto). Immagine completa dell'ESP rete: `esptool merge-bin --flash-size 16MB --pad-to-size 16MB 0x0 rete-factory.bin 0xc90000 rete-page-littlefs.bin` (indirizzo prima di ogni file). reed_batt non c'è (progetto a parte, compilazione lunghissima).
 - Anteprima social `logo/social-preview.png` (inglese, telefono con la pagina): GitHub non ha un'API, la carica
   l'utente da Settings → Social preview. Bozze dei post (Reddit, forum di HA...) in `privato/` (fuori da git).
 
@@ -1270,7 +1270,19 @@ tutti i mesi 2026-2027 dei 3 file.
   `coda`; l'ESP rete li tiene in PrinterRt, li mostra nella scheda (pulsante "Piatto libero: stampa il prossimo",
   {"cmd":"stampante","avanti":true}), li aggiunge all'evento "finita" e a Telegram. Anche **Rinomina** ("rinomina"
   {n, nuovo}: estensione rimessa se manca, non il file in stampa o in controllo, aggiorna la coda). Provate su
-  hardware a stampante spenta: coda, scheda ESP-NOW Home, rinomina e ritorno; manca una stampa vera a due vassoi.
+  hardware a stampante spenta: coda, scheda ESP-NOW Home, rinomina e ritorno; il 2026-12-30 una stampa vera a due
+  vassoi (porta cialde) è passata al secondo con "Piatto libero".
+- **0.20 (2026-12-30, segnalazione dell'utente: alla ripresa da una pausa l'ugello è sceso per lo spurgo sul bordo
+  sinistro sopra un pezzo vicino, sforzando il motore e rompendolo)**: mappa del piatto (`mappa.*`): quadretti da 5 mm
+  da −10 a 240 mm, 2 bit (0 vuoto, 1 filo basso fino a Z 2 mm, 2 pezzo alto), riempita in `modello()` da ogni movimento
+  che estrude (G2/G3 come corda), salvata in NVS "stampa"/"mappa" con il punto di ripresa (solo se cambiata). Alla
+  ripresa `mappaSpurgo()` cerca una striscia di 35 mm (30 estrudono + 5 puliscono): prima il bordo sinistro X −2,2
+  (Y da 155), poi sul piano. Regole dell'utente: il corpo della testa sporge **30 mm** dall'ugello su ogni lato, quindi
+  intorno a tutto il percorso (dove scende, la striscia, dove finisce: nella direzione del movimento 30 + la striscia)
+  niente pezzi alti; sotto la striscia ±5 mm niente filo, neanche basso. La striscia tirata entra nella mappa come filo
+  basso (non è un ingombro in altezza: solo non ci si spurga sopra). Nessun posto sicuro, o mappa persa dopo un
+  riavvio della S2 → spurgo in aria sopra il parcheggio, senza scendere. Il parcheggio resta X −2,2 Y 155 all'altezza
+  della pausa + 10 (sopra tutto quello stampato).
 
 ### Trova dispositivi (`finder/`, 2026-12-19, richiesto dall'utente: dare una telecamera a chi non vuole tutto il sistema)
 - Eseguibile unico in **Go** (solo libreria standard; `finder/compila.sh` → dist/, non in git: Windows, Mac Apple

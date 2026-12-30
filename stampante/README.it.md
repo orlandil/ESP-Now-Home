@@ -129,9 +129,12 @@ stampa: con una stampa da riprendere le pressioni di RST non contano.
 - **pausa**: aspetta che finiscano i movimenti in corso, ritrae 4 mm di filo, alza l'ugello di
   10 mm e lo parcheggia sul bordo sinistro del piatto (X −2,2, Y 155, dietro le linee di spurgo
   dello slicer), così quello che cola non cade sul pezzo; le temperature restano. **Riprendi**:
-  scende sul piatto lì, rimette il filo, tira una striscia di 30 mm e pulisce la punta (la colatura
-  resta lì: la striscia si stacca a fine stampa), si rialza, torna sopra il punto esatto (letto con
-  `M114`), riscende e continua. Fino al 2026-12-15 l'ugello restava sopra il pezzo e il PETG colato
+  cerca sul piatto un posto libero, rimette il filo, tira una striscia di 30 mm e pulisce la punta (la
+  colatura resta lì: la striscia si stacca a fine stampa), si rialza, torna sopra il punto esatto
+  (letto con `M114`), riscende e continua. Il posto libero (dalla 0.20): durante la stampa la scheda
+  segna su una mappa a quadretti di 5 mm dove ha già messo filo; la striscia va dove sotto non c'è
+  niente e a meno di 30 mm (quanto sporge la testa) non c'è nessun pezzo alto, prima sul bordo
+  sinistro, poi sul piano. Se un posto così non c'è, non scende: spinge il filo in aria. Fino al 2026-12-15 l'ugello restava sopra il pezzo e il PETG colato
   durante la pausa ci veniva spalmato sopra;
 - **velocità sempre a portata di mano** (l'utente la cambia spesso durante la stampa): pulsanti − / +
   e 50/80/90/100 % sempre visibili nella pagina (`M220 S<percento>`), e lo stesso per il flusso
