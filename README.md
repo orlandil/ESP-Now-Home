@@ -29,6 +29,8 @@ speaks ESP-NOW).
 
 <p align="center"><img src="docs/screenshot/demo.gif" alt="The web page on a phone: a relay switched on and off, a thermostat's target raised" width="300"></p>
 
+<p align="center"><a href="https://github.com/orlandil/ESP-Now-Home/blob/video/video_it.mp4"><img src="https://raw.githubusercontent.com/orlandil/ESP-Now-Home/video/video_it.png" alt="A cartoon house and the web page on a phone: the door opens and a notice arrives" width="640"></a><br>▶ <a href="https://github.com/orlandil/ESP-Now-Home/blob/video/video_it.mp4">Watch the video: 49 seconds, in Italian</a></p>
+
 ## Why not ESPHome + Home Assistant?
 
 ESPHome and Home Assistant are excellent, and ESPHome touch panels can join this project too. ESP-NOW Home is a
