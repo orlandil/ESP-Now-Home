@@ -43,11 +43,12 @@ static esp_err_t hStato(httpd_req_t* r) {
     httpd_resp_set_hdr(r, "Location", "/configura");
     return httpd_resp_send(r, nullptr, 0);
   }
-  char b[256], sha[9];
+  char b[384], sha[9];
   // impronta del firmware che gira: __DATE__/__TIME__ cambiano solo se si ricompila questo file
   esp_app_get_elf_sha256(sha, sizeof(sha));
-  snprintf(b, sizeof(b), "{\"ruolo\":\"hmi\",\"ip\":\"%s\",\"mac\":\"%s\",\"firmware\":\"%s\",\"espRete\":\"%s\",\"sensore\":%s,\"temp\":%.1f,\"hum\":%.0f}",
+  snprintf(b, sizeof(b), "{\"ruolo\":\"hmi\",\"ip\":\"%s\",\"mac\":\"%s\",\"firmware\":\"%s\",\"espRete\":\"%s\",\"motivo\":\"%s\",\"scollegamenti\":%lu,\"acceso\":%lu,\"sensore\":%s,\"temp\":%.1f,\"hum\":%.0f}",
            WiFi.localIP().toString().c_str(), WiFi.macAddress().c_str(), sha, reteStatoTesto(),
+           reteUltimoMotivo(), (unsigned long)reteScollegamenti(), (unsigned long)(millis() / 1000),
            sensorePresente() ? "true" : "false", isnan(sensoreTemp()) ? -99.0f : sensoreTemp(), isnan(sensoreUmid()) ? -1.0f : sensoreUmid());
   return rispondi(r, "200 OK", b);
 }

@@ -471,7 +471,10 @@ HMI e console seriale restano in italiano.
   **Scritto** (2026-12-08): ambiente `hmi` = `src/hmi/` (LVGL 9.2 con lv_conf.h lì, TinyTTF Nunito + icone MDI in
   font_data.h fatto da tools/hmi_font.py). schermo.* (ST7701S via SPI 9 bit bit-bang CS 39/SCK 48/SDA 47, RGB
   esp_lcd 12 MHz con bounce buffer, GT911 su 19/45, retroilluminazione GPIO38), rete.* (WiFi + impostazioni in NVS
-  "hmi" scritte solo se cambiano, client WebSocket come il componente ESPHome, mDNS dell'ESP rete, NTP), foto.* (foto
+  "hmi" scritte solo se cambiano, client WebSocket come il componente ESPHome, mDNS dell'ESP rete, NTP; dal 2026-12-30, segnalato dall'utente: il
+  pannello del laboratorio restava "scollegato" finché l'ESP rete non si riavviava, perché riprovava solo con mDNS:
+  ora se mDNS non risponde usa l'ultimo indirizzo con cui l'accesso è riuscito, NVS "hmi"/"ipRete"; GET / dice
+  anche "motivo" dell'ultimo scollegamento, "scollegamenti" e "acceso" in secondi), foto.* (foto
   della telecamera ogni 2 s, esp_jpeg in un task), ui.* (home con ora, meteo, agenda oggi/domani, riquadri per stanza:
   tocco = commuta, pressione lunga = dettaglio termostato/motore; riposo, calendario, foto, impostazioni, WiFi; il
   citofono apre la foto). OTA: `POST /api/ota` con X-Pin (ruolo "hmi"), `pio run -e hmi -t ota --upload-port <IP>`

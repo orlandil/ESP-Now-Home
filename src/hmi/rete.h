@@ -107,6 +107,8 @@ void retePoll();
 enum StatoRete : uint8_t { R_NO_WIFI, R_WIFI, R_CERCO, R_PIN_ERRATO, R_COLLEGATO };
 StatoRete reteStato();
 const char* reteStatoTesto();
+const char* reteUltimoMotivo();     // perché si è scollegato l'ultima volta dall'ESP rete ("" = mai)
+uint32_t reteScollegamenti();       // quante volte dall'accensione
 extern bool alexaAttiva, mqttAttivo;  // integrazioni accese sull'ESP rete
 extern uint32_t verNodi, verMeteo, verCal, verStato, verMsg, verSuono, verRisposto;
 const std::vector<Nodo>& nodi();

@@ -69,6 +69,9 @@ uint16_t rispostoId;
 std::string rispostoDa;
 
 static Preferences prefs;
+// ultimo indirizzo dell'ESP rete con cui l'accesso è riuscito (NVS "hmi"/"ipRete"): se la ricerca mDNS non risponde
+// si prova questo. Senza, un pannello restava fuori finché l'ESP rete o il pannello non si riavviavano.
+static uint32_t ipBuono = 0;
 static std::vector<Nodo> lista;
 static Meteo met;
 static Calendari cals;
@@ -97,6 +100,7 @@ static void impCarica() {
   imp.esterno = prefs.getUShort("esterno", 0);
   imp.interno = prefs.getUShort("interno", 0xFFFF);  // di serie il sensore del pannello (ID_PANNELLO)
   imp.info = prefs.getString("info", "");
+  ipBuono = prefs.getUInt("ipRete", 0);
 }
 
 void impSalva() {
@@ -129,7 +133,14 @@ static std::string b64(const uint8_t* in, size_t len) {
   return out;
 }
 
+// ultimo motivo di scollegamento, per /  (diagnosi di un pannello che resta fuori)
+static char motivo[48] = "";
+static uint32_t scollegamenti = 0;
+const char* reteUltimoMotivo() { return motivo; }
+uint32_t reteScollegamenti() { return scollegamenti; }
+
 static void chiudi(const char* perche, uint32_t riprova = RETRY_MS) {
+  if (ws != WS_IDLE || dentro) { strlcpy(motivo, perche, sizeof(motivo)); scollegamenti++; }
   if (ricerca) { mdns_query_async_delete(ricerca); ricerca = nullptr; }
   if (sock >= 0) { ::close(sock); sock = -1; }
   if (ws != WS_IDLE) Serial.printf("ESP rete: scollegato (%s)\n", perche);
@@ -210,7 +221,11 @@ static void collega() {
   String h = imp.host;
   if (h.endsWith(".local")) {
     ricerca = mdns_query_async_new(h.substring(0, h.length() - 6).c_str(), nullptr, nullptr, MDNS_TYPE_A, MDNS_TIMEOUT_MS, 1, nullptr);
-    if (!ricerca) { prossimo = millis() + RETRY_MS; return; }
+    if (!ricerca) {
+      if (ipBuono) { strlcpy(motivo, "ricerca mDNS non partita: ultimo indirizzo", sizeof(motivo)); apriSocket(ipBuono); }
+      else prossimo = millis() + RETRY_MS;
+      return;
+    }
     ws = WS_RESOLVING;
     da = millis();
     verStato++;
@@ -532,6 +547,7 @@ static void messaggio(const std::string& testo) {
     if (d["ok"] | false) {
       dentro = true;
       pinErrato = false;
+      if (ipRete && ipRete != ipBuono) { ipBuono = ipRete; prefs.putUInt("ipRete", ipBuono); }
       Serial.printf("ESP rete: collegato (%s)\n", imp.host.c_str());
       audioComandi(true);  // chiamata in corso: si riprende
     } else if (pinNuovo.size() && strstr(d["err"] | "", "PIN cambiato")) {
@@ -694,6 +710,11 @@ static void wsPoll() {
       mdns_query_async_delete(ricerca);
       ricerca = nullptr;
       ws = WS_IDLE;
+      if (!ip && ipBuono) {   // mDNS muto: l'ultimo indirizzo buono (se l'ESP rete ha cambiato IP, mDNS tornerà)
+        Serial.println("ESP rete: mDNS non risponde, provo l'ultimo indirizzo");
+        strlcpy(motivo, "mDNS non risponde: ultimo indirizzo", sizeof(motivo));
+        ip = ipBuono;
+      }
       if (!ip) { prossimo = ora + RETRY_MS; verStato++; return; }
       apriSocket(ip);
       return;

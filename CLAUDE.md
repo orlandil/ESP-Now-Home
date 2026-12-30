@@ -473,7 +473,10 @@ console stay in Italian.
   **Written** (2026-12-08): environment `hmi` = `src/hmi/` (LVGL 9.2 with lv_conf.h there, TinyTTF Nunito + MDI icons
   in font_data.h made by tools/hmi_font.py). schermo.* (ST7701S over 9-bit bit-bang SPI CS 39/SCK 48/SDA 47, RGB
   esp_lcd 12 MHz with bounce buffer, GT911 on 19/45, backlight GPIO38), rete.* (WiFi + settings in NVS "hmi" written
-  only on change, WebSocket client like the ESPHome component, mDNS of the ESP rete, NTP), foto.* (camera photo every
+  only on change, WebSocket client like the ESPHome component, mDNS of the ESP rete, NTP; since 2026-12-30, reported by the user:
+  the lab panel stayed "disconnected" until the ESP rete restarted, because it only retried with mDNS: now if mDNS
+  does not answer it uses the last address the login worked with, NVS "hmi"/"ipRete"; GET / also gives "motivo" of the
+  last disconnection, "scollegamenti" and "acceso" in seconds), foto.* (camera photo every
   2 s, esp_jpeg in a task), ui.* (home with clock, weather, agenda today/tomorrow, room tiles: tap = toggle, long
   press = thermostat/motor detail; rest screen, calendar, photo, settings, WiFi; doorbell opens the photo). OTA:
   `POST /api/ota` with X-Pin (role "hmi"), `pio run -e hmi -t ota --upload-port <IP>` (or ENH_HMI_HOST). Builds;
