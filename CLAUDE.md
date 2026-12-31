@@ -95,7 +95,7 @@ console stay in Italian.
 - Releases with the `.bin` of every board: `<env>.bin` for OTA, `<env>-factory.bin` for the first USB upload at 0x0
   (pioarduino's firmware.factory.bin; for the ESP rete merged with the page's littlefs at 0xc90000), `nodo_esp01s.bin`
   already full. Release builds: `PLATFORMIO_BUILD_FLAGS="-fmacro-prefix-map=$HOME=."`, otherwise the .bin files contain
-  the PC's paths (user name). 2.0 = v2.0.0 (2026-12-03), 2.1 = v2.1.0, 2.2 = v2.2.0 (2026-12-08, mesh network; the notes list what is not yet tested on hardware), 2.3 = v2.3.0 (2026-12-22, easier for beginners: install from the browser, automatic updates, rules, orphan nodes), 2.4 = v2.4.0 (2026-12-29, Tuya devices locally with the QR login, printer 0.18), 2.4.1 (same day, group cards), 2.4.2 (same day, print queue and Rename in printer 0.19), 2.4.3 (2026-12-30, panels reconnect without mDNS), 2.4.4 (same day, printer 0.20: the purge after a pause looks for a free spot on the bed). The factory image of the ESP rete: `esptool merge-bin --flash-size 16MB --pad-to-size 16MB 0x0 rete-factory.bin 0xc90000 rete-page-littlefs.bin` (address before each file). reed_batt is not included (separate project, very long build).
+  the PC's paths (user name). 2.0 = v2.0.0 (2026-12-03), 2.1 = v2.1.0, 2.2 = v2.2.0 (2026-12-08, mesh network; the notes list what is not yet tested on hardware), 2.3 = v2.3.0 (2026-12-22, easier for beginners: install from the browser, automatic updates, rules, orphan nodes), 2.4 = v2.4.0 (2026-12-29, Tuya devices locally with the QR login, printer 0.18), 2.4.1 (same day, group cards), 2.4.2 (same day, print queue and Rename in printer 0.19), 2.4.3 (2026-12-30, panels reconnect without mDNS), 2.4.4 (same day, printer 0.20: the purge after a pause looks for a free spot on the bed), 2.4.5 (2026-12-31, ESP rete: small blocks in PSRAM, no more low-memory warning after restarts). The factory image of the ESP rete: `esptool merge-bin --flash-size 16MB --pad-to-size 16MB 0x0 rete-factory.bin 0xc90000 rete-page-littlefs.bin` (address before each file). reed_batt is not included (separate project, very long build).
 - Social preview `logo/social-preview.png` (English, phone with the page): GitHub has no API for it, the user uploads
   it in Settings → Social preview. Drafts of the posts (Reddit, HA forum...) in `privato/` (not in git).
 
@@ -1369,6 +1369,11 @@ every month of 2026-2027 of the 3 files.
   setup(): PSRAM is not ready for global constructors); PicoC's small allocations (`HeapAllocMem`) and the active script
   text in PSRAM (they were calloc'ed in internal RAM 10 times a second); `/auto` body with ps_malloc. Static RAM
   105 → 93 KB, free internal 52 → ~65 KB. strdup() removed from the scripts' string.h (no free(): it always leaked).
+  **Small blocks in PSRAM** (2026-12-31, "memoria interna quasi esaurita" after every restart): the Arduino libraries
+  have `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096`, so every block under 4 KB (page pieces, WebSocket messages) went to
+  internal RAM while pages and panels reconnected together (4 pages at once: 37 → 7 KB). setup() calls
+  `heap_caps_malloc_extmem_enable(256)` before tlsTurnoBegin(): measured 56 KB at rest, 40 KB minimum in the same test,
+  largest block steady at 31 KB. Ping task of `wifi_vivo.h` 2560 → 3072 bytes (344-488 bytes left on the ESP rete).
 - **Monitoring** (`src/rete/memoria.*`): info `wifi` has heap, heapMin (lowest since power-on), heapMax, psram, stack
   {8 tightest tasks: bytes} (IDLE excluded); page row "Memoria" in Settings → Network → WiFi; console `memoria`; one
   history event per power-on if the internal RAM falls below 16 KB or a task's stack below 512 bytes. Measured under

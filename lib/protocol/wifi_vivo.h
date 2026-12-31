@@ -48,7 +48,7 @@ inline void wifiVivoAvvia() {
   c.count = 3;
   c.interval_ms = 500;
   c.timeout_ms = 1000;
-  c.task_stack_size = 2560;
+  c.task_stack_size = 3072;   // con 2560 sull'ESP rete restavano 344-488 byte liberi (avviso dello stack)
   esp_ping_callbacks_t cb = {};
   cb.on_ping_success = [](esp_ping_handle_t, void *) { wifiVivo.risposte++; };
   cb.on_ping_end = [](esp_ping_handle_t, void *) { wifiVivo.finito = true; };

@@ -25,6 +25,7 @@
 #include "mqtt.h"
 #include "telegram.h"
 #include "tls_turno.h"
+#include <esp_heap_caps.h>
 #include "camext.h"
 #include "ha.h"
 #include "tuya.h"
@@ -68,6 +69,11 @@ void setup() {
   delay(300);
   Serial.println("\nESP-NOW Home: rete");
   Serial.println(FW_ID);
+  // RAM interna: le librerie Arduino mettono nella PSRAM solo i blocchi sopra i 4 KB, e i pezzi delle pagine e dei
+  // messaggi WebSocket sono quasi tutti più piccoli. Quattro pagine aperte insieme (come dopo un riavvio, quando tutto
+  // si ricollega) portavano la RAM interna da 37 a 7 KB liberi. Da qui in poi va nella PSRAM tutto sopra i 256 byte;
+  // le code e gli stack di FreeRTOS, i buffer DMA e IRAM chiedono la memoria interna da soli e restano lì.
+  heap_caps_malloc_extmem_enable(256);
   tlsTurnoBegin();   // prima di meteo, calendari e Telegram
   alimBegin();
   fanBegin();   // subito: pin della ventola in uno stato definito

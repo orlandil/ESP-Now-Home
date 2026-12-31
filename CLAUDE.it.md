@@ -93,7 +93,7 @@ HMI e console seriale restano in italiano.
 - Release con i `.bin` di ogni scheda: `<ambiente>.bin` per l'OTA, `<ambiente>-factory.bin` per il primo caricamento
   via USB a 0x0 (firmware.factory.bin di pioarduino; per l'ESP rete unito al littlefs della pagina a 0xc90000),
   `nodo_esp01s.bin` già completo. Compilazione per le release: `PLATFORMIO_BUILD_FLAGS="-fmacro-prefix-map=$HOME=."`, altrimenti i .bin
-  contengono i percorsi del PC (nome utente). 2.0 = v2.0.0 (2026-12-03), 2.1 = v2.1.0, 2.2 = v2.2.0 (2026-12-08, rete a maglia; le note elencano cosa non è ancora provato sull'hardware), 2.3 = v2.3.0 (2026-12-22, più facile per gli inesperti: installazione dal browser, aggiornamenti automatici, regole, nodi orfani), 2.4 = v2.4.0 (2026-12-29, dispositivi Tuya in locale con l'accesso dal QR, stampante 0.18), 2.4.1 (stesso giorno, schede dei gruppi), 2.4.2 (stesso giorno, coda di stampa e Rinomina nella stampante 0.19), 2.4.3 (2026-12-30, pannelli che si ricollegano senza mDNS), 2.4.4 (stesso giorno, stampante 0.20: lo spurgo dopo una pausa cerca un posto libero sul piatto). Immagine completa dell'ESP rete: `esptool merge-bin --flash-size 16MB --pad-to-size 16MB 0x0 rete-factory.bin 0xc90000 rete-page-littlefs.bin` (indirizzo prima di ogni file). reed_batt non c'è (progetto a parte, compilazione lunghissima).
+  contengono i percorsi del PC (nome utente). 2.0 = v2.0.0 (2026-12-03), 2.1 = v2.1.0, 2.2 = v2.2.0 (2026-12-08, rete a maglia; le note elencano cosa non è ancora provato sull'hardware), 2.3 = v2.3.0 (2026-12-22, più facile per gli inesperti: installazione dal browser, aggiornamenti automatici, regole, nodi orfani), 2.4 = v2.4.0 (2026-12-29, dispositivi Tuya in locale con l'accesso dal QR, stampante 0.18), 2.4.1 (stesso giorno, schede dei gruppi), 2.4.2 (stesso giorno, coda di stampa e Rinomina nella stampante 0.19), 2.4.3 (2026-12-30, pannelli che si ricollegano senza mDNS), 2.4.4 (stesso giorno, stampante 0.20: lo spurgo dopo una pausa cerca un posto libero sul piatto), 2.4.5 (2026-12-31, ESP rete: blocchi piccoli nella PSRAM, niente più avviso di memoria dopo i riavvii). Immagine completa dell'ESP rete: `esptool merge-bin --flash-size 16MB --pad-to-size 16MB 0x0 rete-factory.bin 0xc90000 rete-page-littlefs.bin` (indirizzo prima di ogni file). reed_batt non c'è (progetto a parte, compilazione lunghissima).
 - Anteprima social `logo/social-preview.png` (inglese, telefono con la pagina): GitHub non ha un'API, la carica
   l'utente da Settings → Social preview. Bozze dei post (Reddit, forum di HA...) in `privato/` (fuori da git).
 
@@ -1411,6 +1411,12 @@ tutti i mesi 2026-2027 dei 3 file.
   testo dello script attivo nella PSRAM (erano calloc nella RAM interna 10 volte al secondo); corpo di `/auto` con
   ps_malloc. RAM statica 105 → 93 KB, interna libera 52 → ~65 KB. Tolta strdup() dallo string.h degli script (senza
   free() era sempre memoria persa).
+  **Blocchi piccoli nella PSRAM** (2026-12-31, "memoria interna quasi esaurita" dopo ogni riavvio): le librerie Arduino
+  hanno `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096`, quindi ogni blocco sotto 4 KB (pezzi di pagina, messaggi WebSocket)
+  andava nella RAM interna mentre pagine e pannelli si ricollegavano insieme (4 pagine insieme: 37 → 7 KB). setup()
+  chiama `heap_caps_malloc_extmem_enable(256)` prima di tlsTurnoBegin(): misurati 56 KB a riposo, 40 KB al minimo nella
+  stessa prova, blocco più grande fermo a 31 KB. Task del ping di `wifi_vivo.h` 2560 → 3072 byte (sull'ESP rete ne
+  restavano 344-488).
 - **Controllo** (`src/rete/memoria.*`): info `wifi` con heap, heapMin (la più bassa dall'accensione), heapMax, psram,
   stack {gli 8 task più stretti: byte} (IDLE esclusi); riga "Memoria" in Impostazioni → Rete → WiFi; console
   `memoria`; un evento nello storico per accensione se la RAM interna scende sotto 16 KB o lo stack di un task sotto
