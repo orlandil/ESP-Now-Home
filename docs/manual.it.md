@@ -922,6 +922,25 @@ telecamere). Un nodo con più relè o sensori vale uno.
   Il pannello HMI e la console seriale restano in italiano.
 - **Tema**: *Impostazioni → Generali → Tema* → Automatico (chiaro o scuro come il dispositivo), Chiaro o Scuro. Come
   la lingua, vale per il browser in cui lo scegli.
+- **Disposizione**: subito sotto, *Che cosa sta al centro della pagina* → Casa (le stanze, come sempre), **Una stanza
+  alla volta** (le stanze come schede, a sinistra o in alto sul telefono, con la temperatura; si vede solo quella
+  scelta), **Calendario**
+  (il mese grande con gli eventi scritti nei giorni; il giorno toccato si vede nell'agenda accanto) o **Energia**
+  (la potenza di adesso sommando i dispositivi che la misurano, i kWh di oggi e del mese dallo storico della microSD,
+  il consumo di oggi ora per ora e chi consuma adesso). Le stanze restano sotto. Vale per il browser in cui la scegli:
+  il tablet in cucina sul Calendario, il PC sull'Energia. Nelle altre disposizioni, se qualche dispositivo misura la
+  potenza, sotto il calendario c'è un riassunto: adesso, oggi, il mese e i tre che consumano di più.
+- **Energia** (stessa pagina, compare se qualche dispositivo misura la potenza; vale per tutta la casa, non solo per il
+  browser): *Misura di tutta la casa* → il dispositivo sul contatore generale (per esempio il teleruttore generale).
+  Allora la potenza e i kWh sono i suoi e gli altri dispositivi, che ci passano dentro, si mostrano ma non si
+  sommano; senza, si sommano i dispositivi. Un dispositivo dentro un gruppo prende il nome del gruppo. I kWh di oggi e
+  del mese vengono dal **contatore dell'energia** del dispositivo quando c'è (prese e teleruttori Tuya con la misura:
+  l'ESP rete somma i Wh che mandano), altrimenti sono una stima dalla potenza salvata nello storico. Il contatore parte
+  da quando c'è questa versione: il totale di sempre che mostra l'app Tuya resta nel suo cloud. Sotto si tolgono dal riassunto quelli che non servono.
+- **Riquadri**: Arrotondati (di serie), **Squadrati** (angoli dritti, più dispositivi sullo schermo) o **Grandi**
+  (un'unica griglia senza titoli, la stanza scritta in cima a ogni riquadro, testi e pulsanti grandi: per un tablet
+  appeso da toccare e leggere da lontano). Vanno con
+  ogni disposizione e con il tema chiaro o scuro; anche questi valgono per il browser in cui li scegli.
 - Il **pallino** accanto a "Casa" è verde quando la pagina è collegata all'ESP rete e **lampeggia** a ogni messaggio
   (almeno ogni 5 secondi). Se smette di lampeggiare il collegamento è perso: la pagina si ricollega da sola.
 
@@ -1060,7 +1079,9 @@ relè: lì l'audio non va usato.
 quello delle cuffie. Un solo pannello si abbina al telefono e fa da ponte: le notifiche arrivano anche agli altri
 pannelli e alla pagina web, e i loro tasti tornano al telefono attraverso il ponte. Il ponte va scelto vicino a dove
 si tiene il telefono (portata del Bluetooth, una decina di metri). Il simbolo del Bluetooth accanto alla batteria (o
-in alto a destra nel riposo) è blu col telefono collegato, grigio quando lo aspetta. Rispondere scrivendo non si può:
+in alto a destra nel riposo) è blu col telefono collegato, grigio quando lo aspetta; lo stesso simbolo compare nella
+pagina web accanto alla batteria (barrato se il telefono non è collegato: toccalo per sapere da quanto e come
+ricollegarlo). Rispondere scrivendo non si può:
 Apple lo concede solo all'Apple Watch. Con il Bluetooth acceso il pannello disegna a strisce più basse (resta più
 memoria per il WiFi). Se dopo l'avvio il WiFi non si collega pur vedendo la rete, il pannello riparte una volta senza
 Bluetooth e lo riaccende da solo appena il WiFi va bene; un router spento o che sta ripartendo non conta.
@@ -1277,7 +1298,7 @@ e si carica il file che scrive con **Carica il file dei dispositivi…**.
 | Dispositivo Tuya | Diventa |
 |---|---|
 | interruttore (`switch_1`, `switch`, `switch_led`) | relè a un canale |
-| potenza, tensione, corrente, temperatura, umidità | dispositivo sensori "*nome* misure" |
+| potenza, tensione, corrente, energia (contatore: i Wh che il dispositivo manda, sommati), temperatura, umidità | dispositivo sensori "*nome* misure" |
 
 Al massimo 16 dispositivi. L'ESP rete tiene un collegamento sempre aperto con ciascuno: i cambi fatti dall'app o dal
 pulsante arrivano subito. Se il router cambia l'indirizzo di un dispositivo, lo ritrova da solo dai suoi annunci.

@@ -30,6 +30,7 @@
 #include "ha.h"
 #include "tuya.h"
 #include "ordine.h"
+#include "energia.h"
 #include "gruppi.h"
 #include "memoria.h"
 #include "copia.h"
@@ -82,6 +83,7 @@ void setup() {
   meteoBegin();
   camextBegin();
   ordineBegin();
+  energiaBegin();
   gruppiBegin();
   storicoBegin();  // l'evento "avvio" aspetta l'ora; la scheda la monta il suo task
   webBegin();   // prima: accende il WiFi, che serve anche come fonte di entropia per le chiavi

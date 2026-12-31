@@ -9,7 +9,13 @@
 function applicaTema(t) { const r = document.documentElement; if (t === "chiaro" || t === "scuro") r.dataset.tema = t; else delete r.dataset.tema;
   document.querySelectorAll('meta[name="theme-color"]').forEach((m, i) => { m.media = t === "chiaro" || t === "scuro" ? "" : (i ? "(prefers-color-scheme: dark)" : "(prefers-color-scheme: light)");
     m.content = t === "chiaro" ? "#f4f7f7" : t === "scuro" ? "#0d1719" : (i ? "#0d1719" : "#f4f7f7"); }); }
-applicaTema(localStorage.getItem("tema"));</script>
+applicaTema(localStorage.getItem("tema"));
+/* disposizione scelta (Impostazioni → Generali): che cosa sta al centro della pagina */
+function applicaDisp(d) { const r = document.documentElement; if (d === "calendario" || d === "energia" || d === "stanza") r.dataset.disp = d; else delete r.dataset.disp; }
+applicaDisp(localStorage.getItem("disp"));
+/* stile dei riquadri (Impostazioni → Generali): squadrato e compatto, o grande da parete */
+function applicaStile(t) { const r = document.documentElement; if (t === "squadrato" || t === "grande") r.dataset.stile = t; else delete r.dataset.stile; }
+applicaStile(localStorage.getItem("stile"));</script>
 <title>Casa</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
@@ -70,6 +76,9 @@ header h1{font-size:22px;margin:0;flex:1;display:flex;align-items:center;gap:8px
 /* batteria dell'UPS accanto al pallino: solo con la batteria misurata (alimentazione.cpp) */
 .batt-top{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;flex:none;font-size:13px;font-weight:600;cursor:pointer;color:var(--muted)}
 .batt-top svg{width:26px;height:14px;flex:none}
+/* telefono abbinato a un pannello (ancs.cpp): blu petrolio = collegato, grigio barrato = il pannello lo aspetta */
+.tel-top{border:0;background:none;padding:4px;margin:-4px 0;display:inline-flex;align-items:center;cursor:pointer;color:var(--muted);flex:none}
+.tel-top svg{width:18px;height:18px}.tel-top.on{color:var(--brand)}
 .batt-top.carica{color:var(--ok)}.batt-top.scarica{color:var(--accent)}.batt-top.bassa{color:var(--bad)}
 /* con la batteria in più l'intestazione non sta sui telefoni: spazi e pulsanti un po' più piccoli */
 @media (max-width:439px){header.conbatt{gap:4px;padding-left:10px;padding-right:10px}header.conbatt h1{gap:5px}
@@ -107,6 +116,59 @@ main{padding:0 16px 32px;max-width:960px;margin:0 auto}
   .ag-mese{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
 }
 @media (min-width:1600px){main{max-width:1840px}}
+/* disposizione Calendario o Energia (data-disp su <html>): la vista grande in alto, le stanze sotto a tutta larghezza */
+.vista{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px 16px;margin:0 0 12px;min-width:0}
+.vista h3{margin:0 0 10px;font-size:20px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}.vista h3 small{font-size:14px;font-weight:400;color:var(--muted)}
+.calg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.calg .gs{font-size:12px;color:var(--muted);text-align:center}
+.calg button{border:0;border-radius:8px;background:var(--bg);color:var(--text);font:inherit;text-align:left;padding:4px 6px;min-height:92px;display:flex;flex-direction:column;gap:2px;cursor:pointer;min-width:0;overflow:hidden}
+.calg button b{font-size:14px;font-weight:600;align-self:flex-start;padding:0 6px;border-radius:10px}.calg button.oggi b{background:var(--accent);color:var(--accent-text)}
+.calg button.sel{outline:2px solid var(--brand)}.calg .piu{font-size:11px;color:var(--muted)}
+.calg .e{font-size:12px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.calg .e i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:middle}
+@media (max-width:700px){.calg button{min-height:48px;align-items:center;padding:4px 2px}.calg button b{align-self:center}.calg .e{font-size:0;line-height:0}.calg .e i{margin:0 1px}.calg .piu{display:none}}
+.en-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.en-t{background:var(--bg);border-radius:12px;padding:10px 12px;min-width:0}.en-t span,.en-t small{font-size:13px;color:var(--muted)}.en-t b{display:block;font-size:30px;font-weight:600;line-height:1.2}
+.vista h4{margin:0 0 8px;font-size:15px;font-weight:600}
+.en-ore{display:flex;align-items:flex-end;gap:3px;height:160px}.en-ore i{flex:1;background:var(--brand);border-radius:3px 3px 0 0;min-height:2px}.en-ore i.vuota{background:var(--line)}
+.en-ax{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:4px}
+.en-chi{display:flex;flex-direction:column;gap:8px;margin-top:16px}.en-chi>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;font-size:15px}
+.en-chi .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.en-chi .b{grid-column:1/-1;height:6px;border-radius:3px;background:var(--line)}.en-chi .b i{display:block;height:6px;border-radius:3px;background:var(--accent)}
+/* riassunto dell'energia sotto il calendario (non nella disposizione Energia, che lo mostra in grande) */
+.en-riass .en-ora{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.en-riass .en-ora b{font-size:26px;font-weight:600}
+.en-riass .en-ora span{font-size:14px;color:var(--muted)}.en-riass .en-chi{margin-top:8px;gap:6px}.en-riass .en-chi>div{font-size:14px}
+@media (max-width:600px){.en-t b{font-size:21px}.en-tiles{gap:6px}.en-t{padding:8px}}
+html[data-disp=calendario] .ag-mese{display:none}
+@media (min-width:1180px){html[data-disp=calendario] main,html[data-disp=energia] main{grid-template-areas:"b b" "v l" "r r"}#vista{grid-area:v}}
+/* disposizione "una stanza alla volta": le stanze come schede (in alto sul telefono, a sinistra da 860 px) */
+.st-tabs{display:flex;gap:6px;overflow-x:auto;margin:12px 0 4px;padding-bottom:2px}
+.st-tabs button{flex:none;border:0;border-radius:var(--radius);background:var(--card);box-shadow:var(--shadow);color:var(--text);font:inherit;font-weight:600;
+  padding:10px 14px;min-height:48px;cursor:pointer;display:flex;align-items:center;gap:10px;text-align:left}
+.st-tabs button small{font-weight:400;color:var(--muted)}.st-tabs button.on{background:var(--brand);color:var(--brand-text)}.st-tabs button.on small{color:inherit;opacity:.85}
+@media (min-width:860px){html[data-disp=stanza] #rooms{display:grid;grid-template-columns:220px minmax(0,1fr);gap:0 20px;align-items:start}
+  .st-tabs{flex-direction:column;overflow:visible;margin-top:20px;position:sticky;top:64px}.st-tabs button{justify-content:space-between;min-height:56px}}
+/* stile squadrato e compatto */
+:root[data-stile=squadrato]{--radius:3px;--shadow:none}
+[data-stile=squadrato] .card{border:1px solid var(--line);padding:8px 10px;gap:5px;min-height:92px}
+[data-stile=squadrato] .grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px}
+@media (min-width:1180px){[data-stile=squadrato] .grid{grid-template-columns:repeat(auto-fill,minmax(175px,1fr))}}
+[data-stile=squadrato] .switch,[data-stile=squadrato] .mese button,[data-stile=squadrato] .calg button,[data-stile=squadrato] .en-t,[data-stile=squadrato] .gmem{border-radius:3px}
+[data-stile=squadrato] .switch{padding:7px 10px}[data-stile=squadrato] .big{font-size:24px}
+[data-stile=squadrato] .meteo,[data-stile=squadrato] .agenda,[data-stile=squadrato] .vista,[data-stile=squadrato] .st-tabs button{border:1px solid var(--line)}
+[data-stile=squadrato] h2{color:var(--text);font-size:13px;letter-spacing:.08em;margin:14px 4px 6px}
+/* stile grande da parete: si tocca e si legge da lontano */
+:root[data-stile=grande]{--radius:20px}
+html[data-stile=grande],html[data-stile=grande] body{font-size:18px}
+[data-stile=grande] .grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+@media (min-width:1180px){[data-stile=grande] .grid{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}}
+[data-stile=grande] .card{padding:18px;gap:10px;min-height:170px}[data-stile=grande] .card-name{font-size:20px}
+[data-stile=grande] .switch{min-height:58px;padding:14px 18px;border-radius:14px;font-size:19px}[data-stile=grande] .channels .switch{min-height:50px;font-size:17px}
+[data-stile=grande] .big{font-size:44px}[data-stile=grande] .status{font-size:15px}[data-stile=grande] h2{font-size:17px;margin:26px 4px 10px}
+[data-stile=grande] .st-tabs button{min-height:64px;font-size:19px}
+/* grandi (non una stanza alla volta): un'unica griglia senza titoli, la stanza scritta in piccolo in cima al riquadro */
+html[data-stile=grande]:not([data-disp=stanza]) #rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;margin-top:20px}
+@media (min-width:1180px){html[data-stile=grande]:not([data-disp=stanza]) #rooms{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}}
+html[data-stile=grande]:not([data-disp=stanza]) #rooms h2.room{display:none}
+html[data-stile=grande]:not([data-disp=stanza]) #rooms .grid{display:contents}
+html[data-stile=grande]:not([data-disp=stanza]) .card[data-stanza]::before{content:attr(data-stanza);font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:-6px}
 .agenda h5{margin:6px 0 1px;font-size:13px;font-weight:600;color:var(--muted)}.agenda h5:first-child{margin-top:0}
 .ev-r{display:flex;align-items:baseline;gap:8px;font-size:15px;min-width:0}.ev-r .bar{width:4px;height:14px;border-radius:2px;flex:none;align-self:center}
 .ev-r .t{color:var(--muted);flex:none;font-variant-numeric:tabular-nums}.ev-r .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -373,7 +435,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     <h1><svg class="logo-sym" viewBox="0 0 128 128" aria-hidden="true"><g fill="none" style="stroke:var(--brand)" stroke-linecap="round" opacity=".45" stroke-width="4.5"><path d="M64 72 L64 20 M64 72 L22 56 M64 72 L106 56 M64 72 L22 106 M64 72 L106 106"/></g>
 <path d="M22 106 V56 L64 20 L106 56 V106 Z" fill="none" style="stroke:var(--brand)" stroke-width="7" stroke-linejoin="round"/>
 <g style="fill:var(--brand)"><circle cx="64" cy="20" r="9"/><circle cx="22" cy="56" r="9"/><circle cx="106" cy="56" r="9"/><circle cx="22" cy="106" r="9"/><circle cx="106" cy="106" r="9"/></g>
-<circle cx="64" cy="72" r="14" fill="#F28C28"/></svg>Casa<span class="dot" id="connDot" title="Collegamento"></span><span class="batt-top hidden" id="battTop" data-act="settings" data-g="sis"></span></h1>
+<circle cx="64" cy="72" r="14" fill="#F28C28"/></svg>Casa<span class="dot" id="connDot" title="Collegamento"></span><span class="batt-top hidden" id="battTop" data-act="settings" data-g="sis"></span><button type="button" class="tel-top hidden" id="telTop"></button></h1>
     <button class="icon-btn" id="addBtn" title="Aggiungi dispositivo" aria-label="Aggiungi dispositivo">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
     </button>
@@ -393,7 +455,9 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
   <main>
     <div id="banners"></div>
     <aside id="lato"><div id="meteo" class="meteo hidden"></div>
-    <div id="agenda" class="agenda hidden"><div id="agLista" data-act="calmese"></div><div class="ag-mese"><h5><span id="agTit"></span><a id="agOggi" class="hidden"></a></h5><div class="mese mini" id="agGriglia"></div><div class="cal-leg" id="agLeg" style="margin-top:8px;font-size:12px"></div></div></div></aside>
+    <div id="agenda" class="agenda hidden"><div id="agLista" data-act="calmese"></div><div class="ag-mese"><h5><span id="agTit"></span><a id="agOggi" class="hidden"></a></h5><div class="mese mini" id="agGriglia"></div><div class="cal-leg" id="agLeg" style="margin-top:8px;font-size:12px"></div></div></div>
+    <div id="enRiass" class="agenda en-riass hidden"></div></aside>
+    <section id="vista" class="vista hidden" aria-live="off"></section>
     <div id="rooms"></div>
   </main>
 </div>
@@ -772,6 +836,18 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     <label>Colori della pagina, su questo dispositivo <select id="temaSel">
       <option value="">Automatico (come il dispositivo)</option><option value="chiaro">Chiaro</option><option value="scuro">Scuro</option>
     </select></label>
+    <label>Che cosa sta al centro della pagina, su questo dispositivo <select id="dispSel">
+      <option value="">Casa (le stanze)</option><option value="stanza">Una stanza alla volta</option><option value="calendario">Calendario</option><option value="energia">Energia</option>
+    </select></label>
+    <label>Riquadri <select id="stileSel">
+      <option value="">Arrotondati</option><option value="squadrato">Squadrati</option><option value="grande">Grandi</option>
+    </select></label>
+  </section>
+  <section class="sect hidden" id="enSect">
+    <h4>Energia</h4>
+    <label>Misura di tutta la casa <select id="enGen"></select></label>
+    <p class="muted" style="margin:10px 0 4px">Dispositivi nel riassunto dell'energia</p>
+    <div id="enVoci"></div>
   </section>
   <section class="sect">
     <h4>Casa</h4>
@@ -1183,6 +1259,18 @@ const EN = {
   "Batteria dell'UPS ~{0} % ({1} V)": "UPS battery ~{0} % ({1} V)",
   "Spegni sotto": "Switch off below", "blackout: si accende solo sopra {0} °C": "power cut: it starts only above {0} °C", "manca la corrente": "power cut", "{0} s": "{0} s", "{0} min": "{0} min", "{0} ore": "{0} hours", "{0} giorni": "{0} days",
   "Lingua": "Language", "Lingua della pagina, su questo dispositivo": "Page language, on this device",
+  "Che cosa sta al centro della pagina, su questo dispositivo": "What sits in the middle of the page, on this device", "Casa (le stanze)": "Home (the rooms)",
+  "Calendario al centro": "Calendar in the middle", "Una stanza alla volta": "One room at a time", "Stanze": "Rooms", "Riquadri": "Tiles", "Arrotondati": "Rounded",
+  "Squadrati": "Square", "Grandi": "Large", "Riquadri squadrati": "Square tiles", "Riquadri grandi": "Large tiles", "Energia al centro": "Energy in the middle", "tocca un giorno per vederne gli eventi": "tap a day to see its events",
+  "Nessun calendario: aggiungine uno in Impostazioni → Collegamenti → Calendari.": "No calendar: add one in Settings → Connections → Calendars.",
+  "Nessun dispositivo misura la potenza: le prese Tuya e i sensori con la potenza compaiono qui.": "No device measures power: Tuya plugs and sensors with power show up here.",
+  "Adesso": "Now", "Questo mese": "This month", "Misura di tutta la casa": "Measures the whole home", "Nessuno: somma dei dispositivi": "None: add up the devices",
+  "Dispositivi nel riassunto dell'energia": "Devices in the energy summary", "da «{0}»": "from “{0}”",
+  "Passano dal contatore generale: si mostrano, ma non si sommano.": "They go through the main meter: shown, but not added up.", "oggi {0} · mese {1}": "today {0} · month {1}", "Consumo di oggi, ora per ora": "Today's consumption, hour by hour", "Chi consuma adesso": "What is using power now",
+  "somma di {0} dispositivi": "sum of {0} devices", "1 dispositivo": "1 device", "stima dallo storico, fino all'ora passata": "estimate from the history, up to the last hour", "dal contatore del dispositivo": "from the device's energy counter",
+  "serve la microSD": "needs the microSD", "Nessun dato di oggi nello storico.": "No data for today in the history yet.",
+  "il pannello": "the panel", "Telefono collegato a «{0}» da {1}": "Phone connected to “{0}” for {1}",
+  "Telefono non collegato: «{0}» lo aspetta da {1}. Sull'iPhone: Impostazioni → Bluetooth → tocca il pannello.": "Phone not connected: “{0}” has been waiting for it for {1}. On the iPhone: Settings → Bluetooth → tap the panel.",
   "Tema": "Theme", "Colori della pagina, su questo dispositivo": "Page colours, on this device", "Automatico (come il dispositivo)": "Automatic (like the device)",
   "Chiaro": "Light", "Scuro": "Dark", "Tema chiaro": "Light theme", "Tema scuro": "Dark theme",
   "Cerca reti": "Scan networks", "Ricerca…": "Searching…", "Rete": "Network", "Collega": "Connect",
@@ -1632,7 +1720,7 @@ function tr(s) {
   return s;
 }
 // testi fissi dell'HTML: si ricorda l'originale italiano di ogni testo e attributo, così si torna indietro
-const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#regList,#regBody,#agInfo,#agPassi,#banners,#meteo,#meteoBody,#agenda,#meseGriglia,#meseEventi,#meseLeg,#toasts,#notif,#pairBody,#casaProv,#charts,#evList,#sdInfo,#extList,#gMembri,#gAltri,#calList,#ordList,#ordTitle,#ordInfo,#haList,#haVoci,#haScelta,#haPickInfo,#haEntInfo,#haInfo,#setTitle,[data-sum]";
+const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#regList,#regBody,#agInfo,#agPassi,#banners,#meteo,#meteoBody,#agenda,#vista,#enRiass,#enVoci,#enGen,#meseGriglia,#meseEventi,#meseLeg,#toasts,#notif,#pairBody,#casaProv,#charts,#evList,#sdInfo,#extList,#gMembri,#gAltri,#calList,#ordList,#ordTitle,#ordInfo,#haList,#haVoci,#haScelta,#haPickInfo,#haEntInfo,#haInfo,#setTitle,[data-sum]";
 function translateStatic() {
   document.documentElement.lang = LANG;
   document.title = T("Casa");
@@ -1740,7 +1828,7 @@ const handlers = {
     }
     S.nodes.clear();
     m.nodes.forEach(n => { n._t = Date.now(); S.nodes.set(n.id, n); });
-    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.meteo = m.meteo || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.alim = m.alim || {}; S.alimRx = Date.now(); S.mqtt = m.mqtt || {}; S.telegram = m.telegram || {}; S.ha = m.ha || {}; S.tuya = m.tuya || {}; S.ordine = m.ordine || {}; S.gruppi = m.gruppi || []; S.ext = m.extcams || []; S.cal = m.calendario || {}; S.sd = m.sd || {}; S.info = !!m.info; S.agg = m.aggiorna || {};
+    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.meteo = m.meteo || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.alim = m.alim || {}; S.alimRx = Date.now(); S.mqtt = m.mqtt || {}; S.telegram = m.telegram || {}; S.ha = m.ha || {}; S.tuya = m.tuya || {}; S.ordine = m.ordine || {}; S.gruppi = m.gruppi || []; S.ext = m.extcams || []; S.cal = m.calendario || {}; S.energia = m.energia || {}; S.tel = m.tel || {liv: -1}; S.telRx = Date.now(); S.sd = m.sd || {}; S.info = !!m.info; S.agg = m.aggiorna || {};
     pairDeadline = Date.now() + S.pair.left * 1000;
     renderAll(); renderAgg();
     // primo avvio senza WiFi: impostazioni subito aperte
@@ -1795,6 +1883,8 @@ const handlers = {
   },
   alim(m) { S.alim = m.alim || {}; S.alimRx = Date.now(); renderAlim(); renderSum(); renderBanners(); },
   extcams(m) { S.ext = m.extcams || []; renderRooms(); renderExt(); },
+  energia(m) { S.energia = m.energia || {}; ENE.t = 0; renderVista(); renderEnCfg(); },
+  telefono(m) { S.tel = m.tel || {liv: -1}; S.telRx = Date.now(); renderTel(); },
   calendario(m) { S.cal = m.calendario || {}; renderCal(); renderSum(); calInvia(); renderAgenda(); if ($("#meseDlg").open) renderMese(); },
   mqtt(m) { S.mqtt = m.mqtt || {}; renderMqtt(); },
   ha(m) { S.ha = m.ha || {}; renderHa(); renderSum(); },
@@ -1843,7 +1933,7 @@ $("#loginForm").onsubmit = e => {
 };
 
 // ---------------- Disegno ----------------
-function renderAll() { renderBanners(); renderMeteo(); renderAgenda(); renderRooms(); renderPair(); renderWifi(); renderOta(); renderCasa(); renderSd(); }
+function renderAll() { renderTel(); renderBanners(); renderMeteo(); renderAgenda(); renderRooms(); renderPair(); renderWifi(); renderOta(); renderCasa(); renderSd(); }
 
 // ---------------- Meteo (Open-Meteo, scaricato dall'ESP rete) ----------------
 // condizioni con i nomi di Home Assistant (meteo.cpp)
@@ -1932,6 +2022,7 @@ const giornoNome = (d, g) => (t => t.charAt(0).toUpperCase() + t.slice(1))(new D
 let agSel = 0;
 function renderAgenda() {
   const el = $("#agenda"), d = calDati(), now = new Date();
+  renderVista();
   const oggi = d.anno === now.getFullYear() && d.mese === now.getMonth() + 1 ? now.getDate() : 0;
   el.classList.toggle("hidden", !oggi || !d.cal.length);
   if (!oggi || !d.cal.length) return;
@@ -1960,6 +2051,135 @@ function renderAgenda() {
 }
 $("#agGriglia").addEventListener("click", e => { const b = e.target.closest("button[data-g]"); if (b) { agSel = +b.dataset.g === agSel ? 0 : +b.dataset.g; renderAgenda(); } });
 $("#agOggi").addEventListener("click", () => { agSel = 0; renderAgenda(); });
+
+// ---------------- Disposizione Calendario o Energia (Impostazioni → Generali, data-disp su <html>) ----------------
+// Calendario: il mese grande con i titoli degli eventi; il giorno toccato si vede nell'agenda accanto (agSel).
+// Energia: la somma delle potenze di adesso, i kWh di oggi e del mese dalle medie orarie dello storico, chi consuma.
+function renderVista() {
+  const el = $("#vista"), disp = document.documentElement.dataset.disp;
+  if (!el) return;
+  renderEnRiass(); renderEnCfg();
+  const on = (disp === "calendario" || disp === "energia") && S.authed;
+  el.classList.toggle("hidden", !on);
+  if (on) el.innerHTML = disp === "energia" ? vistaEnergia() : vistaCalendario();
+}
+function vistaCalendario() {
+  const d = calDati(), now = new Date();
+  if (!d.cal.length || !d.anno) return `<h3>${T("Calendario")}</h3><p class="muted">${T("Nessun calendario: aggiungine uno in Impostazioni → Collegamenti → Calendari.")}</p>`;
+  const oggi = d.anno === now.getFullYear() && d.mese === now.getMonth() + 1 ? now.getDate() : 0;
+  const primo = (new Date(d.anno, d.mese - 1, 1).getDay() + 6) % 7, ultimo = new Date(d.anno, d.mese, 0).getDate();
+  const gs = [...Array(7)].map((_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(locale(), {weekday: "short"}));
+  let h = `<h3>${esc(meseNome(d))}<small>${T("tocca un giorno per vederne gli eventi")}</small></h3><div class="calg">`
+    + gs.map(g => `<span class="gs">${esc(g)}</span>`).join("") + "<span></span>".repeat(primo);
+  for (let g = 1; g <= ultimo; g++) {
+    const ev = evDel(d, g);
+    h += `<button type="button" data-vg="${g}" class="${g === oggi ? "oggi" : ""} ${g === agSel ? "sel" : ""}" aria-label="${esc(giornoNome(d, g))}"><b>${g}</b>`
+      + ev.slice(0, 3).map(e => `<span class="e" title="${esc(e.titolo)}"><i style="background:${esc((d.cal[e.cal] || {}).colore || "#3FB8C1")}"></i>${e.ora ? esc(e.ora.slice(0, 5)) + " " : ""}${esc(e.titolo)}</span>`).join("")
+      + (ev.length > 3 ? `<span class="piu">+${ev.length - 3}</span>` : "") + `</button>`;
+  }
+  return h + `</div><div class="cal-leg" style="margin-top:8px">${d.cal.map(c => `<span><i style="background:${esc(c.colore)}"></i>${esc(c.nome)}</span>`).join("")}</div>`;
+}
+$("#vista").addEventListener("click", e => { const b = e.target.closest("button[data-vg]"); if (b) { agSel = +b.dataset.vg === agSel ? 0 : +b.dataset.vg; renderAgenda(); } });
+
+const ENE = {t: 0, dati: null, carica: false};
+const enNodi = () => [...S.nodes.values()].filter(n => n.meas?.power != null);
+// come contare (Impostazioni → Generali → Energia, salvato nell'ESP rete): con il contatore generale la potenza è la sua
+// e gli altri dispositivi ci passano dentro (non si sommano); senza, la somma dei dispositivi non esclusi.
+// Nome e stanza: quelli del gruppo, se il dispositivo è in un gruppo (come nei riquadri)
+function enNome(n) { const g = gruppoDi().get(n.id); return g ? {name: g.nome, room: g.stanza || ""} : {name: n.name, room: n.room || ""}; }
+function enStato() {
+  const c = S.energia || {}, via = new Set(c.via || []), g = c.gen ? S.nodes.get(c.gen) : null, gen = g && g.meas?.power != null ? g : null;
+  const voci = enNodi().filter(n => n !== g && !via.has(n.id)).map(n => ({n, w: Math.max(0, n.meas.power)}));
+  let tot = voci.reduce((a, x) => a + x.w, 0);
+  if (gen) tot = Math.max(0, gen.meas.power);
+  return {tot, gen, voci: voci.sort((a, b) => b.w - a.w)};
+}
+const enWatt = w => w >= 1000 ? `${fmtNum(w / 1000, 1)} kW` : `${Math.round(w)} W`;
+const enKwh = v => `${fmtNum(v, v < 10 ? 1 : 0)} kWh`;
+// kWh di oggi, del mese e ora per ora, riletti dallo storico al più ogni 5 minuti. Dispositivo con il contatore
+// dell'energia (meas.energy, kWh sommati dall'ESP rete): differenze del contatore (adesso meno il primo valore di oggi
+// o del mese); senza: stima dalle medie orarie della potenza (W medi in un'ora = Wh), fino all'ora passata.
+async function enCarica() {
+  if (ENE.carica || !S.sd?.ok || Date.now() - ENE.t < 5 * 60e3) return;
+  ENE.carica = true;
+  const now = new Date(), oggi = ymd(now), st = enStato(), nodi = (st.gen ? [st.gen] : st.voci.map(x => x.n)).filter(n => n.mac);
+  try {
+    const ore = Array(24).fill(0), con = Array(24).fill(false);
+    let mese = 0, conta = 0;
+    for (const n of nodi) {
+      const dir = `dati/${n.mac.replace(/:/g, "")}`, live = n.meas?.energy;
+      if (live != null) {
+        conta++;
+        const [txG, txM] = await sdFiles([`${dir}/${oggi}.csv`, `${dir}/ore-${ym(now)}.csv`]);
+        const pts = parseMeas(txG, oggi).filter(p => p.v.energy != null).sort((a, b) => a.t - b.t);
+        let prec = pts.length ? pts[0].v.energy : live;
+        for (const p of pts) { const h = new Date(p.t).getHours(); ore[h] += Math.max(0, p.v.energy - prec); con[h] = true; prec = p.v.energy; }
+        ore[now.getHours()] += Math.max(0, live - prec); con[now.getHours()] = true;
+        const pm = parseMeas(txM).map(p => p.v.energy?.min).filter(x => x != null);
+        const inizioMese = pm.length ? Math.min(...pm) : pts.length ? pts[0].v.energy : live;
+        mese += Math.max(0, live - inizioMese);
+      } else {
+        const [txM] = await sdFiles([`${dir}/ore-${ym(now)}.csv`]);
+        for (const p of parseMeas(txM)) {
+          const w = p.v.power?.med;
+          if (w == null) continue;
+          mese += w / 1000;
+          const d = new Date(p.t);
+          if (ymd(d) === oggi) { ore[d.getHours()] += w / 1000; con[d.getHours()] = true; }
+        }
+      }
+    }
+    ENE.dati = {ore, con, mese, oggi: ore.reduce((a, b) => a + b, 0), contatore: nodi.length && conta === nodi.length};
+  } catch { ENE.dati = null; }
+  ENE.t = Date.now(); ENE.carica = false;
+  renderVista();
+}
+// riassunto sotto il calendario: adesso, oggi e mese, i tre che consumano di più
+function renderEnRiass() {
+  const el = $("#enRiass"), st = S.authed && document.documentElement.dataset.disp !== "energia" ? enStato() : {voci: []};
+  const nodi = st.voci;
+  el.classList.toggle("hidden", !nodi.length && !st.gen);
+  if (!nodi.length && !st.gen) return;
+  enCarica();
+  const tot = st.tot, D = ENE.dati, maxW = Math.max(st.gen ? tot : nodi[0]?.w || 0, 1);
+  el.innerHTML = `<h5>${T("Energia")}${st.gen ? ` (${esc(enNome(st.gen).name)})` : ""}</h5><div class="en-ora"><b>${enWatt(tot)}</b>${D ? `<span>${T("oggi {0} · mese {1}", enKwh(D.oggi), enKwh(D.mese))}</span>` : ""}</div>
+    <div class="en-chi">${nodi.slice(0, 3).map(x => `<div><span class="nm">${esc(enNome(x.n).name)}</span><b>${enWatt(x.w)}</b><span class="b"><i style="width:${x.w / maxW * 100}%"></i></span></div>`).join("")}</div>`;
+}
+function renderEnCfg() {
+  const sez = $("#enSect"), tutti = enNodi().sort((a, b) => enNome(a).name.localeCompare(enNome(b).name, "it"));
+  sez.classList.toggle("hidden", !tutti.length);
+  if (!tutti.length || sez.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
+  const c = S.energia || {}, via = new Set(c.via || []);
+  $("#enGen").innerHTML = `<option value="0">${T("Nessuno: somma dei dispositivi")}</option>` + tutti.map(n => (e => `<option value="${n.id}" ${n.id === c.gen ? "selected" : ""}>${esc(e.name)}${e.room ? " · " + esc(e.room) : ""}</option>`)(enNome(n))).join("");
+  $("#enVoci").innerHTML = tutti.filter(n => n.id !== c.gen).map(n => (e => `<label class="check"><input type="checkbox" data-en="${n.id}" ${via.has(n.id) ? "" : "checked"}> ${esc(e.name)}${e.room ? ` <small class="muted">· ${esc(e.room)}</small>` : ""}</label>`)(enNome(n))).join("")
+    + (c.gen ? `<p class="muted" style="font-size:13px;margin:6px 0 0">${T("Passano dal contatore generale: si mostrano, ma non si sommano.")}</p>` : "");
+}
+function enInvia() {
+  const via = [...document.querySelectorAll("#enVoci input[data-en]")].filter(i => !i.checked).map(i => +i.dataset.en);
+  send({cmd: "energia", gen: +$("#enGen").value, via});
+}
+$("#enGen").onchange = enInvia;
+$("#enVoci").addEventListener("change", enInvia);
+function vistaEnergia() {
+  const st = enStato(), nodi = st.voci;
+  if (!nodi.length && !st.gen) return `<h3>${T("Energia")}</h3><p class="muted">${T("Nessun dispositivo misura la potenza: le prese Tuya e i sensori con la potenza compaiono qui.")}</p>`;
+  enCarica();
+  const tot = st.tot, D = ENE.dati, sd = S.sd?.ok;
+  const nota = !sd ? T("serve la microSD") : D?.contatore ? T("dal contatore del dispositivo") : T("stima dallo storico, fino all'ora passata");
+  let h = `<h3>${T("Energia")}${st.gen ? ` <small>${esc(enNome(st.gen).name)}</small>` : ""}</h3><div class="en-tiles">
+    <div class="en-t"><span>${T("Adesso")}</span><b>${enWatt(tot)}</b><small>${st.gen ? T("da «{0}»", esc(enNome(st.gen).name)) : nodi.length === 1 ? T("1 dispositivo") : T("somma di {0} dispositivi", nodi.length)}</small></div>
+    <div class="en-t"><span>${T("Oggi")}</span><b>${D ? enKwh(D.oggi) : "—"}</b><small>${nota}</small></div>
+    <div class="en-t"><span>${T("Questo mese")}</span><b>${D ? enKwh(D.mese) : "—"}</b><small>${nota}</small></div></div>`;
+  if (D) {
+    const max = Math.max(...D.ore, 0.01);
+    h += `<h4>${T("Consumo di oggi, ora per ora")}</h4>` + (D.con.some(Boolean)
+      ? `<div class="en-ore">${D.ore.map((v, o) => `<i class="${D.con[o] ? "" : "vuota"}" style="height:${Math.max(1, v / max * 100)}%" title="${pad2(o)}:00 · ${fmtNum(v, 2)} kWh"></i>`).join("")}</div>
+        <div class="en-ax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>`
+      : `<p class="muted">${T("Nessun dato di oggi nello storico.")}</p>`);
+  }
+  const maxW = Math.max(st.gen ? tot : nodi[0]?.w || 0, 1);
+  return h + `<div class="en-chi"><h4 style="margin:0">${T("Chi consuma adesso")}</h4>${nodi.slice(0, 8).map(x => `<div><span class="nm">${(e => esc(e.name) + (e.room ? ` <small class="muted">· ${esc(e.room)}</small>` : ""))(enNome(x.n))}</span><b>${enWatt(x.w)}</b><span class="b"><i style="width:${x.w / maxW * 100}%"></i></span></div>`).join("")}</div>`;
+}
 let meseSel = 0;
 function renderMese() {
   const d = calDati(), now = new Date();
@@ -2099,6 +2319,7 @@ function statusText(n) {
 }
 
 function renderRooms() {
+  renderVista();
   const rooms = new Map();
   const inGruppo = gruppoDi();
   for (const n of [...S.nodes.values()].filter(n => !inGruppo.has(n.id)).concat(gruppiVoci())) {
@@ -2121,10 +2342,21 @@ function renderRooms() {
   }
   // le foto già caricate si riusano: ridisegnare la pagina non deve chiederne di nuove alle telecamere
   const oldImg = new Map([...document.querySelectorAll("img[data-cam]")].map(i => [i.dataset.cam + " " + i.dataset.u, i]));
-  $("#rooms").innerHTML = names.map(r => {
+  // una stanza alla volta: le schede delle stanze (con la temperatura, se c'è) e solo quella scelta
+  const sola = document.documentElement.dataset.disp === "stanza" && names.length > 1;
+  let sel = localStorage.getItem("stanzaSel");
+  if (!names.includes(sel)) sel = names[0];
+  const temp = r => { const n = rooms.get(r).find(n => n.temp != null && n.status === "online"); return n ? `${fmtNum(n.temp, 1)}°` : ""; };
+  const tabs = sola ? `<nav class="st-tabs" aria-label="${T("Stanze")}">${names.map(r => `<button type="button" data-act="stanzasel" data-room="${esc(r)}" class="${r === sel ? "on" : ""}" aria-current="${r === sel}"><span>${esc(r || T("Senza stanza"))}</span><small>${temp(r)}</small></button>`).join("")}</nav>` : "";
+  $("#rooms").innerHTML = tabs + (sola ? "<div>" : "") + (sola ? [sel] : names).map(r => {
     const list = rooms.get(r).sort(cmpDisp);
     return `<h2 class="room"><span>${esc(r || T("Senza stanza"))}</span><button class="ordbtn" type="button" data-act="ordina" data-room="${esc(r)}" title="${T("Cambia l'ordine")}" aria-label="${T("Cambia l'ordine")}">⇅</button></h2><div class="grid">${list.map(n => n.ext ? extCard(n) : n.gruppo ? groupCard(n.gruppo) : card(n)).join("")}</div>`;
-  }).join("");
+  }).join("") + (sola ? "</div>" : "");
+  // nome della stanza su ogni riquadro (lo mostra lo stile "grandi", che non ha i titoli delle stanze)
+  document.querySelectorAll("#rooms h2.room").forEach(h => { const g = h.nextElementSibling;
+    if (g) for (const c of g.children) if (c.classList.contains("card")) c.dataset.stanza = h.firstElementChild.textContent; });
+  const nav = sola && $(".st-tabs"), on = nav && nav.querySelector(".on");   // sul telefono: la stanza scelta in vista
+  if (on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft += on.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - on.offsetWidth) / 2;
   document.querySelectorAll("img[data-cam]").forEach(i => {
     const o = oldImg.get(i.dataset.cam + " " + i.dataset.u);
     if (o) i.replaceWith(o); else i.src = camUrl(camNode(+i.dataset.cam), "/foto.jpg", Date.now());
@@ -2814,7 +3046,7 @@ $("#setDlg").addEventListener("cancel", e => { if (e.target === $("#setDlg") && 
 // riassunto sotto il nome di ogni gruppo
 function renderSum() {
   const w = S.wifi, c = S.casa, q = S.mqtt, f = S.fan, put = (g, ...t) => $(`[data-sum=${g}]`).textContent = t.filter(Boolean).join(" · ");
-  put("gen", c.lat != null ? c.label : T("posizione non impostata"), LANG === "en" ? "English" : "Italiano", (t => t && T(t === "scuro" ? "Tema scuro" : "Tema chiaro"))(localStorage.getItem("tema")), S.script && S.script.pausa && T("automazioni in pausa"));
+  put("gen", c.lat != null ? c.label : T("posizione non impostata"), LANG === "en" ? "English" : "Italiano", (t => t && T(t === "scuro" ? "Tema scuro" : "Tema chiaro"))(localStorage.getItem("tema")), (d => d && T(d === "energia" ? "Energia al centro" : d === "stanza" ? "Una stanza alla volta" : "Calendario al centro"))(localStorage.getItem("disp")), (t => t && T(t === "grande" ? "Riquadri grandi" : "Riquadri squadrati"))(localStorage.getItem("stile")), S.script && S.script.pausa && T("automazioni in pausa"));
   put("rete", w.configured ? w.ssid : T("non configurata"), w.configured && (w.connected ? signal(w.rssi) : T("non collegato")));
   const nc = (S.cal.fonti || []).length;
   put("coll", T(S.alexa.on ? "Alexa attiva" : "Alexa spenta"), T(!q.on ? "MQTT spento" : q.connected ? "MQTT collegato" : "MQTT non collegato"),
@@ -4791,6 +5023,21 @@ function notificaVia(uid, soloQuesta) {
 }
 
 // ---------------- Avvisi ----------------
+// icona del telefono abbinato a un pannello ("Abbina il telefono"): solo se un pannello ha il Bluetooth acceso
+function telTesto() {
+  const t = S.tel || {}, p = t.ponte || T("il pannello"), da = durataS((t.da || 0) + (Date.now() - (S.telRx || Date.now())) / 1000);
+  return t.liv === 2 ? T("Telefono collegato a «{0}» da {1}", p, da)
+    : T("Telefono non collegato: «{0}» lo aspetta da {1}. Sull'iPhone: Impostazioni → Bluetooth → tocca il pannello.", p, da);
+}
+function renderTel() {
+  const b = $("#telTop"), t = S.tel || {}, on = t.liv === 2;
+  b.classList.toggle("hidden", !(t.liv >= 1));
+  if (!(t.liv >= 1)) return;
+  b.classList.toggle("on", on);
+  b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 7 10 10-5 5V2l5 5L7 17"/>${on ? "" : `<path d="M3 3l18 18"/>`}</svg>`;
+  b.title = telTesto(); b.setAttribute("aria-label", b.title);
+}
+$("#telTop").onclick = () => { toast(telTesto()); renderTel(); };
 function toast(text, error) {
   const t = document.createElement("div");
   t.className = "toast" + (error ? " error" : "");
@@ -4822,6 +5069,7 @@ document.addEventListener("click", e => {
     case "edit": openEdit(id); break;
     case "cam": openCam(id); break;
     case "extadd": openExt(0); break;
+    case "stanzasel": localStorage.setItem("stanzaSel", el.dataset.room); renderRooms(); break;
     case "ordina": ordUltima = el.dataset.room; openOrd(el.dataset.room); break;
     case "extedit": openExt(id); break;
     case "gruppo": openGruppo(id); break;
@@ -4866,6 +5114,8 @@ function applyLang() {
   translateStatic();
   $("#langSel").value = LANG;
   $("#temaSel").value = localStorage.getItem("tema") || "";
+  $("#dispSel").value = localStorage.getItem("disp") || "";
+  $("#stileSel").value = localStorage.getItem("stile") || "";
   if (!$("#scanBtn").disabled) $("#scanBtn").textContent = T("Cerca reti");
   $("#camLive").textContent = T(camLive ? "Ferma diretta" : "Diretta");
   $("#camAudio").textContent = T(lis ? "In ascolto" : "Ascolta");
@@ -4882,6 +5132,8 @@ function applyLang() {
   if ($("#evDlg").open) loadEvents();
 }
 $("#temaSel").onchange = () => { const t = $("#temaSel").value; if (t) localStorage.setItem("tema", t); else localStorage.removeItem("tema"); applicaTema(t); renderSum(); };
+$("#dispSel").onchange = () => { const d = $("#dispSel").value; if (d) localStorage.setItem("disp", d); else localStorage.removeItem("disp"); applicaDisp(d); renderRooms(); renderSum(); };
+$("#stileSel").onchange = () => { const t = $("#stileSel").value; if (t) localStorage.setItem("stile", t); else localStorage.removeItem("stile"); applicaStile(t); renderSum(); };
 $("#langSel").onchange = () => { LANG = $("#langSel").value; localStorage.setItem("lang", LANG); applyLang(); };
 applyLang();
 connect();

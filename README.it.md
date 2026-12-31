@@ -91,13 +91,19 @@ dalla VPN del router di casa, oppure dal componente Tailscale di Home Assistant)
                                       │                  │◀──────────────────▶ Home Assistant, Node-RED, openHAB…
                                       │                  │  Internet · HTTPS (facoltativo)
                                       │                  │───────────────────▶ bot Telegram
-                                      └────────▲─────────┘
-                                               │ WiFi di casa
-                                      ┌────────┴─────────┐
+                                      └──▲───────────▲───┘
+                           WiFi di casa  │           │ WiFi di casa
+                                         │ ┌─────────┴───────────┐
+                                         │ │ Home Assistant con  │
+                                         │ │ l'app Tailscale (o  │
+                                         │ │ un PC sempre acceso)│
+                                         │ └─────────┬───────────┘
+                                         │           │
+                                      ┌──┴───────────┴───┐
                                       │  router di casa  │
                                       └──┬────────────┬──┘
-                 la VPN del router       │            │   Tailscale (app di Home Assistant
-               (OpenVPN, WireGuard…)     │            │   o un altro computer sempre acceso)
+                 la VPN del router       │            │
+               (OpenVPN, WireGuard…)     │            │
                                          ▼            ▼
                                       telefono fuori casa
 ```
@@ -164,7 +170,8 @@ Le schermate e la GIF animata si rifanno con `python3 tools/screenshot.py . docs
   pagina (interprete PicoC), alba/tramonto, Alexa in locale (emulazione Hue), aggiornamenti senza cavo (OTA) di tutte
   le schede, anche automatici dalle release su GitHub, storico di misure ed eventi su microSD (grafici e CSV), ventola della scatola comandata dalla
   temperatura del chip, LED di stato, meteo (Open-Meteo) e calendari (link iCal o file .ics) nella home della
-  pagina, tema chiaro / scuro / automatico. La pagina si installa sul telefono come app.
+  pagina, tema chiaro / scuro / automatico, disposizione a scelta (stanze, una stanza alla volta, calendario o energia
+  al centro) e riquadri arrotondati, squadrati o grandi da parete. La pagina si installa sul telefono come app.
 - **Telecamere** (ESP32-S3-CAM): diretta, foto periodiche su microSD, archivio, rilevamento del movimento confrontando
   le foto, raffiche. La pagina può mostrare anche telecamere di altri sistemi (es. ESPHome): anteprima e diretta.
 - **Citofono** (la stessa ESP32-S3-CAM sulla sua scheda audio ES8388): lo squillo arriva con la foto a tutte le

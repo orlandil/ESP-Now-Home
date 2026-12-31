@@ -933,6 +933,24 @@ relays or sensors counts as one.
   its own choice in *Settings*). The HMI panel and the serial console stay in Italian.
 - **Theme**: *Impostazioni → Generali → Tema* (Settings → General → Theme) → Automatic (light or dark like the
   device), Light or Dark. Like the language, it applies to the browser where you choose it.
+- **Layout**: right below, *Che cosa sta al centro della pagina* (what sits in the middle) → Casa (the rooms, as
+  always), **Una stanza alla volta** (one room at a time: the rooms as tabs, on the left or at the top on a phone, with
+  the temperature; only the chosen one is shown), **Calendario** (the big month with the events written in the days; the day you tap shows in the agenda
+  beside it) or **Energia** (power right now, adding up the devices that measure it, today's and this month's kWh from
+  the microSD history, today's consumption hour by hour and what is using power now). The rooms stay below. It applies
+  to the browser where you choose it: the kitchen tablet on the calendar, the PC on energy. In the other layouts, if
+  some device measures power, a summary sits below the calendar: now, today, the month and the top three consumers.
+- **Energia** (same page, shown when some device measures power; it applies to the whole home, not just the
+  browser): *Misura di tutta la casa* (measures the whole home) → the device on the main meter (for example the main
+  contactor). Then power and kWh are its own and the other devices, which go through it, are shown but not added up;
+  without it the devices are added up. A device inside a group takes the group's name. Today's and the month's kWh
+  come from the device's **energy counter** when it has one (Tuya plugs and contactors with metering: the ESP rete adds
+  up the Wh they send), otherwise they are an estimate from the power saved in the history. The counter starts with this
+  version: the all-time total shown by the Tuya app stays in its cloud. Below, untick those you don't want in the summary.
+- **Riquadri** (tiles): Arrotondati (rounded, the default), **Squadrati** (square corners, more devices on screen) or
+  **Grandi** (large: one grid without headings, the room written at the top of each tile, large text and buttons, for a
+  wall-mounted tablet you touch and read from afar).
+  They work with every layout and with the light or dark theme; they too apply to the browser where you choose them.
 - The **dot** next to "Casa" (home) is green while the page is connected to the ESP rete and **blinks** at every
   message (at least every 5 seconds). If it stops blinking the connection is lost: the page reconnects by itself.
 
@@ -1069,7 +1087,8 @@ and allow notifications. Each notification appears at the top of the panel: mess
 Energy, not the headset kind. Only one panel pairs with the phone and acts as the bridge: notifications also reach the
 other panels and the web page, and their buttons go back to the phone through the bridge. Pick a bridge close to where
 the phone usually is (Bluetooth range, about ten metres). The Bluetooth symbol next to the battery (or top right on
-the idle screen) is blue with the phone connected, grey while waiting for it. Replying with text is not possible:
+the idle screen) is blue with the phone connected, grey while waiting for it; the same symbol shows on the web page
+next to the battery (crossed out when the phone is not connected: tap it to see for how long and how to reconnect). Replying with text is not possible:
 Apple allows it only to the Apple Watch. With Bluetooth on the panel draws in shorter strips (more memory left for
 WiFi). If after a restart WiFi does not connect although the network is visible, the panel restarts once without
 Bluetooth and turns it back on by itself as soon as WiFi is fine; a router that is off or still starting does not count.
@@ -1289,7 +1308,7 @@ load the file it writes with **Load the devices file…**.
 | Tuya device | Becomes |
 |---|---|
 | switch (`switch_1`, `switch`, `switch_led`) | one-channel relay |
-| power, voltage, current, temperature, humidity | sensors device "*name* misure" |
+| power, voltage, current, energy (counter: the Wh the device sends, added up), temperature, humidity | sensors device "*name* misure" |
 
 At most 16 devices. The ESP rete keeps a connection open with each one: changes made from the app or the button
 arrive at once. If the router changes a device's address, it finds it again by itself from its announcements.

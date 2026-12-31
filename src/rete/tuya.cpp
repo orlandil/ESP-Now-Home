@@ -53,6 +53,8 @@ static int nDisp = 0;
 // stato in loop
 struct TyStato {
   bool online, on, conOn;
+  uint32_t eWh, eSalvati;   // energia sommata dagli add_ele (Wh) e quanta è già in NVS
+  uint32_t eSalvatoAt;
   bool valido[TY_MIS];
   int32_t v[TY_MIS];
   char errore[48];
@@ -356,7 +358,9 @@ static void trama(int k, uint32_t cmd, uint32_t rc, uint8_t* body, size_t n) {
   if (m > 2 && m < TY_TESTO && testo[0] == '{') {
     r.stati++;
     Entrata* in = nuovaEntrata(I_STATO, cfg[k].id);
-    if (in) { memcpy(in->testo, testo, m); in->testo[m] = 0; mandaInLoop(in); }
+    // ok = mandato da sé (cambio o resoconto): solo lì add_ele sono Wh nuovi; nella risposta a "dimmi lo stato" c'è
+    // l'ultimo già mandato e sommarlo lo conterebbe due volte
+    if (in) { memcpy(in->testo, testo, m); in->testo[m] = 0; in->ok = cmd == C_STATO; mandaInLoop(in); }
   }
 }
 
@@ -664,7 +668,22 @@ static int32_t scala(int32_t v, int8_t e) {
   return v;
 }
 
-static void nuovoStato(int k, const char* testo) {
+static void dimenticaEnergia(uint16_t nodeS) {   // contatore di un dispositivo tolto (l'id può tornare a un altro)
+  char chiave[12];
+  snprintf(chiave, sizeof(chiave), "e%u", nodeS);
+  if (nodeS && prefs.isKey(chiave)) prefs.remove(chiave);
+}
+
+static void salvaEnergia(int k, bool subito) {   // al più ogni 5 minuti: un riavvio ne perde poco
+  if (st[k].eWh == st[k].eSalvati || (!subito && millis() - st[k].eSalvatoAt < 300000)) return;
+  char chiave[12];
+  snprintf(chiave, sizeof(chiave), "e%u", disp[k].nodeS);
+  prefs.putULong(chiave, st[k].eWh);
+  st[k].eSalvati = st[k].eWh;
+  st[k].eSalvatoAt = millis();
+}
+
+static void nuovoStato(int k, const char* testo, bool spontaneo) {
   JsonDocument d;
   if (deserializeJson(d, testo)) return;
   JsonObjectConst dps = d["dps"].is<JsonObjectConst>() ? d["dps"].as<JsonObjectConst>() : d["data"]["dps"].as<JsonObjectConst>();
@@ -674,7 +693,12 @@ static void nuovoStato(int k, const char* testo) {
     if (dp && dp == disp[k].sw && p.value().is<bool>()) { st[k].on = p.value().as<bool>(); st[k].conOn = true; }
     for (int m = 0; m < disp[k].nMis; m++)
       if (disp[k].mis[m].dp == dp && p.value().is<int32_t>()) {
-        st[k].v[m] = scala(p.value().as<int32_t>(), disp[k].mis[m].e);
+        int32_t v = scala(p.value().as<int32_t>(), disp[k].mis[m].e);
+        if (disp[k].mis[m].kind == M_ENERGY) {   // contatore: Wh nuovi sommati al totale
+          if (spontaneo && v > 0) { st[k].eWh += v; salvaEnergia(k, false); }
+          v = st[k].eWh;
+        }
+        st[k].v[m] = v;
         st[k].valido[m] = true;
       }
   }
@@ -686,7 +710,7 @@ void tuyaPoll() {
   while (xQueueReceive(qIn, &in, 0) == pdTRUE) {
     int k = dispIdx(in->id);
     if (k >= 0) switch (in->tipo) {
-      case I_STATO: nuovoStato(k, in->testo); break;
+      case I_STATO: nuovoStato(k, in->testo, in->ok); break;
       case I_ONLINE:
         st[k].online = true;
         st[k].errore[0] = 0;
@@ -723,11 +747,13 @@ void tuyaPoll() {
   // dispositivi tolti dal registro (Rimuovi, ripristino): senza nodi il dispositivo Tuya non serve più
   bool tolti = false;
   for (int k = 0; k < nDisp;) {
+    uint16_t sPrima = disp[k].nodeS;
     int r = findById(disp[k].nodeR), s = findById(disp[k].nodeS);
     if (r < 0 || !nodeFromTuya(r)) disp[k].nodeR = 0;
     if (s < 0 || !nodeFromTuya(s)) disp[k].nodeS = 0;
     if (disp[k].nodeR || disp[k].nodeS) { k++; continue; }
     Serial.printf("Tuya: %s non è più usato\n", disp[k].id);
+    dimenticaEnergia(sPrima);
     for (int m = k; m < nDisp - 1; m++) { disp[m] = disp[m + 1]; st[m] = st[m + 1]; }
     nDisp--;
     tolti = true;
@@ -830,6 +856,7 @@ bool tuyaAggiungi(JsonObjectConst d, String& err) {
   }
   disp[nDisp] = s;
   memset(&st[nDisp], 0, sizeof(TyStato));
+  dimenticaEnergia(s.nodeS);
   nDisp++;
   salva();
   ricomincia();
@@ -842,6 +869,7 @@ bool tuyaTogli(const char* id, String& err) {
   int k = dispIdx(id ? id : "");
   if (k < 0) { err = "Dispositivo Tuya non trovato"; return false; }
   uint16_t r = disp[k].nodeR, s = disp[k].nodeS;
+  dimenticaEnergia(s);
   for (int m = k; m < nDisp - 1; m++) { disp[m] = disp[m + 1]; st[m] = st[m + 1]; }
   nDisp--;
   salva();
@@ -903,6 +931,23 @@ void tuyaBegin() {
     prefs.getBytes("disp", disp, n);
     nDisp = n / sizeof(TySalvato);
   }
+  bool aggiunta = false;
+  for (int k = 0; k < nDisp; k++) {
+    // aggiunti prima del contatore: prese e teleruttori Tuya con potenza (dp 19) e corrente (dp 18) hanno
+    // add_ele sul dp 17 (scala 3, kWh: il valore è in Wh)
+    bool p19 = false, c18 = false, e = false;
+    for (int m = 0; m < disp[k].nMis; m++) {
+      const MisTuya& x = disp[k].mis[m];
+      if (x.kind == M_POWER && x.dp == 19) p19 = true;
+      if (x.kind == M_CURRENT && x.dp == 18) c18 = true;
+      if (x.kind == M_ENERGY) e = true;
+    }
+    if (p19 && c18 && !e && disp[k].nMis < TY_MIS) { disp[k].mis[disp[k].nMis++] = {17, M_ENERGY, 0}; aggiunta = true; }
+    char chiave[12];
+    snprintf(chiave, sizeof(chiave), "e%u", disp[k].nodeS);
+    st[k].eWh = st[k].eSalvati = prefs.getULong(chiave, 0);
+  }
+  if (aggiunta) prefs.putBytes("disp", disp, sizeof(TySalvato) * nDisp);
   xTaskCreatePinnedToCore(tuyaTask, "tuya", 10240, nullptr, 1, &task, 0);
   if (nDisp) Serial.printf("Tuya: %d dispositivi\n", nDisp);
 }

@@ -63,7 +63,7 @@ def main():
         if e == "stampante":   # progetto a parte (core 3.0.4 in ~/.platformio-stampante)
             esegui([PIO, "run", "-d", "stampante"], env=amb)
             cart = os.path.join(RADICE, "stampante/.pio/build")
-            cart = os.path.join(cart, os.listdir(cart)[0])
+            cart = os.path.join(cart, [d for d in os.listdir(cart) if os.path.isdir(os.path.join(cart, d))][0])   # non project.checksum
         else:
             esegui([PIO, "run", "-e", e], env=amb)
             cart = os.path.join(RADICE, ".pio/build", e)

@@ -89,6 +89,14 @@ static const char* nomeApp(const std::string& id) {
 class CbServer : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer*, NimBLEConnInfo& ci) override {
     conn = ci.getConnHandle();
+    // l'iPhone già abbinato cifra da sé appena si ricollega (spesso prima di questa chiamata): chiedere di nuovo la
+    // cifratura su un collegamento già cifrato restava appeso fino al tempo massimo del Bluetooth (30 s)
+    if (ci.isEncrypted()) {
+      cifrato = true;
+      daScoprire = true;
+      log("collegato %s: gi\xC3\xA0 cifrato", ci.getAddress().toString().c_str());
+      return;
+    }
     cifrato = false;
     log("collegato %s: chiedo la cifratura", ci.getAddress().toString().c_str());
     NimBLEDevice::startSecurity(conn);
@@ -247,6 +255,7 @@ void ancsReteCollegata() {
   if (!avviato) return;
   JsonDocument d;
   d["cmd"] = "notifica_ponte";
+  d["tel"] = ancsLivello();   // la pagina mostra se il telefono è collegato
   reteInvia(d);
 }
 void ancsAzioneDaRete(uint32_t uid, bool positiva) {
@@ -416,6 +425,17 @@ void ancsPoll() {
   if (!avviato) {
     return;   // acceso a pannello avviato (/api/ancs?on=1): parte al prossimo riavvio
   }
+  // collegamento col telefono cambiato: lo si dice all'ESP rete (icona nella pagina); se non è raggiungibile si
+  // riprova, e appena rientra lo manda comunque ancsReteCollegata()
+  static int livDetto = -1;
+  static uint32_t livProva = 0;
+  if (ancsLivello() != livDetto && millis() - livProva > 1000) {
+    livProva = millis();
+    JsonDocument d;
+    d["cmd"] = "notifica_ponte";
+    d["tel"] = ancsLivello();
+    if (reteInvia(d)) livDetto = d["tel"].as<int>();
+  }
   // il Bluetooth prende RAM interna che al WiFi serve per collegarsi: se il WiFi non si collega entro 90 s (e c'è una
   // rete configurata e visibile: un router spento o che riparte dopo un blackout non è colpa del Bluetooth), il
   // pannello riparte una volta senza Bluetooth; col WiFi tornato riprova (ancsWifiKo, al più 3 volte di fila)
@@ -474,9 +494,15 @@ void ancsPoll() {
     viaCoda.clear();
     inoltraVia(0);   // anche dagli altri pannelli e dalle pagine
   }
-  if (daScoprire && cifrato) {
+  static uint32_t riprovaAt = 0;
+  static uint8_t tentativi = 0;
+  if (daScoprire && cifrato && (int32_t)(millis() - riprovaAt) >= 0) {
     daScoprire = false;
-    scopri();   // blocca il loop per la scoperta (una volta per collegamento)
+    // blocca il loop per la scoperta (una volta per collegamento); cifrato prima che il collegamento sia registrato:
+    // niente client ancora, si riprova tra poco (al più 10 volte)
+    if (scopri()) tentativi = 0;
+    else if (conn != BLE_HS_CONN_HANDLE_NONE && !server->getClient(conn) && ++tentativi < 10) { daScoprire = true; riprovaAt = millis() + 300; }
+    else tentativi = 0;
   }
   uint8_t e[8];
   while (xQueueReceive(codaNs, e, 0) == pdTRUE) {

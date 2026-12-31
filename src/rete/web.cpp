@@ -23,11 +23,14 @@
 // "testo","pos","neg"} e {"cmd":"notifica_via","uid"} (uid 0 = tutte: telefono scollegato) dal ponte; agli altri client
 // {"evt":"notifica",...} e {"evt":"notifica_via","uid"}. {"cmd":"notifica_azione","uid","pos"} da chiunque (rispondi,
 // rifiuta, riaggancia, cancella): l'ESP rete lo gira al ponte come {"evt":"notifica_azione","uid","pos"}.
-// {"cmd":"notifica_ponte"}: il ponte si fa riconoscere appena entra (anche dopo un riavvio dell'ESP rete).
+// {"cmd":"notifica_ponte","tel":0|1|2}: il ponte si fa riconoscere appena entra (anche dopo un riavvio dell'ESP rete) e
+// ogni volta che cambia il collegamento col telefono (0 Bluetooth spento, 1 in attesa del telefono, 2 collegato).
+// A tutti: {"evt":"telefono","tel":{"liv","ponte","da"}} (anche nello snapshot; liv -1 = nessun ponte, da = secondi
+// dall'ultimo cambio). Un pannello con il telefono collegato resta il ponte anche se un altro dice "in attesa".
 // (da = nome del pannello se è un dispositivo WiFi, altrimenti quello mandato dalla pagina; "" = sconosciuto): chiudono
 // la finestra del citofono. Solo la prima risposta entro 3 minuti dallo squillo conta.
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
-// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), stampante {"id","vel","pausa"} (stampante 3D), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), alim {"on","batt","sonno","soglia"} (alimentazione.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), telegram {"on","token","notif"} / telegram_link / telegram_link_stop / telegram_forget {"chat"} / telegram_test (telegram.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), ha {"on","host","port","token"} / ha_elenco / ha_aggiungi {"entity","name","room","to"} / ha_togli {"entity"} (ha.h), tuya_aggiungi {...} / tuya_togli {"id"} / tuya_qr {"uc"} / tuya_qr_ferma (tuya.h), ordine {"disp","stanze"} (ordine.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}, mqtt_dev {"id","visible"}, route {"id","via"}, repeater {"id","on"} (rete a maglia),
+// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), stampante {"id","vel","pausa"} (stampante 3D), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), alim {"on","batt","sonno","soglia"} (alimentazione.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), telegram {"on","token","notif"} / telegram_link / telegram_link_stop / telegram_forget {"chat"} / telegram_test (telegram.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), ha {"on","host","port","token"} / ha_elenco / ha_aggiungi {"entity","name","room","to"} / ha_togli {"entity"} (ha.h), tuya_aggiungi {...} / tuya_togli {"id"} / tuya_qr {"uc"} / tuya_qr_ferma (tuya.h), ordine {"disp","stanze"} (ordine.h), energia {"gen","via"} (energia.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}, mqtt_dev {"id","visible"}, route {"id","via"}, repeater {"id","on"} (rete a maglia),
 // sd_ripristina (dispositivi dalla copia sulla microSD, poi riavvio), storico_cancella {"periodo":"ora|oggi|settimana|tutto"}
 // (eventi dello storico sulla microSD; l'esito arriva con l'evento "sd" → cancella)
 // (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Previsioni del tempo: {"evt":"meteo","meteo":{...}}
@@ -117,6 +120,7 @@
 #include "ha.h"
 #include "tuya.h"
 #include "ordine.h"
+#include "energia.h"
 #include "gruppi.h"
 #include "memoria.h"
 #include "etichetta.h"
@@ -456,6 +460,8 @@ static void wifiJson(JsonObject o) {
 
 // Snapshot completo per un client appena autenticato: dispositivi e lo stato di ogni modulo. Da lì in poi riceve
 // solo le variazioni (eventi).
+static void telJson(JsonObject o);   // telefono abbinato a un pannello (più sotto, con le notifiche)
+static void telScollegato(uint32_t client);
 static void sendSnapshot(uint32_t client) {
   JsonDocument d;
   d["evt"] = "snapshot";
@@ -485,10 +491,12 @@ static void sendSnapshot(uint32_t client) {
   haJson(d["ha"].to<JsonObject>());
   tuyaJson(d["tuya"].to<JsonObject>());
   ordineJson(d["ordine"].to<JsonObject>());
+  energiaJson(d["energia"].to<JsonObject>());
   gruppiJson(d["gruppi"].to<JsonArray>());
   storicoJson(d["sd"].to<JsonObject>());
   meteoJson(d["meteo"].to<JsonObject>());
   calJson(d["calendario"].to<JsonObject>());
+  telJson(d["tel"].to<JsonObject>());
   d["info"] = true;
   sendTo(client, d);
 }
@@ -580,6 +588,14 @@ void uiTuya() {
   JsonDocument d;
   d["evt"] = "tuya";
   tuyaJson(d["tuya"].to<JsonObject>());
+  broadcast(d);
+}
+
+void uiEnergia() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "energia";
+  energiaJson(d["energia"].to<JsonObject>());
   broadcast(d);
 }
 
@@ -1123,6 +1139,29 @@ static void audioRelay(uint32_t from, const uint8_t* d, size_t len) {
 
 // Notifiche del telefono: il pannello abbinato (ponte) le manda, l'ESP rete le gira a tutti gli altri
 static uint32_t notificaPonte = 0;
+static int8_t telLiv = -1;      // collegamento del ponte col telefono: -1 nessun ponte, 0 spento, 1 in attesa, 2 collegato
+static uint32_t telDa = 0;      // millis() dell'ultimo cambio
+static void telJson(JsonObject o) {
+  o["liv"] = telLiv;
+  o["da"] = (millis() - telDa) / 1000;
+  int k = notificaPonte ? wdevByClient(notificaPonte) : -1, j = k >= 0 ? findById(wdev[k].id) : -1;
+  o["ponte"] = j >= 0 ? nodes[j].name : "";
+}
+static void telATutti() {
+  JsonDocument e;
+  e["evt"] = "telefono";
+  telJson(e["tel"].to<JsonObject>());
+  String s;
+  serializeJson(e, s);
+  for (uint32_t a : authed) if (a) inviaTesto(a, s);
+}
+static void telScollegato(uint32_t client) {   // il ponte è uscito dal WebSocket (spento, riavvio, WiFi perso)
+  if (!client || client != notificaPonte) return;
+  notificaPonte = 0;
+  telLiv = -1;
+  telDa = millis();
+  telATutti();
+}
 static void notificaAgliAltri(uint32_t da, JsonDocument& e) {
   String s;
   serializeJson(e, s);
@@ -1147,8 +1186,16 @@ static void notificaCmd(uint32_t client, const char* cmd, JsonDocument& d) {
     else for (uint32_t a : authed) if (a && a != client) inviaTesto(a, s);   // ponte non noto: lo esegue solo chi ha il telefono
     return;
   }
+  if (!strcmp(cmd, "notifica_ponte")) {   // il ponte si fa riconoscere appena entra e quando cambia il telefono
+    int liv = d["tel"] | -1;
+    bool altro = notificaPonte && notificaPonte != client && isAuthed(notificaPonte);
+    if (altro && telLiv == 2 && liv < 2) return;   // l'altro pannello ha il telefono collegato: resta lui il ponte
+    if (liv != telLiv || client != notificaPonte) { telLiv = liv; telDa = millis(); }
+    notificaPonte = client;
+    telATutti();
+    return;
+  }
   notificaPonte = client;
-  if (!strcmp(cmd, "notifica_ponte")) return;   // il ponte si fa riconoscere appena entra (anche dopo un riavvio)
   e["evt"] = cmd;
   e["uid"] = d["uid"] | 0u;
   if (!strcmp(cmd, "notifica")) {
@@ -1421,6 +1468,8 @@ static void handleCmd(uint32_t client, const char* text) {
               d["token"].is<const char*>() ? d["token"].as<const char*>() : nullptr, &err))
       msgTo(client, false, "Home Assistant: impostazioni salvate");
     else msgTo(client, true, err);
+  } else if (!strcmp(cmd, "energia")) {       // {"gen":id,"via":[id..]}
+    energiaSet(d["gen"] | 0, d["via"]);
   } else if (!strcmp(cmd, "ordine")) {        // {"disp":[id..],"stanze":[nome..]} (anche uno solo)
     ordineSet(d["disp"], d["stanze"]);
   } else if (!strcmp(cmd, "gruppo")) {        // scheda unica di più dispositivi, a pezzi (gruppi.h)
@@ -2053,7 +2102,7 @@ void webBegin() {
 void webPoll() {
   WsMsg m;
   while (xQueueReceive(wsQueue, &m, 0) == pdTRUE) {
-    if (m.len == WS_DISCONNECT) { removeAuthed(m.client); audioScollegato(m.client); wdevDisconnected(m.client); }
+    if (m.len == WS_DISCONNECT) { removeAuthed(m.client); audioScollegato(m.client); telScollegato(m.client); wdevDisconnected(m.client); }
     else handleCmd(m.client, m.text);
   }
   serviceWifi();

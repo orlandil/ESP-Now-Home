@@ -246,7 +246,7 @@ static void mappa(JsonArrayConst dps, TyTrovato& t) {
   struct M { const char* code; uint8_t k; int8_t e; };
   static const M MIS[] = {{"cur_power", M_POWER, 1}, {"cur_voltage", M_VOLTAGE, 1}, {"temp_value", M_TEMP, 2},
                           {"va_temperature", M_TEMP, 2}, {"temp_current", M_TEMP, 2}, {"humidity_value", M_HUM, 2},
-                          {"va_humidity", M_HUM, 2}};
+                          {"va_humidity", M_HUM, 2}, {"add_ele", M_ENERGY, 3}};   // add_ele: Wh dall'ultima volta (tuya.cpp li somma)
   for (JsonObjectConst x : dps) {
     if (!x["dpId"].is<int>()) continue;   // il telecomando IR ne ha senza dp
     int dp = x["dpId"];

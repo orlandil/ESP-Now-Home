@@ -96,13 +96,19 @@ it by themselves ([manual, chapter 15](docs/manual.md#mqtt-home-assistant-node-r
                                       │                  │◀──────────────────▶ Home Assistant, Node-RED, openHAB…
                                       │                  │  Internet · HTTPS (optional)
                                       │                  │───────────────────▶ Telegram bot
-                                      └────────▲─────────┘
-                                               │ home WiFi
-                                      ┌────────┴─────────┐
+                                      └──▲───────────▲───┘
+                              home WiFi  │           │ home WiFi
+                                         │ ┌─────────┴───────────┐
+                                         │ │ Home Assistant with │
+                                         │ │ the Tailscale add-on│
+                                         │ │ (or an always-on PC)│
+                                         │ └─────────┬───────────┘
+                                         │           │
+                                      ┌──┴───────────┴───┐
                                       │   home router    │
                                       └──┬────────────┬──┘
-              the router's own VPN       │            │   Tailscale (Home Assistant add-on
-              (OpenVPN, WireGuard…)      │            │   or another always-on computer)
+              the router's own VPN       │            │
+              (OpenVPN, WireGuard…)      │            │
                                          ▼            ▼
                                       phone away from home
 ```
@@ -170,7 +176,8 @@ data).
   the page (PicoC interpreter), sunrise/sunset, local Alexa (Hue emulation), over-the-air updates (OTA) of every
   board, also automatic from the GitHub releases, history of measurements and events on microSD (charts and CSV), enclosure fan driven by the chip
   temperature, status LED, weather (Open-Meteo) and calendars (iCal links or .ics files) on the home of the page,
-  light / dark / automatic theme. The page can be installed on a phone as an app.
+  light / dark / automatic theme, a choice of layout (rooms, one room at a time, calendar or energy in the middle) and
+  of tiles (rounded, square, large for a wall tablet). The page can be installed on a phone as an app.
 - **Cameras** (ESP32-S3-CAM): live view, periodic snapshots on microSD, archive, motion detection by comparing
   snapshots, bursts. Cameras of other systems (e.g. ESPHome) can be shown on the page too: preview and live view.
 - **Doorbell** (the same ESP32-S3-CAM on its ES8388 audio board): the ring reaches every page, panel and Telegram
