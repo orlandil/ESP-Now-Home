@@ -95,7 +95,7 @@ console stay in Italian.
 - Releases with the `.bin` of every board: `<env>.bin` for OTA, `<env>-factory.bin` for the first USB upload at 0x0
   (pioarduino's firmware.factory.bin; for the ESP rete merged with the page's littlefs at 0xc90000), `nodo_esp01s.bin`
   already full. Release builds: `PLATFORMIO_BUILD_FLAGS="-fmacro-prefix-map=$HOME=."`, otherwise the .bin files contain
-  the PC's paths (user name). 2.0 = v2.0.0 (2026-12-03), 2.1 = v2.1.0, 2.2 = v2.2.0 (2026-12-08, mesh network; the notes list what is not yet tested on hardware), 2.3 = v2.3.0 (2026-12-22, easier for beginners: install from the browser, automatic updates, rules, orphan nodes), 2.4 = v2.4.0 (2026-12-29, Tuya devices locally with the QR login, printer 0.18), 2.4.1 (same day, group cards), 2.4.2 (same day, print queue and Rename in printer 0.19), 2.4.3 (2026-12-30, panels reconnect without mDNS), 2.4.4 (same day, printer 0.20: the purge after a pause looks for a free spot on the bed), 2.4.5 (2026-12-31, ESP rete: small blocks in PSRAM, no more low-memory warning after restarts), 2.4.6 (same day, ESP rete LED at full brightness). The factory image of the ESP rete: `esptool merge-bin --flash-size 16MB --pad-to-size 16MB 0x0 rete-factory.bin 0xc90000 rete-page-littlefs.bin` (address before each file). reed_batt is not included (separate project, very long build).
+  the PC's paths (user name). 2.0 = v2.0.0 (2026-12-03), 2.1 = v2.1.0, 2.2 = v2.2.0 (2026-12-08, mesh network; the notes list what is not yet tested on hardware), 2.3 = v2.3.0 (2026-12-22, easier for beginners: install from the browser, automatic updates, rules, orphan nodes), 2.4 = v2.4.0 (2026-12-29, Tuya devices locally with the QR login, printer 0.18), 2.4.1 (same day, group cards), 2.4.2 (same day, print queue and Rename in printer 0.19), 2.4.3 (2026-12-30, panels reconnect without mDNS), 2.4.4 (same day, printer 0.20: the purge after a pause looks for a free spot on the bed), 2.4.5 (2026-12-31, ESP rete: small blocks in PSRAM, no more low-memory warning after restarts), 2.4.6 (same day, ESP rete LED at full brightness), 2.4.7 (same day, warnings: power cut and flat UPS battery on the LED, microSD failure, box temperature, flat sensor batteries, print and update errors on LED/page/panels). The factory image of the ESP rete: `esptool merge-bin --flash-size 16MB --pad-to-size 16MB 0x0 rete-factory.bin 0xc90000 rete-page-littlefs.bin` (address before each file). reed_batt is not included (separate project, very long build).
 - Social preview `logo/social-preview.png` (English, phone with the page): GitHub has no API for it, the user uploads
   it in Settings → Social preview. Drafts of the posts (Reddit, HA forum...) in `privato/` (not in git).
 
@@ -1103,11 +1103,23 @@ every month of 2026-2027 of the 3 files.
   `aggiornaBatteria()` next to the clock, symbol above and % below (LVGL objects, no new glyphs).
   C++ panel: section "Alimentazione" in Settings → Sistema under the fan (`sistemaAlimentazione()`, two switches, state and voltages, "Manca la corrente" in the Sistema summary; `alim` kept by rete.cpp). Page tested with the simulated ESP rete (it/en), panel builds. **Wired by the user on 2026-12-13** (5 V input → GPIO4, UPS battery → GPIO5, 100 k + 100 k dividers): **both readings work**, and the "Manca la corrente" / "Corrente tornata" events were written to the history (checked in eventi/2026-12.csv, 17:40-17:41). The battery wire went to UPS+ by mistake (read 4.86 V on battery power): moved to B+ the same day: 4.11 V / 92 % with mains on, input 4.59 V (manual now warns about it). Not yet tried: Telegram during a cut, the deep sleep on a flat battery.
 - **Status LED** (`src/rete/led.*`, 2026-11-28, the user's choice): RGB GPIO48 at full brightness (255/255 since 2026-12-31: tried in steps by the user, the old 24 and 8 could not be seen through the black box). Priority:
-  OTA purple fast · configuration network blue slow · radio silent: red breathing (1.5 s, full brightness) ·
-  automations disabled: yellow · pairing: light blue · all OK: green "breath" every 10 s (1 s fade, max 255/255;
+  OTA purple fast · power cut with the UPS battery almost flat (the warning was sent): red fast (400 ms, since 2026-12-31) ·
+  dangerous temperature (fanLivello 2): red short flashes (1 s) · power cut: orange breathing (4 s; both before the configuration network, the router is often off too) · configuration network blue slow · radio silent: red breathing (1.5 s, full brightness) ·
+  microSD that worked no longer works (storicoGuasta): white blinking (1 s) · automations disabled: yellow ·
+  high temperature (fanLivello 1): pink breathing (3 s) · pairing: light blue · all OK: green "breath" every 10 s (1 s fade, max 255/255;
   until 2026-12-31 8/255). radioAlive() = UART ACK within the last 45 s; if the radio has
   been silent for 20 s corePoll sends U_PING (0x18, no reply: the radio acknowledges every packet before reading
   it, so the old firmware works too). Tested by the user on 2026-11-28: colours correct; behaviour after an OTA OK (2026-11-30).
+- **Warnings at the top of the page** (2026-12-31, the user's list): red (`avvisiGravi`): microSD that worked no longer
+  works for 1 min (NVS "storico"/"usata" set at the first mount; button "Non la uso più" = `sd_dimentica`, also
+  Telegram on failure and recovery), dangerous temperature (`ventola.h`: FAN_ALTA 70 °C = LED only, FAN_PERICOLO 85 °C =
+  Telegram + history + red banner, 3 °C hysteresis). Normal: sensors with a flat battery (`lowBatt`, until it is
+  changed), print stopped by an error and update finished with errors (both closable, key in localStorage per
+  print/update). Device offline and Home Assistant disconnected stay Telegram only (user's choice). Fixed at the same
+  time: after a manual OTA to a NEWER version the saved update result marked the ESP rete "è ripartita con la
+  versione di prima" (rileggiEsito compared with ==; now only an older running version is an error).
+  Panels (src/hmi/ui.cpp): the red ones join the red blackout strip (testoGravi), the others the health card;
+  closable ones go when the card is touched (NVS "avvisi" on the panel: "st<id>", "agg").
 - **Heartbeat** (2026-11-28): the ESP rete sends {"evt":"hb","up"} every 5 s; the page blinks the dot at every
   message and, with no messages for 15 s, reopens the WebSocket. The HMI ignores "hb".
 

@@ -37,6 +37,8 @@ void alimBegin();
 void alimPoll();
 // -1 = non si sa (controllo spento o appena acceso), 0 = manca la corrente, 1 = c'è
 int  alimCorrente();
+// per il LED: 0 = niente, 1 = manca la corrente, 2 = manca e la batteria dell'UPS è quasi scarica (avviso già mandato)
+int  alimLed();
 bool alimSet(bool on, bool batt, bool sonno, float soglia);   // false = soglia fuori da 3,0-3,6 V
 // primissima cosa di setup(): se l'ESP rete dorme per la batteria scarica e la corrente non è tornata, torna a
 // dormire subito; altrimenti libera radio e ventola e prosegue l'avvio

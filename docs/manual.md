@@ -263,6 +263,11 @@ The colour LED of the ESP rete (on the board, visible through the enclosure lid)
 | Light blue, blinking | Pairing window open ("Aggiungi dispositivo", add device) |
 | Yellow, slow | Automations disabled after 3 restarts caused by errors (see chapter 14) |
 | Red, breathing | The radio does not answer: check the 3 UART wires and the radio's power |
+| Red, short flashes | Dangerous temperature in the box (from 85 °C): check the fan and the airflow |
+| Orange, slowly breathing | Power cut: the ESP rete runs on battery (with the power check turned on) |
+| Red, fast blinking | Power cut and the UPS battery is almost flat: the ESP rete will switch off soon |
+| White, blinking | The microSD no longer works: the history is not saved (the page says what to do) |
+| Pink, breathing | High temperature in the box (from 70 °C) |
 | Blue, slow | No WiFi: the "ESP-NOW-Home" configuration network is on |
 | Purple, fast | Firmware update in progress |
 

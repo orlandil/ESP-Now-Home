@@ -60,6 +60,10 @@ static volatile bool montata = false;
 static volatile uint64_t totB = 0, liberoB = 0;
 static uint32_t persi = 0, scritte = 0;  // solo statistiche: una corsa tra i due task non fa danni
 static char errore[48] = "";      // ultimo problema della scheda
+static bool usata = false;        // NVS "usata": una scheda ha funzionato almeno una volta
+static bool usataDaSalvare = false;
+static uint32_t nonMontataDa = 0; // millis() da cui non funziona (0 = funziona)
+#define GUASTA_DOPO_MS 60000
 static uint8_t tipoScheda = CARD_NONE;
 static uint64_t schedaB = 0;      // capacità della scheda (la partizione FAT può essere un po' più piccola)
 static char dal[12] = "";         // giorno più vecchio dei dati da 5 minuti (AAAA-MM-GG)
@@ -171,6 +175,7 @@ static void monta() {
   }
   errore[0] = 0;
   montata = true;
+  if (!usata) { usata = true; usataDaSalvare = true; }   // NVS da loop() (storicoPoll), non da questo task
   Serial.printf("microSD pronta: %.1f GB, liberi %.1f GB\n", totB / 1e9, liberoB / 1e9);
 }
 
@@ -649,7 +654,25 @@ void storicoMotivoRiavvio(const char* m) {
   p.end();
 }
 
+bool storicoGuasta() { return usata && !montata && nonMontataDa && millis() - nonMontataDa >= GUASTA_DOPO_MS; }
+
+void storicoDimentica() {
+  usata = false;
+  Preferences p;
+  p.begin("storico", false);
+  p.putBool("usata", false);
+  p.end();
+  infoNuove = true;
+}
+
 void storicoBegin() {
+  {
+    Preferences p;
+    p.begin("storico", true);
+    usata = p.getBool("usata", false);
+    p.end();
+  }
+  nonMontataDa = millis() ? millis() : 1;
   st = (NodoSt*)ps_calloc(MAX_PEERS, sizeof(NodoSt));
   if (!st) st = (NodoSt*)calloc(MAX_PEERS, sizeof(NodoSt));
   coda = xQueueCreate(CODA_LEN, sizeof(Riga*));
@@ -676,6 +699,23 @@ void storicoPoll() {
   last = millis();
 
   if (montata && !eraMontata) copiaDaFare = true;   // scheda appena messa: forse è nuova
+  if (usataDaSalvare) {
+    usataDaSalvare = false;
+    Preferences p;
+    p.begin("storico", false);
+    p.putBool("usata", true);
+    p.end();
+  }
+  if (montata) nonMontataDa = 0;
+  else if (!nonMontataDa) nonMontataDa = millis() ? millis() : 1;
+  static bool eraGuasta = false;
+  bool guasta = storicoGuasta();
+  if (guasta != eraGuasta) {
+    eraGuasta = guasta;
+    infoNuove = true;
+    if (guasta) notify(true, "microSD dell'ESP rete non funzionante (%s): lo storico non viene salvato", errore[0] ? errore : "non risponde");
+    else if (montata) notify(false, "microSD dell'ESP rete di nuovo funzionante");
+  }
   if (montata != eraMontata || infoNuove) { eraMontata = montata; infoNuove = false; uiSd(); }
   if (copiaFallita) { copiaFallita = false; copiaDaFare = true; }
   if (!casaOraValida()) return;
@@ -736,6 +776,8 @@ bool storicoCancellaEventi(const char* periodo, String& err) {
 
 void storicoJson(JsonObject o) {
   o["ok"] = (bool)montata;
+  o["usata"] = usata;
+  if (storicoGuasta()) o["guasta"] = true;
   if (montata) {
     static const char* tipi[] = {"nessuna", "MMC", "SD", "SDHC/SDXC"};
     o["tipo"] = tipoScheda < 4 ? tipi[tipoScheda] : "?";

@@ -1329,6 +1329,8 @@ static void handleCmd(uint32_t client, const char* text) {
   } else if (!strcmp(cmd, "fan")) {
     if (fanSet(d["mode"] | "auto", d["onC"] | NAN, d["offC"] | NAN)) msgTo(client, false, "Ventola: impostazioni salvate");
     else msgTo(client, true, "Soglie non valide: spegni almeno 3 °C sotto accendi, tra 30 e 85 °C");
+  } else if (!strcmp(cmd, "sd_dimentica")) {   // "non uso più la microSD": spegne l'avviso (storico.h)
+    storicoDimentica();
   } else if (!strcmp(cmd, "alim")) {         // {"on","batt"}: controllo della corrente (alimentazione.h)
     if (alimSet(d["on"] | false, d["batt"] | false, d["sonno"] | true, d["soglia"] | NAN))
       msgTo(client, false, "Alimentazione: impostazioni salvate");

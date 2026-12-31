@@ -2,6 +2,8 @@
 #include "ventola.h"
 #include "alimentazione.h"
 #include <Preferences.h>
+#include "core.h"
+#include "storico.h"
 
 #define FAN_READ_MS    2000     // una lettura del sensore ogni 2 s
 #define FAN_MIN_ON_MS  60000    // accesa almeno 1 min: niente accendi/spegni continui intorno alla soglia
@@ -58,12 +60,33 @@ void fanBegin() {
   if (mode > MODE_OFF) mode = MODE_AUTO;
 }
 
+static int livello = 0;
+static void livelloAggiorna() {
+  if (isnan(temp)) return;
+  int l = livello;
+  if (temp >= FAN_PERICOLO) l = 2;
+  else if (temp >= FAN_ALTA) l = l == 2 && temp > FAN_PERICOLO - 3 ? 2 : 1;
+  else if (temp <= FAN_ALTA - 3) l = 0;
+  else if (l == 2) l = 1;
+  if (l == livello) return;
+  if (l == 2) {
+    char t[120];
+    snprintf(t, sizeof(t), "Temperatura pericolosa nella scatola dell'ESP rete: %.0f °C (rischio di danni)", temp);
+    notify(true, "%s", t);
+    storicoEvento(EV_ERRORE, -1, t);
+  } else if (livello == 2) notify(false, "Temperatura della scatola tornata a %.0f °C", temp);
+  livello = l;
+  uiFan();
+}
+int fanLivello() { return livello; }
+
 void fanPoll() {
   if (lastRead && millis() - lastRead < FAN_READ_MS) return;
   lastRead = millis();
   float t = temperatureRead();                            // sensore interno dell'ESP32-S3
   if (!isnan(t) && t > -20 && t < 130) temp = isnan(temp) ? t : temp * 0.7f + t * 0.3f;   // media mobile
   decide();
+  livelloAggiorna();
   if (!isnan(temp) && (isnan(sentTemp) || fabsf(temp - sentTemp) >= 1.0f)) {     // la pagina vede la temperatura
     sentTemp = temp;   // solo qui: uno snapshot o un "info" vanno a un client solo
     uiFan();
@@ -94,5 +117,6 @@ void fanJson(JsonObject o) {
   o["onC"] = onC;
   o["offC"] = offC;
   o["pin"] = FAN_PIN;
+  if (livello) o["livello"] = livello;
   if (inBlackout()) { o["blackout"] = true; o["blackoutC"] = FAN_BLACKOUT_ON; }
 }

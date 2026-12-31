@@ -6,6 +6,9 @@
 #include "logo_data.h"
 #include "schermo.h"
 #include "rete.h"
+#include <Preferences.h>
+#include <map>
+#include <vector>
 #include "foto.h"
 #include "font_data.h"
 #include <Arduino.h>
@@ -578,9 +581,24 @@ static void aggiornaBatteria() {
 }
 
 // striscia in cima alla home: riscritta solo quando il testo cambia (ogni secondo dall'uiPoll)
+// Avvisi gravi della pagina (avvisiGravi), nella stessa striscia rossa: microSD che non funziona più, temperatura
+// pericolosa nella scatola dell'ESP rete
+static String testoGravi() {
+  String t;
+  if (reteStato() != R_COLLEGATO) return t;
+  auto riga = [&](const String& r) { if (t.length()) t += "\n"; t += r; };
+  if (sistema("sd")["guasta"] | false)
+    riga("La microSD dell'ESP rete non funziona pi\u00F9: lo storico non viene salvato. Controlla che sia inserita bene, oppure sostituiscila.");
+  JsonObjectConst f = sistema("fan");
+  if ((f["livello"] | 0) == 2)
+    riga("Temperatura pericolosa nella scatola dell'ESP rete (" + String((int)lroundf(f["temp"] | 0.0f)) + " \u00B0C): controlla la ventola e l'aerazione.");
+  return t;
+}
+
 static void aggiornaCorrente() {
   static String prima = "-";
-  String t = testoBlackout(false);
+  String t = testoBlackout(false), g = testoGravi();
+  if (g.length()) t += (t.length() ? "\n" : "") + g;
   if (t == prima) return;
   prima = t;
   if (t.length()) { lv_label_set_text(lblCorrente, t.c_str()); lv_obj_remove_flag(corrente, LV_OBJ_FLAG_HIDDEN); }
@@ -588,9 +606,31 @@ static void aggiornaCorrente() {
 }
 
 // Avvisi sulla salute del sistema, come la pagina (avvisiSalute): dispositivi troppo lontani (pochi messaggi arrivati
-// o WiFi scarso), poca memoria nell'ESP rete, microSD quasi piena. Tocco = dettaglio del dispositivo o Sistema.
+// o WiFi scarso), poca memoria nell'ESP rete, microSD quasi piena, batterie scariche, stampa interrotta, aggiornamento
+// con errori. Tocco = dettaglio del dispositivo o Sistema.
 #define LINK_SCARSO 70
 static uint16_t avvisoNodo = 0;
+// Avvisi che si chiudono (stampa interrotta, aggiornamento con errori): visti = toccati una volta, in NVS "avvisi"
+static std::map<std::string, std::string> visti;
+static std::vector<std::pair<std::string, std::string>> daChiudere;   // quelli mostrati adesso
+static bool giaVisto(const std::string& k, const std::string& v) {
+  auto it = visti.find(k);
+  if (it == visti.end()) {
+    Preferences p;
+    p.begin("avvisi", true);
+    it = visti.emplace(k, p.getString(k.c_str(), "").c_str()).first;
+    p.end();
+  }
+  return it->second == v;
+}
+static void chiudiVisti() {
+  if (daChiudere.empty()) return;
+  Preferences p;
+  p.begin("avvisi", false);
+  for (auto& kv : daChiudere) { visti[kv.first] = kv.second; p.putString(kv.first.c_str(), kv.second.c_str()); }
+  p.end();
+  daChiudere.clear();
+}
 static String testoAvvisi(uint16_t& id) {
   String t;
   id = 0;
@@ -608,6 +648,35 @@ static String testoAvvisi(uint16_t& id) {
   }
   if (altri) t += "\nAltri " + String(altri) + " dispositivi hanno un collegamento scarso.";
   auto riga = [&](const String& r) { if (t.length()) t += "\n"; t += r; };
+  daChiudere.clear();
+  String scariche;
+  uint16_t idScarica = 0;
+  int nScariche = 0;
+  for (auto& n : nodi()) {
+    if (n.battBassa) { scariche += (nScariche++ ? ", \u00AB" : "\u00AB") + String(n.nome.c_str()) + "\u00BB"; idScarica = n.id; }
+    if (n.haStampa && n.stFase == "errore") {   // stampa interrotta: finché non si tocca l'avviso
+      std::string k = "st" + std::to_string(n.id), v = n.stFile + ":" + n.stErrore;
+      if (giaVisto(k, v)) continue;
+      daChiudere.push_back({k, v});
+      riga("\u00AB" + String(n.nome.c_str()) + "\u00BB: stampa interrotta da un errore" + (n.stErrore.empty() ? String("") : " (" + String(n.stErrore.c_str()) + ")") + ".");
+      if (!id) id = n.id;
+    }
+  }
+  if (nScariche) {
+    riga("Batteria scarica: " + scariche + ". Cambiala o ricaricala.");
+    if (!id && nScariche == 1) id = idScarica;
+  }
+  JsonObjectConst ag = sistema("aggiorna");
+  if (!(ag["attivo"] | false) && ag["passi"].is<JsonArrayConst>()) {   // aggiornamento finito con errori
+    std::string err;
+    for (JsonObjectConst p : ag["passi"].as<JsonArrayConst>())
+      if (!strcmp(p["stato"] | "", "errore")) { if (!err.empty()) err += ", "; err += p["nome"] | ""; }
+    std::string v = std::string(ag["ultima"] | "") + ":" + err;
+    if (!err.empty() && !giaVisto("agg", v)) {
+      daChiudere.push_back({"agg", v});
+      riga("Aggiornamento finito con errori: " + String(err.c_str()) + ".");
+    }
+  }
   if (uint16_t kb = reteMemBassa())
     riga("L'ESP rete ha poca memoria libera (" + String(kb) + " KB): spegni qualche collegamento che non usi "
          "o riavviala togliendo e ridando corrente.");
@@ -628,6 +697,7 @@ static void aggiornaAvvisi() {
 }
 
 static void apriAvviso(lv_event_t* e) {
+  chiudiVisti();   // toccato = visto: stampa interrotta e aggiornamento con errori spariscono
   if (avvisoNodo && nodo(avvisoNodo)) dettaglioApri(avvisoNodo);
   else apriSistema(e);
 }

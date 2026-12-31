@@ -258,6 +258,11 @@ Il LED colorato dell'ESP rete (sulla scheda, visibile dal coperchio della scatol
 | Azzurro che lampeggia | Finestra di abbinamento aperta ("Aggiungi dispositivo") |
 | Giallo lento | Automazioni disattivate dopo 3 riavvii per errore (vedi capitolo 14) |
 | Rosso che respira | La radio non risponde: controlla i 3 fili UART e l'alimentazione della radio |
+| Rosso a lampi brevi | Temperatura pericolosa nella scatola (da 85 °C): controlla la ventola e l'aerazione |
+| Arancione che respira piano | Manca la corrente: l'ESP rete va a batteria (con il controllo dell'alimentazione acceso) |
+| Rosso che lampeggia veloce | Manca la corrente e la batteria dell'UPS è quasi scarica: presto l'ESP rete si spegne |
+| Bianco che lampeggia | La microSD non funziona più: lo storico non si salva (la pagina dice cosa fare) |
+| Rosa che respira | Temperatura alta nella scatola (da 70 °C) |
 | Blu lento | Nessun WiFi: è accesa la rete di configurazione "ESP-NOW-Home" |
 | Viola veloce | Aggiornamento del firmware in corso |
 

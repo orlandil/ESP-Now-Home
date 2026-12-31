@@ -205,6 +205,7 @@ void alimPoll() {
 }
 
 int alimCorrente() { return attivo ? stato : -1; }
+int alimLed() { return !attivo || stato != 0 ? 0 : avvisoBatt ? 2 : 1; }
 
 bool alimSet(bool on, bool batt, bool dormire, float soglia) {
   if (isnan(soglia)) soglia = sogliaSonno;

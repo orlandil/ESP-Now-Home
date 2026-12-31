@@ -677,7 +677,8 @@ static void rileggiEsito() {
       else for (int i = 0; i < MAX_PEERS; i++) if (nodes[i].id && !strcmp(nodes[i].name, q.nome)) { rimMetti(nodes[i].id); break; }
     }
     if (!strcmp(q.nome, "ESP rete") && q.stato == S_FATTO) {
-      if (ver == ENH_VERSIONE) strlcpy(q.msg, "aggiornata", sizeof(q.msg));
+      // non riuscita solo se gira una versione più vecchia: dopo un aggiornamento a mano può essere più nuova
+      if (confronta(ver.c_str(), ENH_VERSIONE) <= 0) strlcpy(q.msg, "aggiornata", sizeof(q.msg));
       else { q.stato = S_ERRORE; strlcpy(q.msg, "è ripartita con la versione di prima", sizeof(q.msg)); }
     }
   }

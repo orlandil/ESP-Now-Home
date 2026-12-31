@@ -20,6 +20,11 @@
 void  fanBegin();
 void  fanPoll();
 float fanChipTemp();            // °C (media), NAN se non ancora letta
+// 0 = normale, 1 = alta (da FAN_ALTA °C: la ventola non basta), 2 = pericolosa (da FAN_PERICOLO °C: rischio di danni,
+// avviso su Telegram, nello storico e nella pagina). Si torna giù 3 °C sotto la soglia.
+#define FAN_ALTA      70.0f
+#define FAN_PERICOLO  85.0f
+int   fanLivello();
 bool  fanOn();
 // mode: "auto" | "on" | "off". false = valori non validi (spegni < accendi, tra 30 e 85 °C, almeno 3 °C di scarto)
 bool  fanSet(const char* mode, float onC, float offC);

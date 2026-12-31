@@ -59,5 +59,9 @@ bool storicoRipristinaRegistro(String& err);
 // (cancella {attiva, righe, fatte}). false + err se non si può. Le misure non si toccano.
 bool storicoCancellaEventi(const char* periodo, String& err);
 void storicoJson(JsonObject o);       // stato della microSD per la pagina
+// La microSD c'era (montata almeno una volta, NVS "storico"/"usata") e da almeno 1 minuto non funziona: avviso grave
+// (LED, pagina, Telegram). storicoDimentica() = "non la uso più": spegne l'avviso finché una scheda torna a funzionare.
+bool storicoGuasta();
+void storicoDimentica();
 bool storicoSdPronta();
 void storicoPrint();                  // per la console

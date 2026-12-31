@@ -119,6 +119,7 @@ main{padding:0 16px 32px;max-width:960px;margin:0 auto}
 .banner{border-radius:var(--radius);padding:10px 14px;margin:0 0 12px;background:var(--warn-bg);color:var(--warn-text);font-size:15px}
 .banner.blackout{background:#c62828;color:#fff;font-weight:600;font-size:16px}
 .banner.blackout span{font-weight:400}
+.banner.grave{background:#c62828;color:#fff;font-weight:600}
 .banner button{border:0;background:none;text-decoration:underline;padding:0;cursor:pointer;color:inherit;font-weight:600}
 
 /* ---- stanze e dispositivi ---- */
@@ -1242,6 +1243,13 @@ const EN = {
   "È troppo lontano dalla radio: avvicinalo, oppure metti a metà strada un dispositivo alimentato a rete (fa da ripetitore da solo).": "It is too far from the radio: move it closer, or put a mains-powered device half-way (it acts as a repeater by itself).",
   "Altri {0} dispositivi hanno un collegamento scarso.": "{0} more devices have a poor connection.",
   "L'ESP rete ha poca memoria libera ({0} KB): se la pagina o i comandi rallentano, spegni qualche collegamento che non usi (Telegram, MQTT, Home Assistant) oppure riavviala togliendo e ridando corrente.": "The ESP rete is low on free memory ({0} KB): if the page or the commands slow down, switch off a connection you do not use (Telegram, MQTT, Home Assistant) or restart it by unplugging and plugging the power.",
+  "La microSD dell'ESP rete non funziona più{0}: lo storico non viene salvato. Controlla che sia inserita bene, oppure sostituiscila.": "The ESP rete's microSD no longer works{0}: the history is not being saved. Check that it is inserted properly, or replace it.",
+  "Non la uso più": "I no longer use it",
+  "Togliere l'avviso? Lo storico resta spento finché non metti una microSD che funziona.": "Remove the warning? The history stays off until you insert a working microSD.",
+  "Temperatura pericolosa nella scatola dell'ESP rete ({0} °C): rischio di danni. Controlla la ventola e che la scatola prenda aria.": "Dangerous temperature in the ESP rete's box ({0} °C): risk of damage. Check the fan and that the box gets air.",
+  "Aggiornamento finito con errori: {0}.": "Update finished with errors: {0}.",
+  "Batteria scarica: {0}. Cambiala o ricaricala.": "Battery low: {0}. Replace or recharge it.",
+  "«{0}»: stampa interrotta da un errore{1}.": "“{0}”: print stopped by an error{1}.",
   "La microSD dell'ESP rete è quasi piena ({0} % usato): lo storico più vecchio si cancella da solo, ma conviene una scheda più grande.": "The ESP rete's microSD is almost full ({0} % used): the oldest history is deleted by itself, but a bigger card is better.",
   // schede
   "segnale ottimo": "excellent signal", "segnale buono": "good signal", "segnale debole": "weak signal", "segnale scarso": "poor signal",
@@ -1367,6 +1375,10 @@ function T(s, ...a) {
 }
 // Messaggi dell'ESP rete (web.cpp, core.cpp, ota.cpp, auto_*.cpp, alexa.cpp, platform_enh.c)
 const SRV = [
+  [/^microSD dell'ESP rete non funzionante \((.*)\): lo storico non viene salvato$/, "ESP rete microSD not working ($1): the history is not being saved"],
+  [/^microSD dell'ESP rete di nuovo funzionante$/, "ESP rete microSD working again"],
+  [/^Temperatura pericolosa nella scatola dell'ESP rete: (\d+) °C \(rischio di danni\)$/, "Dangerous temperature in the ESP rete's box: $1 °C (risk of damage)"],
+  [/^Temperatura della scatola tornata a (\d+) °C$/, "Box temperature back to $1 °C"],
   [/^memoria interna quasi esaurita: (\d+) KB liberi al minimo \(ora (\d+) KB\)$/, "internal memory almost full: $1 KB free at the lowest (now $2 KB)"],
   [/^stack del task (.*) quasi esaurito: (\d+) byte liberi$/, "stack of task $1 almost full: $2 bytes free"],
   [/^Home Assistant: impostazioni salvate$/, "Home Assistant: settings saved"],
@@ -1737,7 +1749,7 @@ const handlers = {
     if (tp && n.thermo?.set === tp.v) { clearTimeout(tp.timer); thSetPend.delete(n.id); }
     const vp = prVelPend.get(n.id);
     if (vp && n.stampa?.vel === vp.v) { clearTimeout(vp.timer); prVelPend.delete(n.id); }
-    renderRooms();
+    renderRooms(); renderBanners();
     if (editId === n.id && $("#editDlg").open) fillEditInfo(n);
     if (n.ha) renderHa();
   },
@@ -1758,7 +1770,7 @@ const handlers = {
   ota(m) { S.ota = m.ota || {}; renderOta(); renderBanners(); },
   casa(m) { S.casa = m.casa || {}; renderCasa(); renderBanners(); },
   meteo(m) { S.meteo = m.meteo || {}; renderMeteo(); if ($("#meteoDlg").open) renderMeteoDlg(); },
-  fan(m) { S.fan = m.fan || {}; renderFan(); },
+  fan(m) { const l = (S.fan || {}).livello; S.fan = m.fan || {}; renderFan(); if (S.fan.livello !== l) renderBanners(); },
   aggiorna(m) {
     S.agg = m.aggiorna || {};
     // risposta a "Controlla adesso": il contatore dei controlli è cambiato
@@ -1792,7 +1804,7 @@ const handlers = {
     S.wifi = m.wifi; S.casa = m.casa; S.fan = m.fan; S.mqtt = m.mqtt; S.sd = m.sd; if (m.alim) { S.alim = m.alim; S.alimRx = Date.now(); renderBanners(); }
     renderWifi(); renderCasa(); renderFan(); renderAlim(); renderMqtt(); renderSd();
   },
-  sd(m) { S.sd = m.sd || {}; renderSd(); renderRooms(); evDelStato(); },
+  sd(m) { S.sd = m.sd || {}; renderSd(); renderRooms(); evDelStato(); renderBanners(); },
   evento(m) {
     const e = m.e;
     if (!$("#evDlg").open || e.data.slice(0, 7) !== ym(evMonth)) return;
@@ -1976,17 +1988,35 @@ function renderBanners() {
       b.push(`${T("Automazioni della pagina ferme{0}: {1}.", S.script.riga ? T(" (riga {0})", S.script.riga) : "", esc(tr(S.script.errore)))} <button data-act="auto">${T("Apri")}</button>`);
     if (S.ota.active) b.push(`${esc(otaLine(S.ota))} <button data-act="settings" data-g="sis">${T("Dettagli")}</button>`);
     b.push(...avvisiSalute());
-    const ag = S.agg || {};
+    const ag = S.agg || {}, aggErr = avvisoAggErrori(ag);
+    if (aggErr) b.push(aggErr);
     if (ag.attivo) b.push(`${T("Aggiornamento a ESP-NOW Home {0} in corso…", esc(ag.ultima || ""))} <button data-act="settings" data-g="sis">${T("Dettagli")}</button>`);
     else if (ag.nuova && localStorage.getItem("aggVisto") !== aggChiave(ag))
       b.push(`${T("È disponibile ESP-NOW Home {0} (hai la {1}).", esc(ag.ultima), esc(ag.versione))} <button data-act="settings" data-g="sis">${T("Aggiorna")}</button> <button data-act="aggnascondi">${T("Più tardi")}</button>`);
-    else if (ag.rimasti && localStorage.getItem("aggVisto") !== aggChiave(ag))
+    else if (ag.rimasti && !aggErr && localStorage.getItem("aggVisto") !== aggChiave(ag))
       b.push(`${T("Non ancora alla versione {0}: {1}.", esc(ag.ultima), esc(rimastiNomi(ag)))} <button data-act="settings" data-g="sis">${T("Aggiorna")}</button> <button data-act="aggnascondi">${T("Più tardi")}</button>`);
   }
-  const bo = bannerBlackout();
-  $("#banners").innerHTML = (bo ? `<div class="banner blackout">${bo}</div>` : "") + b.map(t => `<div class="banner">${t}</div>`).join("");
+  const bo = bannerBlackout(), gravi = S.connected ? avvisiGravi() : [];
+  $("#banners").innerHTML = (bo ? `<div class="banner blackout">${bo}</div>` : "") + gravi.map(t => `<div class="banner grave">${t}</div>`).join("") + b.map(t => `<div class="banner">${t}</div>`).join("");
   $("#connDot").classList.toggle("on", S.connected && S.authed);
   renderBattTop();
+}
+
+// Avvisi gravi (in rosso): la microSD che c'era non funziona più, temperatura pericolosa nella scatola
+function avvisiGravi() {
+  const g = [], sd = S.sd || {}, f = S.fan || {};
+  if (sd.guasta) g.push(`${T("La microSD dell'ESP rete non funziona più{0}: lo storico non viene salvato. Controlla che sia inserita bene, oppure sostituiscila.", sd.errore ? " (" + esc(tr(sd.errore)) + ")" : "")} <button data-act="sddimentica">${T("Non la uso più")}</button>`);
+  if (f.livello === 2) g.push(T("Temperatura pericolosa nella scatola dell'ESP rete ({0} °C): rischio di danni. Controlla la ventola e che la scatola prenda aria.", f.temp != null ? Math.round(f.temp) : "?"));
+  return g;
+}
+// Aggiornamento finito con qualcuno non riuscito: avviso finché non lo si chiude (uno per aggiornamento)
+function avvisoAggErrori(ag) {
+  if (ag.attivo || !ag.passi) return "";
+  const err = ag.passi.filter(p => p.stato === "errore").map(p => p.nome);
+  if (!err.length) return "";
+  const k = (ag.ultima || "") + ":" + err.join(",");
+  if (localStorage.getItem("aggErrVisto") === k) return "";
+  return `${T("Aggiornamento finito con errori: {0}.", esc(err.join(", ")))} <button data-act="settings" data-g="sis">${T("Dettagli")}</button> <button data-act="chiudiavviso" data-k="aggErrVisto" data-v="${esc(k)}">${T("Chiudi")}</button>`;
 }
 
 // Avvisi sulla salute del sistema, in parole semplici e con che cosa fare: dispositivi che ricevono pochi messaggi
@@ -2005,6 +2035,15 @@ function avvisiSalute() {
     b.push(`${T("«{0}» {1}.", esc(n.name), cosa)} ${consiglio} <button data-act="edit" data-id="${n.id}">${T("Dettagli")}</button>`);
   }
   if (lontani.length > 3) b.push(T("Altri {0} dispositivi hanno un collegamento scarso.", lontani.length - 3));
+  const scariche = [...S.nodes.values()].filter(n => n.lowBatt);
+  if (scariche.length) b.push(`${T("Batteria scarica: {0}. Cambiala o ricaricala.", scariche.map(n => "«" + esc(n.name) + "»").join(", "))}${scariche.length === 1 ? ` <button data-act="edit" data-id="${scariche[0].id}">${T("Dettagli")}</button>` : ""}`);
+  for (const n of S.nodes.values()) {   // stampa interrotta da un errore: finché non si chiude o parte un'altra stampa
+    const p = n.stampa;
+    if (!p || p.fase !== "errore") continue;
+    const k = (p.file || "") + ":" + (p.errore || "");
+    if (localStorage.getItem("stErrVisto" + n.id) === k) continue;
+    b.push(`${T("«{0}»: stampa interrotta da un errore{1}.", esc(n.name), p.errore ? " (" + esc(tr(p.errore)) + ")" : "")} <button data-act="edit" data-id="${n.id}">${T("Dettagli")}</button> <button data-act="chiudiavviso" data-k="stErrVisto${n.id}" data-v="${esc(k)}">${T("Chiudi")}</button>`);
+  }
   if (S.memBassa) b.push(`${T("L'ESP rete ha poca memoria libera ({0} KB): se la pagina o i comandi rallentano, spegni qualche collegamento che non usi (Telegram, MQTT, Home Assistant) oppure riavviala togliendo e ridando corrente.", S.memBassa)} <button data-act="settings" data-g="coll">${T("Collegamenti")}</button>`);
   const sd = S.sd || {};
   if (sd.ok && sd.mb && sd.liberiMb != null && sd.liberiMb < sd.mb * 0.05)
@@ -4747,6 +4786,8 @@ document.addEventListener("click", e => {
     case "setgo": setGo(el.dataset.g); break;
     case "auto": openAuto(); break;
     case "aggnascondi": localStorage.setItem("aggVisto", aggChiave(S.agg || {})); renderBanners(); break;
+    case "chiudiavviso": localStorage.setItem(el.dataset.k, el.dataset.v); renderBanners(); break;
+    case "sddimentica": if (confirm(T("Togliere l'avviso? Lo storico resta spento finché non metti una microSD che funziona."))) send({cmd: "sd_dimentica"}); break;
     case "autopausa": send({cmd: "auto_pausa", on: !(S.script || {}).pausa}); break;
     case "alexa-forget": send({cmd:"alexa_forget", ip: el.dataset.ip}); break;
     case "pair-start": send({cmd:"pair"}); break;

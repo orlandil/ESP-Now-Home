@@ -3,6 +3,9 @@
 #include <WiFi.h>
 #include "core.h"
 #include "ota.h"
+#include "alimentazione.h"
+#include "storico.h"
+#include "ventola.h"
 
 bool autoEnabled();  // auto_engine.cpp
 
@@ -37,10 +40,17 @@ void ledPoll() {
   Rgb c;
   uint8_t r, g, b;
   uint32_t period, onMs;
+  int alim = alimLed(), caldo = fanLivello();
   if (otaBusy())                    { r = 160; g = 0;   b = 255; period = 300;  onMs = 150; }
+  // senza corrente spesso manca anche il router: questi vengono prima della rete di configurazione
+  else if (alim == 2)               { r = 255; g = 0;   b = 0;   period = 400;  onMs = 200; }  // batteria quasi scarica
+  else if (caldo == 2)              { r = 255; g = 0;   b = 0;   period = 1000; onMs = 120; }  // temperatura pericolosa: lampi
+  else if (alim == 1)               { r = 255; g = 70;  b = 0;   period = 4000; onMs = 0; }    // manca la corrente: respiro
   else if (configAp)                { r = 0;   g = 0;   b = 255; period = 2000; onMs = 1000; }
   else if (now > 30000 && !radioAlive()) { r = 255; g = 0; b = 0; period = 1500; onMs = 0; }  // respiro continuo
+  else if (storicoGuasta())         { r = 255; g = 255; b = 255; period = 1000; onMs = 500; }  // microSD che non va
   else if (!autoEnabled())          { r = 255; g = 160; b = 0;   period = 2000; onMs = 1000; }
+  else if (caldo == 1)              { r = 255; g = 0;   b = 140; period = 3000; onMs = 0; }    // temperatura alta: respiro rosa
   else if (pairSecondsLeft())       { r = 0;   g = 200; b = 255; period = 600;  onMs = 300; }
   else                              { r = 0;   g = 255; b = 0;   period = BREATH_EVERY_MS; onMs = 0; }
   if (period == BREATH_EVERY_MS) {
