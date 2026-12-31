@@ -1,5 +1,6 @@
 #include "wifi_vivo.h"
 #include "rete.h"
+#include "ancs.h"
 #include "schermo.h"
 #include "audio.h"
 #include "sensore.h"
@@ -550,6 +551,7 @@ static void messaggio(const std::string& testo) {
       if (ipRete && ipRete != ipBuono) { ipBuono = ipRete; prefs.putUInt("ipRete", ipBuono); }
       Serial.printf("ESP rete: collegato (%s)\n", imp.host.c_str());
       audioComandi(true);  // chiamata in corso: si riprende
+      ancsReteCollegata();  // se qui c'è il telefono, l'ESP rete sa a chi girare i tasti
     } else if (pinNuovo.size() && strstr(d["err"] | "", "PIN cambiato")) {
       // il cambio chiesto da qui è riuscito: l'ESP rete ha chiuso tutti gli accessi, si rientra col nuovo
       imp.pin = pinNuovo.c_str();
@@ -639,6 +641,12 @@ static void messaggio(const std::string& testo) {
     const Nodo* n = nodo(suonatoId);
     suonatoNome = n ? n->nome : std::string(d["name"] | "");
     verSuono++;
+  } else if (!strcmp(evt, "notifica")) {   // dal pannello abbinato al telefono (ancs.h)
+    ancsRemota(d["uid"] | 0u, d["cat"] | 0, d["pos"] | false, d["neg"] | false, d["app"] | "", d["titolo"] | "", d["testo"] | "");
+  } else if (!strcmp(evt, "notifica_via")) {
+    ancsRemotaVia(d["uid"] | 0u);
+  } else if (!strcmp(evt, "notifica_azione")) {
+    ancsAzioneDaRete(d["uid"] | 0u, d["pos"] | false);
   } else if (!strcmp(evt, "ring_end")) {   // ha risposto qualcun altro
     rispostoId = d["id"] | 0;
     rispostoDa = d["da"] | "";

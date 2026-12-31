@@ -1052,6 +1052,19 @@ microfono INMP441 (SCK/WS su BCLK/LRCLK dell'amplificatore, SD su GPIO41, L/R a 
 suo altoparlante. Una chiamata dura al massimo 3 minuti. Sul pannello **con i relè** i piedini 1, 2, 40 comandano i
 relè: lì l'audio non va usato.
 
+**Abbina il telefono** (notifiche dell'iPhone, come uno smartwatch): *Impostazioni → Rete → Abbina il telefono*
+(il pannello riparte). Poi sull'iPhone: *Impostazioni → Bluetooth*, tocca il nome che il pannello mostra
+("ESP-NOW Home XXXX"), **Abbina** e consenti le notifiche. Ogni notifica compare in alto sul pannello: messaggi
+(WhatsApp, SMS…) con **Cancella** (anche sul telefono) e **Nascondi** (solo qui); chiamate con **Rispondi** /
+**Rifiuta**, poi **Riaggancia**. La voce resta sull'iPhone: il pannello ha solo il Bluetooth a basso consumo, non
+quello delle cuffie. Un solo pannello si abbina al telefono e fa da ponte: le notifiche arrivano anche agli altri
+pannelli e alla pagina web, e i loro tasti tornano al telefono attraverso il ponte. Il ponte va scelto vicino a dove
+si tiene il telefono (portata del Bluetooth, una decina di metri). Il simbolo del Bluetooth accanto alla batteria (o
+in alto a destra nel riposo) è blu col telefono collegato, grigio quando lo aspetta. Rispondere scrivendo non si può:
+Apple lo concede solo all'Apple Watch. Con il Bluetooth acceso il pannello disegna a strisce più basse (resta più
+memoria per il WiFi). Se dopo l'avvio il WiFi non si collega pur vedendo la rete, il pannello riparte una volta senza
+Bluetooth e lo riaccende da solo appena il WiFi va bene; un router spento o che sta ripartendo non conta.
+
 ## 14. Automazioni
 
 ### Regole (con i menu, senza codice)
@@ -1275,9 +1288,13 @@ caso **Togli** il dispositivo, rifai l'accesso con il QR e aggiungilo di nuovo.
 
 ## 16. Accesso da fuori casa
 
-Nessuna porta aperta sul router: si usa una **VPN**. La strada consigliata è **Tailscale** installato su un
-computer sempre acceso di casa (per esempio come app di Home Assistant) in modalità *subnet router*
-(annuncia la rete di casa, es. `192.168.1.0/24`). Sul telefono: app Tailscale accesa → apri l'**IP** dell'ESP rete.
+Gli ESP non sono mai esposti direttamente a internet: si usa una **VPN**. Due strade separate:
+- **La VPN del router di casa** (molti router hanno un server OpenVPN o WireGuard): sul telefono l'app della VPN del
+  router accesa → apri l'**IP** dell'ESP rete. Non serve altro in casa, nemmeno Home Assistant.
+- **Tailscale** installato su un computer sempre acceso di casa (per esempio come app di Home Assistant) in modalità
+  *subnet router* (annuncia la rete di casa, es. `192.168.1.0/24`): nessuna porta da aprire sul router. Sul
+  telefono: app Tailscale accesa → apri l'**IP** dell'ESP rete.
+
 I nomi `.local` da fuori non funzionano.
 
 ## 17. Aggiornare il firmware senza cavo
@@ -1331,7 +1348,7 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 | MQTT | spento di serie; la password del broker resta nell'ESP rete e non viene mai rimandata alla pagina |
 | Telegram | spento di serie; il token del bot resta nell'ESP rete e non viene mai rimandato alla pagina; ricevono le notifiche e danno comandi solo le chat collegate nella finestra di 5 minuti di **Collega una chat**. I messaggi passano dai server di Telegram |
 | Dispositivi di Home Assistant | spento di serie; il token di accesso resta nell'ESP rete e non viene mai rimandato alla pagina. Dà pieno accesso a Home Assistant: l'ESP rete lo usa solo per leggere le entità scelte e accenderle e spegnerle. Se perdi l'ESP rete, revocalo in Home Assistant |
-| Da fuori casa | nessuna porta aperta sul router: solo attraverso una VPN (Tailscale, capitolo 16), che è cifrata |
+| Da fuori casa | nessuna porta aperta sul router: solo attraverso una VPN (quella del router o Tailscale, capitolo 16), che è cifrata |
 
 **Limiti noti**
 - **La chiave viaggia in chiaro una volta**, all'abbinamento (PAIR_OK). Chi ascoltasse proprio in quei 60 s, a

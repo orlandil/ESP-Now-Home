@@ -9,6 +9,7 @@
 //   GET  /enh.json  che dispositivo è, per il programma che cerca i dispositivi in rete (annuncio.h)
 //   POST /api/ota   nuovo firmware (corpo = firmware.bin dell'ambiente hmi), intestazione X-Pin = PIN dell'ESP rete
 //                   salvato nel pannello (pio run -e hmi -t ota)
+//   GET  /api/ancs[?on=1|0][&riavvia=1]   "Abbina il telefono" (notifiche dell'iPhone, ancs.h): stato, notifiche, registro (X-Pin)
 //   GET  /api/suono?bclk=1&lrclk=2&dout=40&vol=30   suono di prova sull'altoparlante (X-Pin); pin solo 1, 2, 40, 41, 42
 #include <esp_app_desc.h>
 #include <esp_heap_caps.h>
@@ -27,6 +28,8 @@
 #include "sensore.h"
 #include "audio.h"
 #include "configura.h"
+#include "ancs.h"
+#include <ArduinoJson.h>
 
 static const char FW_ID[] = ENH_FW_ID("hmi", 0, 0);
 static httpd_handle_t web;
@@ -118,6 +121,39 @@ static esp_err_t hSuono(httpd_req_t* r) {
   return rispondi(r, "200 OK", "{\"ok\":true}");
 }
 
+static esp_err_t hAncs(httpd_req_t* r) {
+  char pin[16] = "", q[32] = "", v[4];
+  httpd_req_get_hdr_value_str(r, "X-Pin", pin, sizeof(pin));
+  if (!imp.pin.length() || imp.pin != pin) return rispondi(r, "401 Unauthorized", "{\"ok\":false,\"msg\":\"PIN errato\"}");
+  httpd_req_get_url_query_str(r, q, sizeof(q));
+  if (httpd_query_key_value(q, "on", v, sizeof(v)) == ESP_OK) ancsAccendi(v[0] == '1');
+  JsonDocument d;
+  d["acceso"] = ancsAcceso();
+  d["nome"] = ancsNome();
+  d["stato"] = ancsStato();
+  d["ramKB"] = heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024;
+  d["ramMinKB"] = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024;
+  d["bloccoKB"] = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024;
+  uint32_t nf, fb, fc, ma;
+  ancsMemoria(nf, fb, fc, ma);
+  d["allocFallite"] = nf;     // richieste di memoria non riuscite (tutte, dall'avvio) e l'ultima: byte e capacità
+  d["allocUltimaB"] = fb;
+  d["allocUltimaCaps"] = fc;
+  d["minimoAlSecondo"] = ma;  // quando il loop ha visto il minimo di RAM interna (secondi dall'avvio)
+  d["suDaS"] = millis() / 1000;
+  JsonArray a = d["notifiche"].to<JsonArray>();
+  for (auto& n : ancsNotifiche()) {
+    JsonObject o = a.add<JsonObject>();
+    o["uid"] = n.uid; o["cat"] = n.cat; o["app"] = n.app; o["titolo"] = n.titolo; o["testo"] = n.testo; o["pos"] = n.pos; o["neg"] = n.neg;
+  }
+  d["registro"] = ancsRegistro();
+  String s;
+  serializeJson(d, s);
+  rispondi(r, "200 OK", s.c_str());
+  if (httpd_query_key_value(q, "riavvia", v, sizeof(v)) == ESP_OK && v[0] == '1') { delay(300); riavvia(); }
+  return ESP_OK;
+}
+
 static void httpBegin() {
   httpd_config_t c = HTTPD_DEFAULT_CONFIG();
   c.stack_size = 8192;
@@ -136,6 +172,10 @@ static void httpBegin() {
   u.method = HTTP_POST;
   u.handler = hOta;
   httpd_register_uri_handler(web, &u);
+  u.uri = "/api/ancs";
+  u.method = HTTP_GET;
+  u.handler = hAncs;
+  httpd_register_uri_handler(web, &u);
   u.uri = "/api/suono";
   u.method = HTTP_GET;
   u.handler = hSuono;
@@ -144,6 +184,9 @@ static void httpBegin() {
 }
 
 void setup() {
+  // blocchi piccoli nella PSRAM come sull'ESP rete (le librerie Arduino tengono nella RAM interna tutto sotto 4 KB):
+  // la RAM interna serve a WiFi e Bluetooth ("Abbina il telefono": con 10 KB liberi la pila non partiva)
+  heap_caps_malloc_extmem_enable(256);
   Serial.begin(115200);
   delay(200);
   Serial.println("\nESP-NOW Home: hmi");
@@ -157,6 +200,7 @@ void setup() {
     Serial.println("RST premuto 5 volte: impostazioni di fabbrica");
   }
   schermoBegin();
+  ancsBegin();     // prima del WiFi (ancs.h)
   reteBegin();
   schermoRuota(imp.rotazione);   // orientamento delle impostazioni (letto da reteBegin), prima del primo disegno
   fotoBegin();
@@ -181,6 +225,8 @@ void loop() {
   configuraPoll();
   retePoll();
   sensorePoll();
+  ancsPoll();
+  notifichePoll();
   uiPoll();
   schermoPoll();
   static uint32_t mem = 0;  // memoria libera sulla seriale ogni minuto (la interna serve al WiFi)

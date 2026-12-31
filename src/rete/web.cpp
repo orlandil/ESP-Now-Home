@@ -19,6 +19,11 @@
 // {"cmd":"ring","id":7}: prova, come se avessero premuto il pulsante del citofono 7.
 // {"cmd":"ring_ack","id":7,"da":"iPhone"}: qualcuno ha preso la chiamata (tocco sulla finestra, diretta, audio; anche
 // listen/talk on valgono come risposta). Agli altri client: {"evt":"ring_end","id":7,"name":"Porta","da":"iPhone"}
+// Notifiche del telefono ("Abbina il telefono" di un pannello, il "ponte"): {"cmd":"notifica","uid","cat","app","titolo",
+// "testo","pos","neg"} e {"cmd":"notifica_via","uid"} (uid 0 = tutte: telefono scollegato) dal ponte; agli altri client
+// {"evt":"notifica",...} e {"evt":"notifica_via","uid"}. {"cmd":"notifica_azione","uid","pos"} da chiunque (rispondi,
+// rifiuta, riaggancia, cancella): l'ESP rete lo gira al ponte come {"evt":"notifica_azione","uid","pos"}.
+// {"cmd":"notifica_ponte"}: il ponte si fa riconoscere appena entra (anche dopo un riavvio dell'ESP rete).
 // (da = nome del pannello se è un dispositivo WiFi, altrimenti quello mandato dalla pagina; "" = sconosciuto): chiudono
 // la finestra del citofono. Solo la prima risposta entro 3 minuti dallo squillo conta.
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
@@ -1116,6 +1121,47 @@ static void audioRelay(uint32_t from, const uint8_t* d, size_t len) {
   audioScarti++;
 }
 
+// Notifiche del telefono: il pannello abbinato (ponte) le manda, l'ESP rete le gira a tutti gli altri
+static uint32_t notificaPonte = 0;
+static void notificaAgliAltri(uint32_t da, JsonDocument& e) {
+  String s;
+  serializeJson(e, s);
+  for (uint32_t a : authed) if (a && a != da) inviaTesto(a, s);
+}
+// al più n byte senza spezzare un carattere UTF-8 (accenti, emoji)
+static String taglia(const char* t, size_t n) {
+  size_t l = strlen(t);
+  if (l <= n) return t;
+  while (n && ((uint8_t)t[n] & 0xC0) == 0x80) n--;
+  return String(t).substring(0, n);
+}
+static void notificaCmd(uint32_t client, const char* cmd, JsonDocument& d) {
+  JsonDocument e;
+  if (!strcmp(cmd, "notifica_azione")) {
+    e["evt"] = "notifica_azione";
+    e["uid"] = d["uid"] | 0u;
+    e["pos"] = d["pos"] | false;
+    String s;
+    serializeJson(e, s);
+    if (notificaPonte && isAuthed(notificaPonte)) inviaTesto(notificaPonte, s);
+    else for (uint32_t a : authed) if (a && a != client) inviaTesto(a, s);   // ponte non noto: lo esegue solo chi ha il telefono
+    return;
+  }
+  notificaPonte = client;
+  if (!strcmp(cmd, "notifica_ponte")) return;   // il ponte si fa riconoscere appena entra (anche dopo un riavvio)
+  e["evt"] = cmd;
+  e["uid"] = d["uid"] | 0u;
+  if (!strcmp(cmd, "notifica")) {
+    e["cat"] = d["cat"] | 0;
+    e["pos"] = d["pos"] | false;
+    e["neg"] = d["neg"] | false;
+    e["app"] = taglia(d["app"] | "", 40);
+    e["titolo"] = taglia(d["titolo"] | "", 80);
+    e["testo"] = taglia(d["testo"] | "", 240);
+  }
+  notificaAgliAltri(client, e);
+}
+
 // qualcuno ha preso la chiamata del citofono i: gli altri chiudono la finestra (ring_end)
 static void ringRisposto(uint32_t client, int i, const char* da) {
   if (i < 0 || i >= MAX_PEERS || !ringAt[i]) return;
@@ -1362,6 +1408,8 @@ static void handleCmd(uint32_t client, const char* text) {
     else msgTo(client, true, err);
   } else if (!strcmp(cmd, "listen") || !strcmp(cmd, "talk")) {   // audio del citofono {"id","on"}
     audioCmd(client, d, cmd[0] == 't');
+  } else if (!strncmp(cmd, "notifica", 8)) {   // notifica, notifica_via, notifica_azione, notifica_ponte
+    notificaCmd(client, cmd, d);
   } else if (!strcmp(cmd, "ring_ack")) {      // chiamata presa {"id","da"}
     ringRisposto(client, nodeFromJson(client, d), d["da"] | "");
   } else if (!strcmp(cmd, "ring")) {          // prova del citofono {"id"}

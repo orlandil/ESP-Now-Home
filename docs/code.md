@@ -113,7 +113,7 @@ Nodes ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / HMI
 | `reset_altra.h` | Radio and ESP rete restart each other through the EN/RST pin after 10 minutes of silence. |
 | `ap_pass.h` | Random password of the configuration WiFi network, created once per board. |
 | `annuncio.h` | Devices with a web page make themselves findable: mDNS service `_esp-now-home._tcp` and `GET /enh.json` (type, name, MAC, version, release, chip; no key needed). |
-| `versione.h` | `ENH_VERSIONE`, the release version ("2.4.7") compared with the latest GitHub release by the automatic updates; `tools/rilascio.py` checks it. |
+| `versione.h` | `ENH_VERSIONE`, the release version ("2.4.8") compared with the latest GitHub release by the automatic updates; `tools/rilascio.py` checks it. |
 | `etichetta.h` | Printable `/etichetta` page (label) with two QR codes generated in the browser (`qr()`): cameras, doorbell, printer. |
 | `wifi_prova.h` | Tries another WiFi without restarting or turning the configuration network off; it is saved only if it works (cameras, doorbell, printer). |
 | `orfano.h` | A paired mains node whose radio does not answer (30 s after power-on, or 10 min of silence, with a STATE as a probe) also sends HELLO and accepts a PAIR_OK from another ESP rete; used by `src/nodi`, `src/sensori` (USB only) and `src/esp01s`. |
@@ -235,6 +235,8 @@ tasks and hand results over through PSRAM buffers.
 | `abbina.cpp` | "Add device". |
 | `configura.*` | First start without a screen keyboard: the panel's own network with a captive page (`/configura`: WiFi, PIN, ESP rete) and the label page. |
 | `telefono.cpp` | QR codes on the screen: configure from the phone, label to print. |
+| `ancs.cpp` | "Pair the phone": iPhone notifications over Bluetooth LE (ANCS, NimBLE), actions, bridge to the ESP rete (`notifica`, `notifica_via`, `notifica_azione`), `GET /api/ancs`. |
+| `notifiche.cpp` | Notification card at the top of the screen (call and message buttons). |
 | `sistema.cpp` | ESP rete settings (integrations, fan, power, PIN). |
 | `storico.cpp` | Charts and events from the ESP rete's microSD. |
 | `gruppo.cpp` | Screen of a group (several devices in a single tile). |

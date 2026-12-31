@@ -317,6 +317,13 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 #toasts{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:20;width:min(440px,calc(100vw - 24px))}
 #toasts[popover]{margin:0;inset:auto;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));border:0;padding:0;background:none;overflow:visible}
 .toast{background:var(--text);color:var(--bg);border-radius:12px;padding:10px 14px;font-size:15px;box-shadow:0 4px 16px rgba(0,0,0,.2)}
+/* notifiche del telefono ("Abbina il telefono" di un pannello): riquadri in alto, sopra tutto */
+#notif{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:21;width:min(460px,calc(100vw - 24px))}
+#notif[popover]{margin:0;inset:auto;left:50%;top:calc(10px + env(safe-area-inset-top));border:0;padding:0;background:none;overflow:visible}
+.notif{background:var(--card);color:var(--text);border:2px solid var(--brand);border-radius:var(--radius);padding:10px 14px;box-shadow:0 4px 16px rgba(0,0,0,.2)}
+.notif .app{font-size:13px;color:var(--muted)}.notif .tit{font-weight:700;font-size:17px}.notif .txt{font-size:15px;white-space:pre-wrap;max-height:5.6em;overflow:hidden}
+.notif .tasti{display:flex;gap:8px;margin-top:8px}.notif .tasti .btn{flex:1}
+.notif .si{background:var(--ok);color:#fff}.notif .no{background:var(--bad);color:#fff}
 .toast.error{background:var(--bad);color:#fff}
 
 /* ---- storico: grafici ed eventi ---- */
@@ -624,7 +631,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       un'app, con la sua icona e senza le barre del browser.</p>
     <p><b>Indirizzo da usare:</b> <code class="appAddr"></code><br>
       Usa l'indirizzo IP e non <code>esp-now-home.local</code>: così l'app funziona anche da fuori casa
-      (con Tailscale acceso) e con i telefoni che non trovano i nomi <code>.local</code>.</p>
+      (con la VPN accesa: quella del router o Tailscale) e con i telefoni che non trovano i nomi <code>.local</code>.</p>
     <details id="appIos"><summary>iPhone e iPad (Safari)</summary>
       <p>1. Apri l'indirizzo qui sopra in <b>Safari</b> (con Chrome sull'iPhone non si può).<br>
         2. Tocca <b>Condividi</b> (il quadrato con la freccia in su, in basso).<br>
@@ -645,7 +652,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       own icon and without the browser bars.</p>
     <p><b>Address to use:</b> <code class="appAddr"></code><br>
       Use the IP address, not <code>esp-now-home.local</code>: that way the app also works away from home (with
-      Tailscale on) and on phones that cannot find <code>.local</code> names.</p>
+      the VPN on: the router's or Tailscale) and on phones that cannot find <code>.local</code> names.</p>
     <details id="appIosEn"><summary>iPhone and iPad (Safari)</summary>
       <p>1. Open the address above in <b>Safari</b> (Chrome on the iPhone cannot do it).<br>
         2. Tap <b>Share</b> (the square with the up arrow, at the bottom).<br>
@@ -1017,6 +1024,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
 </div></dialog>
 
 <div id="toasts" popover="manual"></div>
+<div id="notif" popover="manual"></div>
 
 <script>
 "use strict";
@@ -1031,6 +1039,8 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 // espressioni regolari; un messaggio che non riconosce (es. un avviso() scritto dall'utente) resta com'è.
 let LANG = localStorage.getItem("lang") || (/^it\b/i.test(navigator.language || "it") ? "it" : "en");
 const EN = {
+  // notifiche del telefono
+  "chiamata": "call", "chiamata in corso": "call in progress", "Rispondi": "Answer", "Rifiuta": "Decline", "Riaggancia": "Hang up", "Nascondi": "Hide",
   "Chiedi conferma prima di accendere o spegnere": "Ask for confirmation before switching on or off", "Spegnere? Tocca ancora": "Switch off? Tap again", "Accendere? Tocca ancora": "Switch on? Tap again",
   "Potenza": "Power", "Energia": "Energy", "Corrente": "Current", "Tensione": "Voltage",
   // gruppi
@@ -1622,7 +1632,7 @@ function tr(s) {
   return s;
 }
 // testi fissi dell'HTML: si ricorda l'originale italiano di ogni testo e attributo, così si torna indietro
-const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#regList,#regBody,#agInfo,#agPassi,#banners,#meteo,#meteoBody,#agenda,#meseGriglia,#meseEventi,#meseLeg,#toasts,#pairBody,#casaProv,#charts,#evList,#sdInfo,#extList,#gMembri,#gAltri,#calList,#ordList,#ordTitle,#ordInfo,#haList,#haVoci,#haScelta,#haPickInfo,#haEntInfo,#haInfo,#setTitle,[data-sum]";
+const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#regList,#regBody,#agInfo,#agPassi,#banners,#meteo,#meteoBody,#agenda,#meseGriglia,#meseEventi,#meseLeg,#toasts,#notif,#pairBody,#casaProv,#charts,#evList,#sdInfo,#extList,#gMembri,#gAltri,#calList,#ordList,#ordTitle,#ordInfo,#haList,#haVoci,#haScelta,#haPickInfo,#haEntInfo,#haInfo,#setTitle,[data-sum]";
 function translateStatic() {
   document.documentElement.lang = LANG;
   document.title = T("Casa");
@@ -1799,6 +1809,9 @@ const handlers = {
   // citofono: suoneria, vibrazione e finestra della sua telecamera in diretta
   ring(m) { doorbell(m.id, m.name); },
   ring_end(m) { ringEnd(m.id, m.da); },
+  // notifiche del telefono, dal pannello abbinato (ponte) tramite l'ESP rete
+  notifica(m) { notifica(m); },
+  notifica_via(m) { notificaVia(m.uid); },
   // risposta a "info": solo le righe informative, i campi dei moduli non si toccano
   info(m) {
     S.wifi = m.wifi; S.casa = m.casa; S.fan = m.fan; S.mqtt = m.mqtt; S.sd = m.sd; if (m.alim) { S.alim = m.alim; S.alimRx = Date.now(); renderBanners(); }
@@ -4737,6 +4750,44 @@ function renderSd() {
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     } catch (err) { toast(T("Lettura dalla microSD non riuscita"), true); }
   };
+}
+
+// ---------------- Notifiche del telefono ----------------
+// Il telefono è abbinato a un pannello ("Abbina il telefono"): le sue notifiche arrivano qui come sui pannelli.
+// Chiamata in arrivo (cat 1): Rispondi / Rifiuta, resta finché squilla; in corso (cat 12): Riaggancia;
+// le altre: Cancella (anche sul telefono) e Nascondi (solo qui), spariscono da sole dopo 15 s.
+const NOTIF = new Map();   // uid -> {el, timer}
+function notifica(m) {
+  const box = $("#notif");
+  notificaVia(m.uid, true);
+  const chiamata = m.cat === 1, inCorso = m.cat === 12;
+  const el = document.createElement("div");
+  el.className = "notif";
+  const riga = (cls, t) => { const d = document.createElement("div"); d.className = cls; d.textContent = t; return d; };
+  el.append(riga("app", (m.app || "") + (chiamata ? " · " + T("chiamata") : inCorso ? " · " + T("chiamata in corso") : "")));
+  if (m.titolo) el.append(riga("tit", m.titolo));
+  if (m.testo) el.append(riga("txt", m.testo));
+  const tasti = document.createElement("div");
+  tasti.className = "tasti";
+  const tasto = (t, cls, fn) => { const b = document.createElement("button"); b.className = "btn " + cls; b.textContent = T(t); b.onclick = fn; tasti.append(b); };
+  const azione = pos => () => { send({cmd: "notifica_azione", uid: m.uid, pos}); notificaVia(m.uid); };
+  if (chiamata && m.pos) tasto("Rispondi", "si", azione(true));
+  if (m.neg) tasto(chiamata ? "Rifiuta" : inCorso ? "Riaggancia" : "Cancella", chiamata || inCorso ? "no" : "", azione(false));
+  if (!chiamata && !inCorso) tasto("Nascondi", "", () => notificaVia(m.uid));
+  el.append(tasti);
+  box.prepend(el);
+  while (box.children.length > 3) box.lastElementChild.remove();
+  const timer = setTimeout(() => notificaVia(m.uid), chiamata ? 90000 : inCorso ? 3600000 : 15000);
+  NOTIF.set(m.uid, {el, timer});
+  if (box.showPopover) { try { if (box.matches(":popover-open")) box.hidePopover(); box.showPopover(); } catch (e) {} }
+}
+function notificaVia(uid, soloQuesta) {
+  const box = $("#notif");
+  for (const [k, n] of [...NOTIF]) {
+    if (uid && k !== uid) continue;
+    clearTimeout(n.timer); n.el.remove(); NOTIF.delete(k);
+  }
+  if (!soloQuesta && !box.children.length && box.hidePopover) try { box.hidePopover(); } catch (e) {}
 }
 
 // ---------------- Avvisi ----------------

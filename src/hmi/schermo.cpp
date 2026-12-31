@@ -1,4 +1,5 @@
 #include "schermo.h"
+#include "ancs.h"
 #include "font_data.h"
 #include "emoji_data.h"
 #include <Arduino.h>
@@ -7,6 +8,7 @@
 #include <esp_lcd_panel_rgb.h>
 #include <esp_heap_caps.h>
 #include <map>
+#include <Preferences.h>
 
 // ---- pin ----
 #define PIN_LUCE   38
@@ -23,6 +25,7 @@
 static const int8_t DATI[16] = {4, 5, 6, 7, 15, 8, 20, 3, 46, 9, 10, 11, 12, 13, 14, 0};
 
 #define RIGHE_BUF  40   // righe per buffer di disegno (due, in RAM interna)
+#define RIGHE_BUF_BT 16 // con il Bluetooth acceso (ancs.cpp): la pila e il WiFi non ci starebbero
 
 static esp_lcd_panel_handle_t pannello;
 static lv_display_t* disp;
@@ -243,7 +246,9 @@ void schermoBegin() {
 #endif
   lv_tick_set_cb(tick);
   disp = lv_display_create(SCHERMO_L, SCHERMO_A);
-  size_t n = SCHERMO_L * RIGHE_BUF * 2;
+  // con "Abbina il telefono" acceso servono ~46 KB di RAM interna in più: buffer più bassi (si disegna a strisce)
+  bool bt = ancsPartira();
+  size_t n = SCHERMO_L * (bt ? RIGHE_BUF_BT : RIGHE_BUF) * 2;
   void* b1 = heap_caps_malloc(n, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   void* b2 = heap_caps_malloc(n, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   lv_display_set_buffers(disp, b1, b2, n, LV_DISPLAY_RENDER_MODE_PARTIAL);

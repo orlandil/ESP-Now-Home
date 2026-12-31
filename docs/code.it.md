@@ -87,7 +87,7 @@ Nodi ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / pann
 | `reset_altra.h` | Radio ed ESP rete si riavviano a vicenda dal pin EN/RST dopo 10 minuti di silenzio. |
 | `ap_pass.h` | Password casuale della rete di configurazione, creata una volta per scheda. |
 | `annuncio.h` | I dispositivi con una pagina web si fanno trovare: servizio mDNS `_esp-now-home._tcp` e `GET /enh.json` (tipo, nome, MAC, versione, rilascio, chip; senza chiave). |
-| `versione.h` | `ENH_VERSIONE`, la versione pubblicata ("2.4.7") che gli aggiornamenti automatici confrontano con l'ultima release su GitHub; `tools/rilascio.py` la controlla. |
+| `versione.h` | `ENH_VERSIONE`, la versione pubblicata ("2.4.8") che gli aggiornamenti automatici confrontano con l'ultima release su GitHub; `tools/rilascio.py` la controlla. |
 | `etichetta.h` | Pagina `/etichetta` da stampare, con i due QR generati nel browser (`qr()`): telecamere, citofono, stampante. |
 | `wifi_prova.h` | Prova un'altra WiFi senza riavviare né spegnere la rete di configurazione; si salva solo se va (telecamere, citofono, stampante). |
 | `orfano.h` | Un nodo alimentato e abbinato la cui radio non risponde (30 s dopo l'accensione, oppure 10 min di silenzio, con uno STATE come sonda) manda anche gli HELLO e accetta il PAIR_OK di un'altra ESP rete; usato da `src/nodi`, `src/sensori` (solo da USB) e `src/esp01s`. |
@@ -211,6 +211,8 @@ girano in task e passano i risultati in buffer in PSRAM.
 | `abbina.cpp` | "Aggiungi dispositivo". |
 | `configura.*` | Primo avvio senza tastiera sullo schermo: rete del pannello con una pagina che si apre da sola (`/configura`: WiFi, PIN, ESP rete) e la pagina dell'etichetta. |
 | `telefono.cpp` | Codici QR sullo schermo: configura dal telefono, etichetta da stampare. |
+| `ancs.cpp` | "Abbina il telefono": notifiche dell'iPhone via Bluetooth LE (ANCS, NimBLE), azioni, ponte verso l'ESP rete (`notifica`, `notifica_via`, `notifica_azione`), `GET /api/ancs`. |
+| `notifiche.cpp` | Riquadro della notifica in cima allo schermo (tasti di chiamata e messaggio). |
 | `sistema.cpp` | Impostazioni dell'ESP rete (collegamenti, ventola, alimentazione, PIN). |
 | `storico.cpp` | Grafici ed eventi dalla microSD dell'ESP rete. |
 | `gruppo.cpp` | Schermata di un gruppo (più dispositivi in una tessera sola). |

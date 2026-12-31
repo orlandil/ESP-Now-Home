@@ -1061,6 +1061,19 @@ speaker). With an INMP441 microphone (SCK/WS on the amplifier's BCLK/LRCLK, SD o
 removes the echo of its own speaker. A call lasts 3 minutes at most. On the panel **with relays** pins 1, 2, 40 drive
 the relays: do not use the audio there.
 
+**Pair the phone** (iPhone notifications, like a smartwatch): *Settings → Rete → Abbina il telefono* (the panel
+restarts). Then on the iPhone: *Settings → Bluetooth*, tap the name the panel shows ("ESP-NOW Home XXXX"), **Pair**
+and allow notifications. Each notification appears at the top of the panel: messages (WhatsApp, SMS…) with
+**Cancella** (clear, on the phone too) and **Nascondi** (hide, here only); calls with **Rispondi** / **Rifiuta**
+(answer / decline), then **Riaggancia** (hang up). The voice stays on the iPhone: the panel only has Bluetooth Low
+Energy, not the headset kind. Only one panel pairs with the phone and acts as the bridge: notifications also reach the
+other panels and the web page, and their buttons go back to the phone through the bridge. Pick a bridge close to where
+the phone usually is (Bluetooth range, about ten metres). The Bluetooth symbol next to the battery (or top right on
+the idle screen) is blue with the phone connected, grey while waiting for it. Replying with text is not possible:
+Apple allows it only to the Apple Watch. With Bluetooth on the panel draws in shorter strips (more memory left for
+WiFi). If after a restart WiFi does not connect although the network is visible, the panel restarts once without
+Bluetooth and turns it back on by itself as soon as WiFi is fine; a router that is off or still starting does not count.
+
 ## 14. Automations
 
 ### Rules (with the menus, no code)
@@ -1287,10 +1300,14 @@ with the QR code and add it again.
 
 ## 16. Access from outside the home
 
-No port open on the router: a **VPN** is used. The recommended way is **Tailscale** installed on an always-on
-computer at home (for example as a Home Assistant add-on) in *subnet router* mode (it announces the home network,
-e.g. `192.168.1.0/24`). On the phone: Tailscale app on → open the **IP** of the ESP rete. `.local` names do not work
-from outside.
+The ESPs are never exposed directly to the internet: a **VPN** is used. Two separate ways:
+- **The home router's own VPN** (many routers have an OpenVPN or WireGuard server): on the phone the router's VPN app
+  on → open the **IP** of the ESP rete. It needs nothing else at home, not even Home Assistant.
+- **Tailscale** installed on an always-on computer at home (for example as a Home Assistant add-on) in *subnet
+  router* mode (it announces the home network, e.g. `192.168.1.0/24`): no port to open on the router. On the phone:
+  Tailscale app on → open the **IP** of the ESP rete.
+
+`.local` names do not work from outside.
 
 ## 17. Updating the firmware over the air
 
@@ -1343,7 +1360,7 @@ The system works only inside the home: there is no cloud and no account, and not
 | Telegram | off by default; the bot token stays in the ESP rete and is never sent back to the page; only the chats linked during the 5-minute **Collega una chat** window receive notifications and can give commands. Messages go through Telegram's servers |
 | Home Assistant devices | off by default; the access token stays in the ESP rete and is never sent back to the page. It gives full access to Home Assistant: the ESP rete uses it only to read the chosen entities and switch them on and off. Revoke it in Home Assistant if the ESP rete is lost |
 | Firmware update (OTA) | requires the PIN; the ESP rete refuses a firmware of the wrong kind and checks its MD5 before activating it |
-| From outside the home | no port open on the router: only through a VPN (Tailscale, chapter 16), which is encrypted |
+| From outside the home | no port open on the router: only through a VPN (the router's or Tailscale, chapter 16), which is encrypted |
 
 **Known limits**
 - **The key travels in clear once**, at pairing (PAIR_OK). Someone listening exactly in those 60 s, within radio

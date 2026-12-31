@@ -69,7 +69,7 @@ different trade-off: a small, self-contained system where **the hub is itself an
 
 If you already run Home Assistant you can keep it: the system does not need it, but with MQTT the devices appear in
 it by themselves ([manual, chapter 15](docs/manual.md#mqtt-home-assistant-node-red-openhab)), and it does not get in the way
-(remote access in this project goes through Home Assistant's Tailscale add-on).
+(remote access works through the home router's VPN, or through Home Assistant's Tailscale add-on).
 
 ## How the network is built
 
@@ -82,8 +82,8 @@ it by themselves ([manual, chapter 15](docs/manual.md#mqtt-home-assistant-node-r
  │ door contact     │                               │     └─────────────────────┘
  │ (also battery)   │                               │ WiFi · WebSocket
  └────────┬─────────┘                               │     ┌─────────────────────┐
-          │                                         ├────▶│ touch panel (HMI)   │
-          │ ESP-NOW                                 │     │ own firmware/ESPHome│
+          │                                         ├────▶│ touch panel (HMI)   │  Bluetooth LE (optional)
+          │ ESP-NOW                                 │     │ own firmware/ESPHome│◀──────────────── iPhone
           │ (direct radio, encrypted)               │     └─────────────────────┘
           ▼                                         │
  ┌──────────────────┐  UART (cable)   ┌─────────────┴────┐  WiFi · local Hue
@@ -97,13 +97,14 @@ it by themselves ([manual, chapter 15](docs/manual.md#mqtt-home-assistant-node-r
                                       │                  │  Internet · HTTPS (optional)
                                       │                  │───────────────────▶ Telegram bot
                                       └────────▲─────────┘
-                                               │
-                                               │ home router
-                                               │
-                              Tailscale (Home Assistant add-on)
-                                               │
-                                               ▼
-                                       phone away from home
+                                               │ home WiFi
+                                      ┌────────┴─────────┐
+                                      │   home router    │
+                                      └──┬────────────┬──┘
+              the router's own VPN       │            │   Tailscale (Home Assistant add-on
+              (OpenVPN, WireGuard…)      │            │   or another always-on computer)
+                                         ▼            ▼
+                                      phone away from home
 ```
 
 In short: the **nodes** talk only to the **ESP radio**, which passes everything to the **ESP rete** over a cable.
@@ -122,8 +123,9 @@ controls to the web page, the panel and Alexa.
 | ESP rete ⇄ Home Assistant (optional) | **WiFi**, Home Assistant's WebSocket API with a long-lived token: only the chosen entities, `call_service` for the commands | Devices of other brands already in Home Assistant used like the ESP-NOW ones; off by default |
 | ESP rete ⇄ Tuya devices (optional) | **WiFi**, Tuya local protocol 3.3/3.4/3.5 over TCP (AES, one connection per device kept open), UDP announcements to find them; keys downloaded once from the Tuya cloud with the app's QR code | Plugs and switches already in the Smart Life app used without the cloud and without Home Assistant; off until devices are added |
 | ESP rete ⇄ Telegram (optional) | **Internet**, HTTPS to the Telegram Bot API (the ESP rete calls out, nothing comes in) | Notifications and simple commands on the phone, also away from home; off by default |
+| iPhone ⇄ HMI panel (optional) | **Bluetooth LE**, Apple Notification Center Service (ANCS): the panel is a paired accessory, like a smartwatch | Phone notifications (WhatsApp, messages, calls with answer / decline / hang up) on the screens: one panel pairs and acts as the bridge, the ESP rete passes them to the other panels and the page; off by default |
 | ESP rete ⇄ cameras | **WiFi**, WebSocket for pairing and motion, HTTP for snapshots, live view (MJPEG) and archive | Images are too heavy for ESP-NOW |
-| Away from home | **Tailscale** (VPN) with Home Assistant as subnet router | No port open on the router: the ESPs stay invisible from the internet |
+| Away from home | Two separate ways, both a **VPN**: the home router's own VPN server (OpenVPN, WireGuard…), or **Tailscale** with Home Assistant (or another always-on computer) as subnet router | The ESPs are never exposed directly to the internet; the router's VPN works even without Home Assistant |
 | First upload | **From the browser** (ESP Web Tools, project site on GitHub Pages) or from PlatformIO | Nothing to install on the computer |
 | Updates | **Automatic**: the ESP rete checks the GitHub releases every day and updates everything with one button; or **OTA** from the page or from PlatformIO (ESP rete directly, radio over UART, nodes over ESP-NOW) | No cable after the first upload |
 
@@ -177,7 +179,8 @@ data).
 - **HMI**: touch panel Guition ESP32-S3-4848S040 with its own firmware (`src/hmi/`, LVGL, no Home Assistant needed):
   rooms and devices, a detail page for every device (rename, settings, calibration, remove), adding devices, settings
   like the page (Alexa and MQTT on/off, fan, PIN), camera live view, weather, calendar, rest screen, the panel's
-  temperature sensor as a device, doorbell with audio. Or an external component for ESPHome panels (`hmi/` folder).
+  temperature sensor as a device, doorbell with audio, iPhone notifications ("Abbina il telefono": messages and calls
+  on every panel and on the page). Or an external component for ESPHome panels (`hmi/` folder).
 - **Enclosures**, 3D-printable (`case/`, parametric OpenSCAD): main box for ESP rete, radio, fan and 18650 UPS;
   C3 node (USB and battery), motor node, S3 camera, ESP-01S relays (two boards), 3D printer box.
 

@@ -63,8 +63,8 @@ diversa: un sistema piccolo e autonomo in cui **la centrale è anch'essa un ESP3
   pannelli e ne apre la pagina, utile anche a chi ha solo una telecamera. [Dettagli](finder/README.it.md).
 
 Se usi già Home Assistant puoi tenerlo: il sistema non ne ha bisogno, ma con MQTT i dispositivi ci compaiono da soli
-([manuale, capitolo 15](docs/manual.it.md#mqtt-home-assistant-node-red-openhab)), e non lo intralcia (l'accesso da fuori, in
-questo progetto, passa dal componente Tailscale di Home Assistant).
+([manuale, capitolo 15](docs/manual.it.md#mqtt-home-assistant-node-red-openhab)), e non lo intralcia (l'accesso da fuori passa
+dalla VPN del router di casa, oppure dal componente Tailscale di Home Assistant).
 
 ## Come è fatta la rete
 
@@ -77,8 +77,8 @@ questo progetto, passa dal componente Tailscale di Home Assistant).
  │ contatto porta   │                               │     └─────────────────────┘
  │ (anche batteria) │                               │ WiFi · WebSocket
  └────────┬─────────┘                               │     ┌─────────────────────┐
-          │                                         ├────▶│ pannello touch (HMI)│
-          │ ESP-NOW                                 │     │ firmware suo/ESPHome│
+          │                                         ├────▶│ pannello touch (HMI)│  Bluetooth LE (facoltativo)
+          │ ESP-NOW                                 │     │ firmware suo/ESPHome│◀──────────────── iPhone
           │ (radio diretta, cifrata)                │     └─────────────────────┘
           ▼                                         │
  ┌──────────────────┐   UART (cavo)   ┌─────────────┴────┐  WiFi · Hue locale
@@ -92,13 +92,14 @@ questo progetto, passa dal componente Tailscale di Home Assistant).
                                       │                  │  Internet · HTTPS (facoltativo)
                                       │                  │───────────────────▶ bot Telegram
                                       └────────▲─────────┘
-                                               │
-                                               │ router di casa
-                                               │
-                              Tailscale (app di Home Assistant)
-                                               │
-                                               ▼
-                                     telefono fuori casa
+                                               │ WiFi di casa
+                                      ┌────────┴─────────┐
+                                      │  router di casa  │
+                                      └──┬────────────┬──┘
+                 la VPN del router       │            │   Tailscale (app di Home Assistant
+               (OpenVPN, WireGuard…)     │            │   o un altro computer sempre acceso)
+                                         ▼            ▼
+                                      telefono fuori casa
 ```
 
 In breve: i **nodi** parlano solo con l'**ESP radio**, che passa tutto all'**ESP rete** con un cavo.
@@ -117,8 +118,9 @@ e offre i comandi a pagina web, pannello e Alexa.
 | ESP rete ⇄ Home Assistant (facoltativo) | **WiFi**, API WebSocket di Home Assistant con un token a lunga durata: solo le entità scelte, `call_service` per i comandi | Dispositivi di altre marche già in Home Assistant usati come quelli ESP-NOW; spento di serie |
 | ESP rete ⇄ dispositivi Tuya (facoltativo) | **WiFi**, protocollo locale Tuya 3.3/3.4/3.5 su TCP (AES, un collegamento sempre aperto per dispositivo), annunci UDP per trovarli; chiavi scaricate una volta dal cloud Tuya con il QR dell'app | Prese e interruttori già nell'app Smart Life usati senza cloud e senza Home Assistant; niente finché non se ne aggiungono |
 | ESP rete ⇄ Telegram (facoltativo) | **Internet**, HTTPS verso la Bot API di Telegram (è l'ESP rete che chiama, non entra niente) | Notifiche e comandi semplici sul telefono, anche fuori casa; spento di serie |
+| iPhone ⇄ pannello HMI (facoltativo) | **Bluetooth LE**, Apple Notification Center Service (ANCS): il pannello è un accessorio abbinato, come uno smartwatch | Le notifiche del telefono (WhatsApp, messaggi, chiamate con rispondi / rifiuta / riaggancia) sugli schermi: un pannello si abbina e fa da ponte, l'ESP rete le passa agli altri pannelli e alla pagina; spento di serie |
 | ESP rete ⇄ telecamere | **WiFi**, WebSocket per abbinamento e movimento, HTTP per foto, diretta (MJPEG) e archivio | Le immagini sono troppo pesanti per ESP-NOW |
-| Fuori casa | **Tailscale** (VPN) tramite Home Assistant come subnet router | Nessuna porta aperta sul router: gli ESP restano invisibili da internet |
+| Fuori casa | Due strade separate, tutte e due una **VPN**: il server VPN del router di casa (OpenVPN, WireGuard…), oppure **Tailscale** con Home Assistant (o un altro computer sempre acceso) come subnet router | Gli ESP non sono mai esposti direttamente a internet; la VPN del router funziona anche senza Home Assistant |
 | Primo caricamento | **Dal browser** (ESP Web Tools, sito del progetto su GitHub Pages) o da PlatformIO | Niente da installare sul computer |
 | Aggiornamenti | **Automatici**: l'ESP rete controlla ogni giorno le release su GitHub e aggiorna tutto con un tasto; oppure **OTA** dalla pagina o da PlatformIO (ESP rete diretta, radio via UART, nodi via ESP-NOW) | Nessun cavo dopo il primo caricamento |
 
@@ -172,7 +174,7 @@ Le schermate e la GIF animata si rifanno con `python3 tools/screenshot.py . docs
   stanze e dispositivi, pagina di dettaglio per ogni dispositivo (nome, impostazioni, taratura, rimozione), aggiunta
   dei dispositivi, impostazioni come la pagina (Alexa e MQTT accesi/spenti, ventola, PIN), diretta delle telecamere,
   meteo, calendario, schermata di riposo, il sensore di temperatura del pannello come dispositivo, citofono con
-  l'audio. Oppure componente esterno per pannelli ESPHome (cartella `hmi/`).
+  l'audio, notifiche dell'iPhone ("Abbina il telefono": messaggi e chiamate su tutti i pannelli e sulla pagina). Oppure componente esterno per pannelli ESPHome (cartella `hmi/`).
 - **Contenitori** stampabili in 3D (`case/`, OpenSCAD parametrico): scatola principale per ESP rete, radio, ventola e
   UPS 18650; nodo C3 (USB e a batteria), nodo motore, telecamera S3, relè ESP-01S (due basette), scatola della stampante 3D.
 

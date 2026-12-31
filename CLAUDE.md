@@ -95,7 +95,7 @@ console stay in Italian.
 - Releases with the `.bin` of every board: `<env>.bin` for OTA, `<env>-factory.bin` for the first USB upload at 0x0
   (pioarduino's firmware.factory.bin; for the ESP rete merged with the page's littlefs at 0xc90000), `nodo_esp01s.bin`
   already full. Release builds: `PLATFORMIO_BUILD_FLAGS="-fmacro-prefix-map=$HOME=."`, otherwise the .bin files contain
-  the PC's paths (user name). 2.0 = v2.0.0 (2026-12-03), 2.1 = v2.1.0, 2.2 = v2.2.0 (2026-12-08, mesh network; the notes list what is not yet tested on hardware), 2.3 = v2.3.0 (2026-12-22, easier for beginners: install from the browser, automatic updates, rules, orphan nodes), 2.4 = v2.4.0 (2026-12-29, Tuya devices locally with the QR login, printer 0.18), 2.4.1 (same day, group cards), 2.4.2 (same day, print queue and Rename in printer 0.19), 2.4.3 (2026-12-30, panels reconnect without mDNS), 2.4.4 (same day, printer 0.20: the purge after a pause looks for a free spot on the bed), 2.4.5 (2026-12-31, ESP rete: small blocks in PSRAM, no more low-memory warning after restarts), 2.4.6 (same day, ESP rete LED at full brightness), 2.4.7 (same day, warnings: power cut and flat UPS battery on the LED, microSD failure, box temperature, flat sensor batteries, print and update errors on LED/page/panels). The factory image of the ESP rete: `esptool merge-bin --flash-size 16MB --pad-to-size 16MB 0x0 rete-factory.bin 0xc90000 rete-page-littlefs.bin` (address before each file). reed_batt is not included (separate project, very long build).
+  the PC's paths (user name). 2.0 = v2.0.0 (2026-12-03), 2.1 = v2.1.0, 2.2 = v2.2.0 (2026-12-08, mesh network; the notes list what is not yet tested on hardware), 2.3 = v2.3.0 (2026-12-22, easier for beginners: install from the browser, automatic updates, rules, orphan nodes), 2.4 = v2.4.0 (2026-12-29, Tuya devices locally with the QR login, printer 0.18), 2.4.1 (same day, group cards), 2.4.2 (same day, print queue and Rename in printer 0.19), 2.4.3 (2026-12-30, panels reconnect without mDNS), 2.4.4 (same day, printer 0.20: the purge after a pause looks for a free spot on the bed), 2.4.5 (2026-12-31, ESP rete: small blocks in PSRAM, no more low-memory warning after restarts), 2.4.6 (same day, ESP rete LED at full brightness), 2.4.7 (same day, warnings: power cut and flat UPS battery on the LED, microSD failure, box temperature, flat sensor batteries, print and update errors on LED/page/panels), 2.4.8 (same day, iPhone notifications on the panels: "Abbina il telefono", BLE ANCS, one panel is the bridge to the ESP rete, the other panels and the page). The factory image of the ESP rete: `esptool merge-bin --flash-size 16MB --pad-to-size 16MB 0x0 rete-factory.bin 0xc90000 rete-page-littlefs.bin` (address before each file). reed_batt is not included (separate project, very long build).
 - Social preview `logo/social-preview.png` (English, phone with the page): GitHub has no API for it, the user uploads
   it in Settings → Social preview. Drafts of the posts (Reddit, HA forum...) in `privato/` (not in git).
 
@@ -1397,6 +1397,31 @@ every month of 2026-2027 of the 3 files.
   45/48 (the other "free" pins are audio and K2).
 - Known and accepted: AsyncTCP's `ws.client()` returns a pointer that the library may free meanwhile (library-level
   race, rare); `/storico/file` downloads while the SD task remounts the card could fail.
+
+### iPhone notifications on the panels (2026-12-31, requested by the user)
+"Abbina il telefono" (the user's name for it): the panel is a BLE accessory that reads Apple's Notification Center
+Service (ANCS, NimBLE-Arduino, `src/hmi/ancs.*`, card in `notifiche.cpp`). WhatsApp Web-style integration was ruled out
+(no official API, ban risk). Off by default (NVS "hmi"/"ancs"); switching it restarts the panel because the stack only
+starts at boot, before WiFi. Memory is the limit (internal SRAM, PSRAM can't help): with ancs on the LVGL buffers are
+16 rows instead of 40 (`schermo.cpp`), `heap_caps_malloc_extmem_enable(256)`, max 1 BLE connection; about 22-28 KB
+internal free with the phone connected. Guards (`ancsPartira()`): only real crashes during the BLE start count (panic/INT/task WDT with
+"ancsProva" still set; power cuts and wanted restarts do not), off after 2 in a row; if WiFi does not connect 90 s
+after boot while the SSID is visible (a router still booting after a power cut is not BLE's fault) the panel restarts
+once without BLE ("ancsSalta") and retries once WiFi has been good for 1 minute and the screen is idle, off after 3 in
+a row. Restarts use `riavvia()` (riavvio.h): `ESP.restart()` hung a panel. RTC log ring shown by `GET /api/ancs`.
+`{"cmd":"notifica_ponte"}` on every login tells the ESP rete which client is the bridge; if it is not
+connected, `notifica_azione` goes to everyone and only the panel with the phone runs it. Stress-tested 2026-12-31:
+the bridge sends at most one message every 250 ms (a burst filled the pages' queues and the ESP rete closed them,
+WS_CODA_MAX), skips the PreExisting notifications the iPhone resends on every connection, and shortens the text so a
+command stays under WS_MSG_MAX (400 bytes: long texts with emoji were dropped as "Comando troppo lungo"); BLE
+advertising starts after WiFi connects (phone and WiFi connecting together took the minimum to 8 KB, now 11-15 KB).
+`GET /api/ancs` also gives failed allocations and when the minimum was seen; `[&riavvia=1]` restarts. Test builds
+only: `-DANCS_PROVA=1` (fake crash at BLE start) and `=2` (fake missing WiFi). Calls: Rispondi/Rifiuta while
+ringing (cat 1), Riaggancia during the call (cat 12, no "Nascondi" there, user's choice); no call audio (the S3 has no
+Classic BT). Bridge: the paired panel forwards to the ESP rete (`notifica`, `notifica_via`, uid 0 = all), the ESP rete
+relays to the other panels and pages and sends `notifica_azione` back to the last client that sent a notification.
+The user uses the Sala panel as the bridge. BT icon next to the battery percentage (chosen from mockups), screensaver
+top right. Tested for real: messages and calls on Laboratorio, Sala and the page.
 
 ## Status (2026-12-09)
 Done and tested on hardware: protocol and radio, ESP rete (registry, pairing), web page, OTA of every board (also from

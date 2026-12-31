@@ -93,7 +93,7 @@ HMI e console seriale restano in italiano.
 - Release con i `.bin` di ogni scheda: `<ambiente>.bin` per l'OTA, `<ambiente>-factory.bin` per il primo caricamento
   via USB a 0x0 (firmware.factory.bin di pioarduino; per l'ESP rete unito al littlefs della pagina a 0xc90000),
   `nodo_esp01s.bin` già completo. Compilazione per le release: `PLATFORMIO_BUILD_FLAGS="-fmacro-prefix-map=$HOME=."`, altrimenti i .bin
-  contengono i percorsi del PC (nome utente). 2.0 = v2.0.0 (2026-12-03), 2.1 = v2.1.0, 2.2 = v2.2.0 (2026-12-08, rete a maglia; le note elencano cosa non è ancora provato sull'hardware), 2.3 = v2.3.0 (2026-12-22, più facile per gli inesperti: installazione dal browser, aggiornamenti automatici, regole, nodi orfani), 2.4 = v2.4.0 (2026-12-29, dispositivi Tuya in locale con l'accesso dal QR, stampante 0.18), 2.4.1 (stesso giorno, schede dei gruppi), 2.4.2 (stesso giorno, coda di stampa e Rinomina nella stampante 0.19), 2.4.3 (2026-12-30, pannelli che si ricollegano senza mDNS), 2.4.4 (stesso giorno, stampante 0.20: lo spurgo dopo una pausa cerca un posto libero sul piatto), 2.4.5 (2026-12-31, ESP rete: blocchi piccoli nella PSRAM, niente più avviso di memoria dopo i riavvii), 2.4.6 (stesso giorno, LED dell'ESP rete a luminosità piena), 2.4.7 (stesso giorno, avvisi: mancanza di corrente e batteria dell'UPS scarica sul LED, microSD guasta, temperatura della scatola, batterie scariche dei sensori, errori di stampa e di aggiornamento su LED, pagina e pannelli). Immagine completa dell'ESP rete: `esptool merge-bin --flash-size 16MB --pad-to-size 16MB 0x0 rete-factory.bin 0xc90000 rete-page-littlefs.bin` (indirizzo prima di ogni file). reed_batt non c'è (progetto a parte, compilazione lunghissima).
+  contengono i percorsi del PC (nome utente). 2.0 = v2.0.0 (2026-12-03), 2.1 = v2.1.0, 2.2 = v2.2.0 (2026-12-08, rete a maglia; le note elencano cosa non è ancora provato sull'hardware), 2.3 = v2.3.0 (2026-12-22, più facile per gli inesperti: installazione dal browser, aggiornamenti automatici, regole, nodi orfani), 2.4 = v2.4.0 (2026-12-29, dispositivi Tuya in locale con l'accesso dal QR, stampante 0.18), 2.4.1 (stesso giorno, schede dei gruppi), 2.4.2 (stesso giorno, coda di stampa e Rinomina nella stampante 0.19), 2.4.3 (2026-12-30, pannelli che si ricollegano senza mDNS), 2.4.4 (stesso giorno, stampante 0.20: lo spurgo dopo una pausa cerca un posto libero sul piatto), 2.4.5 (2026-12-31, ESP rete: blocchi piccoli nella PSRAM, niente più avviso di memoria dopo i riavvii), 2.4.6 (stesso giorno, LED dell'ESP rete a luminosità piena), 2.4.7 (stesso giorno, avvisi: mancanza di corrente e batteria dell'UPS scarica sul LED, microSD guasta, temperatura della scatola, batterie scariche dei sensori, errori di stampa e di aggiornamento su LED, pagina e pannelli), 2.4.8 (stesso giorno, notifiche dell'iPhone sui pannelli: "Abbina il telefono", BLE ANCS, un pannello fa da ponte verso l'ESP rete, gli altri pannelli e la pagina). Immagine completa dell'ESP rete: `esptool merge-bin --flash-size 16MB --pad-to-size 16MB 0x0 rete-factory.bin 0xc90000 rete-page-littlefs.bin` (indirizzo prima di ogni file). reed_batt non c'è (progetto a parte, compilazione lunghissima).
 - Anteprima social `logo/social-preview.png` (inglese, telefono con la pagina): GitHub non ha un'API, la carica
   l'utente da Settings → Social preview. Bozze dei post (Reddit, forum di HA...) in `privato/` (fuori da git).
 
@@ -1440,6 +1440,33 @@ tutti i mesi 2026-2027 dei 3 file.
   permette solo 45/48 (gli altri pin "liberi" sono audio e K2).
 - Noti e accettati: `ws.client()` di AsyncTCP restituisce un puntatore che la libreria può liberare nel frattempo
   (corsa della libreria, rara); un download di `/storico/file` mentre il task della SD rimonta la scheda può fallire.
+
+### Notifiche dell'iPhone sui pannelli (2026-12-31, chiesto dall'utente)
+"Abbina il telefono" (nome scelto dall'utente): il pannello è un accessorio BLE che legge l'Apple Notification Center
+Service (ANCS, NimBLE-Arduino, `src/hmi/ancs.*`, riquadro in `notifiche.cpp`). Un'integrazione tipo WhatsApp Web è
+stata scartata (niente API ufficiale, rischio di blocco). Spento di serie (NVS "hmi"/"ancs"); cambiarlo fa ripartire
+il pannello perché la pila parte solo all'avvio, prima del WiFi. Il limite è la memoria (SRAM interna, la PSRAM non
+aiuta): col Bluetooth acceso i buffer di LVGL sono di 16 righe invece di 40 (`schermo.cpp`),
+`heap_caps_malloc_extmem_enable(256)`, al massimo 1 collegamento BLE; circa 22-28 KB interni liberi col telefono
+collegato. Protezioni (`ancsPartira()`): contano solo i blocchi veri durante l'avvio del Bluetooth (panic o
+watchdog con "ancsProva" ancora acceso; staccate di corrente e riavvii voluti no), spento dopo 2 di fila; se 90 s dopo
+l'avvio il WiFi non si collega con la rete visibile (un router che riparte dopo un blackout non è colpa del Bluetooth)
+il pannello riparte una volta senza Bluetooth ("ancsSalta") e riprova col WiFi buono da 1 minuto e lo schermo non
+toccato, spento dopo 3 di fila. I riavvii usano `riavvia()` (riavvio.h): `ESP.restart()` aveva bloccato un pannello.
+Registro in RTC letto da `GET /api/ancs`. `{"cmd":"notifica_ponte"}` a ogni accesso dice all'ESP rete chi è il ponte; se non è collegato,
+`notifica_azione` va a tutti e la esegue solo il pannello col telefono. Provato sotto sforzo il 2026-12-31: il ponte
+manda al più un messaggio ogni 250 ms (una raffica riempiva le code delle pagine e l'ESP rete le chiudeva,
+WS_CODA_MAX), salta le notifiche PreExisting che l'iPhone rimanda a ogni collegamento e accorcia il testo perché il
+comando resti sotto WS_MSG_MAX (400 byte: i testi lunghi con emoji si perdevano come "Comando troppo lungo"); l'annuncio
+Bluetooth parte dopo il WiFi (telefono e WiFi che si collegavano insieme portavano il minimo a 8 KB, ora 11-15 KB).
+`GET /api/ancs` dà anche le richieste di memoria fallite e quando si è visto il minimo; `[&riavvia=1]` riavvia. Solo
+per le prove: `-DANCS_PROVA=1` (blocco finto all'avvio del Bluetooth) e `=2` (WiFi finto assente). Chiamate: Rispondi/Rifiuta
+mentre squilla (cat 1), Riaggancia durante la chiamata (cat 12, lì niente "Nascondi", scelta dell'utente); niente voce
+(l'S3 non ha il Bluetooth classico). Ponte: il pannello abbinato manda all'ESP rete (`notifica`, `notifica_via`, uid 0
+= tutte), l'ESP rete le gira agli altri pannelli e alle pagine e rimanda `notifica_azione` all'ultimo client che ha
+mandato una notifica. L'utente usa come ponte il pannello della Sala. Simbolo del Bluetooth accanto alla percentuale
+della batteria (scelto da simulazioni), nel riposo in alto a destra. Provato davvero: messaggi e chiamate su
+Laboratorio, Sala e pagina.
 
 ## Stato (2026-12-09)
 Fatto e provato su hardware: protocollo e radio, ESP rete (registro, abbinamento), pagina web, OTA di tutte le schede

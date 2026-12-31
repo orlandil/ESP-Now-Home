@@ -11,6 +11,8 @@
 #include <vector>
 #include "foto.h"
 #include "font_data.h"
+#include "ancs.h"
+#include "riavvio.h"
 #include <Arduino.h>
 #include <WiFi.h>
 #include <time.h>
@@ -241,6 +243,8 @@ void mostraAvviso(const char* t, bool errore) {
 // Home: barra, eventi, dispositivi
 // ============================================================
 static lv_obj_t *battRiga, *battCorpo, *battPolo, *battPieno, *battFulmine, *battPct;   // batteria dell'UPS accanto all'ora
+static lv_obj_t *icBt, *rBt, *iBtSw, *iBtStato;
+static uint32_t riavvioAt = 0;   // "Abbina il telefono" cambiato: riparte fra poco (dopo l'avviso)   // "Abbina il telefono": blu collegato, grigio in attesa, nascosta se spento
 static lv_obj_t *lblOra, *lblData, *icMeteo, *lblMeteo, *icStato, *banner, *lblBanner, *lista, *agenda, *corrente, *lblCorrente, *avvisi, *lblAvvisi;
 // att: stato mostrato subito al tocco di un relè (vedi Attesa in ui_int.h)
 struct Tessera { uint16_t id; int8_t ch; lv_obj_t *box, *ic, *nome, *stato; Attesa att; uint8_t gruppo = 0; };   // gruppo: id, 0 = dispositivo
@@ -751,6 +755,8 @@ static void creaHome() {
   }
   icStato = icona(scrHome, "", 26, C_ERRORE);
   lv_obj_align(icStato, LV_ALIGN_TOP_RIGHT, -296, 18);
+  icBt = icona(scrHome, MDI_BLUETOOTH, 16, C_TENUE);   // accanto alla percentuale della batteria (aggiornaBt)
+  lv_obj_add_flag(icBt, LV_OBJ_FLAG_HIDDEN);
   lv_obj_t* b = bottone(scrHome, MDI_COG, apriImp, nullptr, 30);
   lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
   lv_obj_set_size(b, 60, 60);
@@ -992,6 +998,41 @@ static void creaRiposo() {
   };
   rInfoSotto = riga(16, C_TENUE, -52);
   rInfo = riga(24, 0xDEB887, -72);
+  rBt = icona(scrRiposo, MDI_BLUETOOTH, 24, C_TENUE);
+  lv_obj_align(rBt, LV_ALIGN_TOP_RIGHT, -14, 14);
+  lv_obj_add_flag(rBt, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void aggiornaBt() {
+  if (riavvioAt && (int32_t)(millis() - riavvioAt) >= 0) riavvia();
+  static int prima = -1;
+  static const char* primoStato = nullptr;
+  const char* st = ancsStato();
+  if (iBtStato && st != primoStato) {
+    primoStato = st;
+    String t = ancsAcceso() ? String("Stato: ") + st + ". Sull'iPhone: Impostazioni, Bluetooth, \"" + ancsNome() +
+                                  "\", Abbina, poi consenti le notifiche."
+                            : String("Spento. Acceso, il pannello mostra le notifiche dell'iPhone (WhatsApp, messaggi, chiamate).");
+    lv_label_set_text(iBtStato, t.c_str());
+  }
+  int l = ancsLivello();
+  static uint32_t posAt = 0;
+  if (l && icBt && millis() - posAt > 1000) {   // segue la percentuale (cambia larghezza); senza batteria ne prende il posto
+    posAt = millis();
+    bool batt = !lv_obj_has_flag(battRiga, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_update_layout(batt ? battRiga : lblOra);
+    lv_obj_set_style_text_font(icBt, icone(batt ? 16 : 22), 0);
+    if (batt) lv_obj_align_to(icBt, battPct, LV_ALIGN_OUT_RIGHT_MID, 3, 0);
+    else lv_obj_align_to(icBt, lblOra, LV_ALIGN_OUT_RIGHT_MID, 10, 0);
+  }
+  if (l == prima) return;
+  prima = l;
+  for (lv_obj_t* o : {icBt, rBt}) {
+    if (!o) continue;
+    if (!l) { lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); continue; }
+    lv_obj_set_style_text_color(o, lv_color_hex(l == 2 ? C_BLU : C_TENUE), 0);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+  }
 }
 
 // ============================================================
@@ -1722,6 +1763,24 @@ static void creaImp() {
   lv_obj_t* nota = etichetta(s, "Qui il pannello impara il PIN, non lo cambia. Il PIN dell'ESP rete si cambia in Generali.", 16, C_TENUE);
   lv_obj_set_width(nota, lv_pct(100));
   lv_label_set_long_mode(nota, LV_LABEL_LONG_WRAP);
+  // Abbina il telefono (ancs.h): notifiche dell'iPhone sul pannello; accendere e spegnere fa ripartire il pannello
+  s = sezione(iGr[G_RETE], "Abbina il telefono");
+  lv_obj_t* rb = contenitore(s);
+  lv_obj_set_size(rb, lv_pct(100), 52);
+  lv_obj_set_flex_flow(rb, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(rb, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  etichetta(rb, MDI_BLUETOOTH " Notifiche dell'iPhone", 20);
+  iBtSw = lv_switch_create(rb);
+  lv_obj_set_size(iBtSw, 64, 34);
+  if (ancsAcceso()) lv_obj_add_state(iBtSw, LV_STATE_CHECKED);
+  lv_obj_add_event_cb(iBtSw, [](lv_event_t*) {
+    ancsAccendi(lv_obj_has_state(iBtSw, LV_STATE_CHECKED));
+    mostraAvviso("Il pannello riparte", false);
+    riavvioAt = millis() + 1500;
+  }, LV_EVENT_VALUE_CHANGED, nullptr);
+  iBtStato = etichetta(s, "", 16, C_TENUE);
+  lv_obj_set_width(iBtStato, lv_pct(100));
+  lv_label_set_long_mode(iBtStato, LV_LABEL_LONG_WRAP);
   lv_obj_set_style_pad_bottom(iGr[G_RETE], 220, 0);  // spazio per la tastiera
 
   // Collegamenti
@@ -1940,6 +1999,7 @@ void uiPoll() {
     if (reteSdPronta()) lv_obj_remove_flag(btnEventi, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(btnEventi, LV_OBJ_FLAG_HIDDEN);
     dettaglioAggiorna();
   }
+  aggiornaBt();
   if (verStato != vS) { vS = verStato; aggiornaStato(); if (lv_screen_active() == scrImp) aggiornaInfo(); }
   if (verMsg != vMsg) { vMsg = verMsg; if (ultimoMsg.size()) mostraAvviso(ultimoMsg.c_str(), ultimoMsgErrore); }
   if (verSuono != vSuono) {  // citofono: si accende e mostra chi c'è alla porta
