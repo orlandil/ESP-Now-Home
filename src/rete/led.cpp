@@ -7,10 +7,10 @@
 bool autoEnabled();  // auto_engine.cpp
 
 #define LED_PIN    48
-#define LED_BRIGHT 24   // allarmi, su 255
+#define LED_BRIGHT 255  // allarmi, su 255: al massimo, si vede attraverso la scatola nera (scelta dell'utente 2026-12-31)
 #define BREATH_EVERY_MS 10000  // un respiro ogni 10 s
 #define BREATH_MS       1000   // durata del respiro (sale e scende)
-#define LED_BREATH 8    // massimo del respiro verde "tutto a posto": più tenue degli allarmi
+#define LED_BREATH 255  // massimo del respiro verde "tutto a posto" (provato a passi dall'utente il 2026-12-31: 8 non si vedeva dalla scatola)
 
 struct Rgb { uint8_t r, g, b; };
 static Rgb shown = {1, 1, 1};  // diverso da tutto: il primo ledPoll scrive

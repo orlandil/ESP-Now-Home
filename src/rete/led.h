@@ -4,10 +4,10 @@
 //   rosso, lampeggio           la radio non risponde (cavo UART, alimentazione della radio)
 //   giallo, lampeggio lento    automazioni disattivate dopo 3 riavvii per errore
 //   azzurro, lampeggio         finestra di abbinamento aperta ("Aggiungi dispositivo")
-//   verde, lampo ogni 5 s      tutto a posto
+//   verde, respiro ogni 10 s   tutto a posto
 // All'avvio, solo dopo RST (PIN dimenticato): lampi bianchi = pressioni contate (1-4), 3 lampi verdi lunghi = PIN
 // riportato a quello predefinito.
-// Luminosità bassa: si vede attraverso una guida di luce senza dare fastidio di notte.
+// Luminosità piena (2026-12-31): con quella bassa di prima il LED non si vedeva attraverso la scatola nera.
 #pragma once
 
 void ledBegin();
