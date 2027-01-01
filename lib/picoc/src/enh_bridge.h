@@ -43,6 +43,7 @@ void   enh_spegni(const char *nome, int ch);
 void   enh_commuta(const char *nome, int ch);
 void   enh_accendi_per(const char *nome, unsigned long secondi, int ch);
 void   enh_avviso(const char *testo);
+void   enh_annuncia(const char *testo);
 int    enh_ora_valida(void);
 int    enh_ora(void);
 int    enh_minuto(void);

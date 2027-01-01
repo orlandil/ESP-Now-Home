@@ -9,5 +9,6 @@
 
 void energiaBegin();
 bool energiaSet(int gen, JsonVariantConst via);   // true = cambiato
-void energiaJson(JsonObject o);
+void energiaCosto(JsonObjectConst d);   // {"on", "prezzo"}: costo in euro accanto ai kWh (spento di serie; NVS "costo", "prezzo")
+void energiaJson(JsonObject o);          // gen, via, costo, prezzo (euro al kWh)
 void uiEnergia();   // in web.cpp

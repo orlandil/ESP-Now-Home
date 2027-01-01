@@ -5,6 +5,8 @@
 #ifndef ESP8266
 #include <esp_system.h>
 #include <esp_heap_caps.h>
+#include <esp_core_dump.h>
+#include <esp_app_desc.h>
 #endif
 
 #ifndef ESP8266
@@ -14,6 +16,17 @@
 inline void diagSegnaRiavvio(const char* perche) {
   Preferences p;
   if (p.begin("diag", false)) { p.putString("perche", perche); p.end(); }
+}
+#endif
+
+#ifndef ESP8266
+// Da chiamare per prima cosa in setup(). La prima scritta di registro (ESP_LOG, printf) di tutta l'accensione crea il
+// blocco della seriale in RAM interna; se capita in un task di rete con la RAM interna finita (WiFi debole, tanti
+// pacchetti da ripetere) il programma si ferma (abort in lock_init_generic: telecamera del 2027-01-01).
+// Una scritta subito, con la memoria libera, lo crea una volta per tutte.
+inline void diagPreparaLog() {
+  printf("\n");
+  fflush(stdout);
 }
 #endif
 
@@ -70,3 +83,35 @@ inline int diagInizio(char* b, size_t n) {
                   (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024));
 #endif
 }
+
+#ifndef ESP8266
+// Ultimo ERRORE del programma salvato dal framework nella partizione "coredump" (c'è nelle tabelle delle partizioni
+// usate): task, indirizzo e, su ESP32/ESP32-S3, la sequenza delle chiamate. Si traduce nella riga del sorgente con
+// l'ELF dello stesso firmware (addr2line; la sigla è l'inizio dello SHA256 dell'ELF). Resta finché non c'è un altro
+// errore. Ritorna i byte scritti (0 = nessun errore salvato).
+inline int diagUltimoErrore(char* b, size_t n, bool lungo) {
+#if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH
+  if (!n || esp_core_dump_image_check() != ESP_OK) return 0;
+  static esp_core_dump_summary_t s;
+  if (esp_core_dump_get_summary(&s) != ESP_OK) return 0;
+  char sha[12] = "";
+  esp_app_get_elf_sha256(sha, sizeof(sha));
+  bool questo = !strncmp((const char*)s.app_elf_sha256, sha, 8);
+  size_t k = snprintf(b, n, "Ultimo errore salvato: %s, 0x%08lx, firmware %.8s%s\n", s.exc_task, (unsigned long)s.exc_pc,
+                      (const char*)s.app_elf_sha256, questo ? "" : " (non questo)");
+#if defined(__XTENSA__)
+  if (lungo && k < n && s.exc_bt_info.depth) {
+    k += snprintf(b + k, n - k, "Chiamate:");
+    for (uint32_t i = 0; i < s.exc_bt_info.depth && i < 16 && k < n; i++) k += snprintf(b + k, n - k, " 0x%08lx", (unsigned long)s.exc_bt_info.bt[i]);
+    if (k < n) k += snprintf(b + k, n - k, "%s\n", s.exc_bt_info.corrupted ? " (incompleta)" : "");
+  }
+#else
+  (void)lungo;
+#endif
+  return k < n ? (int)k : (int)n - 1;
+#else
+  (void)b; (void)n; (void)lungo;
+  return 0;
+#endif
+}
+#endif

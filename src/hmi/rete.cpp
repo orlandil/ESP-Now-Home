@@ -1,6 +1,7 @@
 #include "wifi_vivo.h"
 #include "rete.h"
 #include "ancs.h"
+#include "ui.h"
 #include "schermo.h"
 #include "audio.h"
 #include "sensore.h"
@@ -248,6 +249,42 @@ static void collega() {
 // ============================================================
 // Messaggi
 // ============================================================
+ListeAlexa listeAlexa;
+uint32_t verListe = 0;
+static void leggiListe(JsonObjectConst o) {
+  ListeAlexa l;
+  l.collegate = o["collegate"] | false;
+  l.scaduta = o["scaduta"] | false;
+  l.sito = o["sito"] | "";
+  l.errore = o["errore"] | "";
+  l.fa = o["fa"].is<int>() ? o["fa"].as<int>() : -1;
+  for (JsonObjectConst x : o["liste"].as<JsonArrayConst>()) {
+    ListaAlexa a;
+    a.tipo = x["tipo"] | "";
+    a.nome = x["nome"] | "";
+    for (JsonObjectConst v : x["voci"].as<JsonArrayConst>()) {
+      VoceLista vl;
+      vl.id = v["id"] | "";
+      vl.nome = v["n"] | "";
+      vl.fatta = v["f"] | false;
+      vl.attesa = v["a"] | 0;
+      a.voci.push_back(vl);
+    }
+    l.liste.push_back(a);
+  }
+  for (JsonObjectConst x : o["sveglie"]["v"].as<JsonArrayConst>()) {
+    ListeAlexa::Sveglia v;
+    v.tipo = (x["t"] | "T")[0];
+    v.eco = x["e"] | "";
+    v.nome = x["n"] | "";
+    v.quando = x["q"] | (int64_t)0;
+    v.pausa = x["p"].is<int>() ? x["p"].as<int>() : -1;
+    l.sveglie.push_back(v);
+  }
+  listeAlexa = l;
+  verListe++;
+}
+
 static void leggiNodo(JsonObjectConst o, Nodo& n) {
   n.id = o["id"] | 0;
   n.nome = o["name"] | "";
@@ -258,6 +295,9 @@ static void leggiNodo(JsonObjectConst o, Nodo& n) {
   n.batteria = o["battery"] | false;
   n.battBassa = o["lowBatt"] | false;
   n.wifi = o["wifi"] | false;
+  n.haTuya = !o["ha"].isNull() || !o["tuya"].isNull() || !o["shelly"].isNull();
+  n.stato = o["status"] | "";
+  n.riavvio = o["riavvio"] | "";
   JsonArrayConst on = o["on"];
   n.haRele = !on.isNull();
   n.mask = 0;
@@ -448,6 +488,15 @@ static void leggiMeteo(JsonObjectConst m) {
       x.ore.push_back({o[0] | NAN, o[1] | "", o[2] | -1, o[3] | 0.0f, o[4] | -1});
     met.giorni.push_back(std::move(x));
   }
+  for (JsonObjectConst a : m["allerte"].as<JsonArrayConst>())
+    met.allerte.push_back({a["l"] | 2, a["t"] | "", (time_t)(a["da"] | 0u), (time_t)(a["a"] | 0u)});
+  met.aqi = m["aria"]["aqi"] | -1;
+  std::vector<std::pair<int, std::string>> pl;
+  for (JsonArrayConst p : m["aria"]["pollini"].as<JsonArrayConst>())
+    if ((p[1] | 0) >= 10) pl.push_back({p[1] | 0, p[0] | ""});
+  std::sort(pl.begin(), pl.end(), [](auto& a, auto& b) { return a.first > b.first; });
+  for (size_t k = 0; k < pl.size() && k < 2; k++)
+    met.pollini += (k ? ", " : "") + pl[k].second + (pl[k].first < 50 ? " medio" : " alto");
   verMeteo++;
 }
 
@@ -546,8 +595,9 @@ static void devPoll() {
 
 // rapporto di diagnosi (Impostazioni → Diagnosi della pagina)
 static void devDiag() {
-  char b[640];
+  static char b[900];   // non sulla pila
   int n = diagInizio(b, sizeof(b));
+  n += diagUltimoErrore(b + n, sizeof(b) - n, true);   // ultimo errore del programma, se salvato
   n += snprintf(b + n, sizeof(b) - n, "PSRAM libera: %u KB\nWiFi: \"%s\", %d dBm, canale %d\nScollegamenti dall'ESP rete: %lu%s%s\n",
                 (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024), WiFi.SSID().c_str(), WiFi.RSSI(), WiFi.channel(),
                 (unsigned long)reteScollegamenti(), *reteUltimoMotivo() ? ", ultimo: " : "", reteUltimoMotivo());
@@ -597,6 +647,7 @@ static void messaggio(const std::string& testo) {
       Serial.printf("ESP rete: collegato (%s)\n", imp.host.c_str());
       audioComandi(true);  // chiamata in corso: si riprende
       ancsReteCollegata();  // se qui c'è il telefono, l'ESP rete sa a chi girare i tasti
+      ancsStatoARete();     // e la pagina vede se il Bluetooth è acceso
     } else if (pinNuovo.size() && strstr(d["err"] | "", "PIN cambiato")) {
       // il cambio chiesto da qui è riuscito: l'ESP rete ha chiuso tutti gli accessi, si rientra col nuovo
       imp.pin = pinNuovo.c_str();
@@ -625,6 +676,7 @@ static void messaggio(const std::string& testo) {
     verNodi++;
     if (d["meteo"].is<JsonObjectConst>()) leggiMeteo(d["meteo"]);
     if (d["calendario"].is<JsonObjectConst>()) leggiCalendario(d["calendario"]);
+    leggiListe(d["liste"]);
     alexaAttiva = d["alexa"]["on"] | false;
     mqttAttivo = d["mqtt"]["on"] | false;
     leggiRicerca(d["pair"]);
@@ -642,6 +694,17 @@ static void messaggio(const std::string& testo) {
     devHb = millis();
   } else if (!strcmp(evt, "dev_cmd")) {
     devComando(d["tag"] | 0, d["code"] | 0, d["val"] | 0);
+  } else if (!strcmp(evt, "liste")) {
+    leggiListe(d["liste"]);
+  } else if (!strcmp(evt, "diag")) {
+    JsonObjectConst g = d["diag"];
+    diagUltimo = DiagRapporto();
+    diagUltimo.id = g["id"] | 0;
+    for (JsonVariantConst v : g["rete"].as<JsonArrayConst>()) diagUltimo.rete.push_back(v | "");
+    diagUltimo.stato = g["stato"] | "";
+    diagUltimo.disp = g["disp"] | "";
+    diagUltimo.fa = g["fa"].is<int>() ? g["fa"].as<int>() : -1;
+    verDiag++;
   } else if (!strcmp(evt, "node")) {
     Nodo n;
     leggiNodo(d["node"].as<JsonObjectConst>(), n);
@@ -691,6 +754,8 @@ static void messaggio(const std::string& testo) {
     ancsRemota(d["uid"] | 0u, d["cat"] | 0, d["pos"] | false, d["neg"] | false, d["app"] | "", d["titolo"] | "", d["testo"] | "");
   } else if (!strcmp(evt, "notifica_via")) {
     ancsRemotaVia(d["uid"] | 0u);
+  } else if (!strcmp(evt, "bt")) {   // dalla pagina: accendi o spegni "Abbina il telefono" (il pannello riparte)
+    uiBtDaRete(d["on"] | false);
   } else if (!strcmp(evt, "notifica_azione")) {
     ancsAzioneDaRete(d["uid"] | 0u, d["pos"] | false);
   } else if (!strcmp(evt, "ring_end")) {   // ha risposto qualcun altro
@@ -944,6 +1009,26 @@ const Meteo& meteo() { return met; }
 const Calendari& calendari() { return cals; }
 
 bool reteInvia(JsonDocument& d) { return inviaJson(d); }
+
+bool reteListe(const char* cmd, int lista, const char* id, const char* testo, bool fatta) {
+  JsonDocument d;
+  d["cmd"] = cmd;
+  if (lista >= 0) d["l"] = lista;
+  if (id) d["id"] = id;
+  if (testo) d["n"] = testo;
+  if (!strcmp(cmd, "liste_spunta")) d["f"] = fatta;
+  return inviaJson(d);
+}
+
+DiagRapporto diagUltimo;
+uint32_t verDiag = 0;
+bool reteDiag(uint16_t id, bool cercaSensori) {
+  JsonDocument d;
+  d["cmd"] = "diag";
+  d["id"] = id;
+  if (cercaSensori) d["cerca"] = true;
+  return inviaJson(d);
+}
 
 uint32_t reteIp() { return dentro && ws == WS_OPEN ? ipRete : 0; }
 uint16_t reteMemBassa() { return memBassa; }

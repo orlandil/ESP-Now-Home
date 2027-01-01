@@ -32,6 +32,7 @@ class UartLink {
   uint32_t crcErrors() const { return parser_.crcErrors(); }
   uint32_t lastAckMs() const { return lastAck_; }  // millis dell'ultimo ACK ricevuto (0 = mai)
   uint32_t lastRxMs() const { return lastRx_; }    // millis dell'ultimo pacchetto valido, anche ACK (0 = mai)
+  uint8_t inCoda() const { return qCount_; }         // pacchetti non ancora confermati (compreso quello in volo)
 
  private:
   struct Item { uint8_t type, len; uint8_t data[ULINK_MAX_DATA]; };

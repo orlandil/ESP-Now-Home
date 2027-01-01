@@ -24,7 +24,7 @@ brackets: with the page in English you will see the text in brackets.
 12. [The web page and the phone app](#12-the-web-page-and-the-phone-app)
 13. [The HMI panel](#13-the-hmi-panel)
 14. [Automations](#14-automations)
-15. [Alexa, MQTT, Telegram, Home Assistant and Tuya](#15-alexa-mqtt-telegram-home-assistant-and-tuya)
+15. [Alexa, MQTT, Telegram, Home Assistant, Tuya and Shelly](#15-alexa-mqtt-telegram-home-assistant-tuya-and-shelly)
 16. [Access from outside the home](#16-access-from-outside-the-home)
 17. [Updating the firmware over the air](#17-updating-the-firmware-over-the-air)
 18. [Security](#18-security)
@@ -127,7 +127,8 @@ The **TX/RX** pins printed on the boards stay free: they are used for uploading 
 ### Mutual restart (recommended)
 
 Two more wires, each with a **1 kΩ resistor** in series (470 Ω to 1 kΩ is fine): if one of the two boards stays
-stuck for 10 minutes, the other restarts it through its reset pin.
+stuck for 10 minutes, the other restarts it through its reset pin. If the ESP rete does not come back after a
+planned restart (for example after an update), the radio restarts it after only 3 minutes.
 
 ```
    ESP radio (ESP32)                 ESP rete (ESP32-S3)
@@ -901,6 +902,10 @@ relays or sensors counts as one.
   least 1 mm is expected with a probability of at least 40 %, otherwise sun or clouds from the average cloud cover
   (morning fog does not turn the whole day into fog). **Tap** the weather now or a day for its **detail**: high and
   low, rain (chance and millimetres), wind, UV index, sunrise and sunset, and 12 hours, one every 2 (today from now on).
+  In *Impostazioni → Generali → Meteo* two extras, off by default: **air quality and pollen** (European index from
+  Open-Meteo: a coloured dot, from green "good" to purple "extremely poor", and dust and pollen in today's detail) and
+  yellow, orange and red **weather warnings** for the chosen region (MeteoAlarm), read every 3 hours: the weather icon
+  takes the warning's colour and below it shows from when to when it applies.
 - **Calendars** (for the Calendar page of the HMI panels): *Settings → Connections → Calendars → Add calendar*, with
   name and colour, then **an iCal link** (iCloud: in the Calendar app, share the calendar and turn on *Public
   Calendar*, then copy the `webcal://…` link; Google: *Calendar settings → Secret address in iCal format*) **or an .ics
@@ -951,6 +956,7 @@ relays or sensors counts as one.
   come from the device's **energy counter** when it has one (Tuya plugs and contactors with metering: the ESP rete adds
   up the Wh they send), otherwise they are an estimate from the power saved in the history. The counter starts with this
   version: the all-time total shown by the Tuya app stays in its cloud. Below, untick those you don't want in the summary.
+  **Also show the cost in euro** with the price per kWh from the bill (all included): the cost appears next to the kWh.
 - **Riquadri** (tiles): Arrotondati (rounded, the default), **Squadrati** (square corners, more devices on screen) or
   **Grandi** (large: one grid without headings, the room written at the top of each tile, large text and buttons, for a
   wall-mounted tablet you touch and read from afar).
@@ -1084,7 +1090,7 @@ removes the echo of its own speaker. A call lasts 3 minutes at most. On the pane
 the relays: do not use the audio there.
 
 **Pair the phone** (iPhone notifications, like a smartwatch): *Settings → Rete → Abbina il telefono* (the panel
-restarts). Then on the iPhone: *Settings → Bluetooth*, tap the name the panel shows ("ESP-NOW Home XXXX"), **Pair**
+restarts; it can also be switched from the web page, *Impostazioni → Collegamenti → Bluetooth dei pannelli*). Then on the iPhone: *Settings → Bluetooth*, tap the name the panel shows ("ESP-NOW Home XXXX"), **Pair**
 and allow notifications. Each notification appears at the top of the panel: messages (WhatsApp, SMS…) with
 **Cancella** (clear, on the phone too) and **Nascondi** (hide, here only); calls with **Rispondi** / **Rifiuta**
 (answer / decline), then **Riaggancia** (hang up). The voice stays on the iPhone: the panel only has Bluetooth Low
@@ -1170,7 +1176,7 @@ if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
 The full list is in the editor's **aiuto** (help). An error shows the line; if an automation crashes the board three
 times in a row, the automations disable themselves (warning on the page) until you fix them.
 
-## 15. Alexa, MQTT, Telegram, Home Assistant and Tuya
+## 15. Alexa, MQTT, Telegram, Home Assistant, Tuya and Shelly
 
 ### Alexa
 
@@ -1196,6 +1202,18 @@ stay on the Hue emulation, which works without internet.
 2. In the Alexa app: *Devices → + → Add Device → Light → Other → Discover devices*.
 3. "Alexa, turn on Living room light". A relay is hidden from Alexa in **Modifica → Visibile su Alexa** (visible on
    Alexa).
+
+**Amazon account: lists, announcements, timers and alarms** (optional). In the same section, **Collega le liste di
+Alexa** (connect the Alexa lists): you sign in to Amazon once, in your own browser (the password stays with Amazon),
+and paste the address of the final page. It is an **unofficial** access, the same Home Assistant uses: if Amazon
+changes something it may stop working. The ESP rete uses it slowly, one request at a time, and keeps the access to
+itself.
+- **Lists** (Shopping, To-do): on the page and on the panels, add, tick and remove items. Until Amazon confirms, the
+  item shows the waiting symbol; if it fails, the ESP rete retries by itself.
+- **Announcements**: automations make the Echos speak (action *Fai un annuncio sugli Echo*, `annuncia()` in code), on
+  all of them or only the chosen ones; **Prova** (test) sends one at once.
+- **Timers and alarms**: the Echos' active ones (timers, and alarms and reminders in the next 24 hours) appear on the
+  page and on the panels, only when there are some.
 
 ### MQTT (Home Assistant, Node-RED, openHAB…)
 
@@ -1320,6 +1338,23 @@ Not usable locally: battery devices (they sleep and only talk to the cloud), cam
 **only one local connection at a time**: if another program uses it (LocalTuya, for example), the ESP rete cannot
 connect. The key changes only if you pair the device again in the app: then **Remove** the device, sign in again
 with the QR code and add it again.
+
+### Shelly devices, locally
+
+Shelly relays, plugs and meters controlled **directly over the network**, without cloud and without Home Assistant,
+both Gen1 (Shelly 1, 1PM, 2.5, Plug S…) and Gen2 and later (Plus, Pro, Mini, Gen3, Gen4). No keys needed: only the
+address. *Impostazioni → Collegamenti → Dispositivi Shelly*: **Cerca in rete** (search the network) finds them by
+itself (or type the address), then **Aggiungi** (add). If the Shelly has a password, remove it in its own page or in
+the Shelly app.
+
+| Shelly | Becomes |
+|---|---|
+| relays (up to 4) | relay with one channel each |
+| power, voltage, current, energy (the Shelly's own meter), temperature | sensor device "*name* misure" |
+
+At most 8. The ESP rete reads each one every 5 seconds: changes made from the app or the button arrive within that
+time. As with Tuya, Alexa and MQTT are switched on from the device card. Give the Shelly a fixed address in the
+router: if it changes, remove it and add it again.
 
 ## 16. Access from outside the home
 
@@ -1460,7 +1495,7 @@ The system works only inside the home: there is no cloud and no account, and not
 | The new device does not appear | search open (60 s)? Is the node already paired? Press RST 5 times and try again |
 | A node is "Non raggiungibile" (unreachable) | power, distance from the radio; on battery check the voltage. Too far: a mains node half-way acts as a repeater by itself (chapter 11) |
 | The sensors node does not find a sensor | SDA/SCL swapped? 3.3 V power? Press RESET after connecting |
-| A device misbehaves and you can't tell why | ⚙ → **Diagnosi** (diagnostics): choose the device. At the top what the ESP rete knows (also when offline: last message, signal, radio path, missing measures, announced restart), below the device's own report (uptime, restart reason, memory, WiFi, sensors). **Copia** (copy) puts it on the clipboard to send to whoever helps you |
+| A device misbehaves and you can't tell why | ⚙ → **Diagnosi** (diagnostics): choose the device. At the top what the ESP rete knows (also when offline: last message, signal, radio path, missing measures, announced restart), below the device's own report (uptime, restart reason, memory, WiFi, sensors and, if the program stopped on an error, where: *Ultimo errore salvato*, last saved error). **Copia** (copy) puts it on the clipboard to send to whoever helps you. The panels have it too: Settings → **Diagnosi**, at the bottom |
 | After a restart the S3 does not come back (garbage on the serial) | remove and restore power |
 | Forgotten PIN | connect the ESP rete to the PC, serial monitor: `pin 5678` sets a new PIN |
 | The status LED breathes red | the radio does not answer: check the UART wires and the radio's power |

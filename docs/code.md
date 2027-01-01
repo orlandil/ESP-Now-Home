@@ -109,12 +109,12 @@ Nodes ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / HMI
 | `uart_link.*` | Reliable UART link: session, seq, ACK, 5 retransmissions, one packet in flight. |
 | `uart_msgs.h` | Messages between radio and ESP rete (`U_READY`, `U_HELLO`, `U_STATE`, `U_CMD`, `U_RESULT`, `U_PEER_SET`, `U_NODE_OTA`...), UART pins and mutual-reset pins. |
 | `ota_rx.*` | Receives a firmware update in chunks (radio and nodes), checks MD5 and the image, then restarts. |
-| `diag_comune.h` | Common lines of the diagnostics report (uptime, restart reason, memory) and `diagSegnaRiavvio()`: the reason of an intended restart, written before `riavvia()`. |
+| `diag_comune.h` | Common lines of the diagnostics report (uptime, restart reason, memory) and `diagSegnaRiavvio()`: the reason of an intended restart, written before `riavvia()`; `diagUltimoErrore()`: task, address and calls of the last crash saved in the coredump partition; `diagPreparaLog()` in `setup()`. |
 | `riavvio.h` | `riavvia()`: reliable restart through the RTC watchdog (S3 boards sometimes hang after `esp_restart()`). |
-| `reset_altra.h` | Radio and ESP rete restart each other through the EN/RST pin after 10 minutes of silence. |
+| `reset_altra.h` | Radio and ESP rete restart each other through the EN/RST pin after 10 minutes of silence; 3 minutes if the ESP rete announced the restart (`U_RETE_RIAVVIO`). |
 | `ap_pass.h` | Random password of the configuration WiFi network, created once per board. |
 | `annuncio.h` | Devices with a web page make themselves findable: mDNS service `_esp-now-home._tcp` and `GET /enh.json` (type, name, MAC, version, release, chip; no key needed). |
-| `versione.h` | `ENH_VERSIONE`, the release version ("2.4.10") compared with the latest GitHub release by the automatic updates; `tools/rilascio.py` checks it. |
+| `versione.h` | `ENH_VERSIONE`, the release version ("2.4.11") compared with the latest GitHub release by the automatic updates; `tools/rilascio.py` checks it. |
 | `etichetta.h` | Printable `/etichetta` page (label) with two QR codes generated in the browser (`qr()`): cameras, doorbell, printer. |
 | `wifi_prova.h` | Tries another WiFi without restarting or turning the configuration network off; it is saved only if it works (cameras, doorbell, printer). |
 | `orfano.h` | A paired mains node whose radio does not answer (30 s after power-on, or 10 min of silence, with a STATE as a probe) also sends HELLO and accepts a PAIR_OK from another ESP rete; used by `src/nodi`, `src/sensori` (USB only) and `src/esp01s`. |
@@ -159,8 +159,11 @@ on core 0 and exchange data with `loop()` through queues of PSRAM copies (see [r
 | `mqtt.*` | MQTT with Home Assistant discovery (off by default). |
 | `telegram.*` | Telegram bot: notifications and commands (off by default). |
 | `ha.*` | Home Assistant entities as devices, through HA's WebSocket API (off by default). |
+| `tuya.*`, `tuyacloud.cpp` | Tuya devices locally (protocol 3.3-3.5, TCP 6668, UDP announcements); keys downloaded once from the cloud with the app's QR code. |
+| `shelly.*` | Shelly devices locally, over HTTP (Gen1 `/status`, Gen2+ RPC), read every 5 s; mDNS search. The task starts only with the first Shelly. |
+| `liste.*` | Amazon account (unofficial access, like Home Assistant): Alexa lists with retries, announcements on the Echos (`echoAnnuncia`, the automations' `annuncia()`), timers and alarms. One request at a time, in the HTTPS turn. |
 | `camext.*` | Cameras of other systems: only a list of URLs for the page. |
-| `meteo.*` | Weather from Open-Meteo (HTTPS task): now, 3 days and their hours. |
+| `meteo.*` | Weather from Open-Meteo (HTTPS task): now, 3 days and their hours; optional air quality and pollen (Open-Meteo) and MeteoAlarm warnings for the region (read in a stream with a filter: the file is about 800 KB). |
 | `calendario.*` | iCalendar reader (links or uploaded `.ics`), current month only, for page and panels. |
 | `tls_turno.*` | One HTTPS connection at a time; mbedTLS memory in PSRAM. |
 | `gruppi.*` | Groups: several devices shown as a single card (names, labels, which ones are in view). |
@@ -239,7 +242,9 @@ tasks and hand results over through PSRAM buffers.
 | `ancs.cpp` | "Pair the phone": iPhone notifications over Bluetooth LE (ANCS, NimBLE), actions, bridge to the ESP rete (`notifica`, `notifica_via`, `notifica_azione`), `GET /api/ancs`. |
 | `notifiche.cpp` | Notification card at the top of the screen (call and message buttons). |
 | `sistema.cpp` | ESP rete settings (integrations, fan, power, PIN). |
+| `diagnosi.cpp` | Settings → Diagnosi, as on the page: the ESP rete's "diag" event, problem lines in red, "Cerca di nuovo i sensori" when one is missing. |
 | `storico.cpp` | Charts and events from the ESP rete's microSD. |
+| `liste.cpp` | Alexa lists (add, tick, remove) and the "Timer e sveglie" box, from the ESP rete's "liste" data. |
 | `gruppo.cpp` | Screen of a group (several devices in a single tile). |
 | `ordine.cpp` | Ordering of rooms and devices. |
 | `energia.cpp` | How the page counts energy: the main-meter device and the devices left out of the summary. |

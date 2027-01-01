@@ -25,12 +25,14 @@
 // rifiuta, riaggancia, cancella): l'ESP rete lo gira al ponte come {"evt":"notifica_azione","uid","pos"}.
 // {"cmd":"notifica_ponte","tel":0|1|2}: il ponte si fa riconoscere appena entra (anche dopo un riavvio dell'ESP rete) e
 // ogni volta che cambia il collegamento col telefono (0 Bluetooth spento, 1 in attesa del telefono, 2 collegato).
+// {"cmd":"dev_bt","on","liv"} da ogni pannello (anche col Bluetooth spento): nella pagina come "bt"/"btLiv" del suo
+// dispositivo. {"cmd":"pannello_bt","id","on"} dalla pagina: l'ESP rete lo gira al pannello come {"evt":"bt","on"}.
 // A tutti: {"evt":"telefono","tel":{"liv","ponte","da"}} (anche nello snapshot; liv -1 = nessun ponte, da = secondi
 // dall'ultimo cambio). Un pannello con il telefono collegato resta il ponte anche se un altro dice "in attesa".
 // (da = nome del pannello se è un dispositivo WiFi, altrimenti quello mandato dalla pagina; "" = sconosciuto): chiudono
 // la finestra del citofono. Solo la prima risposta entro 3 minuti dallo squillo conta.
 // Comandi: set, toggle, get, blackout, edit, remove, pair, pair_stop, accept, wifi_scan, wifi, pin,
-// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), stampante {"id","vel","pausa"} (stampante 3D), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), alim {"on","batt","sonno","soglia"} (alimentazione.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), telegram {"on","token","notif"} / telegram_link / telegram_link_stop / telegram_forget {"chat"} / telegram_test (telegram.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), ha {"on","host","port","token"} / ha_elenco / ha_aggiungi {"entity","name","room","to"} / ha_togli {"entity"} (ha.h), tuya_aggiungi {...} / tuya_togli {"id"} / tuya_qr {"uc"} / tuya_qr_ferma (tuya.h), ordine {"disp","stanze"} (ordine.h), energia {"gen","via"} (energia.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}, mqtt_dev {"id","visible"}, route {"id","via"}, repeater {"id","on"} (rete a maglia),
+// ota_abort, move/stop/jog/calib (motore, vedi handleCmd), stampante {"id","vel","pausa"} (stampante 3D), thermo {"id","mode","set","hyst","cool","src","kind"} (termostato), fan {"mode","onC","offC"} (ventola.h), alim {"on","batt","sonno","soglia"} (alimentazione.h), mqtt {"on","host","port","user","pass","prefix","disc"} (mqtt.h), telegram {"on","token","notif"} / telegram_link / telegram_link_stop / telegram_forget {"chat"} / telegram_test (telegram.h), extcam {"id","name","room","foto","live"} / extcam_del {"id"} (camext.h), ha {"on","host","port","token"} / ha_elenco / ha_aggiungi {"entity","name","room","to"} / ha_togli {"entity"} (ha.h), tuya_aggiungi {...} / tuya_togli {"id"} / tuya_qr {"uc"} / tuya_qr_ferma (tuya.h), shelly_aggiungi {"ip","name","room"} / shelly_togli {"mac"} / shelly_cerca (shelly.h), ordine {"disp","stanze"} (ordine.h), energia {"gen","via"} (energia.h), liste_collega / liste_codice {"codice"} / liste_scollega / liste_aggiorna / liste_aggiungi {"l","n"} / liste_spunta {"l","id","f"} / liste_togli {"l","id"} (liste di Alexa, evento "liste": liste.h), casa {"label","lat","lon"}, alexa {"on"}, alexa_link, alexa_link_stop, alexa_forget {"ip"}, alexa_dev {"id","visible"}, mqtt_dev {"id","visible"}, route {"id","via"}, repeater {"id","on"} (rete a maglia),
 // sd_ripristina (dispositivi dalla copia sulla microSD, poi riavvio), storico_cancella {"periodo":"ora|oggi|settimana|tutto"}
 // (eventi dello storico sulla microSD; l'esito arriva con l'evento "sd" → cancella)
 // (vedi handleCmd()). Posizione, ora e alba/tramonto: {"evt":"casa"}. Previsioni del tempo: {"evt":"meteo","meteo":{...}}
@@ -109,6 +111,7 @@
 #include "casa.h"
 #include "meteo.h"
 #include "calendario.h"
+#include "liste.h"
 #include "riavvio.h"
 #include "annuncio.h"
 #include "auto_script.h"
@@ -121,6 +124,7 @@
 #include "camext.h"
 #include "ha.h"
 #include "tuya.h"
+#include "shelly.h"
 #include "ordine.h"
 #include "energia.h"
 #include "diagnosi.h"
@@ -135,7 +139,8 @@
 #define MAX_SESSIONS     16       // token ricordati (dispositivi che restano collegati)
 #define MAX_WS_CLIENTS   12       // lwIP regge 16 collegamenti TCP in tutto: 4 restano a HTTP e MQTT
 #define WS_QUEUE_LEN     16
-#define WS_MSG_MAX       400
+#define WS_MSG_MAX       400      // messaggi fino a qui nella coda (RAM interna)
+#define WS_LUNGO_MAX     3000     // più lunghi (rapporti di diagnosi): il testo va in PSRAM, nella coda il puntatore
 #define WS_CODA_MAX      12       // messaggi in coda per un client: oltre, il client non riceve più (schermo spento,
                                   // rete lenta) e si chiude: si ricollega da solo e riceve la fotografia completa.
                                   // Ogni messaggio piccolo sta nella RAM interna: senza limite un client fermo ne
@@ -183,12 +188,15 @@ static uint32_t lockUntil = 0;
 struct WsMsg {
   uint32_t client;
   uint16_t len;              // WS_DISCONNECT = client scollegato
+  char*    lungo;            // != nullptr: il testo è qui (PSRAM, lo libera webPoll), non in text
   char     text[WS_MSG_MAX];
 };
 static QueueHandle_t wsQueue;
 
 // Dispositivi WiFi collegati: client WebSocket -> nodo del registro
-static struct { uint32_t client; uint8_t mac[6]; uint16_t id; } wdev[MAX_WIFI_DEVS];
+static struct { uint32_t client; uint8_t mac[6]; uint16_t id; uint8_t bt; int8_t btLiv; } wdev[MAX_WIFI_DEVS];
+// bt: Bluetooth del pannello ("Abbina il telefono") come lo dice il pannello (dev_bt): 0 non detto, 1 spento, 2 acceso;
+// btLiv: 0 spento, 1 in attesa del telefono, 2 telefono collegato
 // audio del citofono, per posto di wdev: chi ascolta e chi parla (id dei client WebSocket)
 #define AUDIO_ASC_MAX 4
 #define AUDIO_VOCE    1
@@ -284,6 +292,8 @@ static void nodeJson(JsonObject o, int i) {
   o["channels"] = n.channels;
   o["mac"] = macStr(n.mac);
   o["status"] = nodeStatus(i);
+  for (int k = 0; k < MAX_WIFI_DEVS; k++)   // pannello collegato che ha detto com'è il suo Bluetooth
+    if (wdev[k].client && wdev[k].id == n.id && wdev[k].bt) { o["bt"] = wdev[k].bt == 2; o["btLiv"] = wdev[k].btLiv; }
   if (!rt[i].online && nodeRiavvioPerche(i)) o["riavvio"] = nodeRiavvioPerche(i);
   if (rt[i].lastSeen) {
     o["rssi"] = rt[i].rssi;
@@ -293,7 +303,7 @@ static void nodeJson(JsonObject o, int i) {
     JsonArray on = o["on"].to<JsonArray>();
     for (int c = 0; c < rt[i].relay.channels; c++) on.add((bool)((rt[i].relay.mask >> c) & 1));
     static const char* po[] = {"off", "on", "ultimo"};
-    if (!nodeFromHa(i) && !nodeFromTuya(i)) o["powerOn"] = rt[i].relay.powerOn <= 2 ? po[rt[i].relay.powerOn] : "?";
+    if (!nodeEsterno(i)) o["powerOn"] = rt[i].relay.powerOn <= 2 ? po[rt[i].relay.powerOn] : "?";
   }
   if (rt[i].hasTH) {
     o["temp"] = rt[i].temp_c100 / 100.0;
@@ -385,6 +395,7 @@ static void nodeJson(JsonObject o, int i) {
   if (!nodeFromHa(i)) o["mqtt"] = !(n.opts & OPT_NO_MQTT);   // quelli di Home Assistant su MQTT mai
   haNodoJson(i, o);
   tuyaNodoJson(i, o);
+  shellyNodoJson(i, o);
   if (!nodeOnWifi(i)) {   // rete a maglia e qualità del collegamento
     JsonObject m = o["mesh"].to<JsonObject>();
     m["via"] = rt[i].via;                         // da dove passa adesso: id del ripetitore, 0 = diretto
@@ -494,12 +505,14 @@ static void sendSnapshot(uint32_t client) {
   camextJson(d["extcams"].to<JsonArray>());
   haJson(d["ha"].to<JsonObject>());
   tuyaJson(d["tuya"].to<JsonObject>());
+  shellyJson(d["shelly"].to<JsonObject>());
   ordineJson(d["ordine"].to<JsonObject>());
   energiaJson(d["energia"].to<JsonObject>());
   gruppiJson(d["gruppi"].to<JsonArray>());
   storicoJson(d["sd"].to<JsonObject>());
   meteoJson(d["meteo"].to<JsonObject>());
   calJson(d["calendario"].to<JsonObject>());
+  listeJson(d["liste"].to<JsonObject>());
   telJson(d["tel"].to<JsonObject>());
   d["info"] = true;
   sendTo(client, d);
@@ -586,6 +599,17 @@ void uiHa() {
 }
 
 void uiHaElenco(uint32_t client, JsonDocument& d) { sendTo(client, d); }
+
+void uiShelly() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "shelly";
+  shellyJson(d["shelly"].to<JsonObject>());
+  broadcast(d);
+}
+
+static void msgTo(uint32_t client, bool error, const char* text);
+void uiShellyEsito(uint32_t client, bool errore, const char* testo) { msgTo(client, errore, testo); }
 
 void uiTuya() {
   if (!anyAuthed()) return;
@@ -731,6 +755,14 @@ void uiMeteo() {
   broadcast(d);
 }
 
+void uiListe() {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "liste";
+  listeJson(d["liste"].to<JsonObject>());
+  broadcast(d);
+}
+
 void uiCalendario() {
   if (!anyAuthed()) return;
   JsonDocument d;
@@ -846,7 +878,7 @@ static void serviceWifi() {
       }
     }
     if (apOn) dns.processNextRequest();
-    if (restartAt && passed(restartAt)) riavvia();
+    if (restartAt && passed(restartAt)) reteRiavvia();
     return;
   }
   if (wifiRisparmio) {   // collegato durante un tentativo, oppure la corrente è tornata
@@ -902,7 +934,7 @@ static void serviceWifi() {
     }
   }
 
-  if (restartAt && passed(restartAt)) riavvia();  // non ESP.restart(): vedi riavvio.h
+  if (restartAt && passed(restartAt)) reteRiavvia();  // non ESP.restart(): vedi riavvio.h e core.h
 }
 
 // ============================================================
@@ -988,6 +1020,14 @@ static uint32_t clientIp(uint32_t client) {
 
 static void handleDevCmd(uint32_t client, const char* cmd, JsonDocument& d) {
   int k = wdevByClient(client);
+  if (!strcmp(cmd, "dev_bt")) {   // {"on", "liv"}: Bluetooth del pannello, per la pagina (Impostazioni → Collegamenti)
+    if (k < 0) return;
+    wdev[k].bt = (d["on"] | false) ? 2 : 1;
+    wdev[k].btLiv = d["liv"] | 0;
+    int j = findById(wdev[k].id);
+    if (j >= 0) uiNodeChanged(j);
+    return;
+  }
   if (!strcmp(cmd, "dev_hello")) {
     uint8_t mac[6];
     if (!parseMac(d["mac"] | "", mac)) return;
@@ -1499,6 +1539,21 @@ static void handleCmd(uint32_t client, const char* text) {
     sendTo(client, r);
   } else if (!strcmp(cmd, "energia")) {       // {"gen":id,"via":[id..]}
     energiaSet(d["gen"] | 0, d["via"]);
+  } else if (!strcmp(cmd, "energia_costo")) { // {"on":true,"prezzo":0.25} (euro al kWh)
+    energiaCosto(d.as<JsonObjectConst>());
+  } else if (!strcmp(cmd, "pannello_bt")) {   // {"id", "on"}: accende o spegne il Bluetooth di un pannello (riparte)
+    int id = d["id"] | 0;
+    int k = -1;
+    for (int m = 0; m < MAX_WIFI_DEVS; m++) if (wdev[m].client && wdev[m].id == id) k = m;
+    if (k < 0) { msgTo(client, true, "Il pannello non è collegato"); return; }
+    JsonDocument e;
+    e["evt"] = "bt";
+    e["on"] = d["on"] | false;
+    String t;
+    serializeJson(e, t);
+    inviaTesto(wdev[k].client, t);
+  } else if (!strcmp(cmd, "meteo_opzioni")) { // {"aria":true,"allerte":true,"regione":"Lombardia"}
+    meteoOpzioni(d.as<JsonObjectConst>());
   } else if (!strcmp(cmd, "ordine")) {        // {"disp":[id..],"stanze":[nome..]} (anche uno solo)
     ordineSet(d["disp"], d["stanze"]);
   } else if (!strcmp(cmd, "gruppo")) {        // scheda unica di più dispositivi, a pezzi (gruppi.h)
@@ -1530,6 +1585,14 @@ static void handleCmd(uint32_t client, const char* text) {
     if (!tuyaCloudAvvia(d["uc"] | "", err)) msgTo(client, true, err.c_str());
   } else if (!strcmp(cmd, "tuya_qr_ferma")) {
     tuyaCloudFerma();
+  } else if (!strcmp(cmd, "shelly_aggiungi")) {  // {"ip","name","room"}: l'esito arriva quando lo Shelly ha risposto
+    shellyAggiungi(client, d.as<JsonObjectConst>());
+  } else if (!strcmp(cmd, "shelly_togli")) {     // {"mac"}
+    String err;
+    if (shellyTogli(d["mac"] | "", err)) msgTo(client, false, "Tolto");
+    else msgTo(client, true, err.c_str());
+  } else if (!strcmp(cmd, "shelly_cerca")) {
+    shellyCerca();
   } else if (!strcmp(cmd, "extcam_del")) {
     if (camextDel(d["id"] | 0)) msgTo(client, false, "Telecamera tolta");
     else msgTo(client, true, "Telecamera non trovata");
@@ -1541,6 +1604,10 @@ static void handleCmd(uint32_t client, const char* text) {
     calTogli(d["id"] | 0);
     msgTo(client, false, "Calendario tolto");
     uiCalendario();
+  } else if (!strncmp(cmd, "liste_", 6)) {       // liste di Alexa (liste.h)
+    String r;
+    bool ok = listeComando(cmd, d.as<JsonObjectConst>(), r);
+    if (!ok || r.length()) msgTo(client, !ok, r.c_str());
   } else if (!strcmp(cmd, "_lungo")) {          // messo in coda al posto di un comando oltre WS_MSG_MAX
     msgTo(client, true, "Comando troppo lungo");
   } else if (!strcmp(cmd, "calendario_aggiorna")) {
@@ -1558,6 +1625,7 @@ static void onWsEvent(AsyncWebSocket*, AsyncWebSocketClient* c, AwsEventType typ
     WsMsg m;
     m.client = c->id();
     m.len = WS_DISCONNECT;
+    m.lungo = nullptr;
     xQueueSend(wsQueue, &m, 0);
   } else if (type == WS_EVT_DATA) {
     AwsFrameInfo* info = (AwsFrameInfo*)arg;
@@ -1566,6 +1634,18 @@ static void onWsEvent(AsyncWebSocket*, AsyncWebSocketClient* c, AwsEventType typ
     if (info->opcode != WS_TEXT) return;
     WsMsg m;
     m.client = c->id();
+    m.lungo = nullptr;
+    if (len >= WS_MSG_MAX && len <= WS_LUNGO_MAX) {
+      m.lungo = (char*)heap_caps_malloc(len + 1, MALLOC_CAP_SPIRAM);
+      if (m.lungo) {
+        memcpy(m.lungo, data, len);
+        m.lungo[len] = 0;
+        m.len = len;
+        m.text[0] = 0;
+        if (xQueueSend(wsQueue, &m, 0) != pdTRUE) free(m.lungo);
+        return;
+      }
+    }
     if (len >= WS_MSG_MAX) {  // prima si perdeva senza dirlo
       len = strlcpy(m.text, "{\"cmd\":\"_lungo\"}", sizeof(m.text));
       data = (uint8_t*)m.text;
@@ -2132,7 +2212,8 @@ void webPoll() {
   WsMsg m;
   while (xQueueReceive(wsQueue, &m, 0) == pdTRUE) {
     if (m.len == WS_DISCONNECT) { removeAuthed(m.client); audioScollegato(m.client); telScollegato(m.client); wdevDisconnected(m.client); }
-    else handleCmd(m.client, m.text);
+    else handleCmd(m.client, m.lungo ? m.lungo : m.text);
+    free(m.lungo);
   }
   serviceWifi();
 

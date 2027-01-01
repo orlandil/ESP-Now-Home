@@ -9,7 +9,7 @@
 enum Quando : uint8_t { Q_STATO, Q_SOGLIA, Q_ORA, Q_SOLE };
 enum Evento : uint8_t { E_APERTO, E_CHIUSO, E_ACCESO, E_SPENTO, E_MOVIMENTO, E_FERMO, E_ONLINE, E_OFFLINE };
 enum Se : uint8_t { SE_SEMPRE, SE_BUIO, SE_GIORNO, SE_FASCIA };
-enum Azione : uint8_t { A_ACCENDI, A_SPEGNI, A_COMMUTA, A_ACCENDI_PER, A_AVVISO, A_MUOVI, A_SOGLIA };
+enum Azione : uint8_t { A_ACCENDI, A_SPEGNI, A_COMMUTA, A_ACCENDI_PER, A_AVVISO, A_MUOVI, A_SOGLIA, A_ANNUNCIA };
 #define AZIONI_MAX 4
 #define NOME_MAX 32   // nomi dei dispositivi (24 nel registro: margine per le telecamere e i gruppi)
 
@@ -56,7 +56,7 @@ static const Misura MISURE[] = {
   {"potenza", potenza}, {"energia", energia}, {"corrente", corrente}, {"tensione", tensione}, {"batteria", batteria},
   {"posizione", posizione}, {"soglia", soglia}, {"stampa_percentuale", stampa_percentuale}};
 static const char* const EVENTI[] = {"aperto", "chiuso", "acceso", "spento", "movimento", "fermo", "online", "offline"};
-static const char* const AZIONI[] = {"accendi", "spegni", "commuta", "accendi_per", "avviso", "muovi", "soglia"};
+static const char* const AZIONI[] = {"accendi", "spegni", "commuta", "accendi_per", "avviso", "muovi", "soglia", "annuncia"};
 
 template <size_t N> static int indice(const char* const (&v)[N], const char* s) {
   for (size_t i = 0; i < N; i++) if (s && !strcmp(v[i], s)) return i;
@@ -121,7 +121,7 @@ static bool leggi(JsonObjectConst o, Regola& r, String& e) {
     f.v = a["v"] | (a["s"] | 0.0f);
     strlcpy(f.n, a["n"] | "", sizeof(f.n));
     strlcpy(f.x, a["x"] | "", sizeof(f.x));
-    if (f.a == A_AVVISO ? !f.x[0] : !f.n[0]) { e = "un'azione è incompleta"; return false; }
+    if (f.a == A_AVVISO || f.a == A_ANNUNCIA ? !f.x[0] : !f.n[0]) { e = "un'azione è incompleta"; return false; }
     r.nFare++;
   }
   if (!r.nFare) { e = "manca \"allora\""; return false; }
@@ -267,6 +267,7 @@ static void esegui(const Regola& r) {
       case A_COMMUTA: commuta(f.n, f.ch); break;
       case A_ACCENDI_PER: accendi_per(f.n, (uint32_t)f.v, f.ch); break;
       case A_AVVISO: avviso("%s", f.x); break;
+      case A_ANNUNCIA: annuncia("%s", f.x); break;
       case A_MUOVI: muovi(f.n, (int)f.v); break;
       case A_SOGLIA: imposta_soglia(f.n, f.v); break;
     }

@@ -7,6 +7,7 @@
 #include <esp_heap_caps.h>
 #include <time.h>
 #include "riavvio.h"
+#include "core.h"
 #include "storico.h"
 
 #define COPIA_VERSIONE   1
@@ -254,5 +255,5 @@ void copiaPoll() {
   Serial.printf("Copia di sicurezza ripristinata: %d valori, %d errori. Riavvio\n", scritte, errori);
   storicoMotivoRiavvio("ripristino della copia di sicurezza");
   delay(200);
-  riavvia();
+  reteRiavvia();
 }

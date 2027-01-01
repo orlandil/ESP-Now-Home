@@ -15,6 +15,7 @@
 // L'ESP rete sa la strada e i messaggi persi (buchi nei numeri di sequenza del nodo) con U_LINK.
 // Riavvio reciproco (reset_altra.h): se l'ESP rete tace per 10 minuti la radio le dà un impulso sul pin RST
 // (GPIO33, RADIO_RESET_RETE_PIN); quando torna le dice quante volte e dopo quanto (U_RETE_RIAVVIATA).
+// Se prima di riavviarsi da sola l'ESP rete lo annuncia (U_RETE_RIAVVIO), l'attesa è di 3 minuti invece di 10.
 #include <Arduino.h>
 #include <Preferences.h>
 #include <esp_mac.h>
@@ -564,6 +565,11 @@ static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
       rete.send(U_RADIO_OTA_RES, &r, sizeof(r));
       break;
     }
+
+    case U_RETE_RIAVVIO:   // l'ESP rete si riavvia da sola: se non torna entro 3 minuti la si riavvia dal pin EN
+      resetRete.annunciato(3 * 60000UL);
+      Serial.println("L'ESP rete annuncia un riavvio: se non torna entro 3 minuti la riavvio");
+      break;
 
     case U_WHO: {
       URadioReady w;

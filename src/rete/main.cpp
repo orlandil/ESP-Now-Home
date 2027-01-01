@@ -10,6 +10,7 @@
 // ventola.cpp ventolina della scatola (GPIO21, modulo HW-517) secondo la temperatura interna del chip
 // alimentazione.cpp manca la corrente? (ingresso dell'UPS su GPIO4, batteria su GPIO5; spento di serie)
 // automazioni.cpp  le automazioni dell'utente (funzioni in auto_api.h, motore in auto_engine.cpp)
+#include "diag_comune.h"
 #include <Arduino.h>
 #include "core.h"
 #include "web.h"
@@ -17,6 +18,7 @@
 #include "casa.h"
 #include "meteo.h"
 #include "calendario.h"
+#include "liste.h"
 #include "auto_script.h"
 #include "alexa.h"
 #include "ventola.h"
@@ -29,6 +31,7 @@
 #include "camext.h"
 #include "ha.h"
 #include "tuya.h"
+#include "shelly.h"
 #include "ordine.h"
 #include "energia.h"
 #include "diagnosi.h"
@@ -53,6 +56,7 @@ static const char FW_ID[] = ENH_FW_ID("rete", 0, 0);
 #define BOARD_LED_PIN 2
 
 void setup() {
+  diagPreparaLog();   // vedi diag_comune.h
   alimRisveglio();   // addormentata per la batteria scarica? se la corrente non è tornata, torna subito a dormire
   coreMemoria();   // stato dei nodi in PSRAM: prima di qualunque modulo che lo legga
   rgbLedWrite(BOARD_RGB_PIN, 0, 0, 0);
@@ -100,11 +104,13 @@ void setup() {
   mqttBegin();
   haBegin();         // dopo coreBegin (registro) e webBegin (WiFi)
   tuyaBegin();
+  shellyBegin();
   telegramBegin();   // dopo webBegin: serve il MAC del WiFi; si collega quando c'è il WiFi
   scriptBegin();    // dopo webBegin (LittleFS)
   regoleBegin();    // regole "Quando... allora..." della pagina
   aggiornaBegin();  // dopo webBegin e coreBegin
   calBegin();       // dopo webBegin (LittleFS)
+  listeBegin();
   enableLoopWDT();  // un'automazione bloccata riavvia la scheda (5 s) invece di fermarla
   Serial.println("Scrivi 'help' per i comandi.");
 }
@@ -119,6 +125,7 @@ void loop() {
   casaPoll();
   meteoPoll();
   calPoll();
+  listePoll();
   autoPoll();
   scriptPoll();
   alexaPoll();
@@ -126,6 +133,7 @@ void loop() {
   telegramPoll();
   haPoll();
   tuyaPoll();
+  shellyPoll();
   gruppiPoll();
   fanPoll();
   alimPoll();

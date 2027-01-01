@@ -133,6 +133,17 @@ main{padding:0 16px 32px;max-width:960px;margin:0 auto}
 .en-chi{display:flex;flex-direction:column;gap:8px;margin-top:16px}.en-chi>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;font-size:15px}
 .en-chi .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.en-chi .b{grid-column:1/-1;height:6px;border-radius:3px;background:var(--line)}.en-chi .b i{display:block;height:6px;border-radius:3px;background:var(--accent)}
 /* riassunto dell'energia sotto il calendario (non nella disposizione Energia, che lo mostra in grande) */
+.sv-riass ul{margin:4px 0 0;padding:0;list-style:none;font-size:14px;line-height:1.6}.sv-riass b{font-variant-numeric:tabular-nums}
+.li-riass{cursor:pointer}
+#meteo .allerta{flex-basis:100%;padding:4px 8px;border-left:4px solid;border-radius:6px;background:var(--bg2,rgba(0,0,0,.04));font-size:14px}
+#meteo .aria-pt{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+#meteo .aria{flex-basis:100%;font-size:14px;color:var(--muted)}.li-riass h5 b{color:var(--muted);font-weight:500}.li-riass ul{margin:4px 0 0;padding-left:18px;font-size:14px;line-height:1.5}
+.li-schede{display:flex;gap:6px;flex-wrap:wrap}.li-schede .btn{padding:6px 12px;font-size:14px}
+.li-agg{display:flex;gap:8px}.li-agg input{flex:1;min-width:0}
+.li-voci{display:flex;flex-direction:column;gap:2px}.dlg .li-v,.li-v{display:flex;flex-direction:row;align-items:center;text-align:left;gap:10px;padding:6px 2px;border-bottom:1px solid var(--line,rgba(127,127,127,.15))}
+.li-v span{flex:1;min-width:0;overflow-wrap:anywhere}.li-v.fatta span{text-decoration:line-through;color:var(--muted)}
+.li-v input{width:20px;height:20px;margin:0}.li-v.togli span{text-decoration:line-through;opacity:.5}.li-att{font-size:.85em;text-decoration:none;display:inline-block}.li-v button{background:none;border:0;color:var(--muted);font-size:20px;padding:0 6px;cursor:pointer}
+.li-voci details summary{cursor:pointer;color:var(--muted);padding:8px 2px}.li-passi{margin:4px 0;padding-left:20px;display:flex;flex-direction:column;gap:8px}
 .en-riass .en-ora{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.en-riass .en-ora b{font-size:26px;font-weight:600}
 .en-riass .en-ora span{font-size:14px;color:var(--muted)}.en-riass .en-chi{margin-top:8px;gap:6px}.en-riass .en-chi>div{font-size:14px}
 @media (max-width:600px){.en-t b{font-size:21px}.en-tiles{gap:6px}.en-t{padding:8px}}
@@ -207,6 +218,7 @@ h2.room{display:flex;align-items:center;gap:6px}
 .card.gruppo .switch{margin-top:0;text-align:left;gap:8px}
 .card.gruppo .gpiu{margin-top:auto;border:0;background:none;color:var(--brand);font:inherit;font-size:14px;padding:6px 0 0;cursor:pointer;text-align:left}
 @media (max-width:859px){.card.gruppo{grid-column:1/-1}}
+@media (min-width:860px){.card.gruppo{grid-column:span 2}}   /* una colonna sola: levetta e misure non ci stanno */
 .gmem{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 10px;border-radius:10px;background:var(--bg);font-size:14px}
 .gmem input[type=text]{flex:1 1 100%;background:var(--card);padding:8px 10px}
 .gmem small{flex:1 1 100%;color:var(--muted);overflow-wrap:anywhere}
@@ -221,7 +233,8 @@ h2.room{display:flex;align-items:center;gap:6px}
 .switch.pending{opacity:.55}
 .switch.chiede{background:var(--bad);color:#fff;text-align:left}.switch.chiede .knob{display:none}
 .switch:disabled{cursor:default}
-.switch .knob{width:34px;height:20px;border-radius:10px;background:rgba(0,0,0,.18);position:relative}
+.switch>span:first-child{min-width:0;overflow-wrap:anywhere;text-align:left}
+.switch .knob{flex-shrink:0;width:34px;height:20px;border-radius:10px;background:rgba(0,0,0,.18);position:relative}
 .switch .knob::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
 .switch.on .knob::after{left:16px}
 .channels{display:flex;flex-direction:column;gap:6px;margin-top:auto}
@@ -262,7 +275,7 @@ a.btn{text-decoration:none;display:flex;align-items:center;justify-content:cente
 .jog .btn{padding:9px 0}
 .meas{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:8px 0 0;font-size:14px;font-variant-numeric:tabular-nums}
 .meas.alone{margin-top:auto}
-.meas dt{color:var(--muted)}.meas dd{margin:0;text-align:right}
+.meas dt{color:var(--muted)}.meas dd{margin:0;text-align:right;white-space:nowrap}
 .meas.gmis{margin:0 0 4px 12px;font-size:15px}
 .binary{margin-top:auto;border-radius:10px;padding:9px 12px;background:var(--bg);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 8px;font-weight:600}
 .binary.on{background:var(--accent);color:var(--accent-text)}
@@ -460,7 +473,9 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     <div id="banners"></div>
     <aside id="lato"><div id="meteo" class="meteo hidden"></div>
     <div id="agenda" class="agenda hidden"><div id="agLista" data-act="calmese"></div><div class="ag-mese"><h5><span id="agTit"></span><a id="agOggi" class="hidden"></a></h5><div class="mese mini" id="agGriglia"></div><div class="cal-leg" id="agLeg" style="margin-top:8px;font-size:12px"></div></div></div>
-    <div id="enRiass" class="agenda en-riass hidden"></div></aside>
+    <div id="enRiass" class="agenda en-riass hidden"></div>
+    <div id="svRiass" class="agenda sv-riass hidden"></div>
+    <div id="listeRiass" class="agenda li-riass hidden" data-act="liste"></div></aside>
     <section id="vista" class="vista hidden" aria-live="off"></section>
     <div id="rooms"></div>
   </main>
@@ -644,6 +659,15 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
   <div id="meseEventi" style="display:flex;flex-direction:column;gap:6px"></div>
 </div></dialog>
 
+<!-- Liste di Alexa (liste.h): spunta, aggiungi, togli -->
+<dialog id="listeDlg"><div class="dlg">
+  <h3><span>Liste di Alexa</span> <button data-close aria-label="Chiudi">×</button></h3>
+  <div class="li-schede" id="listeSchede"></div>
+  <form id="listeAgg" class="li-agg"><input id="listeNuova" autocomplete="off" maxlength="70" placeholder="Aggiungi…" aria-label="Voce nuova"><button class="btn primary" type="submit">Aggiungi</button></form>
+  <div id="listeVoci" class="li-voci"></div>
+  <p class="muted" id="listeNota"></p>
+</div></dialog>
+
 <!-- Dettaglio del meteo (meteo.h): un giorno con riepilogo e ore -->
 <dialog id="meteoDlg"><div class="dlg">
   <h3><span>Meteo</span> <button data-close aria-label="Chiudi">×</button></h3>
@@ -771,6 +795,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       <tr><td><code>commuta(n[,ch])</code></td><td>toggle: use it inside <code>quando(...)</code></td></tr>
       <tr><td><code>accendi_per(n, secondi[,ch])</code></td><td>switches on and off again after the given seconds</td></tr>
       <tr><td><code>avviso("testo %d %.1f %s", ...)</code></td><td>message on the page and on the HMI</td></tr>
+      <tr><td><code>annuncia("testo %d", ...)</code></td><td>announcement on the Echos chosen in Settings → Connections → Alexa (if announcements are on)</td></tr>
       <tr><td><code>quando(condizione)</code></td><td>"when": true only once, when the condition becomes true</td></tr>
       <tr><td><code>ogni(secondi)</code> <code>cambiato(valore)</code></td><td>"every" / "changed": true once every N seconds / when the value changes</td></tr>
       <tr><td><code>ora()</code> <code>minuto()</code> <code>giorno_settimana()</code> <code>ora_valida()</code></td><td>local hour, minute, weekday (Monday = 1), time valid</td></tr>
@@ -794,6 +819,7 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       <tr><td><code>commuta(n[,ch])</code></td><td>da usare dentro <code>quando(...)</code></td></tr>
       <tr><td><code>accendi_per(n, secondi[,ch])</code></td><td>accende e spegne dopo il tempo indicato</td></tr>
       <tr><td><code>avviso("testo %d %.1f %s", ...)</code></td><td>messaggio sulla pagina e sull'HMI</td></tr>
+      <tr><td><code>annuncia("testo %d", ...)</code></td><td>annuncio sugli Echo scelti in Impostazioni → Collegamenti → Alexa (se gli annunci sono accesi)</td></tr>
       <tr><td><code>quando(condizione)</code></td><td>vero una volta sola, quando la condizione diventa vera</td></tr>
       <tr><td><code>ogni(secondi)</code> <code>cambiato(valore)</code></td><td>vero una volta ogni N secondi / quando il valore cambia</td></tr>
       <tr><td><code>ora()</code> <code>minuto()</code> <code>giorno_settimana()</code> <code>ora_valida()</code></td><td>ora locale (lunedì = 1)</td></tr>
@@ -854,6 +880,8 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     <label>Misura di tutta la casa <select id="enGen"></select></label>
     <p class="muted" style="margin:10px 0 4px">Dispositivi nel riassunto dell'energia</p>
     <div id="enVoci"></div>
+    <label class="check" style="margin-top:10px"><input type="checkbox" id="enCosto"> Mostra anche il costo in euro</label>
+    <label id="enPrezzoL">Prezzo dell'energia, in euro al kWh (tutto compreso, dalla bolletta) <input id="enPrezzo" inputmode="decimal" placeholder="0,25"></label>
   </section>
   <section class="sect">
     <h4>Casa</h4>
@@ -867,6 +895,12 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       <label>Nome del luogo <input id="casaLabel" maxlength="31" placeholder="es. Casa"></label>
       <button class="btn" type="submit">Salva posizione</button>
     </form>
+  </section>
+  <section class="sect" id="meteoSet">
+    <h4>Meteo</h4>
+    <label class="check"><input type="checkbox" id="ariaOn"> Qualità dell'aria e pollini (Open-Meteo, come le previsioni)</label>
+    <label class="check"><input type="checkbox" id="allerteOn"> Allerte meteo gialle, arancioni e rosse (MeteoAlarm, dati dell'Aeronautica Militare)</label>
+    <label id="allerteRegL">Regione <select id="allerteReg"></select></label>
   </section>
   <section class="sect">
     <h4>Automazioni</h4>
@@ -908,6 +942,11 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
   </section>
   </div>
   <div class="setgroup hidden" data-group="coll">
+  <section class="sect hidden" id="btSect">
+    <h4>Bluetooth dei pannelli</h4>
+    <p class="muted" style="margin:0 0 6px">«Abbina il telefono»: le notifiche dell'iPhone sul pannello. Cambiandolo, il pannello riparte.</p>
+    <div id="btList"></div>
+  </section>
   <section class="sect">
     <h4>Alexa</h4>
     <label class="check"><input type="checkbox" id="alexaOn"> Usa Alexa in locale (i relè diventano luci per gli Echo di casa)</label>
@@ -917,6 +956,8 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
       <div class="row"><button class="btn" type="button" id="alexaLink">Collega un Echo</button>
         <button class="btn hidden" type="button" id="alexaStop">Basta così</button></div>
     </div>
+    <p style="margin:10px 0 0"><b>Account Amazon</b> <span class="muted">(liste, annunci, timer e sveglie)</span></p>
+    <div id="listeSet" class="dlg" style="padding:0"></div>
   </section>
   <section class="sect">
     <h4>MQTT</h4>
@@ -1002,6 +1043,18 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     <div class="list" id="tuyaNuovi"></div>
     <button class="btn" type="button" id="tuyaFileBtn">Carica il file dei dispositivi…</button>
     <input type="file" id="tuyaFile" accept=".json,application/json" hidden>
+  </section>
+  <section class="sect">
+    <h4>Dispositivi Shelly</h4>
+    <p class="muted">Relè, prese e misuratori Shelly comandati direttamente in rete, senza cloud e senza Home Assistant. Serve solo il loro indirizzo; se lo Shelly ha la password, va tolta.</p>
+    <div class="list" id="shList"></div>
+    <div class="list" id="shTrovati"></div>
+    <button class="btn" type="button" id="shCerca">Cerca in rete</button>
+    <form id="shForm" class="dlg" style="padding:0">
+      <label>Indirizzo dello Shelly <input id="shIp" inputmode="decimal" autocomplete="off" placeholder="es. 192.168.1.50"></label>
+      <label>Nome <input id="shNome" maxlength="23" autocomplete="off"></label>
+      <button class="btn primary" type="submit">Aggiungi</button>
+    </form>
   </section>
   <section class="sect">
     <h4>Telecamere di altri sistemi</h4>
@@ -1335,7 +1388,7 @@ const EN = {
   "Posizione della casa non impostata: alba e tramonto non disponibili.": "Home location not set: sunrise and sunset not available.",
   "Imposta": "Set", "Automazioni della pagina ferme{0}: {1}.": "Page automations stopped{0}: {1}.", " (riga {0})": " (line {0})",
   "Apri": "Open", "Dettagli": "Details", "Modifica": "Edit",
-  "Regole": "Rules", "Codice C": "C code", "Una regola dice che cosa fare quando succede qualcosa: «quando la porta si apre e fa buio, accendi la luce». Per i casi più complicati c'è il codice C; ogni regola si può trasformare in codice con «In codice».": "A rule says what to do when something happens: “when the door opens and it is dark, switch the light on”. For more complicated cases there is C code; any rule can be turned into code with “To code”.", "+ Nuova regola": "+ New rule", "Nuova regola": "New rule", "Elimina la regola": "Delete the rule", "Modifica la regola": "Edit the rule", "si apre": "opens", "si chiude": "closes", "si accende": "switches on", "si spegne": "switches off", "vede movimento": "detects motion", "non vede più movimento": "no longer detects motion", "torna raggiungibile": "is reachable again", "non risponde più": "stops answering", "Accendi": "Switch on", "Spegni": "Switch off", "Commuta (acceso ↔ spento)": "Toggle (on ↔ off)", "Accendi per un po'": "Switch on for a while", "Manda un avviso": "Send a warning", "Porta il motore a": "Move the motor to", "Imposta la temperatura del termostato": "Set the thermostat temperature", "L|lunedì": "M", "M|martedì": "T", "M|mercoledì": "W", "G|giovedì": "T", "V|venerdì": "F", "S|sabato": "S", "D|domenica": "S", "quando «{0}» {1}": "when “{0}” {1}", " (canale {0})": " (channel {0})", "quando {0} di «{1}» supera {2}": "when the {0} of “{1}” goes above {2}", "quando {0} di «{1}» scende sotto {2}": "when the {0} of “{1}” goes below {2}", "alle {0}": "at {0}", "all'alba": "at sunrise", "al tramonto": "at sunset", "{0} min prima {1}": "{0} min before {1}", "{0} min dopo {1}": "{0} min after {1}", "dell'alba": "sunrise", "del tramonto": "sunset", ", da almeno {0} min": ", for at least {0} min", "dal lunedì al venerdì": "Monday to Friday", "sabato e domenica": "Saturday and Sunday", "solo se è buio": "only if it is dark", "solo se è giorno": "only if it is daytime", "solo tra le {0} e le {1}": "only between {0} and {1}", "avviso «{0}»": "warning “{0}”", "accendi «{0}» per {1} min": "switch on “{0}” for {1} min", "porta «{0}» al {1} %": "move “{0}” to {1} %", "termostato «{0}» a {1} °C": "thermostat “{0}” at {1} °C", "accendi «{0}»": "switch on “{0}”", "spegni «{0}»": "switch off “{0}”", "commuta «{0}»": "toggle “{0}”", "Regola {0}": "Rule {0}", "Regola «{0}»": "Rule “{0}”", "fatta con i menu della pagina": "made with the page menus", "attiva": "on", "Ultima volta: {0}": "Last time: {0}", "Non è ancora scattata": "Not triggered yet", "Prova adesso": "Try now", "In codice": "To code", "Nessuna regola: premi «+ Nuova regola».": "No rules: press “+ New rule”.", "Non riesco a leggere le regole (firmware dell'ESP rete da aggiornare?)": "Cannot read the rules (ESP rete firmware to be updated?)", "Regole non salvate: {0}": "Rules not saved: {0}", "Eseguo le azioni della regola": "Running the rule's actions", "Sicuro? Tocca ancora": "Sure? Tap again", "non trovato": "not found", "Canale": "Channel", "Nome (facoltativo)": "Name (optional)", "per esempio Luce delle scale": "for example Stairs light", "Quando": "When", "un dispositivo cambia stato": "a device changes state", "una misura supera o scende sotto un valore": "a measurement goes above or below a value", "a un'ora precisa": "at a set time", "all'alba o al tramonto": "at sunrise or sunset", "Che cosa": "What", "Misura": "Measurement", "supera": "goes above", "scende sotto": "goes below", "Valore": "Value", "Momento": "Moment", "tramonto": "sunset", "alba": "sunrise", "Minuti": "Minutes", "Prima o dopo": "Before or after", "dopo": "after", "prima": "before", "Da almeno quanti minuti di fila (0 = subito)": "For at least how many minutes in a row (0 = at once)", "Quali giorni": "Which days", "Solo se": "Only if", "sempre": "always", "è buio": "it is dark", "è giorno": "it is daytime", "è tra due ore": "it is between two times", "Dalle": "From", "Alle": "To", "Allora": "Then", "testo dell'avviso": "warning text", "Posizione %": "Position %", "Un'altra azione": "Another action", "Scegli il dispositivo del «Quando».": "Choose the device of “When”.", "Scegli che cosa deve succedere.": "Choose what must happen.", "Scegli la misura e scrivi il valore.": "Choose the measurement and write the value.", "Scegli almeno un giorno.": "Choose at least one day.", "Completa le azioni: manca un dispositivo o il testo.": "Complete the actions: a device or the text is missing.", "Sicuro? Tocca ancora per eliminarla": "Sure? Tap again to delete it", "riga {0}: {1}": "line {0}: {1}", "Regola trasformata in codice: ora è la funzione regola_{0}()": "Rule turned into code: it is now the function regola_{0}()", "Non riesco a trasformarla: {0}": "Cannot turn it into code: {0}",
+  "Regole": "Rules", "Codice C": "C code", "Una regola dice che cosa fare quando succede qualcosa: «quando la porta si apre e fa buio, accendi la luce». Per i casi più complicati c'è il codice C; ogni regola si può trasformare in codice con «In codice».": "A rule says what to do when something happens: “when the door opens and it is dark, switch the light on”. For more complicated cases there is C code; any rule can be turned into code with “To code”.", "+ Nuova regola": "+ New rule", "Nuova regola": "New rule", "Elimina la regola": "Delete the rule", "Modifica la regola": "Edit the rule", "si apre": "opens", "si chiude": "closes", "si accende": "switches on", "si spegne": "switches off", "vede movimento": "detects motion", "non vede più movimento": "no longer detects motion", "torna raggiungibile": "is reachable again", "non risponde più": "stops answering", "Accendi": "Switch on", "Spegni": "Switch off", "Commuta (acceso ↔ spento)": "Toggle (on ↔ off)", "Accendi per un po'": "Switch on for a while", "Manda un avviso": "Send a warning", "Fai un annuncio sugli Echo": "Make an announcement on the Echos", "che cosa devono dire gli Echo": "what the Echos should say", "Gli annunci sono spenti: accendili in Impostazioni → Collegamenti → Alexa.": "Announcements are off: turn them on in Settings → Connections → Alexa.", "annuncio «{0}»": "announcement “{0}”", "Porta il motore a": "Move the motor to", "Imposta la temperatura del termostato": "Set the thermostat temperature", "L|lunedì": "M", "M|martedì": "T", "M|mercoledì": "W", "G|giovedì": "T", "V|venerdì": "F", "S|sabato": "S", "D|domenica": "S", "quando «{0}» {1}": "when “{0}” {1}", " (canale {0})": " (channel {0})", "quando {0} di «{1}» supera {2}": "when the {0} of “{1}” goes above {2}", "quando {0} di «{1}» scende sotto {2}": "when the {0} of “{1}” goes below {2}", "alle {0}": "at {0}", "all'alba": "at sunrise", "al tramonto": "at sunset", "{0} min prima {1}": "{0} min before {1}", "{0} min dopo {1}": "{0} min after {1}", "dell'alba": "sunrise", "del tramonto": "sunset", ", da almeno {0} min": ", for at least {0} min", "dal lunedì al venerdì": "Monday to Friday", "sabato e domenica": "Saturday and Sunday", "solo se è buio": "only if it is dark", "solo se è giorno": "only if it is daytime", "solo tra le {0} e le {1}": "only between {0} and {1}", "avviso «{0}»": "warning “{0}”", "accendi «{0}» per {1} min": "switch on “{0}” for {1} min", "porta «{0}» al {1} %": "move “{0}” to {1} %", "termostato «{0}» a {1} °C": "thermostat “{0}” at {1} °C", "accendi «{0}»": "switch on “{0}”", "spegni «{0}»": "switch off “{0}”", "commuta «{0}»": "toggle “{0}”", "Regola {0}": "Rule {0}", "Regola «{0}»": "Rule “{0}”", "fatta con i menu della pagina": "made with the page menus", "attiva": "on", "Ultima volta: {0}": "Last time: {0}", "Non è ancora scattata": "Not triggered yet", "Prova adesso": "Try now", "In codice": "To code", "Nessuna regola: premi «+ Nuova regola».": "No rules: press “+ New rule”.", "Non riesco a leggere le regole (firmware dell'ESP rete da aggiornare?)": "Cannot read the rules (ESP rete firmware to be updated?)", "Regole non salvate: {0}": "Rules not saved: {0}", "Eseguo le azioni della regola": "Running the rule's actions", "Sicuro? Tocca ancora": "Sure? Tap again", "non trovato": "not found", "Canale": "Channel", "Nome (facoltativo)": "Name (optional)", "per esempio Luce delle scale": "for example Stairs light", "Quando": "When", "un dispositivo cambia stato": "a device changes state", "una misura supera o scende sotto un valore": "a measurement goes above or below a value", "a un'ora precisa": "at a set time", "all'alba o al tramonto": "at sunrise or sunset", "Che cosa": "What", "Misura": "Measurement", "supera": "goes above", "scende sotto": "goes below", "Valore": "Value", "Momento": "Moment", "tramonto": "sunset", "alba": "sunrise", "Minuti": "Minutes", "Prima o dopo": "Before or after", "dopo": "after", "prima": "before", "Da almeno quanti minuti di fila (0 = subito)": "For at least how many minutes in a row (0 = at once)", "Quali giorni": "Which days", "Solo se": "Only if", "sempre": "always", "è buio": "it is dark", "è giorno": "it is daytime", "è tra due ore": "it is between two times", "Dalle": "From", "Alle": "To", "Allora": "Then", "testo dell'avviso": "warning text", "Posizione %": "Position %", "Un'altra azione": "Another action", "Scegli il dispositivo del «Quando».": "Choose the device of “When”.", "Scegli che cosa deve succedere.": "Choose what must happen.", "Scegli la misura e scrivi il valore.": "Choose the measurement and write the value.", "Scegli almeno un giorno.": "Choose at least one day.", "Completa le azioni: manca un dispositivo o il testo.": "Complete the actions: a device or the text is missing.", "Sicuro? Tocca ancora per eliminarla": "Sure? Tap again to delete it", "riga {0}: {1}": "line {0}: {1}", "Regola trasformata in codice: ora è la funzione regola_{0}()": "Rule turned into code: it is now the function regola_{0}()", "Non riesco a trasformarla: {0}": "Cannot turn it into code: {0}",
   "Aggiornamenti": "Updates", "Controlla adesso": "Check now", "Aggiorna tutto": "Update everything",
   "Da aggiornare alla versione {0}:": "To update to version {0}:", "Aggiornamento in corso:": "Updating:", "Ultimo aggiornamento:": "Last update:",
   "tutti i dispositivi, la radio, la pagina e per ultima l'ESP rete": "every device, the radio, the page and last the ESP rete",
@@ -1500,6 +1553,7 @@ const EN = {
   "Lettura dalla microSD non riuscita": "Could not read from the microSD",
   "Modulo microSD SPI a 3,3 V: CS → GPIO10, MOSI → GPIO11, CLK → GPIO12, MISO → GPIO13, 3V3, GND. Scheda FAT32.":
     "3.3 V SPI microSD module: CS → GPIO10, MOSI → GPIO11, CLK → GPIO12, MISO → GPIO13, 3V3, GND. FAT32 card.",
+  "Alla fine Amazon dice che la pagina non esiste («Sorry, we couldn't find that page»): è giusto. Copia l'indirizzo intero di quella pagina.": "At the end Amazon says the page does not exist (“Sorry, we couldn't find that page”): that is right. Copy the full address of that page.", "Allerta {0}": "{0} warning", "gialla": "yellow", "arancione": "orange", "rossa": "red", "vento": "wind", "neve e ghiaccio": "snow and ice", "temporali": "thunderstorms", "nebbia": "fog", "caldo": "heat", "freddo": "cold", "mareggiate": "coastal storms", "incendi boschivi": "forest fires", "valanghe": "avalanches", "pioggia": "rain", "alluvioni": "floods", "pioggia e alluvioni": "rain and floods", "Aria {0}": "Air {0}", "buona": "good", "discreta": "fair", "moderata": "moderate", "scadente": "poor", "molto scadente": "very poor", "pessima": "extremely poor", "pollini": "pollen", "basso": "low", "medio": "medium", "alto": "high", "ontano": "alder", "betulla": "birch", "graminacee": "grasses", "artemisia": "mugwort", "olivo": "olive", "ambrosia": "ragweed", "Da {0}": "From {0}", "da {0}": "from {0}", "fino a {0}": "until {0}", "Annunci": "Announcements", "Apri l'accesso ad Amazon": "Open the Amazon sign-in", "Apri le liste": "Open the lists", "Cerco gli Echo nell'account Amazon…": "Looking for the Echos in the Amazon account…", "Collega di nuovo": "Connect again", "Collega le liste di Alexa": "Connect the Alexa lists", "Collego le liste con Amazon…": "Connecting the lists with Amazon…", "Sito": "Site", "Entra come sempre (le pagine sono in inglese). La password resta ad Amazon.": "Sign in as usual. The password stays with Amazon.", "Fai parlare gli Echo dalle automazioni (azione «Fai un annuncio sugli Echo», annuncia() nel codice)": "Let automations speak on the Echos (action “Make an announcement on the Echos”, annuncia() in code)", "Fatte ({0})": "Done ({0})", "Fatte": "Done", "In attesa di Amazon": "Waiting for Amazon", "La tolgo: aspetto la conferma di Amazon": "Removing: waiting for Amazon to confirm", "Incollalo qui": "Paste it here", "Le liste di Alexa nella pagina e sui pannelli. Serve una volta l'accesso ad Amazon, fatto nel tuo browser. È un accesso non ufficiale, lo stesso di Home Assistant: se Amazon cambia qualcosa può smettere di funzionare.": "The Alexa lists on the page and on the panels. You sign in to Amazon once, in your browser. It is an unofficial access, the same one Home Assistant uses: if Amazon changes something it may stop working.", "Leggo le liste…": "Reading the lists…", "Liste": "Lists", "Liste di Alexa": "Alexa lists", "Spesa": "Shopping", "Cose da fare": "To-do", "Lista": "List", "Mostra timer, sveglie e promemoria degli Echo sulla pagina e sui pannelli": "Show the Echos' timers, alarms and reminders on the page and on the panels", "Nell'indirizzo incollato non c'è il codice: copia l'indirizzo intero della pagina «Sorry» di Amazon": "The pasted address has no code: copy the full address of Amazon's “Sorry” page", "Niente da comprare": "Nothing to buy", "Niente da fare qui.": "Nothing to do here.", "Prova": "Test", "Prova da ESP-NOW Home": "Test from ESP-NOW Home", "Quali Echo parlano (nessuno scelto = tutti)": "Which Echos speak (none chosen = all)", "Rileggo le liste": "Reading the lists again", "Scegli la regione": "Choose the region", "Scollega": "Disconnect", "Scollegare le liste di Alexa?": "Disconnect the Alexa lists?", "Scrivi il prezzo in euro al kWh, per esempio 0,25": "Write the price in euro per kWh, for example 0.25", "Timer e sveglie": "Timers and alarms", "Ultima lettura": "Last read", "Ultimo annuncio non riuscito: {0}": "Last announcement failed: {0}", "e altre {0}": "and {0} more", "letta {0}": "read {0}", "max": "max", "min": "min", "in attesa del telefono": "waiting for the phone", "riparte…": "restarting…", "telefono collegato": "phone connected", "Bluetooth dei pannelli": "Panels' Bluetooth", "«Abbina il telefono»: le notifiche dell'iPhone sul pannello. Cambiandolo, il pannello riparte.": "“Pair the phone”: the iPhone notifications on the panel. Changing it restarts the panel.", "Qualità dell'aria e pollini (Open-Meteo, come le previsioni)": "Air quality and pollen (Open-Meteo, like the forecast)", "Allerte meteo gialle, arancioni e rosse (MeteoAlarm, dati dell'Aeronautica Militare)": "Yellow, orange and red weather warnings (MeteoAlarm, data from the Italian Air Force)", "Regione": "Region", "Mostra anche il costo in euro": "Also show the cost in euro", "Prezzo dell'energia, in euro al kWh (tutto compreso, dalla bolletta)": "Energy price, in euro per kWh (all included, from the bill)", "Account Amazon": "Amazon account", "(liste, annunci, timer e sveglie)": "(lists, announcements, timers and alarms)", "Aggiungi…": "Add…", "Voce nuova": "New item", "Dispositivi Shelly": "Shelly devices", "Relè, prese e misuratori Shelly comandati direttamente in rete, senza cloud e senza Home Assistant. Serve solo il loro indirizzo; se lo Shelly ha la password, va tolta.": "Shelly relays, plugs and meters controlled directly over the network, without cloud and without Home Assistant. Only their address is needed; if the Shelly has a password, remove it.", "Cerca in rete": "Search the network", "Cerco…": "Searching…", "Indirizzo dello Shelly": "Shelly address", "es. 192.168.1.50": "e.g. 192.168.1.50", "Online · Shelly": "Online · Shelly", "Provo lo Shelly…": "Trying the Shelly…", "Nessuno Shelly a quell'indirizzo": "No Shelly at that address", "A quell'indirizzo non risponde uno Shelly": "What answers at that address is not a Shelly", "Lo Shelly è protetto da password: toglila nella sua pagina o nell'app": "The Shelly is password protected: remove the password in its page or in the app", "Lo Shelly non ha né relè né misure che si possano usare": "The Shelly has no relay or measure that can be used", "Shelly già aggiunto": "Shelly already added", "Troppi dispositivi Shelly": "Too many Shelly devices", "Registro pieno": "Registry full", "Indirizzo non valido (per esempio 192.168.1.50)": "Invalid address (for example 192.168.1.50)", "Occupato, riprova": "Busy, try again", "Memoria esaurita": "Out of memory", "Shelly non trovato": "Shelly not found", "protetto da password: toglila nello Shelly": "password protected: remove it in the Shelly", "risposta non valida": "invalid answer", "Tolto": "Removed",
 };
 // "testo|contesto": stesso testo italiano con due traduzioni diverse; il contesto non si vede
 function T(s, ...a) {
@@ -1517,7 +1571,7 @@ const SRV = [
   [/^Home Assistant: impostazioni salvate$/, "Home Assistant: settings saved"],
   [/^Scrivi l'indirizzo di Home Assistant$/, "Write the Home Assistant address"],
   [/^Manca il token di accesso$/, "The access token is missing"],
-  [/^Aggiunto$/, "Added"], [/^Entità non valida$/, "Invalid entity"], [/^Entità già aggiunta$/, "Entity already added"],
+  [/^Aggiunto$/, "Added"], [/^risposta HTTP (\d+)$/, "HTTP answer $1"], [/^Entità non valida$/, "Invalid entity"], [/^Entità già aggiunta$/, "Entity already added"],
   [/^Troppe entità di Home Assistant \(massimo (\d+)\)$/, "Too many Home Assistant entities (at most $1)"],
   [/^Entità non trovata: aggiorna l'elenco$/, "Entity not found: reload the list"], [/^Entità non trovata$/, "Entity not found"],
   [/^Dispositivo non valido$/, "Invalid device"], [/^(.*) ha già questa misura$/, "$1 already has this measurement"],
@@ -1736,6 +1790,27 @@ const SRV = [
   [/^calo di tensione$/, "brownout"], [/^altro$/, "other"],
   [/^aggiornamento del firmware$/, "firmware update"], [/^aggiornamento della pagina$/, "web page update"],
   [/^WiFi cambiato$/, "WiFi changed"], [/^WiFi dimenticato$/, "WiFi forgotten"],
+  // liste, annunci e sveglie di Alexa (liste.cpp), allerte (meteo.cpp), Bluetooth dei pannelli
+  [/^Amazon non raggiungibile$/, "Amazon not reachable"], [/^Amazon ha risposto (\d+)( \(.*\))?$/, "Amazon answered $1$2"],
+  [/^Amazon non accetta più l'accesso: collega di nuovo le liste$/, "Amazon no longer accepts the access: connect the lists again"],
+  [/^Amazon non ha accettato il codice \((\d+)\): rifai l'accesso, il codice vale pochi minuti$/, "Amazon did not accept the code ($1): sign in again, the code is valid for a few minutes"],
+  [/^Amazon non ha dato il permesso di leggere le liste \((\d+)\)$/, "Amazon did not allow reading the lists ($1)"],
+  [/^risposta di Amazon non leggibile \((.*)\)$/, "unreadable answer from Amazon ($1)"], [/^memoria esaurita$/, "out of memory"],
+  [/^nell'account Amazon non ci sono liste$/, "there are no lists in the Amazon account"],
+  [/^troppe modifiche insieme: "(.*)" non fatta$/, "too many changes at once: “$1” not done"],
+  [/^Amazon non ha preso la modifica: non sono riuscito a aggiungere "(.*)"$/, "Amazon did not take the change: could not add “$1”"],
+  [/^Amazon non ha preso la modifica: non sono riuscito a (.*) "(.*)"$/, "Amazon did not take the change: could not change “$2”"],
+  [/^liste di Alexa scollegate: Amazon non accetta più l'accesso$/, "Alexa lists disconnected: Amazon no longer accepts the access"],
+  [/^Liste di Alexa scollegate\. .*$/, "Alexa lists disconnected. On Amazon you can also remove the “ESP-NOW Home” device (Your account, Devices)"],
+  [/^liste di Alexa non (collegate|disponibili)$/, "Alexa lists not available"], [/^occupato: riprova fra poco$/, "busy: try again shortly"],
+  [/^lista non trovata: riprova fra poco$/, "list not found: try again shortly"], [/^scrivi cosa aggiungere$/, "write what to add"],
+  [/^voce appena aggiunta: aspetta che arrivi da Amazon$/, "item just added: wait for it to arrive from Amazon"],
+  [/^codice mancante: premi di nuovo Collega$/, "code missing: press Connect again"], [/^comando sconosciuto$/, "unknown command"],
+  [/^Annuncio mandato agli Echo$/, "Announcement sent to the Echos"], [/^accendi prima gli annunci$/, "turn announcements on first"],
+  [/^nessuno degli Echo scelti è nell'account Amazon$/, "none of the chosen Echos is in the Amazon account"],
+  [/^non trovo gli Echo nell'account Amazon$/, "no Echos found in the Amazon account"],
+  [/^MeteoAlarm non raggiungibile$/, "MeteoAlarm not reachable"], [/^MeteoAlarm ha risposto (\d+)$/, "MeteoAlarm answered $1"],
+  [/^Il pannello non è collegato$/, "The panel is not connected"],
 ];
 function role(s) {
   return {"dell'ESP rete": "of the ESP rete", "della radio": "of the radio", "di un nodo ESP32": "of an ESP32 node",
@@ -1755,7 +1830,7 @@ function tr(s) {
   return s;
 }
 // testi fissi dell'HTML: si ricorda l'originale italiano di ogni testo e attributo, così si torna indietro
-const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#regList,#regBody,#agInfo,#agPassi,#banners,#meteo,#meteoBody,#agenda,#vista,#enRiass,#enVoci,#enGen,#meseGriglia,#meseEventi,#meseLeg,#toasts,#notif,#pairBody,#casaProv,#charts,#evList,#sdInfo,#extList,#gMembri,#gAltri,#calList,#ordList,#ordTitle,#ordInfo,#haList,#haVoci,#haScelta,#haPickInfo,#haEntInfo,#haInfo,#setTitle,[data-sum],#diagOut,#diagSel";
+const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#regList,#regBody,#agInfo,#agPassi,#banners,#meteo,#meteoBody,#agenda,#vista,#enRiass,#enVoci,#enGen,#meseGriglia,#meseEventi,#meseLeg,#toasts,#notif,#pairBody,#casaProv,#charts,#evList,#sdInfo,#extList,#gMembri,#gAltri,#calList,#ordList,#ordTitle,#ordInfo,#haList,#haVoci,#haScelta,#haPickInfo,#haEntInfo,#haInfo,#setTitle,[data-sum],#diagOut,#diagSel,#listeRiass,#svRiass,#listeSchede,#listeVoci,#listeNota,#listeSet,#btList";
 function translateStatic() {
   document.documentElement.lang = LANG;
   document.title = T("Casa");
@@ -1863,7 +1938,7 @@ const handlers = {
     }
     S.nodes.clear();
     m.nodes.forEach(n => { n._t = Date.now(); S.nodes.set(n.id, n); });
-    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.meteo = m.meteo || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.alim = m.alim || {}; S.alimRx = Date.now(); S.mqtt = m.mqtt || {}; S.telegram = m.telegram || {}; S.ha = m.ha || {}; S.tuya = m.tuya || {}; S.ordine = m.ordine || {}; S.gruppi = m.gruppi || []; S.ext = m.extcams || []; S.cal = m.calendario || {}; S.energia = m.energia || {}; S.tel = m.tel || {liv: -1}; S.telRx = Date.now(); S.sd = m.sd || {}; S.info = !!m.info; S.agg = m.aggiorna || {};
+    S.pair = m.pair; S.wifi = m.wifi; S.defaultPin = m.defaultPin; S.ota = m.ota || {}; S.casa = m.casa || {}; S.meteo = m.meteo || {}; S.script = m.script || {}; S.alexa = m.alexa || {}; S.fan = m.fan || {}; S.alim = m.alim || {}; S.alimRx = Date.now(); S.mqtt = m.mqtt || {}; S.telegram = m.telegram || {}; S.ha = m.ha || {}; S.tuya = m.tuya || {}; S.shelly = m.shelly || {}; S.ordine = m.ordine || {}; S.gruppi = m.gruppi || []; S.ext = m.extcams || []; S.cal = m.calendario || {}; S.liste = m.liste || {}; S.energia = m.energia || {}; S.tel = m.tel || {liv: -1}; S.telRx = Date.now(); S.sd = m.sd || {}; S.info = !!m.info; S.agg = m.aggiorna || {};
     pairDeadline = Date.now() + S.pair.left * 1000;
     renderAll(); renderAgg();
     // primo avvio senza WiFi: impostazioni subito aperte
@@ -1882,7 +1957,7 @@ const handlers = {
     if (tp && n.thermo?.set === tp.v) { clearTimeout(tp.timer); thSetPend.delete(n.id); }
     const vp = prVelPend.get(n.id);
     if (vp && n.stampa?.vel === vp.v) { clearTimeout(vp.timer); prVelPend.delete(n.id); }
-    renderRooms(); renderBanners();
+    renderRooms(); renderBanners(); renderBtSet();
     if (editId === n.id && $("#editDlg").open) fillEditInfo(n);
     if (n.ha) renderHa();
   },
@@ -1921,10 +1996,12 @@ const handlers = {
   energia(m) { S.energia = m.energia || {}; ENE.t = 0; renderVista(); renderEnCfg(); },
   diag(m) { if (m.diag?.id === DIAG.id) { DIAG.d = m.diag; diagLista(); renderDiag(); } },
   telefono(m) { S.tel = m.tel || {liv: -1}; S.telRx = Date.now(); renderTel(); },
+  liste(m) { S.liste = m.liste || {}; renderListe(); },
   calendario(m) { S.cal = m.calendario || {}; renderCal(); renderSum(); calInvia(); renderAgenda(); if ($("#meseDlg").open) renderMese(); },
   mqtt(m) { S.mqtt = m.mqtt || {}; renderMqtt(); },
   ha(m) { S.ha = m.ha || {}; renderHa(); renderSum(); },
   tuya(m) { S.tuya = m.tuya || {}; renderTuya(); },
+  shelly(m) { S.shelly = m.shelly || {}; renderShelly(); },
   ordine(m) { S.ordine = m.ordine || {}; renderRooms(); if ($("#ordDlg").open) renderOrd(); },
   gruppi(m) { S.gruppi = m.gruppi || []; renderRooms(); },
   ha_elenco(m) { haElencoArrivato(m); },
@@ -1969,7 +2046,145 @@ $("#loginForm").onsubmit = e => {
 };
 
 // ---------------- Disegno ----------------
-function renderAll() { renderTel(); renderBanners(); renderMeteo(); renderAgenda(); renderRooms(); renderPair(); renderWifi(); renderOta(); renderCasa(); renderSd(); }
+// ---------------- Liste di Alexa (liste.h) ----------------
+const LI = {sel: 0, fatteAperte: false};
+const liFa = s => s < 90 ? T("adesso") : s < 5400 ? T("{0} min fa", Math.round(s / 60)) : T("{0} h fa", Math.round(s / 3600));
+function renderListe() {
+  const L = S.liste || {}, liste = L.liste || [];
+  // riassunto nella colonna di lato: le voci da fare della prima lista (la spesa)
+  const r = $("#listeRiass"), l0 = liste[0];
+  r.classList.toggle("hidden", !S.authed || !L.collegate);
+  if (L.collegate) {
+    const da = l0 ? l0.voci.filter(v => !v.f && v.a !== 2) : [];
+    r.innerHTML = !l0 ? `<h5>${T("Liste di Alexa")}</h5><p class="muted" style="margin:4px 0 0;font-size:14px">${esc(tr(L.errore) || T("Leggo le liste…"))}</p>`
+      : `<h5>${esc(T(l0.nome))} <b>${da.length}</b></h5>` + (da.length ? `<ul>${da.slice(0, 6).map(v => `<li>${esc(v.n)}${v.a ? ` <span class="li-att" title="${T("In attesa di Amazon")}">⏳</span>` : ""}</li>`).join("")}</ul>${da.length > 6 ? `<p class="muted" style="margin:2px 0 0;font-size:13px">${T("e altre {0}", da.length - 6)}</p>` : ""}`
+        : `<p class="muted" style="margin:4px 0 0;font-size:14px">${T("Niente da comprare")}</p>`);
+  }
+  if ($("#listeDlg").open) renderListeDlg();
+  renderListeSet();
+  renderSveglie();
+}
+// Timer, sveglie e promemoria degli Echo (se accesi in Collegamenti → Alexa): i timer contano alla rovescia qui
+let svTimer = 0;
+function renderSveglie() {
+  const L = S.liste || {}, v = L.collegate && L.sveglie?.on ? L.sveglie.v || [] : [], el = $("#svRiass");
+  el.classList.toggle("hidden", !S.authed || !v.length);
+  clearTimeout(svTimer);
+  if (!S.authed || !v.length) return;
+  const ora = Date.now() / 1000, dur = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    return (h ? `${h}:${pad2(m)}` : m) + ":" + pad2(s % 60); };
+  const ore = q => new Date(q * 1000).toLocaleTimeString(locale(), {hour: "2-digit", minute: "2-digit"});
+  el.innerHTML = `<h5>${T("Timer e sveglie")}</h5><ul>${v.map(x => {
+    const quando = x.t === "T" ? (x.p != null ? `${dur(x.p)} <span class="muted">(${T("in pausa")})</span>` : dur(x.q - ora)) : ore(x.q);
+    return `<li>${x.t === "T" ? "⏲️" : x.t === "A" ? "⏰" : "🔔"} <b>${quando}</b> · ${esc(x.e)}${x.n ? ` · ${esc(x.n)}` : ""}</li>`;
+  }).join("")}</ul>`;
+  if (v.some(x => x.t === "T" && x.p == null)) svTimer = setTimeout(renderSveglie, 1000 - Date.now() % 1000);
+}
+function renderListeDlg() {
+  const L = S.liste || {}, liste = L.liste || [];
+  if (LI.sel >= liste.length) LI.sel = 0;
+  const l = liste[LI.sel];
+  $("#listeSchede").innerHTML = liste.length > 1 ? liste.map((x, i) => `<button class="btn${i === LI.sel ? " on" : ""}" type="button" data-li-sel="${i}">${esc(T(x.nome))} <small>${x.voci.filter(v => !v.f && v.a !== 2).length}</small></button>`).join("") : "";
+  $("#listeAgg").classList.toggle("hidden", !l);
+  // a: 1 = modifica non ancora confermata da Amazon, 2 = la si sta togliendo (resta barrata finché non è confermato)
+  const att = v => v.a ? ` <span class="li-att" title="${T(v.a === 2 ? "La tolgo: aspetto la conferma di Amazon" : "In attesa di Amazon")}">⏳</span>` : "";
+  const riga = v => `<label class="li-v${v.f ? " fatta" : ""}${v.a === 2 ? " togli" : ""}"><input type="checkbox" data-li-id="${esc(v.id)}"${v.f ? " checked" : ""}${v.id && v.a !== 2 ? "" : " disabled"}><span>${esc(v.n)}${att(v)}</span>${v.id && v.a !== 2 ? `<button type="button" data-li-togli="${esc(v.id)}" aria-label="${T("Togli")}" title="${T("Togli")}">×</button>` : ""}</label>`;
+  if (!l) $("#listeVoci").innerHTML = `<p class="muted">${esc(tr(L.errore) || T("Leggo le liste…"))}</p>`;
+  else {
+    const da = l.voci.filter(v => !v.f), fatte = l.voci.filter(v => v.f && v.a !== 2).concat(l.voci.filter(v => v.f && v.a === 2));
+    $("#listeVoci").innerHTML = (da.length ? da.map(riga).join("") : `<p class="muted">${T("Niente da fare qui.")}</p>`)
+      + (fatte.length ? `<details${LI.fatteAperte ? " open" : ""}><summary>${T("Fatte ({0})", fatte.length)}</summary>${fatte.map(riga).join("")}</details>` : "");
+  }
+  $("#listeNota").innerHTML = [L.sito && T("Da {0}", esc(L.sito)), L.fa != null && T("letta {0}", liFa(L.fa)), L.errore && l && `<span style="color:var(--bad)">${esc(tr(L.errore))}</span>`].filter(Boolean).join(" · ")
+    + ` <button class="btn" type="button" data-act="listeora" style="padding:4px 10px;font-size:13px">${T("Aggiorna")}</button>`;
+}
+function listeApri(i) {
+  if (i != null) LI.sel = i;
+  renderListeDlg();
+  if (!$("#listeDlg").open) $("#listeDlg").showModal();
+  send({cmd: "liste_aggiorna"});
+}
+$("#listeSchede").addEventListener("click", e => { const b = e.target.closest("[data-li-sel]"); if (b) { LI.sel = +b.dataset.liSel; renderListeDlg(); } });
+$("#listeVoci").addEventListener("change", e => { const c = e.target.closest("[data-li-id]"); if (c) send({cmd: "liste_spunta", l: LI.sel, id: c.dataset.liId, f: c.checked}); });
+$("#listeVoci").addEventListener("click", e => { const b = e.target.closest("[data-li-togli]"); if (b) send({cmd: "liste_togli", l: LI.sel, id: b.dataset.liTogli}); });
+$("#listeVoci").addEventListener("toggle", e => { if (e.target.tagName === "DETAILS") LI.fatteAperte = e.target.open; }, true);
+$("#listeAgg").onsubmit = e => {
+  e.preventDefault();
+  const n = $("#listeNuova").value.trim();
+  if (!n) return;
+  send({cmd: "liste_aggiungi", l: LI.sel, n});
+  $("#listeNuova").value = "";
+};
+function renderListeSet() {
+  const L = S.liste || {}, el = $("#listeSet");
+  if (document.activeElement?.id === "listeUrl") return;   // sta incollando
+  const err = L.errore ? `<p style="color:var(--bad);margin:0">${esc(tr(L.errore))}</p>` : "";
+  if (L.fase === "registra") el.innerHTML = `<p class="muted">${T("Collego le liste con Amazon…")}</p>`;
+  else if (L.fase === "collega") el.innerHTML = `${err}<ol class="li-passi">
+      <li><a class="btn primary" href="${esc(L.url)}" target="_blank" rel="noopener noreferrer">${T("Apri l'accesso ad Amazon")}</a><br><span class="muted">${T("Entra come sempre (le pagine sono in inglese). La password resta ad Amazon.")}</span></li>
+      <li>${T("Alla fine Amazon dice che la pagina non esiste («Sorry, we couldn't find that page»): è giusto. Copia l'indirizzo intero di quella pagina.")}</li>
+      <li><label>${T("Incollalo qui")} <input id="listeUrl" autocomplete="off" spellcheck="false" placeholder="https://www.amazon.com/ap/maplanding?…"></label>
+        <div class="row" style="margin-top:6px"><button class="btn primary" type="button" id="listeOk">${T("Collega")}</button><button class="btn" type="button" id="listeAnnulla">${T("Annulla")}</button></div></li></ol>`;
+  else if (L.collegate) el.innerHTML = `<dl class="kv"><dt>${T("Sito")}</dt><dd>${esc(L.sito || "")}</dd><dt>${T("Liste")}</dt><dd>${(L.liste || []).map(x => esc(T(x.nome))).join(", ") || "—"}</dd>${L.fa != null ? `<dt>${T("Ultima lettura")}</dt><dd>${liFa(L.fa)}</dd>` : ""}</dl>${err}
+      <div class="row"><button class="btn" type="button" data-act="liste">${T("Apri le liste")}</button>${L.scaduta ? `<button class="btn primary" type="button" id="listeCollega">${T("Collega di nuovo")}</button>` : ""}<button class="btn danger" type="button" id="listeScollega">${T("Scollega")}</button></div>${renderEchoSet(L)}`;
+  else el.innerHTML = `<p class="muted" style="margin:0">${T("Le liste di Alexa nella pagina e sui pannelli. Serve una volta l'accesso ad Amazon, fatto nel tuo browser. È un accesso non ufficiale, lo stesso di Home Assistant: se Amazon cambia qualcosa può smettere di funzionare.")}</p>${err}
+      <button class="btn" type="button" id="listeCollega">${T("Collega le liste di Alexa")}</button>`;
+}
+$("#listeSet").addEventListener("click", e => {
+  const id = e.target.id;
+  if (id === "listeCollega") send({cmd: "liste_collega"});
+  else if (id === "listeAnnulla") { S.liste.fase = ""; S.liste.url = ""; renderListeSet(); }
+  else if (id === "annProva") send({cmd: "liste_annuncio", x: T("Prova da ESP-NOW Home")});
+  else if (id === "listeScollega") { if (confirm(T("Scollegare le liste di Alexa?"))) send({cmd: "liste_scollega"}); }
+  else if (id === "listeOk") {
+    const t = $("#listeUrl").value, k = /openid\.oa2\.authorization_code=([^&\s#]+)/.exec(t);
+    if (!k) { toast(T("Nell'indirizzo incollato non c'è il codice: copia l'indirizzo intero della pagina «Sorry» di Amazon"), true); return; }
+    $("#listeUrl").blur();
+    send({cmd: "liste_codice", codice: decodeURIComponent(k[1])});
+  }
+});
+
+// Annunci e timer/sveglie degli Echo: con lo stesso accesso delle liste, ognuno acceso a parte (spenti di serie)
+function renderEchoSet(L) {
+  const A = L.annunci || {}, V = L.sveglie || {}, E = L.echo || [];
+  const lista = !E.length ? `<p class="muted">${T("Cerco gli Echo nell'account Amazon…")}</p>`
+    : `<p class="muted" style="margin:6px 0 2px">${T("Quali Echo parlano (nessuno scelto = tutti)")}</p>` + E.map(e =>
+      `<label class="check"><input type="checkbox" data-echo="${esc(e.s)}"${e.a ? " checked" : ""}> ${esc(e.n)}${e.off ? ` <span class="muted">(${T("spento")})</span>` : ""}</label>`).join("");
+  return `<p style="margin:12px 0 0"><b>${T("Annunci")}</b></p>
+    <label class="check"><input type="checkbox" id="annOn"${A.on ? " checked" : ""}> ${T("Fai parlare gli Echo dalle automazioni (azione «Fai un annuncio sugli Echo», annuncia() nel codice)")}</label>
+    ${A.on ? `${lista}${A.errore ? `<p style="color:var(--bad);margin:0">${T("Ultimo annuncio non riuscito: {0}", esc(tr(A.errore)))}</p>` : ""}
+      <div class="row"><button class="btn" type="button" id="annProva">${T("Prova")}</button></div>` : ""}
+    <p style="margin:12px 0 0"><b>${T("Timer e sveglie")}</b></p>
+    <label class="check"><input type="checkbox" id="svOn"${V.on ? " checked" : ""}> ${T("Mostra timer, sveglie e promemoria degli Echo sulla pagina e sui pannelli")}</label>`;
+}
+$("#listeSet").addEventListener("change", e => {
+  const t = e.target;
+  if (t.id === "annOn") send({cmd: "liste_opzioni", ann: t.checked});
+  else if (t.id === "svOn") send({cmd: "liste_opzioni", sv: t.checked});
+  else if (t.dataset.echo != null) send({cmd: "liste_opzioni", echi: [...$("#listeSet").querySelectorAll("[data-echo]:checked")].map(x => x.dataset.echo)});
+});
+
+// Bluetooth dei pannelli ("Abbina il telefono"): ogni pannello collegato dice com'è (bt, btLiv nel suo dispositivo)
+const btAttesa = new Map();   // id -> {on, t}: chiesto da qui, finché il pannello non torna (al più 2 minuti)
+function renderBtSet() {
+  const p = [...S.nodes.values()].filter(n => n.bt != null || btAttesa.has(n.id)).sort((a, b) => a.name.localeCompare(b.name));
+  $("#btSect").classList.toggle("hidden", !p.length);
+  for (const n of p) if (btAttesa.has(n.id) && ((n.bt === btAttesa.get(n.id).on && n.status !== "offline") || Date.now() - btAttesa.get(n.id).t > 120000)) btAttesa.delete(n.id);
+  $("#btList").innerHTML = p.map(n => {
+    const att = btAttesa.has(n.id), on = att ? btAttesa.get(n.id).on : n.bt;
+    const st = att ? T("riparte…") : !n.bt ? T("spento") : n.btLiv === 2 ? T("telefono collegato") : T("in attesa del telefono");
+    return `<label class="check"><input type="checkbox" data-bt="${n.id}"${on ? " checked" : ""}${att ? " disabled" : ""}> ${esc(n.name)} <span class="muted">· ${st}</span></label>`;
+  }).join("");
+}
+$("#btList").addEventListener("change", e => {
+  const id = +e.target.dataset.bt;
+  if (!id) return;
+  btAttesa.set(id, {on: e.target.checked, t: Date.now()});
+  send({cmd: "pannello_bt", id, on: e.target.checked});
+  renderBtSet();
+});
+
+function renderAll() { renderBtSet(); renderTel(); renderBanners(); renderMeteo(); renderAgenda(); renderListe(); renderRooms(); renderPair(); renderWifi(); renderOta(); renderCasa(); renderSd(); }
 
 // ---------------- Meteo (Open-Meteo, scaricato dall'ESP rete) ----------------
 // condizioni con i nomi di Home Assistant (meteo.cpp)
@@ -1981,7 +2196,45 @@ const meteoIc = c => (METEO[c] || METEO.exceptional)[0], meteoTxt = c => T((METE
 // nome breve del giorno i delle previsioni: Oggi, Domani, poi il giorno della settimana
 const meteoGiorno = (g, i, lungo) => i === 0 ? T("Oggi") : i === 1 ? T("Domani")
   : (w => w.charAt(0).toUpperCase() + w.slice(1))(new Date(g.data + "T12:00").toLocaleDateString(locale(), {weekday: lungo ? "long" : "short"}));
+// Aria e allerte (meteo.cpp, accese a parte in Impostazioni → Generali → Meteo)
+const REGIONI = ["Abruzzo", "Basilicata", "Calabria", "Campania", "Emilia e Romagna", "Friuli Venezia Giulia", "Lazio", "Liguria", "Lombardia",
+  "Marche", "Molise", "Piemonte", "Puglia", "Sardegna", "Sicilia", "Toscana", "Trentino Alto Adige", "Umbria", "Valle d'Aosta", "Veneto"];
+const ALLERTA = {2: ["gialla", "#e0b000"], 3: ["arancione", "#e67e22"], 4: ["rossa", "#d63031"]};
+// indice europeo della qualità dell'aria (EAQI)
+// colori ufficiali dell'indice europeo (Agenzia europea dell'ambiente), dal verde-azzurro al viola
+const ariaCol = q => q < 20 ? "#50c8e6" : q < 40 ? "#3cb48c" : q < 60 ? "#e6c800" : q < 80 ? "#ff5050" : q < 100 ? "#960032" : "#7d2181";
+const ariaTxt = q => T(q < 20 ? "buona" : q < 40 ? "discreta" : q < 60 ? "moderata" : q < 80 ? "scadente" : q < 100 ? "molto scadente" : "pessima");
+const pollLiv = g => T(g < 10 ? "basso" : g < 50 ? "medio" : "alto");
+function meteoExtra(m) {
+  let h = "";
+  for (const a of m.allerte || []) {
+    const [c, col] = ALLERTA[a.l] || ALLERTA[2], fino = new Date(a.a * 1000), ora = Date.now() / 1000;
+    const quando = a.da > ora ? T("da {0}", new Date(a.da * 1000).toLocaleString(locale(), {weekday: "short", hour: "2-digit", minute: "2-digit"}))
+      : T("fino a {0}", fino.toLocaleString(locale(), {weekday: "short", hour: "2-digit", minute: "2-digit"}));
+    h += `<div class="allerta" style="border-color:${col}">⚠️ <b>${T("Allerta {0}", T(c))}</b> ${esc(T(a.t))} · ${quando}</div>`;
+  }
+  const x = m.aria;
+  if (x && x.aqi != null) {
+    const p = (x.pollini || []).filter(v => v[1] >= 10).sort((a, b) => b[1] - a[1]);
+    h += `<div class="aria" title="PM2,5 ${x.pm25 ?? "—"} · PM10 ${x.pm10 ?? "—"} µg/m³"><i class="aria-pt" style="background:${ariaCol(x.aqi)}"></i>${T("Aria {0}", ariaTxt(x.aqi))} <small>(${x.aqi})</small>${p.length
+      ? ` · ${T("pollini")}: ${p.slice(0, 2).map(v => `${esc(T(v[0]))} ${pollLiv(v[1])}`).join(", ")}` : ""}</div>`;
+  }
+  return h;
+}
+function renderMeteoSet() {
+  const o = S.meteo?.opz || {};
+  $("#meteoSet").classList.toggle("hidden", !S.meteo?.opz);
+  $("#ariaOn").checked = !!o.aria;
+  $("#allerteOn").checked = !!o.allerte;
+  $("#allerteRegL").classList.toggle("hidden", !o.allerte);
+  if (document.activeElement !== $("#allerteReg"))
+    $("#allerteReg").innerHTML = `<option value="">${T("Scegli la regione")}</option>` + REGIONI.map(r => `<option${r === o.regione ? " selected" : ""}>${esc(r)}</option>`).join("");
+}
+$("#ariaOn").onchange = e => send({cmd: "meteo_opzioni", aria: e.target.checked});
+$("#allerteOn").onchange = e => send({cmd: "meteo_opzioni", allerte: e.target.checked});
+$("#allerteReg").onchange = e => send({cmd: "meteo_opzioni", regione: e.target.value});
 function renderMeteo() {
+  renderMeteoSet();
   const m = S.meteo, el = $("#meteo");
   el.classList.toggle("hidden", !m || !m.ok);
   if (!m || !m.ok) return;
@@ -1991,7 +2244,7 @@ function renderMeteo() {
   el.innerHTML = `<div class="now" data-act="meteo" data-id="0"><span class="ic">${ic(a.cond)}</span><span>${a.temp.toFixed(1)}°<small>${esc(txt(a.cond))}</small></span></div>
     <div class="days">${m.giorni.map((g, i) => `<div class="day" data-act="meteo" data-id="${i}" title="${esc(txt(g.cond))}${g.pioggia != null ? ` · ${T("pioggia {0}%", g.pioggia)}` : ""}">
       <span>${esc(meteoGiorno(g, i))}</span><span class="ic">${ic(g.cond)}</span><span><b>${t(g.max)}</b> ${t(g.min)}</span>
-      ${g.pioggia >= 30 ? `<span>💧${g.pioggia}%</span>` : ""}</div>`).join("")}</div>`;
+      ${g.pioggia >= 30 ? `<span>💧${g.pioggia}%</span>` : ""}</div>`).join("")}</div>${meteoExtra(m)}`;
 }
 
 // Dettaglio di un giorno (tocco sul meteo della home): riepilogo e una striscia con le ore (oggi dall'ora attuale).
@@ -2131,7 +2384,7 @@ function enStato() {
   return {tot, gen, voci: voci.sort((a, b) => b.w - a.w)};
 }
 const enWatt = w => w >= 1000 ? `${fmtNum(w / 1000, 1)} kW` : `${Math.round(w)} W`;
-const enKwh = v => `${fmtNum(v, v < 10 ? 1 : 0)} kWh`;
+const enKwh = v => `${fmtNum(v, v < 10 ? 1 : 0)} kWh${S.energia?.costo && S.energia.prezzo ? ` (${fmtNum(v * S.energia.prezzo, 2)} €)` : ""}`;
 // kWh di oggi, del mese e ora per ora, riletti dallo storico al più ogni 5 minuti. Dispositivo con il contatore
 // dell'energia (meas.energy, kWh sommati dall'ESP rete): differenze del contatore (adesso meno il primo valore di oggi
 // o del mese); senza: stima dalle medie orarie della potenza (W medi in un'ora = Wh), fino all'ora passata.
@@ -2148,12 +2401,15 @@ async function enCarica() {
         conta++;
         const [txG, txM] = await sdFiles([`${dir}/${oggi}.csv`, `${dir}/ore-${ym(now)}.csv`]);
         const pts = parseMeas(txG, oggi).filter(p => p.v.energy != null).sort((a, b) => a.t - b.t);
-        let prec = pts.length ? pts[0].v.energy : live;
-        for (const p of pts) { const h = new Date(p.t).getHours(); ore[h] += Math.max(0, p.v.energy - prec); con[h] = true; prec = p.v.energy; }
-        ore[now.getHours()] += Math.max(0, live - prec); con[now.getHours()] = true;
+        // si conta solo quando il contatore supera il massimo già visto: alcuni oscillano di 0,1 kWh (7,73 → 7,83 →
+        // 7,73) e sommando ogni salita oggi risultava più del mese. Un calo grande = contatore ripartito da zero.
+        let max = pts.length ? pts[0].v.energy : live;
+        const passo = (h, v) => { if (v < max - 0.5) max = v; ore[h] += Math.max(0, v - max); con[h] = true; max = Math.max(max, v); };
+        for (const p of pts) passo(new Date(p.t).getHours(), p.v.energy);
+        passo(now.getHours(), live);
         const pm = parseMeas(txM).map(p => p.v.energy?.min).filter(x => x != null);
         const inizioMese = pm.length ? Math.min(...pm) : pts.length ? pts[0].v.energy : live;
-        mese += Math.max(0, live - inizioMese);
+        mese += Math.max(0, Math.max(live, max) - inizioMese);   // stesso massimo di oggi: le oscillazioni non contano
       } else {
         const [txM] = await sdFiles([`${dir}/ore-${ym(now)}.csv`]);
         for (const p of parseMeas(txM)) {
@@ -2189,7 +2445,16 @@ function renderEnCfg() {
   $("#enGen").innerHTML = `<option value="0">${T("Nessuno: somma dei dispositivi")}</option>` + tutti.map(n => (e => `<option value="${n.id}" ${n.id === c.gen ? "selected" : ""}>${esc(e.name)}${e.room ? " · " + esc(e.room) : ""}</option>`)(enNome(n))).join("");
   $("#enVoci").innerHTML = tutti.filter(n => n.id !== c.gen).map(n => (e => `<label class="check"><input type="checkbox" data-en="${n.id}" ${via.has(n.id) ? "" : "checked"}> ${esc(e.name)}${e.room ? ` <small class="muted">· ${esc(e.room)}</small>` : ""}</label>`)(enNome(n))).join("")
     + (c.gen ? `<p class="muted" style="font-size:13px;margin:6px 0 0">${T("Passano dal contatore generale: si mostrano, ma non si sommano.")}</p>` : "");
+  $("#enCosto").checked = !!c.costo;
+  $("#enPrezzoL").classList.toggle("hidden", !c.costo);
+  if (document.activeElement !== $("#enPrezzo")) $("#enPrezzo").value = c.prezzo ? fmtNum(c.prezzo, 3) : "";
 }
+$("#enCosto").onchange = e => send({cmd: "energia_costo", on: e.target.checked});
+$("#enPrezzo").onchange = e => {
+  const v = parseFloat(e.target.value.replace(",", "."));
+  if (!(v >= 0 && v < 10)) { toast(T("Scrivi il prezzo in euro al kWh, per esempio 0,25"), true); return; }
+  send({cmd: "energia_costo", prezzo: v});
+};
 function enInvia() {
   const via = [...document.querySelectorAll("#enVoci input[data-en]")].filter(i => !i.checked).map(i => +i.dataset.en);
   send({cmd: "energia", gen: +$("#enGen").value, via});
@@ -2296,7 +2561,7 @@ function avvisiSalute() {
   for (const n of S.nodes.values()) {
     if (n.status !== "online") continue;
     if (n.mesh && n.mesh.link != null && n.mesh.link < LINK_SCARSO) lontani.push([n, T("riceve solo il {0} % dei messaggi", n.mesh.link)]);
-    else if (n.wifi && !n.ha && !n.tuya && n.rssi != null && n.rssi <= -82) lontani.push([n, T("ha il segnale WiFi scarso")]);
+    else if (n.wifi && !n.ha && !n.tuya && !n.shelly && n.rssi != null && n.rssi <= -82) lontani.push([n, T("ha il segnale WiFi scarso")]);
   }
   for (const [n, cosa] of lontani.slice(0, 3)) {
     const consiglio = n.wifi ? T("Avvicinalo al router, oppure avvicina il router o un ripetitore WiFi.")
@@ -2347,6 +2612,7 @@ function statusText(n) {
   switch (n.status) {
     case "online": if (n.ha) return [T("Online · Home Assistant"), false];
       if (n.tuya) return [T("Online · Tuya"), false];
+      if (n.shelly) return [T("Online · Shelly"), false];
       return [T(n.battery ? "A batteria · {0}" : n.wifi ? "Online · WiFi {0}" : "Online · {0}", signal(n.rssi)), false];
     case "offline": return n.riavvio ? [T("Riavvio per {0}…", T(n.riavvio)), false] : [T("Non raggiungibile"), true];
     case "attesa": return [T("In attesa di conferma…"), false];
@@ -2524,6 +2790,8 @@ const gPezzi = n => n.ha ? n.ha[0].split(".")[1].split("_") : [];   // "switch.t
 const gUguali = (a, b) => { let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++; return i; };
 const gFrase = a => { const t = a.join(" "); return t.charAt(0).toUpperCase() + t.slice(1); };
 // dispositivo nuovo del gruppo: etichetta dal nome dell'entità senza la parte comune, in vista interruttore e misure
+// stesso apparecchio (Tuya o Shelly): relè e "... misure" vanno insieme nei gruppi
+const appId = n => n?.tuya?.id || (n?.shelly ? "sh" + n.shelly.mac : "");
 function gVoce(n, comuni, tuya) {
   if (tuya) return {id: n.id, et: (n.typeId === 6 ? T("Misure") : n.name).slice(0, 23), vista: true};
   const t = gPezzi(n).slice(comuni).join(" ");
@@ -2539,11 +2807,11 @@ function openGruppo(id, daNodo) {
     $("#gNome").value = g.nome; $("#gStanza").value = g.stanza;
   } else {   // nuovo: il dispositivo da cui si parte e, da Home Assistant, le altre entità dello stesso apparecchio
     const n = S.nodes.get(daNodo), p = gPezzi(n), inG = gruppoDi();
-    const stesso = x => n.tuya && x.tuya?.id === n.tuya.id && G_TIPI.includes(x.typeId) && (!inG.has(x.id) || inG.get(x.id).membri.length === 1);
+    const ap = appId(n), stesso = x => ap && appId(x) === ap && G_TIPI.includes(x.typeId) && (!inG.has(x.id) || inG.get(x.id).membri.length === 1);
     const simili = [...S.nodes.values()].filter(x => x.id === n.id || stesso(x) || p.length > 2 && x.ha && x.room === n.room && G_TIPI.includes(x.typeId) && !inG.has(x.id) && gUguali(p, gPezzi(x)) >= 2);
     const comuni = simili.length > 1 ? Math.min(...simili.map(x => gUguali(p, gPezzi(x))), p.length - 1) : 0;
     const peso = x => x.typeId === 1 ? 0 : x.typeId === 6 || x.typeId === 2 ? 1 : 2;
-    gB = {id: 0, m: simili.map(x => ({...gVoce(x, comuni, !!n.tuya), p: peso(x)})).sort((a, b) => b.vista - a.vista || a.p - b.p || a.et.localeCompare(b.et))};
+    gB = {id: 0, m: simili.map(x => ({...gVoce(x, comuni, !!ap), p: peso(x)})).sort((a, b) => b.vista - a.vista || a.p - b.p || a.et.localeCompare(b.et))};
     const capo = simili.find(x => x.typeId === 1) || n;   // Tuya: il nome e la stanza dell'interruttore, non di "... misure"
     $("#gNome").value = (comuni ? gFrase(p.slice(0, comuni)) : capo.name).slice(0, 23); $("#gStanza").value = capo.room || n.room || "";
   }
@@ -2591,7 +2859,7 @@ $("#gAltri").addEventListener("click", e => {
     // stesso apparecchio di quelli già dentro: si toglie la parte di nome in comune
     const n = S.nodes.get(+b.dataset.id), altre = gB.m.map(m => gPezzi(S.nodes.get(m.id))).filter(p => p.length);
     const c = altre.length ? Math.min(...altre.map(p => gUguali(p, gPezzi(n))), ...altre.map(p => gUguali(p, altre[0]))) : 0;
-    const tuya = n.tuya && gB.m.some(m => S.nodes.get(m.id)?.tuya?.id === n.tuya.id);
+    const tuya = appId(n) && gB.m.some(m => appId(S.nodes.get(m.id)) === appId(n));
     const v = gVoce(n, c >= 2 ? c : 0, tuya), i = v.vista ? gB.m.findLastIndex(m => m.vista) + 1 : gB.m.length;
     gB.m.splice(i, 0, v);   // dopo gli altri in vista
     renderGruppo();
@@ -3080,7 +3348,7 @@ function setGo(g) {
 // {cmd:"diag",id} → evt "diag" subito con quello che sa l'ESP rete, poi di nuovo quando arriva il rapporto del dispositivo
 const DIAG = {id: 0, d: null};
 function diagLista() {
-  const sel = $("#diagSel"), nodi = [...S.nodes.values()].filter(n => !n.ha && !n.tuya)
+  const sel = $("#diagSel"), nodi = [...S.nodes.values()].filter(n => !n.ha && !n.tuya && !n.shelly)
     .sort((a, b) => (a.status === "online") - (b.status === "online") || String(a.name).localeCompare(b.name));
   sel.innerHTML = `<option value="0">${T("Scegli…")}</option>` + nodi.map(n => `<option value="${n.id}"${n.id === DIAG.id ? " selected" : ""}>${esc(n.name)}${n.status === "online" ? "" : " · " + esc(n.riavvio ? T("Riavvio per {0}…", T(n.riavvio)) : T(n.status === "mai" ? "mai visto" : "offline"))}</option>`).join("");
 }
@@ -3140,7 +3408,7 @@ function renderSum() {
 }
 function openSettings(g) {
   wifiEdit = false;
-  renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillAlim(); fillMqtt(); fillTg(); fillHa(); renderTuya(); renderExt(); renderCal(); fillOtaDevices(); renderOta(); renderAgg(); renderSum();
+  renderSd(); renderWifi(); renderAlexa(); fillCasa(); fillFan(); fillAlim(); fillMqtt(); fillTg(); fillHa(); renderTuya(); renderShelly(); renderExt(); renderCal(); fillOtaDevices(); renderOta(); renderAgg(); renderSum();
   $("#netList").innerHTML = "";
   $("#setDlg").showModal();
   setGo(g);
@@ -3590,6 +3858,32 @@ $("#tuyaList").addEventListener("click", e => {
   if (!b) return;
   if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = T("Tocca di nuovo per togliere"); return; }
   send({cmd: "tuya_togli", id: b.dataset.id});
+});
+// ---------------- Dispositivi Shelly (shelly.h) ----------------
+function renderShelly() {
+  const t = S.shelly || {};
+  $("#shList").innerHTML = (t.disp || []).map(d => `<div class="item"><span class="grow">${esc(d.name || d.modello || d.mac)}<small>${
+    esc([d.modello, "Gen" + d.gen, d.ip].filter(Boolean).join(" · "))}${d.online ? "" : ` · <span class="bad">${esc(d.errore ? tr(d.errore) : T("non raggiungibile"))}</span>`}</small></span>
+    <button class="btn" type="button" data-act="sh-togli" data-mac="${esc(d.mac)}">${T("Togli")}</button></div>`).join("");
+  $("#shTrovati").innerHTML = (t.trovati || []).map(d => `<div class="item"><span class="grow">${esc(d.nome)}<small>${esc(d.ip)}${d.gen ? " · Gen" + d.gen : ""}</small></span>
+    <button class="btn primary" type="button" data-act="sh-usa" data-ip="${esc(d.ip)}">${T("Aggiungi")}</button></div>`).join("");
+  $("#shCerca").disabled = !!t.cerca;
+  $("#shCerca").textContent = T(t.cerca ? "Cerco…" : "Cerca in rete");
+}
+$("#shCerca").onclick = () => send({cmd: "shelly_cerca"});
+$("#shForm").onsubmit = e => {
+  e.preventDefault();
+  send({cmd: "shelly_aggiungi", ip: $("#shIp").value.trim(), name: $("#shNome").value.trim(), room: ""});
+};
+$("#shTrovati").addEventListener("click", e => {
+  const b = e.target.closest("[data-act=sh-usa]");
+  if (b) send({cmd: "shelly_aggiungi", ip: b.dataset.ip, name: "", room: ""});
+});
+$("#shList").addEventListener("click", e => {
+  const b = e.target.closest("[data-act=sh-togli]");
+  if (!b) return;
+  if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = T("Tocca di nuovo per togliere"); return; }
+  send({cmd: "shelly_togli", mac: b.dataset.mac});
 });
 // Finestra "Aggiungi": true = scelta dall'elenco (altezza fissa), false = nome e stanza
 function haPasso(scegli) {
@@ -4294,7 +4588,7 @@ const REG_MIS = [   // [chiave nel nodo, funzione, nome, unità, isteresi propos
 const REG_EV = {aperto: "si apre", chiuso: "si chiude", acceso: "si accende", spento: "si spegne", movimento: "vede movimento",
   fermo: "non vede più movimento", online: "torna raggiungibile", offline: "non risponde più"};
 const REG_AZ = {accendi: "Accendi", spegni: "Spegni", commuta: "Commuta (acceso ↔ spento)", accendi_per: "Accendi per un po'", avviso: "Manda un avviso",
-  muovi: "Porta il motore a", soglia: "Imposta la temperatura del termostato"};
+  muovi: "Porta il motore a", soglia: "Imposta la temperatura del termostato", annuncia: "Fai un annuncio sugli Echo"};
 const REG_GG = ["L|lunedì", "M|martedì", "M|mercoledì", "G|giovedì", "V|venerdì", "S|sabato", "D|domenica"];
 const regNodi = () => [...S.nodes.values()].filter(n => n.name).sort((a, b) => a.name.localeCompare(b.name));
 const regNodo = nome => regNodi().find(n => n.name === nome);
@@ -4335,7 +4629,7 @@ function regFrase(r) {
   if (se.t === "buio") t += " · " + T("solo se è buio");
   else if (se.t === "giorno") t += " · " + T("solo se è giorno");
   else if (se.t === "fascia") t += " · " + T("solo tra le {0} e le {1}", regHm(se.h1, se.m1), regHm(se.h2, se.m2));
-  const az = (r.allora || []).map(a => a.a === "avviso" ? T("avviso «{0}»", esc(a.x)) : a.a === "accendi_per" ? T("accendi «{0}» per {1} min", esc(a.n), Math.round(a.s / 60))
+  const az = (r.allora || []).map(a => a.a === "avviso" ? T("avviso «{0}»", esc(a.x)) : a.a === "annuncia" ? T("annuncio «{0}»", esc(a.x)) : a.a === "accendi_per" ? T("accendi «{0}» per {1} min", esc(a.n), Math.round(a.s / 60))
     : a.a === "muovi" ? T("porta «{0}» al {1} %", esc(a.n), a.v) : a.a === "soglia" ? T("termostato «{0}» a {1} °C", esc(a.n), regNum(a.v))
     : T(a.a === "accendi" ? "accendi «{0}»" : a.a === "spegni" ? "spegni «{0}»" : "commuta «{0}»", esc(a.n)) + (a.ch ? T(" (canale {0})", a.ch + 1) : ""));
   return t.charAt(0).toUpperCase() + t.slice(1) + " → " + az.join(", ");
@@ -4446,7 +4740,8 @@ function regForm() {
     const an = regNodo(a.n);
     h += `<div class="razione"><div class="row"><select data-ra="${k}" data-f="a">${regOpz(Object.entries(REG_AZ).map(([v, t]) => [v, T(t)]), a.a)}</select>
       ${b.allora.length > 1 ? `<button class="btn" type="button" data-rdel="${k}" style="flex:none">✕</button>` : ""}</div>`;
-    if (a.a === "avviso") h += `<input data-ra="${k}" data-f="x" maxlength="110" value="${esc(a.x || "")}" placeholder="${T("testo dell'avviso")}">`;
+    if (a.a === "avviso" || a.a === "annuncia") h += `<input data-ra="${k}" data-f="x" maxlength="110" value="${esc(a.x || "")}" placeholder="${T(a.a === "avviso" ? "testo dell'avviso" : "che cosa devono dire gli Echo")}">`
+      + (a.a === "annuncia" && !S.liste?.annunci?.on ? `<p class="muted">${T("Gli annunci sono spenti: accendili in Impostazioni → Collegamenti → Alexa.")}</p>` : "");
     else {
       h += `<div class="row"><label>${T("Dispositivo")}<select data-ra="${k}" data-f="n">${regOpzNodi(a.n, x => regAzioni(x).includes(a.a))}</select></label>`;
       if (a.a === "accendi_per") h += `<label>${T("Minuti")}<input data-ra="${k}" data-f="min" type="number" min="1" max="1440" value="${Math.round((a.s || 300) / 60)}"></label>`;
@@ -4506,7 +4801,7 @@ function regValida(b) {
   if (q.t === "stato" && !q.ev) return T("Scegli che cosa deve succedere.");
   if (q.t === "soglia" && (!q.m || q.v == null || isNaN(q.v))) return T("Scegli la misura e scrivi il valore.");
   if (!b.g) return T("Scegli almeno un giorno.");
-  for (const a of b.allora) if (a.a === "avviso" ? !(a.x || "").trim() : !a.n) return T("Completa le azioni: manca un dispositivo o il testo.");
+  for (const a of b.allora) if (a.a === "avviso" || a.a === "annuncia" ? !(a.x || "").trim() : !a.n) return T("Completa le azioni: manca un dispositivo o il testo.");
   return "";
 }
 $("#regSalva").onclick = async () => {
@@ -4514,7 +4809,7 @@ $("#regSalva").onclick = async () => {
   const b = regBozza, e = regValida(b);
   if (e) { toast(e, true); return; }
   if (!b.se.t) delete b.se;
-  b.allora.forEach(a => { if (a.a === "avviso") delete a.n; else delete a.x; });
+  b.allora.forEach(a => { if (a.a === "avviso" || a.a === "annuncia") delete a.n; else delete a.x; });
   b.allora.forEach(a => { if (!a.ch) delete a.ch; });
   if (!b.id) b.id = REG.reduce((m, r) => Math.max(m, r.id), 0) + 1;
   const lista = REG.some(r => r.id === b.id) ? REG.map(r => r.id === b.id ? b : r) : [...REG, b];
@@ -4556,7 +4851,7 @@ function regCodice(r) {
   else if (s.t === "fascia") se.push(`tra(${s.h1}, ${s.m1}, ${s.h2}, ${s.m2})`);
   const az = r.allora.map(a => {
     const ch = a.ch ? `, ${a.ch}` : "";
-    if (a.a === "avviso") return `avviso(${cStr(String(a.x).replace(/%/g, "%%"))});`;
+    if (a.a === "avviso" || a.a === "annuncia") return `${a.a}(${cStr(String(a.x).replace(/%/g, "%%"))});`;
     if (a.a === "accendi_per") return `accendi_per(${cStr(a.n)}, ${a.s}${ch});`;
     if (a.a === "muovi") return `muovi(${cStr(a.n)}, ${a.v});`;
     if (a.a === "soglia") return `imposta_soglia(${cStr(a.n)}, ${a.v});`;
@@ -5156,8 +5451,10 @@ document.addEventListener("click", e => {
     case "gruppo": openGruppo(id); break;
     case "gruppo-est": gruppoEstendi(id); break;
     case "caladd": openCal(0); break;
+    case "liste": listeApri(); break;
     case "calmese": if (matchMedia("(min-width:860px)").matches) break; meseSel = 0; renderMese(); $("#meseDlg").showModal(); break;
     case "caledit": openCal(id); break;
+    case "listeora": send({cmd: "liste_aggiorna"}); toast(T("Rileggo le liste")); break;
     case "calnow": send({cmd: "calendario_aggiorna"}); toast(T("Rileggo i calendari")); break;
     case "chart": openChart(id); break;
     case "meteo": if ($("#meteoDlg").open) { meteoSel = id; renderMeteoDlg(); } else openMeteo(id); break;
@@ -5204,7 +5501,7 @@ function applyLang() {
   const p0 = $("#casaProv").options[0]; if (p0) p0.textContent = T("— scegli —");
   renderBanners();
   if (!S.authed) return;
-  renderRooms(); renderPair(); renderWifi(); renderOta(); renderCasa(); renderFan(); renderMqtt(); renderExt(); renderCal(); renderAlexa(); fillOtaDevices();
+  renderAll(); renderVista(); renderFan(); renderMqtt(); renderExt(); renderCal(); renderAlexa(); fillOtaDevices();
   const n = S.nodes.get(editId);
   if (n && $("#editDlg").open) { fillEditInfo(n); if (!$("#removeBtn").dataset.armed) $("#removeBtn").textContent = T("Rimuovi dispositivo"); }
   if ($("#autoDlg").open) autoShowState();

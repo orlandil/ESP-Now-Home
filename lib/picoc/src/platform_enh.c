@@ -12,6 +12,7 @@
  *   int stampa_in_corso(nome); double stampa_percentuale(nome), stampa_manca(nome)   (stampante 3D)
  *   void imposta_soglia(nome, gradi); double soglia(nome)   (termostato: accendi/spegni = automatico/spento)
  *   void avviso(formato, ...)              %d %i %u %ld %f %.1f %s %c %%
+ *   void annuncia(formato, ...)            annuncio sugli Echo scelti (come avviso)
  *   int ora_valida(), ora(), minuto(), giorno_settimana(), alle(h, m), tra(h1, m1, h2, m2)
  *   int dopo_alba([min]), dopo_tramonto([min]), buio([min]), giorno([min]), minuti_alba(), minuti_tramonto()
  *   int quando(cond), appena(cond), ogni(secondi), cambiato(valore)
@@ -186,13 +187,13 @@ static void Caccendi_per(struct ParseState *P, struct Value *R, struct Value **A
     if (!dryRun) enh_accendi_per(NOME(0), (unsigned long)A[1]->Val->Integer, OPT(2, 2, 0));
 }
 
-/* avviso("formato", ...): %d %i %u %ld %x %f %.Nf %e %g %s %c %% */
-static void Cavviso(struct ParseState *P, struct Value *R, struct Value **A, int N)
+/* avviso("formato", ...) e annuncia("formato", ...): %d %i %u %ld %x %f %.Nf %e %g %s %c %% */
+static void formatta(struct ParseState *P, struct Value **A, int N, const char *fn, char *out, int dim)
 {
-    char out[160], spec[16];
+    char spec[16];
     const char *f = NOME(0);
     int o = 0, arg = 1;
-    while (*f && o < (int)sizeof(out) - 1) {
+    while (*f && o < dim - 1) {
         if (*f != '%') { out[o++] = *f++; continue; }
         if (f[1] == '%') { out[o++] = '%'; f += 2; continue; }
         int s = 0;
@@ -201,7 +202,7 @@ static void Cavviso(struct ParseState *P, struct Value *R, struct Value **A, int
         char conv = *f ? *f++ : 0;
         spec[s] = 0;
         if (!conv) break;
-        if (arg >= N) ProgramFail(P, "avviso(): manca il valore per %%%c", conv);
+        if (arg >= N) ProgramFail(P, "%s(): manca il valore per %%%c", fn, conv);
         struct Value *v = argAt(A, 1, arg++);
         char tmp[64];
         int base = v->Typ->Base;
@@ -220,10 +221,21 @@ static void Cavviso(struct ParseState *P, struct Value *R, struct Value **A, int
             spec[sl] = 'l'; spec[sl + 1] = conv == 'i' ? 'd' : conv; spec[sl + 2] = 0;
             snprintf(tmp, sizeof(tmp), spec, l);
         }
-        for (char *t = tmp; *t && o < (int)sizeof(out) - 1; t++) out[o++] = *t;
+        for (char *t = tmp; *t && o < dim - 1; t++) out[o++] = *t;
     }
     out[o] = 0;
+}
+static void Cavviso(struct ParseState *P, struct Value *R, struct Value **A, int N)
+{
+    char out[160];
+    formatta(P, A, N, "avviso", out, sizeof(out));
     if (!dryRun) enh_avviso(out);
+}
+static void Cannuncia(struct ParseState *P, struct Value *R, struct Value **A, int N)
+{
+    char out[160];
+    formatta(P, A, N, "annuncia", out, sizeof(out));
+    if (!dryRun) enh_annuncia(out);
 }
 
 static void Cisnan(struct ParseState *P, struct Value *R, struct Value **A, int N) { double v = A[0]->Val->FP; R->Val->Integer = v != v; }
@@ -280,6 +292,7 @@ static struct LibraryFunction EnhFunctions[] = {
     {Ccommuta, "void commuta(char *, ...);"},
     {Caccendi_per, "void accendi_per(char *, int, ...);"},
     {Cavviso, "void avviso(char *, ...);"},
+    {Cannuncia, "void annuncia(char *, ...);"},
     {Cora_valida, "int ora_valida();"},
     {Cora, "int ora();"},
     {Cminuto, "int minuto();"},

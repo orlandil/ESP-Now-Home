@@ -1,4 +1,5 @@
 #include "diagnosi.h"
+#include "diag_comune.h"
 #include "core.h"
 #include "web.h"
 #include "versione.h"
@@ -27,7 +28,7 @@ static bool pronto() {
 bool diagTag(uint16_t tag) { return tag >= 0xC000 && tag < 0xC000 + 0x1000; }
 
 void diagChiedi(int i, bool cercaSensori) {
-  if (!pronto() || !nodes[i].id || nodeFromHa(i) || nodeFromTuya(i)) return;
+  if (!pronto() || !nodes[i].id || nodeEsterno(i)) return;
   tagDiag = 0xC000 + ((tagDiag - 0xC000 + 1) & 0x0FFF);
   dg[i].tag = tagDiag;
   dg[i].stato = DS_ATTESA;
@@ -45,7 +46,7 @@ void diagEsito(int i, bool risposto, uint8_t ack) {
 
 void diagRicevuto(int i, const char* testo, size_t n) {
   if (!pronto()) return;
-  n = min(n, (size_t)600);
+  n = min(n, (size_t)1000);
   char* t = (char*)heap_caps_realloc(dg[i].testo, n + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (!t) return;
   memcpy(t, testo, n);
@@ -92,7 +93,7 @@ void diagJson(int i, JsonObject o) {
   const NodeRt& r = rt[i];
   o["id"] = n.id;
   JsonArray a = o["rete"].to<JsonArray>();
-  riga(a, "Tipo", String(nodeTypeName(n.type)) + (nodeFromHa(i) ? " (Home Assistant)" : nodeFromTuya(i) ? " (Tuya)" :
+  riga(a, "Tipo", String(nodeTypeName(n.type)) + (nodeFromHa(i) ? " (Home Assistant)" : nodeFromTuya(i) ? " (Tuya)" : nodeFromShelly(i) ? " (Shelly)" :
                   nodeOnWifi(i) ? " (WiFi)" : " (ESP-NOW)") + (nodeOnBattery(i) ? ", a batteria" : ""));
   String st = r.online ? "online" : "OFFLINE";
   if (r.lastSeen) st += ", ultimo messaggio " + durata((millis() - r.lastSeen) / 1000) + " fa";
@@ -101,7 +102,7 @@ void diagJson(int i, JsonObject o) {
   if (r.riavvioAt && (!r.online || nodeRiavvioPerche(i)))
     riga(a, r.riavvioNonTornato ? "NON TORNATO dopo il riavvio annunciato" : "Riavvio annunciato",
          String("per ") + r.riavvioPerche + ", " + durata((millis() - r.riavvioAt) / 1000) + " fa");
-  else if (!r.online && r.lastSeen && nodeOnWifi(i) && !nodeFromHa(i) && !nodeFromTuya(i) && millis() - r.lastSeen < offlineDopoMs(i))
+  else if (!r.online && r.lastSeen && nodeOnWifi(i) && !nodeEsterno(i) && millis() - r.lastSeen < offlineDopoMs(i))
     riga(a, "Offline perché", "si è chiuso il collegamento WiFi con l'ESP rete");
   else if (!r.online && r.lastSeen) riga(a, "Considerato offline dopo", durata(offlineDopoMs(i) / 1000) + " senza messaggi");
   if (r.rssi) riga(a, "Segnale all'ultimo messaggio", String(r.rssi) + " dBm");
@@ -116,7 +117,7 @@ void diagJson(int i, JsonObject o) {
   }
   if (r.fw) riga(a, "Firmware", String(r.fw));
   if (r.batt_mV) riga(a, "Batteria", String(r.batt_mV / 1000.0f, 2) + " V" + (r.lowBattWarned ? " (scarica)" : ""));
-  if (n.type == NODE_SENSORS && !nodeFromHa(i) && !nodeFromTuya(i)) {
+  if (n.type == NODE_SENSORS && !nodeEsterno(i)) {
     String viste, ora, manca;
     for (uint8_t k = 1; k < M_COUNT; k++) {
       if (n.measKinds & (1 << k)) viste += String(viste.length() ? ", " : "") + measKey(k);
@@ -128,6 +129,14 @@ void diagJson(int i, JsonObject o) {
     if (manca.length() && r.lastSeen) riga(a, "MANCANO", manca);
   }
   riga(a, "ESP rete accesa da", durata(millis() / 1000) + ", versione " ENH_VERSIONE);
+  static char err[320];   // ultimo errore del programma dell'ESP rete, se salvato (diag_comune.h)
+  if (diagUltimoErrore(err, sizeof(err), true)) {
+    String e = err;
+    e.trim();
+    e.replace("Ultimo errore salvato: ", "");
+    e.replace("\n", " \xC2\xB7 ");
+    riga(a, "ESP rete, ultimo errore salvato", e);
+  }
   riga(a, "WiFi dell'ESP rete", WiFi.isConnected() ? "\"" + WiFi.SSID() + "\", " + String(WiFi.RSSI()) + " dBm, canale " + String(WiFi.channel()) : String("NON COLLEGATA"));
   if (!dg) { o["stato"] = "niente"; return; }
   const Diag& d = dg[i];

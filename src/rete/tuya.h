@@ -45,6 +45,7 @@ void tuyaJson(JsonObject o);
 // visto in rete dai suoi annunci UDP (anche se non è aggiunto)
 bool tuyaVisto(const char* id, uint32_t* ip, uint8_t* ver);
 void tuyaSalvaUserCode(const char* uc);
+void tuyaSalvaEnergia();   // prima di un riavvio voluto: i kWh contati dall'ultimo salvataggio non si perdono
 // tuyacloud.cpp
 bool tuyaCloudAvvia(const char* userCode, String& err);
 void tuyaCloudFerma();

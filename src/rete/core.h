@@ -120,6 +120,9 @@ extern bool coreVerbose;
 
 void coreBegin();
 void corePoll();
+// Riavvio voluto dell'ESP rete: prima lo annuncia alla radio (U_RETE_RIAVVIO), che la riavvia dal pin EN se non
+// torna entro 3 minuti. Dal loop lo fa subito; da un altro task lo chiede al loop (e dopo 3 s riavvia comunque).
+[[noreturn]] void reteRiavvia();
 
 int findById(uint16_t id);
 const char* nodeStatus(int i);          // "online", "offline", "attesa", "mai"
@@ -129,6 +132,9 @@ inline bool nodeOnBattery(int i) { return nodes[i].caps & CAP_BATTERY; }
 inline bool nodeOnWifi(int i) { return nodes[i].caps & CAP_WIFI; }
 inline bool nodeFromHa(int i) { return nodes[i].caps & CAP_HA; }   // entità di Home Assistant (ha.h)
 inline bool nodeFromTuya(int i) { return nodes[i].caps & CAP_TUYA; }   // dispositivo Tuya in locale (tuya.h)
+inline bool nodeFromShelly(int i) { return nodes[i].caps & CAP_SHELLY; }   // dispositivo Shelly in locale (shelly.h)
+// di un altro sistema, letto e comandato dall'ESP rete (niente firmware nostro: niente OTA né diagnosi)
+inline bool nodeEsterno(int i) { return nodes[i].caps & (CAP_HA | CAP_TUYA | CAP_SHELLY); }
 
 // Comandi (false + messaggio sulla seriale/interfaccia se non partono)
 bool nodeSet(int i, uint8_t ch, bool on);

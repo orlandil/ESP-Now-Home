@@ -8,10 +8,12 @@
 #include "espnow_link.h"  // macStr()
 #include "uart_link.h"
 #include "reset_altra.h"
+#include "riavvio.h"
 #include "ota.h"
 #include "storico.h"
 #include "ha.h"
 #include "tuya.h"
+#include "shelly.h"
 
 #define TAG_SILENT        0     // comandi interni: esito segnalato solo se fallisce
 #define STRESS_TIMEOUT_MS 2000
@@ -228,7 +230,7 @@ static void sendPeerSync() {
 static bool sendCmd(int i, uint8_t code, uint8_t ch, uint8_t val, uint16_t tag) {
   if (nodeOnWifi(i)) {
     CmdPayload p = {code, ch, val};
-    if (!(nodeFromHa(i) ? haComando(i, tag, p) : nodeFromTuya(i) ? tuyaComando(i, tag, p) : wifiDevSendCmd(nodes[i].id, tag, p))) {
+    if (!(nodeFromHa(i) ? haComando(i, tag, p) : nodeFromTuya(i) ? tuyaComando(i, tag, p) : nodeFromShelly(i) ? shellyComando(i, tag, p) : wifiDevSendCmd(nodes[i].id, tag, p))) {
       UResult r = {nodes[i].id, tag, RES_NO_ACK, 0, 1, 0, 0};  // non collegato: come un nodo che non risponde
       onResult(r);
     }
@@ -583,7 +585,7 @@ static void setBattery(int i, uint16_t mV) {
 // (si tolgono solo togliendo il dispositivo). Home Assistant e Tuya mandano anche stati parziali: esclusi.
 static void controllaMisure(int i) {
   NodeRt& r = rt[i];
-  if (nodeFromHa(i) || nodeFromTuya(i)) {
+  if (nodeEsterno(i)) {
     if (nodes[i].measKinds != r.measMask) { nodes[i].measKinds = r.measMask; saveNodes(); }
     return;
   }
@@ -1301,7 +1303,29 @@ void coreMemoria() {
   if (!rt) { Serial.println("ERRORE: memoria per lo stato dei nodi esaurita"); abort(); }
 }
 
+static TaskHandle_t taskLoop = nullptr;
+static volatile bool riavvioChiesto = false;
+
+[[noreturn]] static void riavviaAnnunciando() {
+  tuyaSalvaEnergia();   // altrimenti il contatore torna all'ultimo salvataggio (fino a 5 minuti prima)
+  radio.send(U_RETE_RIAVVIO);
+  uint32_t t0 = millis();
+  while (radio.inCoda() && millis() - t0 < 500) { radio.poll(); delay(1); }   // fino all'ACK della radio
+  riavvia();
+  while (true) {}
+}
+
+void reteRiavvia() {
+  if (!taskLoop || xTaskGetCurrentTaskHandle() == taskLoop) riavviaAnnunciando();
+  riavvioChiesto = true;   // la UART la usa solo il loop
+  uint32_t t0 = millis();
+  while (millis() - t0 < 3000) delay(10);
+  riavvia();   // il loop non ha risposto: senza annuncio
+  while (true) {}
+}
+
 void coreBegin() {
+  taskLoop = xTaskGetCurrentTaskHandle();
   coreMemoria();
   prefs.begin("rete", false);
   loadNodes();
@@ -1314,6 +1338,7 @@ void coreBegin() {
 }
 
 void corePoll() {
+  if (riavvioChiesto) riavviaAnnunciando();
   radio.poll();
   // se la radio tace da 20 s le si manda un pacchetto vuoto: il suo ACK dice che è viva (vedi radioAlive)
   static uint32_t lastPing = 0;

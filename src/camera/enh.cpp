@@ -59,8 +59,8 @@ static bool sendFrame(uint8_t op, const char* data, size_t len) {
   esp_fill_random(mask, 4);
   memcpy(h + n, mask, 4);
   n += 4;
-  if (n + len <= 1100) {  // frame corti (audio, JSON) in una sola scrittura: un pacchetto TCP, l'ESP rete lo vuole intero
-    static uint8_t f[1100];
+  if (n + len <= 1400) {  // frame corti (audio, JSON, diagnosi) in una sola scrittura: un pacchetto TCP, l'ESP rete
+    static uint8_t f[1400];  // lo vuole intero
     memcpy(f, h, n);
     for (size_t k = 0; k < len; k++) f[n + k] = data[k] ^ mask[k & 3];
     return cli.write(f, n + len) == n + len;
@@ -87,8 +87,9 @@ static bool sendJson(JsonDocument& d) {
 
 // rapporto di diagnosi (CMD_DIAG, Impostazioni → Diagnosi della pagina)
 static void inviaDiagnosi() {
-  char b[700];
+  static char b[900];   // non sulla pila
   int n = diagInizio(b, sizeof(b));
+  n += diagUltimoErrore(b + n, sizeof(b) - n, true);   // ultimo errore del programma, se salvato
   JsonDocument c;
   camStatoJson(c.to<JsonObject>());
   String cs;

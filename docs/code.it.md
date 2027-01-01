@@ -83,12 +83,12 @@ Nodi ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / pann
 | `uart_link.*` | Collegamento UART affidabile: sessione, seq, ACK, 5 ritrasmissioni, un pacchetto in volo. |
 | `uart_msgs.h` | Messaggi tra radio ed ESP rete (`U_READY`, `U_HELLO`, `U_STATE`, `U_CMD`, `U_RESULT`, `U_PEER_SET`, `U_NODE_OTA`...), pin della UART e del riavvio reciproco. |
 | `ota_rx.*` | Riceve un aggiornamento del firmware a pezzi (radio e nodi), controlla MD5 e immagine, poi riavvia. |
-| `diag_comune.h` | Righe comuni del rapporto di diagnosi (acceso da, motivo del riavvio, memoria) e `diagSegnaRiavvio()`: il motivo di un riavvio voluto, scritto prima di `riavvia()`. |
+| `diag_comune.h` | Righe comuni del rapporto di diagnosi (acceso da, motivo del riavvio, memoria) e `diagSegnaRiavvio()`: il motivo di un riavvio voluto, scritto prima di `riavvia()`; `diagUltimoErrore()`: task, indirizzo e chiamate dell'ultimo crash salvato nella partizione coredump; `diagPreparaLog()` in `setup()`. |
 | `riavvio.h` | `riavvia()`: riavvio affidabile con il watchdog RTC (le S3 a volte si bloccano dopo `esp_restart()`). |
-| `reset_altra.h` | Radio ed ESP rete si riavviano a vicenda dal pin EN/RST dopo 10 minuti di silenzio. |
+| `reset_altra.h` | Radio ed ESP rete si riavviano a vicenda dal pin EN/RST dopo 10 minuti di silenzio; 3 minuti se l'ESP rete aveva annunciato il riavvio (`U_RETE_RIAVVIO`). |
 | `ap_pass.h` | Password casuale della rete di configurazione, creata una volta per scheda. |
 | `annuncio.h` | I dispositivi con una pagina web si fanno trovare: servizio mDNS `_esp-now-home._tcp` e `GET /enh.json` (tipo, nome, MAC, versione, rilascio, chip; senza chiave). |
-| `versione.h` | `ENH_VERSIONE`, la versione pubblicata ("2.4.10") che gli aggiornamenti automatici confrontano con l'ultima release su GitHub; `tools/rilascio.py` la controlla. |
+| `versione.h` | `ENH_VERSIONE`, la versione pubblicata ("2.4.11") che gli aggiornamenti automatici confrontano con l'ultima release su GitHub; `tools/rilascio.py` la controlla. |
 | `etichetta.h` | Pagina `/etichetta` da stampare, con i due QR generati nel browser (`qr()`): telecamere, citofono, stampante. |
 | `wifi_prova.h` | Prova un'altra WiFi senza riavviare né spegnere la rete di configurazione; si salva solo se va (telecamere, citofono, stampante). |
 | `orfano.h` | Un nodo alimentato e abbinato la cui radio non risponde (30 s dopo l'accensione, oppure 10 min di silenzio, con uno STATE come sonda) manda anche gli HELLO e accetta il PAIR_OK di un'altra ESP rete; usato da `src/nodi`, `src/sensori` (solo da USB) e `src/esp01s`. |
@@ -134,8 +134,11 @@ sul core 0 e si scambiano i dati con `loop()` tramite code di copie in PSRAM (ve
 | `mqtt.*` | MQTT con la discovery di Home Assistant (spento di serie). |
 | `telegram.*` | Bot Telegram: notifiche e comandi (spento di serie). |
 | `ha.*` | Entità di Home Assistant come dispositivi, tramite l'API WebSocket di HA (spento di serie). |
+| `tuya.*`, `tuyacloud.cpp` | Dispositivi Tuya in locale (protocollo 3.3-3.5, TCP 6668, annunci UDP); chiavi scaricate una volta dal cloud con il QR dell'app. |
+| `shelly.*` | Dispositivi Shelly in locale, in HTTP (Gen1 `/status`, Gen2+ RPC), letti ogni 5 s; ricerca mDNS. Il task parte solo con il primo Shelly. |
+| `liste.*` | Account Amazon (accesso non ufficiale, come Home Assistant): liste di Alexa con nuovi tentativi, annunci sugli Echo (`echoAnnuncia`, `annuncia()` delle automazioni), timer e sveglie. Una richiesta alla volta, nel turno HTTPS. |
 | `camext.*` | Telecamere di altri sistemi: solo un elenco di indirizzi per la pagina. |
-| `meteo.*` | Meteo da Open-Meteo (task HTTPS): adesso, 3 giorni e le loro ore. |
+| `meteo.*` | Meteo da Open-Meteo (task HTTPS): adesso, 3 giorni e le loro ore; facoltativi qualità dell'aria e pollini (Open-Meteo) e allerte MeteoAlarm della regione (letto a pezzi con un filtro: il file è di circa 800 KB). |
 | `calendario.*` | Lettore iCalendar (link o `.ics` caricati), solo il mese corrente, per pagina e pannelli. |
 | `tls_turno.*` | Una connessione HTTPS alla volta; memoria di mbedTLS in PSRAM. |
 | `gruppi.*` | Gruppi: più dispositivi mostrati come una scheda sola (nomi, etichette, quali in vista). |
@@ -215,7 +218,9 @@ girano in task e passano i risultati in buffer in PSRAM.
 | `ancs.cpp` | "Abbina il telefono": notifiche dell'iPhone via Bluetooth LE (ANCS, NimBLE), azioni, ponte verso l'ESP rete (`notifica`, `notifica_via`, `notifica_azione`), `GET /api/ancs`. |
 | `notifiche.cpp` | Riquadro della notifica in cima allo schermo (tasti di chiamata e messaggio). |
 | `sistema.cpp` | Impostazioni dell'ESP rete (collegamenti, ventola, alimentazione, PIN). |
+| `diagnosi.cpp` | Impostazioni → Diagnosi, come nella pagina: evento "diag" dell'ESP rete, righe dei problemi in rosso, "Cerca di nuovo i sensori" se ne manca uno. |
 | `storico.cpp` | Grafici ed eventi dalla microSD dell'ESP rete. |
+| `liste.cpp` | Liste di Alexa (aggiungi, spunta, togli) e riquadro "Timer e sveglie", dai dati "liste" dell'ESP rete. |
 | `gruppo.cpp` | Schermata di un gruppo (più dispositivi in una tessera sola). |
 | `ordine.cpp` | Ordine di stanze e dispositivi. |
 | `energia.cpp` | Come la pagina conta l'energia: il dispositivo sul contatore generale e quelli fuori dal riassunto. |

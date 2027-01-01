@@ -58,6 +58,10 @@ different trade-off: a small, self-contained system where **the hub is itself an
   without Home Assistant; their power, voltage and current become measures. The ESP rete downloads the keys once, when
   you scan a QR code with the app from the page or the panel ([manual, chapter
   15](docs/manual.md#tuya--smart-life-devices-locally)).
+- **Shelly devices, locally** (optional): Shelly Gen1 and Gen2+ relays, plugs and meters controlled over HTTP on the
+  home network, without cloud and without keys: search the network or type the address.
+- **Amazon account** (optional, unofficial access as in Home Assistant): the Alexa lists (shopping, to-do) on the page
+  and the panels, announcements on the Echos from the automations, the Echos' active timers and alarms.
 - **3D printer over USB** (Ender 3 V3 SE, other Marlin printers): a €3 ESP32-S2 Mini plugged into the printer's USB
   port is a small OctoPrint-style print server without a Raspberry Pi. Upload G-code from the browser to its microSD,
   print, pause (the nozzle parks off the part), change speed and flow live, preheat, run a full bed calibration, edit
@@ -90,12 +94,12 @@ it by themselves ([manual, chapter 15](docs/manual.md#mqtt-home-assistant-node-r
  │    ESP radio     │◀───────────────▶│     ESP rete     │◀──────────────────▶ Amazon Echo (Alexa)
  │     (ESP32)      │  921600 baud    │    (ESP32-S3)    │  WiFi · HTTP
  │ ESP-NOW only     │                 │ registry, page   │◀──────────────────▶ Cameras (ESP32-S3-CAM)
- └──────────────────┘                 │ automations, OTA │  WiFi · Tuya local protocol (optional)
-                                      │                  │◀──────────────────▶ Tuya / Smart Life plugs and switches
+ └──────────────────┘                 │ automations, OTA │  WiFi · Tuya local, Shelly over HTTP (optional)
+                                      │                  │◀──────────────────▶ Tuya / Smart Life plugs and switches, Shelly
                                       │                  │  WiFi · MQTT, WebSocket API (optional)
                                       │                  │◀──────────────────▶ Home Assistant, Node-RED, openHAB…
                                       │                  │  Internet · HTTPS (optional)
-                                      │                  │───────────────────▶ Telegram bot
+                                      │                  │───────────────────▶ Telegram bot, Amazon account (lists, announcements)
                                       └──▲───────────▲───┘
                               home WiFi  │           │ home WiFi
                                          │ ┌─────────┴───────────┐
@@ -128,6 +132,8 @@ controls to the web page, the panel and Alexa.
 | ESP rete ⇄ MQTT broker (optional) | **WiFi**, MQTT 3.1.1 over TCP: JSON states, simple commands, Home Assistant discovery | Home Assistant, Node-RED, openHAB… see and control the devices; off by default |
 | ESP rete ⇄ Home Assistant (optional) | **WiFi**, Home Assistant's WebSocket API with a long-lived token: only the chosen entities, `call_service` for the commands | Devices of other brands already in Home Assistant used like the ESP-NOW ones; off by default |
 | ESP rete ⇄ Tuya devices (optional) | **WiFi**, Tuya local protocol 3.3/3.4/3.5 over TCP (AES, one connection per device kept open), UDP announcements to find them; keys downloaded once from the Tuya cloud with the app's QR code | Plugs and switches already in the Smart Life app used without the cloud and without Home Assistant; off until devices are added |
+| ESP rete ⇄ Shelly devices (optional) | **WiFi**, HTTP: Gen1 `/status` and `/relay`, Gen2+ RPC (`Shelly.GetStatus`, `Switch.Set`); mDNS search | Shelly without cloud, keys or Home Assistant; nothing until you add some |
+| ESP rete ⇄ Amazon account (optional) | **Internet**, HTTPS to the Alexa APIs with your own account's sign-in (unofficial, like Home Assistant), one request at a time | Alexa lists, announcements on the Echos, timers and alarms; off by default |
 | ESP rete ⇄ Telegram (optional) | **Internet**, HTTPS to the Telegram Bot API (the ESP rete calls out, nothing comes in) | Notifications and simple commands on the phone, also away from home; off by default |
 | iPhone ⇄ HMI panel (optional) | **Bluetooth LE**, Apple Notification Center Service (ANCS): the panel is a paired accessory, like a smartwatch | Phone notifications (WhatsApp, messages, calls with answer / decline / hang up) on the screens: one panel pairs and acts as the bridge, the ESP rete passes them to the other panels and the page; off by default |
 | ESP rete ⇄ cameras | **WiFi**, WebSocket for pairing and motion, HTTP for snapshots, live view (MJPEG) and archive | Images are too heavy for ESP-NOW |

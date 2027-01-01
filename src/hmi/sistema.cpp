@@ -214,6 +214,7 @@ void sistemaCollegamenti(lv_obj_t* c) {
   swAlexa = interruttore(s, "Accesa", alexaCambia);
   sAlexa = testoLungo(s);
   bLink = bottone(s, "Collega un Echo", alexaLink);
+  bottone(s, "Liste di Alexa (spesa, cose da fare)", [](lv_event_t*) { listeApri(-1, lv_screen_active()); });
   lEcho = contenitore(s);
   lv_obj_set_size(lEcho, lv_pct(100), LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(lEcho, LV_FLEX_FLOW_COLUMN);

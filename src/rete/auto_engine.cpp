@@ -11,6 +11,7 @@
 #include "regole.h"
 #include "enh_bridge.h"
 #include "storico.h"
+#include "liste.h"
 #include <esp_system.h>
 #include <Preferences.h>
 #include <esp_attr.h>
@@ -269,6 +270,20 @@ void avviso(const char* fmt, ...) {
   storicoEvento(EV_AVVISO, -1, buf);
 }
 
+void annuncia(const char* fmt, ...) {
+  char buf[140];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(buf, sizeof(buf), fmt, ap);
+  va_end(ap);
+  static char last[140];
+  static uint32_t lastAt = 0;
+  if (!strcmp(buf, last) && millis() - lastAt < AVVISO_SAME_MS) return;
+  strlcpy(last, buf, sizeof(last));
+  lastAt = millis();
+  echoAnnuncia(buf);
+}
+
 // ============================================================
 // Tempo e sole
 // ============================================================
@@ -459,6 +474,7 @@ void enh_spegni(const char* n, int ch) { spegni(n, ch); }
 void enh_commuta(const char* n, int ch) { commuta(n, ch); }
 void enh_accendi_per(const char* n, unsigned long s, int ch) { accendi_per(n, s, ch); }
 void enh_avviso(const char* t) { avviso("%s", t); }
+void enh_annuncia(const char* t) { annuncia("%s", t); }
 int enh_ora_valida(void) { return ora_valida(); }
 int enh_ora(void) { return ora(); }
 int enh_minuto(void) { return minuto(); }

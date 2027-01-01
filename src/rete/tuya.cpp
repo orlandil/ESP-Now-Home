@@ -899,6 +899,10 @@ void tuyaNodoJson(int i, JsonObject o) {
   t["ver"] = String(disp[k].ver / 10) + "." + String(disp[k].ver % 10);
 }
 
+void tuyaSalvaEnergia() {
+  for (int k = 0; k < nDisp; k++) if (disp[k].nodeS) salvaEnergia(k, true);
+}
+
 void tuyaSalvaUserCode(const char* uc) { prefs.putString("uc", uc); }
 
 void tuyaJson(JsonObject o) {

@@ -70,6 +70,17 @@ void sistemaStato(lv_obj_t* c);         // stato dell'ESP rete e della microSD
 void sistemaApri();                     // all'apertura delle impostazioni
 void sistemaPoll(bool aperte);          // ogni giro di loop()
 
+// ---- liste di Alexa (liste.cpp) ----
+void listeRiquadro(lv_obj_t* p);                 // riquadro della spesa nella home (quinta scheda fissa)
+void sveglieRiquadro(lv_obj_t* p);               // timer, sveglie e promemoria degli Echo (quarta scheda fissa)
+void listeApri(int lista, lv_obj_t* ritorno);    // lista -1 = quella di prima; ritorno = schermata del "<"
+void listePoll();
+
+// ---- Impostazioni > Diagnosi (diagnosi.cpp): rapporto di un dispositivo, come nella pagina ----
+void sistemaDiagnosi(lv_obj_t* c);      // contenuto del gruppo
+void diagnosiApri();                    // gruppo aperto: menu dei dispositivi e, se già scelto, nuova domanda
+void diagnosiPoll(bool aperta);
+
 // ---- ordine di stanze e dispositivi (ordine.cpp) ----
 void ordineApri();           // dalle impostazioni (gruppo Schermo)
 void ordinePoll();

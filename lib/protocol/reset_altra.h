@@ -9,6 +9,8 @@
 // Primo riavvio dopo 10 minuti di silenzio, poi dopo altri 30, poi ogni 60 (se il problema è un altro non la si
 // riavvia di continuo). 10 minuti: anche il caricamento USB più lungo (immagine -factory.bin, 2-4 min, UART muta)
 // finisce prima. Mai durante un aggiornamento OTA (occupata = true). Senza il filo l'impulso non fa niente.
+// Riavvio annunciato (annunciato()): l'altra ha detto che sta per riavviarsi da sola; se non si fa risentire il
+// primo impulso arriva dopo quel tempo più breve (3 minuti per l'ESP rete) invece che dopo 10 minuti.
 #pragma once
 #include <Arduino.h>
 
@@ -33,11 +35,13 @@ class ResetAltra {
     }
     // l'ultimo segno di vita più recente tra pacchetto, avvio di questa scheda e ultimo impulso
     if (sentitaMs && (int32_t)(sentitaMs - rif_) > 0) {
+      // l'annuncio stesso e i suoi ultimi ACK non contano: tornata = un pacchetto almeno 2 s dopo
+      if (breve_ && (int32_t)(sentitaMs - tAvv_) > 2000) breve_ = 0;
       rif_ = sentitaMs;
       if (fatti_) { tornata_ = fatti_; minutiTornata_ = minuti_; fatti_ = 0; }
     }
     if (occupata) { rif_ = ora; return false; }
-    uint32_t attesa = fatti_ == 0 ? 10 * 60000UL : fatti_ == 1 ? 30 * 60000UL : 60 * 60000UL;
+    uint32_t attesa = fatti_ == 0 ? (breve_ ? breve_ : 10 * 60000UL) : fatti_ == 1 ? 30 * 60000UL : 60 * 60000UL;
     if ((int32_t)(ora - rif_) < (int32_t)attesa) return false;
     // silenzio totale: da quando si è sentita l'ultima volta (somma delle attese se già riavviata)
     minuti_ = fatti_ == 0 ? attesa / 60000UL : minuti_ + attesa / 60000UL;
@@ -47,9 +51,17 @@ class ResetAltra {
     pinMode(pin_, OUTPUT);
     digitalWrite(pin_, LOW);
     impulso_ = true;
+    breve_ = 0;
     tImp_ = ora;
     rif_ = ora;
     return true;
+  }
+
+  // L'altra sta per riavviarsi da sola: se tace per `ms` dopo l'annuncio, primo impulso subito.
+  void annunciato(uint32_t ms) {
+    breve_ = ms;
+    tAvv_ = millis();
+    rif_ = tAvv_;
   }
 
   // Dopo uno o più riavvii l'altra si è fatta risentire: quante volte e dopo quanti minuti di silenzio
@@ -67,7 +79,7 @@ class ResetAltra {
  private:
   int pin_ = -1;
   bool impulso_ = false;
-  uint32_t tImp_ = 0, rif_ = 0, totale_ = 0;
+  uint32_t tImp_ = 0, rif_ = 0, totale_ = 0, breve_ = 0, tAvv_ = 0;
   uint8_t fatti_ = 0, tornata_ = 0;
   uint16_t minuti_ = 0, minutiTornata_ = 0;
 };

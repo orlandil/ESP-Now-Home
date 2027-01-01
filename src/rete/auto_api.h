@@ -26,6 +26,8 @@
 //   commuta("Luce", ch = 0)    da usare dentro appena(...), altrimenti commuta 10 volte al secondo
 //   accendi_per("Luce", secondi, ch = 0)   accende e spegne dopo il tempo indicato (richiamarla allunga il tempo)
 //   avviso("Porta aperta da %d min", m)    messaggio sulla pagina web e sull'HMI (stile printf; uguali: max 1/min)
+//   annuncia("Suonano alla porta")         annuncio sugli Echo scelti in Impostazioni → Collegamenti → Alexa
+//                                          (se gli annunci sono accesi; stile printf; uguali: max 1/min)
 //
 // ---------------- Tempo e sole (ora locale italiana, da internet) ----------------
 //   ora_valida()               false finché l'ESP rete non ha preso l'ora (tutte le funzioni sotto valgono false)
@@ -98,6 +100,7 @@ void spegni(const char* nome, int ch = 0);
 void commuta(const char* nome, int ch = 0);
 void accendi_per(const char* nome, uint32_t secondi, int ch = 0);
 void avviso(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+void annuncia(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 
 // tempo e sole
 bool ora_valida();

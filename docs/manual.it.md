@@ -20,7 +20,7 @@ Come montare, collegare e usare il sistema. Per i dettagli tecnici (protocolli, 
 12. [La pagina web e l'app sul telefono](#12-la-pagina-web-e-lapp-sul-telefono)
 13. [Il pannello HMI](#13-il-pannello-hmi)
 14. [Automazioni](#14-automazioni)
-15. [Alexa, MQTT, Telegram, Home Assistant e Tuya](#15-alexa-mqtt-telegram-home-assistant-e-tuya)
+15. [Alexa, MQTT, Telegram, Home Assistant, Tuya e Shelly](#15-alexa-mqtt-telegram-home-assistant-tuya-e-shelly)
 16. [Accesso da fuori casa](#16-accesso-da-fuori-casa)
 17. [Aggiornare il firmware senza cavo](#17-aggiornare-il-firmware-senza-cavo)
 18. [Sicurezza](#18-sicurezza)
@@ -123,7 +123,8 @@ I pin stampati **TX/RX** delle schede restano liberi: servono per il caricamento
 ### Riavvio reciproco (consigliato)
 
 Altri due fili, ognuno con una **resistenza da 1 kΩ** in serie (vanno bene da 470 Ω a 1 kΩ): se una delle due schede
-resta bloccata per 10 minuti, l'altra la riavvia dal suo pin di reset.
+resta bloccata per 10 minuti, l'altra la riavvia dal suo pin di reset. Se l'ESP rete non riparte dopo un riavvio
+voluto (per esempio dopo un aggiornamento), la radio la riavvia già dopo 3 minuti.
 
 ```
    ESP radio (ESP32)                 ESP rete (ESP32-S3)
@@ -890,6 +891,10 @@ telecamere). Un nodo con più relè o sensori vale uno.
   (la nebbia del mattino non fa diventare nebbia tutto il giorno). **Tocca** il tempo di adesso o un giorno per il suo
   **dettaglio**: massima e minima, pioggia (probabilità e millimetri), vento, indice UV, alba e tramonto, e 12 ore, una ogni 2
   (oggi da adesso in poi).
+  In *Impostazioni → Generali → Meteo* due aggiunte, spente di serie: **qualità dell'aria e pollini** (indice europeo
+  da Open-Meteo: un pallino colorato, dal verde "buona" al viola "pessima", e nel dettaglio di oggi polveri e pollini) e
+  **allerte meteo** gialle, arancioni e rosse della regione scelta (MeteoAlarm), lette
+  ogni 3 ore: l'icona del tempo prende il colore dell'allerta e sotto compare da quando a quando vale.
 - **Calendari** (per la pagina Calendario dei pannelli HMI): *Impostazioni → Collegamenti → Calendari → Aggiungi
   calendario*, con nome e colore, poi **un link iCal** (iCloud: nell'app Calendario, condividi il calendario e attiva
   *Calendario pubblico*, poi copia il link `webcal://…`; Google: *Impostazioni del calendario → Indirizzo segreto in
@@ -941,6 +946,7 @@ telecamere). Un nodo con più relè o sensori vale uno.
   del mese vengono dal **contatore dell'energia** del dispositivo quando c'è (prese e teleruttori Tuya con la misura:
   l'ESP rete somma i Wh che mandano), altrimenti sono una stima dalla potenza salvata nello storico. Il contatore parte
   da quando c'è questa versione: il totale di sempre che mostra l'app Tuya resta nel suo cloud. Sotto si tolgono dal riassunto quelli che non servono.
+  **Mostra anche il costo in euro** con il prezzo al kWh della bolletta (tutto compreso): accanto ai kWh compare la spesa.
 - **Riquadri**: Arrotondati (di serie), **Squadrati** (angoli dritti, più dispositivi sullo schermo) o **Grandi**
   (un'unica griglia senza titoli, la stanza scritta in cima a ogni riquadro, testi e pulsanti grandi: per un tablet
   appeso da toccare e leggere da lontano). Vanno con
@@ -1076,7 +1082,7 @@ suo altoparlante. Una chiamata dura al massimo 3 minuti. Sul pannello **con i re
 relè: lì l'audio non va usato.
 
 **Abbina il telefono** (notifiche dell'iPhone, come uno smartwatch): *Impostazioni → Rete → Abbina il telefono*
-(il pannello riparte). Poi sull'iPhone: *Impostazioni → Bluetooth*, tocca il nome che il pannello mostra
+(il pannello riparte; si accende e spegne anche dalla pagina web, *Impostazioni → Collegamenti → Bluetooth dei pannelli*). Poi sull'iPhone: *Impostazioni → Bluetooth*, tocca il nome che il pannello mostra
 ("ESP-NOW Home XXXX"), **Abbina** e consenti le notifiche. Ogni notifica compare in alto sul pannello: messaggi
 (WhatsApp, SMS…) con **Cancella** (anche sul telefono) e **Nascondi** (solo qui); chiamate con **Rispondi** /
 **Rifiuta**, poi **Riaggancia**. La voce resta sull'iPhone: il pannello ha solo il Bluetooth a basso consumo, non
@@ -1162,7 +1168,7 @@ if (quando(co2("Clima soggiorno") > 1200)) avviso("Apri le finestre: CO2 alta");
 L'elenco completo è nell'**aiuto** dell'editor. Un errore mostra la riga; se un'automazione blocca la scheda per
 tre volte di fila, le automazioni si disattivano da sole (avviso sulla pagina) finché non le correggi.
 
-## 15. Alexa, MQTT, Telegram, Home Assistant e Tuya
+## 15. Alexa, MQTT, Telegram, Home Assistant, Tuya e Shelly
 
 ### Alexa
 
@@ -1187,6 +1193,17 @@ termostati possono restare sull'emulazione Hue, che funziona senza internet.
 1. *Impostazioni → Collegamenti → Alexa*: attiva, poi **Collega un Echo** (la finestra resta aperta 5 minuti).
 2. Nell'app Alexa: *Dispositivi → + → Aggiungi dispositivo → Luce → Altro → Cerca dispositivi*.
 3. "Alexa, accendi Luce soggiorno". Un relè si nasconde ad Alexa da *Modifica → Visibile su Alexa*.
+
+**Account Amazon: liste, annunci, timer e sveglie** (facoltativo). Nella stessa sezione, **Collega le liste di Alexa**:
+si entra ad Amazon una volta, nel proprio browser (la password resta ad Amazon), e si incolla l'indirizzo della pagina
+finale. È un accesso **non ufficiale**, lo stesso di Home Assistant: se Amazon cambia qualcosa può smettere di
+funzionare. L'ESP rete lo usa con calma, una richiesta alla volta, e tiene l'accesso solo per sé.
+- **Liste** (Spesa, Cose da fare): nella pagina e sui pannelli, si aggiungono, si spuntano e si tolgono voci. Finché
+  Amazon non conferma, la voce ha il simbolo dell'attesa; se non va, l'ESP rete riprova da solo.
+- **Annunci**: le automazioni fanno parlare gli Echo (azione *Fai un annuncio sugli Echo*, `annuncia()` nel codice),
+  su tutti o solo su quelli scelti; **Prova** ne manda uno subito.
+- **Timer e sveglie**: quelli attivi degli Echo (timer, sveglie e promemoria delle prossime 24 ore) compaiono nella
+  pagina e sui pannelli, solo quando ce n'è qualcuno.
 
 ### MQTT (Home Assistant, Node-RED, openHAB…)
 
@@ -1310,6 +1327,22 @@ Non si usano in locale: i dispositivi a batteria (dormono e parlano solo con il 
 IR. Un dispositivo accetta **un solo collegamento locale alla volta**: se lo usa un altro programma (per esempio
 LocalTuya), l'ESP rete non riesce a collegarsi. La chiave cambia solo se riabbini il dispositivo nell'app: in quel
 caso **Togli** il dispositivo, rifai l'accesso con il QR e aggiungilo di nuovo.
+
+### I dispositivi Shelly, in locale
+
+Relè, prese e misuratori Shelly comandati **direttamente in rete**, senza cloud e senza Home Assistant, sia i modelli
+Gen1 (Shelly 1, 1PM, 2.5, Plug S…) sia i Gen2 e successivi (Plus, Pro, Mini, Gen3, Gen4). Non servono chiavi: solo
+l'indirizzo. *Impostazioni → Collegamenti → Dispositivi Shelly*: **Cerca in rete** li trova da soli (o scrivi
+l'indirizzo), poi **Aggiungi**. Se lo Shelly ha la password, va tolta nella sua pagina o nell'app Shelly.
+
+| Shelly | Diventa |
+|---|---|
+| relè (fino a 4) | relè con un canale per ognuno |
+| potenza, tensione, corrente, energia (il contatore dello Shelly), temperatura | dispositivo sensori "*nome* misure" |
+
+Al massimo 8. L'ESP rete legge ognuno ogni 5 secondi: i cambi fatti dall'app o dal pulsante arrivano entro quel tempo.
+Come per Tuya, Alexa e MQTT si accendono dalla scheda del dispositivo. Dai un indirizzo fisso allo Shelly nel router:
+se cambia, **Togli** e aggiungilo di nuovo.
 
 ## 16. Accesso da fuori casa
 
@@ -1451,7 +1484,7 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 | Il dispositivo nuovo non compare | ricerca aperta (60 s)? Il nodo è già abbinato? Premi RST 5 volte e riprova |
 | Un nodo è "Non raggiungibile" | alimentazione, distanza dalla radio; a batteria guarda la tensione. Troppo lontano: un nodo a corrente a metà strada fa da ripetitore da solo (capitolo 11) |
 | Il nodo sensori non trova un sensore | fili SDA/SCL invertiti? Alimentazione 3,3 V? Premi RESET dopo aver collegato |
-| Un dispositivo non va e non si capisce perché | ⚙ → **Diagnosi**: scegli il dispositivo. Sopra c'è quello che sa l'ESP rete (anche se è offline: ultimo messaggio, segnale, strada radio, misure mancanti, riavvio annunciato), sotto il rapporto del dispositivo (da quanto è acceso, perché si è riavviato, memoria, WiFi, sensori). **Copia** lo mette negli appunti per mandarlo a chi ti aiuta |
+| Un dispositivo non va e non si capisce perché | ⚙ → **Diagnosi**: scegli il dispositivo. Sopra c'è quello che sa l'ESP rete (anche se è offline: ultimo messaggio, segnale, strada radio, misure mancanti, riavvio annunciato), sotto il rapporto del dispositivo (da quanto è acceso, perché si è riavviato, memoria, WiFi, sensori e, se il programma si è fermato per un errore, dove: *Ultimo errore salvato*). **Copia** lo mette negli appunti per mandarlo a chi ti aiuta. C'è anche sui pannelli: Impostazioni → **Diagnosi**, in fondo |
 | Dopo un riavvio la S3 non riparte (caratteri strani sulla seriale) | togli e ridai corrente |
 | PIN dimenticato | collega l'ESP rete al PC, monitor seriale: `pin 5678` imposta un PIN nuovo |
 | Il LED di stato respira rosso | la radio non risponde: controlla i fili UART e l'alimentazione della radio |

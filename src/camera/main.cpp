@@ -412,6 +412,7 @@ static void serviceWifi() {
 }
 
 void setup() {
+  diagPreparaLog();   // vedi diag_comune.h
   if (FLASH_LED >= 0) {
     pinMode(FLASH_LED, OUTPUT);
     digitalWrite(FLASH_LED, LOW);

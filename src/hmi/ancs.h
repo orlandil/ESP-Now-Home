@@ -26,6 +26,7 @@ struct NotificaIos {
 bool ancsPartira();                  // si accende a questo avvio? (anche schermo.cpp, prima: buffer più bassi)
 void ancsBegin();                    // dopo reteBegin(): se acceso, parte il Bluetooth
 void ancsPoll();                     // dal loop()
+void ancsStatoARete();               // ESP rete appena raggiunta: ridirle com'è il Bluetooth (dev_bt)
 bool ancsAcceso();
 void ancsAccendi(bool on);           // salva in NVS; spegnere richiede un riavvio (la pila non si ferma bene)
 int ancsLivello();                   // icona: 0 spento, 1 in attesa del telefono, 2 collegato con le notifiche

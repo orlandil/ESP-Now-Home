@@ -415,7 +415,23 @@ const char* ancsStato() {
   return cp ? "collegato" : "collegato, servizio non trovato";
 }
 
+// com'è il Bluetooth, per la pagina (Impostazioni → Collegamenti): all'ingresso nell'ESP rete e quando cambia
+static int btDetto = -1;
+void ancsStatoARete() { btDetto = -1; }
+static void btARete() {
+  int ora = (ancsAcceso() ? 4 : 0) + ancsLivello();
+  static uint32_t prova = 0;
+  if (ora == btDetto || millis() - prova < 2000) return;
+  prova = millis();
+  JsonDocument d;
+  d["cmd"] = "dev_bt";
+  d["on"] = ancsAcceso();
+  d["liv"] = ancsLivello();
+  if (reteInvia(d)) btDetto = ora;
+}
+
 void ancsPoll() {
+  btARete();
   uint32_t lib = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
   if (lib < minVisto) { minVisto = lib; minAt = millis() / 1000; }
   if (saltato) {

@@ -86,8 +86,9 @@ static_assert(sizeof(MsgHeader) == 9, "MsgHeader deve essere di 9 byte");
 // CAP_ESP8266: nodo ESP8266 (modulo relè ESP-01S, src/esp01s): l'OTA accetta solo firmware "nodo8266"
 // CAP_HA: entità di Home Assistant (insieme a CAP_WIFI) letta e comandata dall'ESP rete (src/rete/ha.*)
 // CAP_TUYA: dispositivo Tuya (insieme a CAP_WIFI) comandato in locale dall'ESP rete (src/rete/tuya.*)
+// CAP_SHELLY: dispositivo Shelly (insieme a CAP_WIFI) letto e comandato in HTTP dall'ESP rete (src/rete/shelly.*)
 enum Caps : uint8_t { CAP_BATTERY = 0x01, CAP_BUTTON = 0x02, CAP_WIFI = 0x04, CAP_ESP8266 = 0x08, CAP_HA = 0x10,
-                      CAP_TUYA = 0x40 };
+                      CAP_TUYA = 0x40, CAP_SHELLY = 0x80 };
 
 struct __attribute__((packed)) HelloPayload {
   uint8_t  nodeType;  // NodeType
@@ -205,6 +206,7 @@ enum SensorChip : uint8_t {
   CHIP_HTU21D, CHIP_BH1750, CHIP_SCD4X, CHIP_DS18B20, CHIP_DHT22, CHIP_DHT11, CHIP_MAX4466, CHIP_MICS5524,
   CHIP_HA,   // misura che viene da Home Assistant (src/rete/ha.*)
   CHIP_TUYA, // misura di un dispositivo Tuya (src/rete/tuya.*)
+  CHIP_SHELLY, // misura di un dispositivo Shelly (src/rete/shelly.*)
   CHIP_COUNT
 };
 struct __attribute__((packed)) Measure {

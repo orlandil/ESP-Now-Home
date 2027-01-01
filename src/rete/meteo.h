@@ -18,3 +18,6 @@ bool meteoPronto();            // ci sono dati (anche vecchi)
 void meteoJson(JsonObject o);  // ok, ora, errore, attuale{temp,cond,codice}, giorni[{data,cond,min,max,pioggia,mm,vento,uv,
                                // alba,tramonto,ore[[temp,cond,prob,mm,vento] x 24]}], testo
 void meteoPrint();             // per la console
+bool meteoOpzioni(JsonObjectConst d);   // {aria, allerte, regione}: aria e pollini, allerte MeteoAlarm (spenti di serie)
+// In meteoJson anche: opz{aria, allerte, regione}, aria{aqi, pm25, pm10, pollini[[nome, granuli/m³]]},
+// allerte[{l: 2 gialla 3 arancione 4 rossa, t: tipo, da, a: epoch}], allerteErr

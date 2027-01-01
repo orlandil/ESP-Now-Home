@@ -8,6 +8,7 @@
 #include "rete.h"
 #include <Preferences.h>
 #include <map>
+#include <algorithm>
 #include <vector>
 #include "foto.h"
 #include "font_data.h"
@@ -32,6 +33,7 @@ static const char* const MESI[] = {"gennaio", "febbraio", "marzo", "aprile", "ma
 lv_obj_t* scrHome;
 static lv_obj_t *scrRiposo, *scrCal, *scrImp, *scrWifi, *scrFoto, *scrMeteo;
 static void apriMeteo(int giorno);   // dettaglio del meteo (sezione Meteo)
+static uint32_t coloreAllerta(int livello);   // colore di un'allerta meteo (0 = nessuna: il blu solito)
 static lv_obj_t* btnEventi;          // home: eventi della microSD
 
 // ============================================================
@@ -408,8 +410,8 @@ static void costruisciLista() {
   }
   firma = f;
   int32_t sy = lv_obj_get_scroll_y(lista);
-  // tutto tranne la scheda degli eventi (la prima)
-  while (lv_obj_get_child_count(lista) > 3) lv_obj_delete(lv_obj_get_child(lista, 3));   // 0 blackout, 1 avvisi, 2 agenda
+  // tutto tranne le schede fisse in cima
+  while (lv_obj_get_child_count(lista) > 5) lv_obj_delete(lv_obj_get_child(lista, 5));   // 0 blackout, 1 avvisi, 2 agenda, 3 timer, 4 liste
   tessere.clear();
   tessere.reserve(v.size() * 8);  // i puntatori alle tessere sono nei callback: il vettore non deve spostarle
   std::string stanza = "\x01";
@@ -516,6 +518,9 @@ static void aggiornaBarra() {
 static void aggiornaMeteoBarra() {
   auto& m = meteo();
   lv_label_set_text(icMeteo, m.ok ? iconaMeteo(m.cond) : "");
+  int liv = 0;   // allerta meteo in corso o in arrivo: l'icona prende il suo colore
+  for (auto& a : m.allerte) liv = std::max(liv, a.livello);
+  lv_obj_set_style_text_color(icMeteo, lv_color_hex(coloreAllerta(liv)), 0);
   lv_label_set_text(lblMeteo, m.ok ? gradi(m.temp).c_str() : "");
 }
 
@@ -816,6 +821,8 @@ static void creaHome() {
   lv_obj_add_flag(agenda, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(agenda, apriCal, LV_EVENT_CLICKED, nullptr);
   lv_obj_add_flag(agenda, LV_OBJ_FLAG_HIDDEN);
+  sveglieRiquadro(lista);   // quarta scheda fissa: timer e sveglie degli Echo
+  listeRiquadro(lista);     // quinta: la spesa di Alexa
 
   banner = scheda(scrHome, 0x5A2A26);
   lv_obj_set_size(banner, 464, LV_SIZE_CONTENT);
@@ -1093,6 +1100,14 @@ static void casellaOra(lv_obj_t* p, const char* ora, const char* ic, float temp,
 // Tutto in una schermata, senza scorrere (chiesto dall'utente): giorni nell'intestazione, a sinistra il riepilogo,
 // a destra pioggia/vento/UV/alba/tramonto, sotto 12 ore in due righe da 6 (ogni 2 ore; oggi "Adesso" e poi le
 // prossime, fino alla mezzanotte).
+static uint32_t coloreAllerta(int livello) { return livello >= 4 ? 0xD63031 : livello == 3 ? 0xE67E22 : livello == 2 ? 0xE0B000 : C_BLU; }
+static uint32_t ariaColore(int q) {   // colori dell'indice europeo (Agenzia europea dell'ambiente)
+  return q < 20 ? 0x50C8E6 : q < 40 ? 0x3CB48C : q < 60 ? 0xE6C800 : q < 80 ? 0xFF5050 : q < 100 ? 0xC0304A : 0x9B3FA8;
+}
+static const char* ariaTesto(int q) {
+  return q < 20 ? "buona" : q < 40 ? "discreta" : q < 60 ? "moderata" : q < 80 ? "scadente" : q < 100 ? "molto scadente" : "pessima";
+}
+
 static void disegnaMeteo() {
   lv_obj_clean(mGiorni);
   lv_obj_clean(mCorpo);
@@ -1141,6 +1156,37 @@ static void disegnaMeteo() {
   if (!isnan(g.uv)) voce(String("\xF0\x9F\x95\xB6 UV ") + (int)lroundf(g.uv));
   if (g.alba.size()) voce(String("\xF0\x9F\x8C\x85 Alba ") + g.alba.c_str());
   if (g.tramonto.size()) voce(String("\xF0\x9F\x8C\x87 Tramonto ") + g.tramonto.c_str());
+  if (meteoSel == 0 && m.aqi >= 0) {   // icona con il colore dell'indice europeo
+    lv_obj_t* r2 = contenitore(dx);
+    lv_obj_set_size(r2, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(r2, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(r2, 6, 0);
+    icona(r2, MDI_AIR_FILTER, 22, ariaColore(m.aqi));
+    etichetta(r2, (String("Aria ") + ariaTesto(m.aqi)).c_str(), 21, C_TENUE);
+  }
+  // allerte MeteoAlarm di questo giorno (in corso o che cominciano prima della sua fine)
+  struct tm tg = {};
+  int a_ = 0, me_ = 0, gi_ = 0;
+  time_t fineG = 0, inizioG = 0;
+  if (sscanf(g.data.c_str(), "%d-%d-%d", &a_, &me_, &gi_) == 3) {
+    tg.tm_year = a_ - 1900; tg.tm_mon = me_ - 1; tg.tm_mday = gi_; tg.tm_isdst = -1;
+    inizioG = mktime(&tg);
+    tg.tm_mday++;
+    tg.tm_isdst = -1;
+    fineG = mktime(&tg);
+  }
+  for (auto& a : m.allerte) {
+    if (!fineG || a.da >= fineG || a.a <= inizioG) continue;
+    time_t q = a.a;
+    struct tm tf;
+    localtime_r(&q, &tf);
+    char b[96];
+    snprintf(b, sizeof(b), MDI_ALERT_CIRCLE " Allerta %s: %s, fino alle %02d:%02d del %d", a.livello >= 4 ? "rossa" : a.livello == 3 ? "arancione" : "gialla",
+             a.tipo.c_str(), tf.tm_hour, tf.tm_min, tf.tm_mday);
+    lv_obj_t* l = etichetta(mCorpo, b, 20, coloreAllerta(a.livello));
+    lv_obj_set_width(l, lv_pct(100));
+    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+  }
   // sotto: 12 ore in due righe da 6
   if (g.ore.empty()) return;
   lv_obj_t* gr = contenitore(mCorpo);
@@ -1202,6 +1248,15 @@ static lv_obj_t *cTitolo, *cGriglia, *cEventi;
 static int cGiorno = 0;
 
 static void tornaHome(lv_event_t*) { lv_screen_load(scrHome); }
+
+// "Abbina il telefono" acceso o spento dalla pagina: come dall'interruttore qui (il pannello riparte)
+void uiBtDaRete(bool on) {
+  if (on == ancsAcceso()) return;
+  ancsAccendi(on);
+  mostraAvviso(on ? "Bluetooth acceso dalla pagina: il pannello riparte" : "Bluetooth spento dalla pagina: il pannello riparte", false);
+  reteAnnunciaRiavvio("cambio di Abbina il telefono");
+  riavvioAt = millis() + 2500;
+}
 
 static void disegnaEventiGiorno() {
   lv_obj_clean(cEventi);
@@ -1569,9 +1624,9 @@ static void aggiornaInfo() {
 }
 
 // ---- gruppi delle impostazioni, come la pagina web: elenco con un riassunto sotto ogni nome -> gruppo -> "<" ----
-enum { G_SCHERMO, G_GENERALI, G_RETE, G_COLLEGAMENTI, G_SISTEMA, N_GRUPPI };
-static const char* const GRUPPI[N_GRUPPI] = {"Schermo", "Generali", "Rete", "Collegamenti", "Sistema"};
-static const char* const ICONE_GR[N_GRUPPI] = {MDI_BRIGHTNESS_6, MDI_HOME, MDI_WIFI, MDI_ACCOUNT_VOICE, MDI_SERVER_NETWORK};
+enum { G_SCHERMO, G_GENERALI, G_RETE, G_COLLEGAMENTI, G_SISTEMA, G_DIAGNOSI, N_GRUPPI };   // Diagnosi in fondo, staccata
+static const char* const GRUPPI[N_GRUPPI] = {"Schermo", "Generali", "Rete", "Collegamenti", "Sistema", "Diagnosi"};
+static const char* const ICONE_GR[N_GRUPPI] = {MDI_BRIGHTNESS_6, MDI_HOME, MDI_WIFI, MDI_ACCOUNT_VOICE, MDI_SERVER_NETWORK, MDI_GAUGE};
 static lv_obj_t *iLista, *iGr[N_GRUPPI], *iSom[N_GRUPPI], *iTit;
 static int iAperto = -1;     // gruppo aperto (-1 = elenco)
 static int iRiapri = -1;     // gruppo da riaprire al ritorno (dal WiFi: Rete)
@@ -1603,6 +1658,7 @@ static void aggiornaSommari() {
     t += String(" \xC2\xB7 microSD usata ") + (mb ? (unsigned)((mb - std::min(mb, lib)) * 100 / mb) : 0) + " %";
   } else t += " \xC2\xB7 senza microSD";
   lv_label_set_text(iSom[G_SISTEMA], t.c_str());
+  lv_label_set_text(iSom[G_DIAGNOSI], "Interroga un dispositivo per capire cosa non va");
 }
 
 static void impGruppo(int g) {
@@ -1614,6 +1670,7 @@ static void impGruppo(int g) {
   }
   lv_obj_scroll_to_y(iGr[g], 0, LV_ANIM_OFF);
   lv_label_set_text(iTit, GRUPPI[g]);
+  if (g == G_DIAGNOSI) diagnosiApri();
 }
 static void impElenco() {
   iAperto = -1;
@@ -1716,6 +1773,7 @@ static void creaImp() {
   for (int g = 0; g < N_GRUPPI; g++) {
     lv_obj_t* r = scheda(iLista);
     lv_obj_set_size(r, lv_pct(100), 76);
+    if (g == G_DIAGNOSI) lv_obj_set_style_margin_top(r, 14, 0);   // staccata: non si usa tutti i giorni
     lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
     premuto(r);
     lv_obj_add_event_cb(r, impGruppoClic, LV_EVENT_CLICKED, (void*)(intptr_t)g);
@@ -1794,6 +1852,9 @@ static void creaImp() {
   s = sezione(iGr[G_SISTEMA], "Questo pannello");
   iInfo = etichetta(s, "", 16, C_TENUE);
   bottone(s, "Etichetta del pannello", [](lv_event_t*) { tastieraFine(nullptr); etichettaPannelloApri(); });
+
+  // Diagnosi
+  sistemaDiagnosi(iGr[G_DIAGNOSI]);
 
   iTastiera = lv_keyboard_create(scrImp);
   lv_obj_set_size(iTastiera, SCHERMO_L, 210);
@@ -2043,6 +2104,8 @@ void uiPoll() {
   telefonoPoll();
   storicoPoll();
   sistemaPoll(lv_screen_active() == scrImp);
+  listePoll();
+  diagnosiPoll(lv_screen_active() == scrImp && iAperto == G_DIAGNOSI);
   ordinePoll();
   if (avviso && avvisoFino && (int32_t)(millis() - avvisoFino) > 0) { lv_obj_add_flag(avviso, LV_OBJ_FLAG_HIDDEN); avvisoFino = 0; }
   pollFoto();

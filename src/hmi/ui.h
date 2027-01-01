@@ -9,6 +9,7 @@
 
 void uiBegin();
 void uiPoll();
+void uiBtDaRete(bool on);   // "Abbina il telefono" dalla pagina (il pannello riparte)
 
 // aggiornamento del firmware via WiFi (scritto dal server HTTP in main.cpp): -1 nessuno, 0-100 in corso,
 // -2 fallito (la UI torna alla home). In corso: schermata scura con la percentuale, ridisegnata solo a ogni 5 %

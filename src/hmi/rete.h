@@ -47,6 +47,8 @@ struct Nodo {
   std::string mac, powerOn, sensori;  // powerOn: "ultimo" "off" "on"; sensori: "AHT20, BMP280"
   std::string sd;                  // telecamera: stato della microSD già scritto ("" = non noto)
   std::string entitaHa;            // dispositivo di Home Assistant: le sue entità ("" = non lo è)
+  bool haTuya = false;             // di Home Assistant, Tuya o Shelly: niente diagnosi
+  std::string stato, riavvio;      // "online" "offline" "mai" "attesa"; riavvio annunciato ("aggiornamento"...)
   int rssi = 0;                    // dBm, 0 = non noto
   bool haAlexa = false, alexa = true, mqtt = true, esp8266 = false;   // alexa/mqtt: visibile su quell'integrazione
   uint16_t termoSrc = 0;           // termostato: nodo del sensore (0 = nessuno)
@@ -79,7 +81,13 @@ struct OraMeteo { float temp; std::string cond; int prob; float mm; int vento; }
 // un giorno delle previsioni; mm/uv NAN e vento -1 = non dati; ore[h] = ora h del giorno (vuoto con un'ESP rete vecchia)
 struct GiornoMeteo { std::string data, cond; float min, max; int pioggia; float mm, uv; int vento;
                      std::string alba, tramonto; std::vector<OraMeteo> ore; };
-struct Meteo { bool ok = false; float temp = NAN; std::string cond; std::vector<GiornoMeteo> giorni; };
+struct AllertaMeteo { int livello; std::string tipo; time_t da, a; };   // livello 2 gialla, 3 arancione, 4 rossa
+struct Meteo {
+  bool ok = false; float temp = NAN; std::string cond; std::vector<GiornoMeteo> giorni;
+  std::vector<AllertaMeteo> allerte;   // MeteoAlarm, se accese dalla pagina
+  int aqi = -1;                        // qualità dell'aria (indice europeo), -1 = spenta o non data
+  std::string pollini;                 // i due più presenti con il livello, "graminacee medio, olivo basso"
+};
 
 struct Calendario { std::string nome; uint32_t colore; };
 struct Evento { int cal, g0, g1; std::string ora, titolo, luogo; };
@@ -147,6 +155,35 @@ const std::vector<EventoStorico>& eventiNuovi();   // gli ultimi (al più 50), d
 extern uint32_t eventiTot;           // quanti ne sono arrivati in tutto (cresce a ogni evento)
 
 // comandi
+// liste di Alexa (evento "liste" dell'ESP rete, src/rete/liste.h): spesa, cose da fare e le altre
+struct VoceLista {   // id vuoto = appena aggiunta, in arrivo da Amazon
+  std::string id, nome;
+  bool fatta = false;
+  uint8_t attesa = 0;   // 1 = modifica non ancora confermata da Amazon, 2 = la si sta togliendo (barrata)
+};
+struct ListaAlexa { std::string tipo, nome; std::vector<VoceLista> voci; };
+struct ListeAlexa {
+  bool collegate = false, scaduta = false;
+  std::string sito, errore;
+  int fa = -1;                     // secondi dall'ultima lettura (-1 = mai)
+  std::vector<ListaAlexa> liste;   // la prima è la spesa
+  struct Sveglia { char tipo; std::string eco, nome; int64_t quando; int32_t pausa; };   // tipo T/A/R; pausa>=0: timer fermo (s)
+  std::vector<Sveglia> sveglie;    // timer, sveglie e promemoria degli Echo (solo se accesi dalla pagina)
+};
+extern ListeAlexa listeAlexa;
+extern uint32_t verListe;
+bool reteListe(const char* cmd, int lista = -1, const char* id = nullptr, const char* testo = nullptr, bool fatta = false);
+
+// diagnosi (Impostazioni > Diagnosi): evento "diag" dell'ESP rete, lo stesso della pagina
+struct DiagRapporto {
+  uint16_t id = 0;
+  std::vector<std::string> rete;   // righe "Nome: valore" di quello che sa l'ESP rete
+  std::string stato, disp;         // stato: "niente" "attesa" "ok" "vecchio" "no"; disp = rapporto del dispositivo
+  int fa = -1;                     // secondi da quando è arrivato il rapporto (-1 = nessuno)
+};
+extern DiagRapporto diagUltimo;
+extern uint32_t verDiag;             // cresce a ogni "diag" arrivato
+bool reteDiag(uint16_t id, bool cercaSensori);
 bool reteInvia(JsonDocument& d);     // comando qualsiasi del WebSocket (protocollo in testa a src/rete/web.cpp)
 // dati di sistema dell'ESP rete come li manda (snapshot, risposta a "info", eventi): "wifi", "casa", "fan", "alim", "mqtt",
 // "sd", "alexa" (oggetti di wifiJson, casaJson, fanJson, alimJson, mqttJson, storicoJson, alexaStatusJson in src/rete)

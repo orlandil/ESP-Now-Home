@@ -8,12 +8,25 @@ static Preferences prefs;
 static int16_t gen = 0;
 static int16_t via[EN_VIA_MAX];
 static int nVia = 0;
+static bool costoOn = false;
+static float prezzo = 0;   // euro al kWh
 
 void energiaBegin() {
   prefs.begin("energia", false);
   gen = prefs.getShort("gen", 0);
   size_t n = prefs.getBytesLength("via");
   if (n && n % 2 == 0 && n <= sizeof(via)) nVia = prefs.getBytes("via", via, n) / 2;
+  costoOn = prefs.getBool("costo", false);
+  prezzo = prefs.getFloat("prezzo", 0);
+}
+
+void energiaCosto(JsonObjectConst d) {
+  if (!d["on"].isNull()) { costoOn = d["on"] | false; prefs.putBool("costo", costoOn); }
+  if (!d["prezzo"].isNull()) {
+    float p = d["prezzo"] | 0.0f;
+    if (p >= 0 && p < 10) { prezzo = p; prefs.putFloat("prezzo", prezzo); }
+  }
+  uiEnergia();
 }
 
 // Nuove scelte: doppioni e id non validi tolti, salvate in NVS solo se cambiano, poi le pagine avvisate.
@@ -52,4 +65,6 @@ void energiaJson(JsonObject o) {
   o["gen"] = gen;
   JsonArray a = o["via"].to<JsonArray>();
   for (int k = 0; k < nVia; k++) a.add(via[k]);
+  o["costo"] = costoOn;
+  if (prezzo > 0) o["prezzo"] = prezzo;
 }

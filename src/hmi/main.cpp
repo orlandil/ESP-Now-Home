@@ -11,6 +11,7 @@
 //                   salvato nel pannello (pio run -e hmi -t ota)
 //   GET  /api/ancs[?on=1|0][&riavvia=1]   "Abbina il telefono" (notifiche dell'iPhone, ancs.h): stato, notifiche, registro (X-Pin)
 //   GET  /api/suono?bclk=1&lrclk=2&dout=40&vol=30   suono di prova sull'altoparlante (X-Pin); pin solo 1, 2, 40, 41, 42
+#include "diag_comune.h"
 #include <esp_app_desc.h>
 #include <esp_heap_caps.h>
 #include <Arduino.h>
@@ -188,6 +189,7 @@ static void httpBegin() {
 }
 
 void setup() {
+  diagPreparaLog();   // vedi diag_comune.h
   // blocchi piccoli nella PSRAM come sull'ESP rete (le librerie Arduino tengono nella RAM interna tutto sotto 4 KB):
   // la RAM interna serve a WiFi e Bluetooth ("Abbina il telefono": con 10 KB liberi la pila non partiva)
   heap_caps_malloc_extmem_enable(256);
