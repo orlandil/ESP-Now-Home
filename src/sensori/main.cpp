@@ -25,6 +25,7 @@
 #include <esp_sleep.h>
 #include <driver/gpio.h>
 #include "protocol.h"
+#include "diag_comune.h"
 #include "espnow_link.h"
 #include "seq_counter.h"
 #include "ota_rx.h"
@@ -90,6 +91,9 @@ static SeqCounter seqCounter;
 static uint32_t lastRxSeq = 0;
 static uint8_t lastResult = ACK_OK;
 static bool stateRequested = false;   // CMD_GET ricevuto
+static bool diagRequested = false;    // CMD_DIAG ricevuto: rapporto di diagnosi da mandare
+static bool cercaRequested = false;   // CMD_DIAG value 1: prima cerca di nuovo i sensori
+static bool sendPl(const uint8_t* pl, uint8_t n);
 static bool linkUp = false;
 
 // ---------------- Memoria RTC: sopravvive al deep sleep ----------------
@@ -138,6 +142,28 @@ static void sensorBegin(bool cold) {
   gpio_hold_dis((gpio_num_t)SENSOR_PIN);  // tenuto fermo durante il deep sleep (vedi sleepNow)
   pinMode(SENSOR_PIN, SENSOR_PULLUP ? INPUT_PULLUP : INPUT);
 #endif
+}
+
+// rapporto di diagnosi: STATE che comincia con DIAG_MAGIC (vedi CMD_DIAG in protocol.h)
+static void sendDiag() {
+  diagRequested = false;
+#if NODE_TYPE == 6
+  if (cercaRequested) sensorsRiprova();
+#endif
+  cercaRequested = false;
+  uint8_t pl[4 + DIAG_MAX_TEXT + 1];
+  memcpy(pl, DIAG_MAGIC, 4);
+  char* b = (char*)pl + 4;
+  size_t cap = DIAG_MAX_TEXT + 1;
+  int n = diagInizio(b, cap);
+#if NODE_TYPE == 6
+  n += sensorsDiag(b + n, cap - n);
+#endif
+  uint16_t mv = readBattery();
+  if (mv && n < (int)cap) n += snprintf(b + n, cap - n, "\nBatteria: %.2f V", mv / 1000.0f);
+  if (maglia.via && n < (int)cap) n += snprintf(b + n, cap - n, "\nTramite un ripetitore");
+  n = min(n, (int)DIAG_MAX_TEXT);
+  sendPl(pl, 4 + n);
 }
 
 static Reading readSensor() {
@@ -304,10 +330,11 @@ static bool handlePacket(RxPacket& p, uint32_t waitSeq, bool* gotCmd = nullptr) 
     lastRxSeq = h.seq;
     impara(p.mac);
     if (c.code == CMD_REPEATER && !BATTERY) { maglia.ripetitore = c.value; prefs.putBool("ripetitore", c.value); }
-    lastResult = c.code == CMD_GET || c.code == CMD_UNPAIR || (c.code == CMD_REPEATER && !BATTERY) ? ACK_OK : ACK_ERR_CMD;
+    lastResult = c.code == CMD_GET || c.code == CMD_DIAG || c.code == CMD_UNPAIR || (c.code == CMD_REPEATER && !BATTERY) ? ACK_OK : ACK_ERR_CMD;
     sendAck(p.mac, h.seq, lastResult);
     prefs.putUInt("rxseq", lastRxSeq);
     if (c.code == CMD_GET) stateRequested = true;
+    if (c.code == CMD_DIAG) { diagRequested = true; cercaRequested = c.value == 1; }
     if (c.code == CMD_UNPAIR) unpair();
     return false;
   }
@@ -354,9 +381,13 @@ static bool sendState(const Reading& r) {
   n = sizeof(s);
 #endif
   memcpy(pl, &s, n);
-
-  ensureLink();
   stateRequested = false;
+  return sendPl(pl, n);
+}
+
+// uno STATE qualsiasi (misure o rapporto di diagnosi), con ACK e nuovi tentativi
+static bool sendPl(const uint8_t* pl, uint8_t n) {
+  ensureLink();
   uint32_t seq = seqCounter.next();
   uint8_t buf[ESPNOW_MAX_LEN];
   size_t len = protoBuild(buf, MSG_STATE, pairing.id, seq, pl, n, pairing.key, DIR_FROM_NODE);
@@ -479,6 +510,7 @@ static void batteryCycle() {
       remember(r);
       listen(SENSOR_LISTEN_MS);              // comandi in coda nella radio
       if (stateRequested && pairing.id && sendState(r)) remember(r);
+      if (diagRequested && pairing.id) sendDiag();
       if (cold) Serial.println("Inviato.");
     } else {
       if (cold) Serial.println("Nessun ACK dalla radio: riprovo tra 30 s.");
@@ -603,6 +635,7 @@ void loop() {
     }
   }
 
+  if (diagRequested && pairing.id) sendDiag();
   fabbricaPoll();
   readSerial();
   otaRxPoll();

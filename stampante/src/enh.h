@@ -7,4 +7,5 @@
 void enhAvvia();
 void enhPoll();            // da loop(): prepara lo stato da mandare ed esegue i comandi arrivati
 bool enhCollegata();       // WebSocket aperto con l'ESP rete
+void enhAnnunciaRiavvio(const char *perche);   // prima di un riavvio voluto: motivo nella NVS e all'ESP rete
 uint16_t enhId();          // id nel registro dell'ESP rete (0 = non abbinata)

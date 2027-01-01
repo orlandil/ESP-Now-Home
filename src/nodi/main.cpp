@@ -11,6 +11,7 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include "protocol.h"
+#include "diag_comune.h"
 #include "espnow_link.h"
 #include "seq_counter.h"
 #include "ota_rx.h"
@@ -62,6 +63,7 @@ static struct {
   bool bcast;            // la strada solita non ha risposto: si riprova tramite chiunque ripeta (maglia.h)
 } tx;
 static bool stateDirty = false;
+static bool diagDirty = false;   // CMD_DIAG: rapporto di diagnosi da mandare
 static uint32_t stateRetryAt = 0;
 static uint32_t lastHeartbeat = 0;
 static uint32_t lastHello = 0;
@@ -198,6 +200,26 @@ static void sendState() {
   sendRaw(tx.buf, tx.len);
 }
 
+// rapporto di diagnosi: STATE che comincia con DIAG_MAGIC (vedi CMD_DIAG in protocol.h), con ACK come lo STATE
+static void sendDiag() {
+  diagDirty = false;
+  uint8_t pl[4 + DIAG_MAX_TEXT + 1];
+  memcpy(pl, DIAG_MAGIC, 4);
+  char* b = (char*)pl + 4;
+  size_t cap = DIAG_MAX_TEXT + 1;
+  int n = diagInizio(b, cap);
+  if (maglia.via && n < (int)cap) n += snprintf(b + n, cap - n, "Tramite un ripetitore\n");
+  if (maglia.ripetitore && n < (int)cap) n += snprintf(b + n, cap - n, "Fa da ripetitore");
+  n = min(n, (int)DIAG_MAX_TEXT);
+  tx.seq = seqCounter.next();
+  tx.len = protoBuild(tx.buf, MSG_STATE, pairing.id, tx.seq, pl, 4 + n, pairing.key, DIR_FROM_NODE);
+  tx.busy = true;
+  tx.attempts = 1;
+  tx.bcast = false;
+  tx.sentAt = millis();
+  sendRaw(tx.buf, tx.len);
+}
+
 static void sendHeartbeat() {
   HeartbeatPayload hb = {millis() / 1000, 0, FW_VERSION};
   uint8_t buf[ESPNOW_MAX_LEN];
@@ -283,7 +305,8 @@ static void handlePacket(RxPacket& p) {
     lastRxSeq = h.seq;
     magliaImpara(p.mac);
     if (c.code == CMD_REPEATER) setRepeater(c.value);
-    lastResult = c.code == CMD_UNPAIR || c.code == CMD_REPEATER ? ACK_OK : execCmd(c);
+    if (c.code == CMD_DIAG) diagDirty = true;
+    lastResult = c.code == CMD_UNPAIR || c.code == CMD_REPEATER || c.code == CMD_DIAG ? ACK_OK : execCmd(c);
     sendAck(p.mac, h.seq, lastResult);  // subito, prima delle scritture in flash
     stats.cmds++;
     prefs.putUInt("rxseq", lastRxSeq);
@@ -426,6 +449,7 @@ void loop() {
       }
     }
     // niente heartbeat con uno STATE in volo: la sua ritrasmissione verrebbe presa per un replay
+    if (!tx.busy && diagDirty) sendDiag();
     if (!tx.busy && stateDirty && (int32_t)(millis() - stateRetryAt) >= 0) sendState();
     if (!tx.busy && millis() - lastHeartbeat >= HEARTBEAT_MS) {
       sendHeartbeat();

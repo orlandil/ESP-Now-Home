@@ -234,9 +234,12 @@ void schermoBegin() {
 
   // tocco GT911: l'indirizzo dipende da come si è avviato (0x5D o 0x14)
   Wire.begin(PIN_T_SDA, PIN_T_SCL, 400000);
-  for (uint8_t a : {0x5D, 0x14}) {
-    Wire.beginTransmission(a);
-    if (Wire.endTransmission() == 0) { gtAddr = a; break; }
+  for (int t = 0; t < 3 && !gtAddr; t++) {   // 3 prove: appena acceso il GT911 può non rispondere ancora
+    if (t) delay(200);
+    for (uint8_t a : {0x5D, 0x14}) {
+      Wire.beginTransmission(a);
+      if (Wire.endTransmission() == 0) { gtAddr = a; break; }
+    }
   }
   Serial.printf("Tocco GT911: %s\n", gtAddr ? (gtAddr == 0x5D ? "0x5D" : "0x14") : "non trovato");
 
@@ -266,6 +269,7 @@ void schermoPoll() {
 // Mentre si scrive la flash la PSRAM del frame buffer non si legge: il DMA dello schermo perde il passo e l'immagine
 // resta spostata (righe ripetute, a strisce). Questo la rimette in passo al prossimo VSYNC: dopo ogni scrittura
 // dell'OTA e comunque ogni secondo (salvataggi nella NVS).
+uint8_t schermoTocco() { return gtAddr; }
 void schermoRiallinea() { if (pannello) esp_lcd_rgb_panel_restart(pannello); }
 
 uint32_t schermoInattivo() { return lv_display_get_inactive_time(disp); }

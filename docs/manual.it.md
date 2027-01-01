@@ -590,7 +590,11 @@ Sensori: AHT20(0x38) BMP280(0x76) DS18B20
 Sulla pagina, in *Modifica* del dispositivo, la riga **Sensori** dice quali chip sta usando.
 Scrivi `stato` nel monitor seriale per rifare la lettura.
 
-> I sensori si cercano **all'accensione**: dopo averne aggiunto o tolto uno, premi **RESET**.
+> I sensori si cercano **all'accensione**: dopo averne aggiunto o tolto uno, premi **RESET**. Se all'accensione non
+> ne trova nessuno (contatto incerto, sensore lento ad accendersi) riprova da solo: subito 3 volte, poi dopo 1, 5 e 15
+> minuti (a batteria ai 3 risvegli successivi). Vale anche per il sensore del pannello. Se un sensore che c'era non
+> risponde più, lo storico lo scrive ("sensore non risponde") e in ⚙ → **Diagnosi** c'è il pulsante
+> **Cerca di nuovo i sensori**, che rifà la ricerca senza riavviare.
 
 ### La scatolina (versione USB)
 
@@ -1447,6 +1451,7 @@ Il sistema funziona solo dentro casa: niente cloud, niente account, e niente è 
 | Il dispositivo nuovo non compare | ricerca aperta (60 s)? Il nodo è già abbinato? Premi RST 5 volte e riprova |
 | Un nodo è "Non raggiungibile" | alimentazione, distanza dalla radio; a batteria guarda la tensione. Troppo lontano: un nodo a corrente a metà strada fa da ripetitore da solo (capitolo 11) |
 | Il nodo sensori non trova un sensore | fili SDA/SCL invertiti? Alimentazione 3,3 V? Premi RESET dopo aver collegato |
+| Un dispositivo non va e non si capisce perché | ⚙ → **Diagnosi**: scegli il dispositivo. Sopra c'è quello che sa l'ESP rete (anche se è offline: ultimo messaggio, segnale, strada radio, misure mancanti, riavvio annunciato), sotto il rapporto del dispositivo (da quanto è acceso, perché si è riavviato, memoria, WiFi, sensori). **Copia** lo mette negli appunti per mandarlo a chi ti aiuta |
 | Dopo un riavvio la S3 non riparte (caratteri strani sulla seriale) | togli e ridai corrente |
 | PIN dimenticato | collega l'ESP rete al PC, monitor seriale: `pin 5678` imposta un PIN nuovo |
 | Il LED di stato respira rosso | la radio non risponde: controlla i fili UART e l'alimentazione della radio |

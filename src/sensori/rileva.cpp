@@ -16,7 +16,13 @@
 struct Found { uint8_t chip; uint8_t addr; };
 #define MAX_FOUND 12
 #define FOUND_MAGIC 0x53454E53
-RTC_DATA_ATTR static struct { uint32_t magic; uint8_t n; Found f[MAX_FOUND]; } det;
+RTC_DATA_ATTR static struct { uint32_t magic; uint8_t n; uint8_t riprova; Found f[MAX_FOUND]; } det;
+// Nessun sensore trovato: non si rinuncia subito (contatto incerto, sensore lento ad accendersi). All'avvio 3 prove a
+// 1 s l'una dall'altra; poi, se il nodo è sempre acceso, dopo 1, 5 e 15 minuti; a batteria ai 3 risvegli successivi.
+// Un chip trovato che non si prepara si riprova alle 3 letture successive. Se un sensore che c'era manca, l'ESP rete
+// lo scrive nello storico ("sensore non risponde").
+static const uint32_t RIPROVA_MS[] = {60000, 300000, 900000};
+static uint8_t riprovaChip = 0;
 
 static bool onBattery = false;
 // pin in uso (sull'ESP-01S si scoprono all'avvio: vedi rileva.h)
@@ -287,6 +293,7 @@ static void detectFilo() {
 // Prepara i chip che hanno bisogno di una configurazione (a ogni avvio, anche dopo un deep sleep)
 static void setupChips() {
   for (int k = 0; k < det.n; k++) {
+    if (chipReady[k]) continue;                    // già pronto (si ripassa solo per quelli non pronti)
     Found& f = det.f[k];
     bool ok = true;
     switch (f.chip) {
@@ -349,8 +356,8 @@ static void i2cAvvia(uint8_t sda, uint8_t scl) {
 #endif
 }
 
-void sensorsBegin(bool battery, bool cold) {
-  onBattery = battery;
+static void scegliI2c() {
+  i2cAttivo = true;
   i2cAvvia(SDA_PIN, SCL_PIN);
 #ifdef ESP8266
   // modulo già cablato: si prova anche con SDA e SCL scambiati; se nessuno risponde i pin restano per il filo
@@ -359,8 +366,26 @@ void sensorsBegin(bool battery, bool cold) {
     if (!i2cQualcuno()) i2cAttivo = false;
   }
 #endif
+}
+
+void sensorsBegin(bool battery, bool cold) {
+  onBattery = battery;
+  scegliI2c();
   if (cold || det.magic != FOUND_MAGIC) {
     Serial.println("Cerco i sensori...");
+    detect();
+    for (int t = 1; t < 3 && !det.n; t++) {
+      delay(1000);
+      Serial.printf("Cerco i sensori: tentativo %d di 3\n", t + 1);
+      scegliI2c();
+      detect();
+    }
+    det.riprova = 0;
+    sensorsPrintFound();
+  } else if (!det.n && battery && det.riprova < 3) {   // risveglio dal deep sleep senza sensori: si riprova
+    det.riprova++;
+    Serial.printf("Cerco i sensori (risveglio %u di 3)\n", det.riprova);
+    scegliI2c();
     detect();
     sensorsPrintFound();
   }
@@ -404,6 +429,18 @@ static const uint8_t PRIO_HUM[] = {CHIP_SHT4X, CHIP_SHT3X, CHIP_HTU21D, CHIP_AHT
                                    CHIP_BME680, CHIP_DHT22, CHIP_SCD4X, CHIP_DHT11};
 
 uint8_t sensorsRead(Measure* out) {
+  if (!det.n && !onBattery && det.riprova < 3 && millis() >= RIPROVA_MS[det.riprova]) {
+    det.riprova++;
+    Serial.printf("Cerco i sensori (nuovo tentativo %u di 3)\n", det.riprova);
+    scegliI2c();
+    detect();
+    sensorsPrintFound();
+    memset(chipReady, 0, sizeof(chipReady));
+    setupChips();
+  }
+  bool manca = false;
+  for (int k = 0; k < det.n; k++) manca |= !chipReady[k];
+  if (manca && riprovaChip < 3) { riprovaChip++; setupChips(); }
   Vals v[MAX_FOUND] = {};
   for (int k = 0; k < det.n; k++) {
     if (!chipReady[k]) continue;
@@ -503,4 +540,26 @@ void sensorsTick() {
     }
 #endif
 }
+
+// "Cerca di nuovo i sensori" dalla diagnosi: ricerca completa subito (anche se i tentativi sono finiti)
+void sensorsRiprova() {
+  Serial.println("Cerco i sensori (chiesto dalla diagnosi)");
+  scegliI2c();
+  detect();
+  sensorsPrintFound();
+  memset(chipReady, 0, sizeof(chipReady));
+  riprovaChip = 0;
+  setupChips();
+}
+
+int sensorsDiag(char* b, size_t n) {
+  int k = snprintf(b, n, "Sensori:");
+  if (!det.n) k += snprintf(b + k, n - k, " NESSUNO");
+  for (int j = 0; j < det.n && k < (int)n - 24; j++)
+    k += snprintf(b + k, n - k, " %s%s", chipName(det.f[j].chip), chipReady[j] ? "" : "(NON PRONTO)");
+  if (k < (int)n) k += snprintf(b + k, n - k, "\nI2C: SDA %u SCL %u%s; ricerche dopo l'avvio %u di 3", sdaPin, sclPin,
+                                i2cAttivo ? "" : " (nessuno)", det.riprova);
+  return min(k, (int)n - 1);
+}
+
 #endif

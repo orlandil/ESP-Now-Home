@@ -178,6 +178,7 @@ data).
   temperature, status LED, weather (Open-Meteo) and calendars (iCal links or .ics files) on the home of the page,
   light / dark / automatic theme, a choice of layout (rooms, one room at a time, calendar or energy in the middle) and
   of tiles (rounded, square, large for a wall tablet). The page can be installed on a phone as an app.
+  Diagnostics of every device in the settings, also when it is offline.
 - **Cameras** (ESP32-S3-CAM): live view, periodic snapshots on microSD, archive, motion detection by comparing
   snapshots, bursts. Cameras of other systems (e.g. ESPHome) can be shown on the page too: preview and live view.
 - **Doorbell** (the same ESP32-S3-CAM on its ES8388 audio board): the ring reaches every page, panel and Telegram

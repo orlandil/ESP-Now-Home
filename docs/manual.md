@@ -596,7 +596,11 @@ Sensori: AHT20(0x38) BMP280(0x76) DS18B20
 ("Looking for sensors... Sensors: ..."). On the page, in the device's **Modifica** (edit), the **Sensori** (sensors)
 row says which chips it is using. Type `stato` (status) in the serial monitor to read them again.
 
-> Sensors are searched **at power-on**: after adding or removing one, press **RESET**.
+> Sensors are searched **at power-on**: after adding or removing one, press **RESET**. If none is found at power-on
+> (loose contact, slow sensor) it tries again by itself: 3 times at once, then after 1, 5 and 15 minutes (on battery
+> at the next 3 wake-ups). The panel sensor does the same. If a sensor that was there stops answering, the history
+> says so ("sensore non risponde") and ⚙ → **Diagnosi** has the **Cerca di nuovo i sensori** (search the sensors
+> again) button, which searches again without a restart.
 
 ### The small box (USB version)
 
@@ -1456,6 +1460,7 @@ The system works only inside the home: there is no cloud and no account, and not
 | The new device does not appear | search open (60 s)? Is the node already paired? Press RST 5 times and try again |
 | A node is "Non raggiungibile" (unreachable) | power, distance from the radio; on battery check the voltage. Too far: a mains node half-way acts as a repeater by itself (chapter 11) |
 | The sensors node does not find a sensor | SDA/SCL swapped? 3.3 V power? Press RESET after connecting |
+| A device misbehaves and you can't tell why | ⚙ → **Diagnosi** (diagnostics): choose the device. At the top what the ESP rete knows (also when offline: last message, signal, radio path, missing measures, announced restart), below the device's own report (uptime, restart reason, memory, WiFi, sensors). **Copia** (copy) puts it on the clipboard to send to whoever helps you |
 | After a restart the S3 does not come back (garbage on the serial) | remove and restore power |
 | Forgotten PIN | connect the ESP rete to the PC, serial monitor: `pin 5678` sets a new PIN |
 | The status LED breathes red | the radio does not answer: check the UART wires and the radio's power |

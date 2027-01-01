@@ -109,11 +109,12 @@ Nodes ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / HMI
 | `uart_link.*` | Reliable UART link: session, seq, ACK, 5 retransmissions, one packet in flight. |
 | `uart_msgs.h` | Messages between radio and ESP rete (`U_READY`, `U_HELLO`, `U_STATE`, `U_CMD`, `U_RESULT`, `U_PEER_SET`, `U_NODE_OTA`...), UART pins and mutual-reset pins. |
 | `ota_rx.*` | Receives a firmware update in chunks (radio and nodes), checks MD5 and the image, then restarts. |
+| `diag_comune.h` | Common lines of the diagnostics report (uptime, restart reason, memory) and `diagSegnaRiavvio()`: the reason of an intended restart, written before `riavvia()`. |
 | `riavvio.h` | `riavvia()`: reliable restart through the RTC watchdog (S3 boards sometimes hang after `esp_restart()`). |
 | `reset_altra.h` | Radio and ESP rete restart each other through the EN/RST pin after 10 minutes of silence. |
 | `ap_pass.h` | Random password of the configuration WiFi network, created once per board. |
 | `annuncio.h` | Devices with a web page make themselves findable: mDNS service `_esp-now-home._tcp` and `GET /enh.json` (type, name, MAC, version, release, chip; no key needed). |
-| `versione.h` | `ENH_VERSIONE`, the release version ("2.4.9") compared with the latest GitHub release by the automatic updates; `tools/rilascio.py` checks it. |
+| `versione.h` | `ENH_VERSIONE`, the release version ("2.4.10") compared with the latest GitHub release by the automatic updates; `tools/rilascio.py` checks it. |
 | `etichetta.h` | Printable `/etichetta` page (label) with two QR codes generated in the browser (`qr()`): cameras, doorbell, printer. |
 | `wifi_prova.h` | Tries another WiFi without restarting or turning the configuration network off; it is saved only if it works (cameras, doorbell, printer). |
 | `orfano.h` | A paired mains node whose radio does not answer (30 s after power-on, or 10 min of silence, with a STATE as a probe) also sends HELLO and accepts a PAIR_OK from another ESP rete; used by `src/nodi`, `src/sensori` (USB only) and `src/esp01s`. |
@@ -242,6 +243,7 @@ tasks and hand results over through PSRAM buffers.
 | `gruppo.cpp` | Screen of a group (several devices in a single tile). |
 | `ordine.cpp` | Ordering of rooms and devices. |
 | `energia.cpp` | How the page counts energy: the main-meter device and the devices left out of the summary. |
+| `diagnosi.cpp` | Settings → Diagnosi: what the ESP rete knows about a device and the device's own report (CMD_DIAG), the last one kept in memory; asked by itself when a device comes back online. |
 | `info.cpp` | Rest screen's information of choice (menu entries and text). |
 | `finestre.cpp` | Keyboard and PIN windows. |
 | `foto.*` | Camera photos and MJPEG live view (JPEG decoded in a task). |

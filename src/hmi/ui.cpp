@@ -1776,6 +1776,7 @@ static void creaImp() {
   lv_obj_add_event_cb(iBtSw, [](lv_event_t*) {
     ancsAccendi(lv_obj_has_state(iBtSw, LV_STATE_CHECKED));
     mostraAvviso("Il pannello riparte", false);
+    reteAnnunciaRiavvio("cambio di Abbina il telefono");
     riavvioAt = millis() + 1500;
   }, LV_EVENT_VALUE_CHANGED, nullptr);
   iBtStato = etichetta(s, "", 16, C_TENUE);

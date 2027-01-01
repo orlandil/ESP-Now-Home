@@ -357,6 +357,7 @@ static void onAck(bool delivered, uint8_t result) {
       startData();
       break;
     case OTA_END:
+      if (st.target == OTA_NODE && st.idx >= 0) nodeRiavvio(st.idx, "aggiornamento");
       finish(true, "%s aggiornat%s in %u s: si riavvia", st.name, st.target == OTA_RADIO ? "a" : "o",
              (unsigned)((millis() - st.startedAt) / 1000));
       break;

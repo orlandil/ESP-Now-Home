@@ -16,6 +16,7 @@ void schermoPoll();         // dal loop(): lv_timer_handler()
 void schermoLuce(int pct);  // 0-100 %, con una breve dissolvenza
 uint32_t schermoInattivo(); // ms dall'ultimo tocco
 void schermoSpegni();       // retroilluminazione spenta subito (scrittura dell'OTA)
+uint8_t schermoTocco();      // indirizzo del GT911 (0 = tocco non trovato)
 void schermoRiallinea();    // rimette in passo lo schermo dopo una scrittura in flash
 void schermoSveglia();      // conta come un tocco (citofono, avvisi)
 void schermoRuota(int gradi);  // 0, 90, 180, 270 in senso orario: immagine e tocco insieme, ridisegna tutto

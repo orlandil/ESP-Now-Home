@@ -335,6 +335,7 @@ static void otaCorpo(AsyncWebServerRequest *req, uint8_t *data, size_t len, size
       return;
     }
     otaAttivo = true;
+    enhAnnunciaRiavvio("aggiornamento");   // prima di scrivere: se non torna, l'ESP rete sa che stava aggiornando
     otaTraccia = OTA_TRACCIA;
     otaTracciaTot = total;
   }

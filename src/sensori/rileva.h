@@ -81,3 +81,5 @@ uint8_t sensorsRead(Measure* out);
 void sensorsTick();
 void sensorsPrintFound();
 uint8_t sensorsCount();
+int sensorsDiag(char* b, size_t n);
+void sensorsRiprova();   // cerca di nuovo tutti i sensori subito (diagnosi, CMD_DIAG value 1)   // righe per la diagnosi: sensori trovati, pronti, pin, tentativi

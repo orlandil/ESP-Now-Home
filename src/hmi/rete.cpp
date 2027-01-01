@@ -4,6 +4,8 @@
 #include "schermo.h"
 #include "audio.h"
 #include "sensore.h"
+#include "versione.h"
+#include "diag_comune.h"
 #include <WiFi.h>
 #include <ESPmDNS.h>
 #include <Preferences.h>
@@ -486,7 +488,7 @@ static uint32_t devStatoInviato = 0, devHb = 0;
 static float devT = NAN, devH = NAN;
 
 static void devHello() {
-  if (!dentro || !sensorePresente()) return;
+  if (!dentro || !sensoreAtteso()) return;
   JsonDocument d;
   d["cmd"] = "dev_hello";
   d["mac"] = WiFi.macAddress();
@@ -496,10 +498,14 @@ static void devHello() {
 }
 
 static void devStato() {
-  if (!dentro || !devId || isnan(sensoreTemp())) return;
+  if (!dentro || !devId) return;
   JsonDocument d;
   d["cmd"] = "dev_state";
   JsonArray m = d["meas"].to<JsonArray>();
+  if (isnan(sensoreTemp())) {   // sensore assente o che non risponde: stato senza misure, l'ESP rete lo segna
+    if (inviaJson(d)) { devStatoInviato = millis(); devT = devH = NAN; }
+    return;
+  }
   JsonObject t = m.add<JsonObject>();
   t["k"] = M_TEMP; t["c"] = CHIP_AHT10; t["v"] = (int32_t)lroundf(sensoreTemp() * 100);
   if (!isnan(sensoreUmid())) {
@@ -510,11 +516,24 @@ static void devStato() {
 }
 
 // come i nodi sensori: subito se cambia di 0,3 °C o 2 %, comunque ogni 5 minuti; segno di vita ogni 60 s
+// riavvio voluto in arrivo: l'ESP rete lo sa prima, così se il pannello non torna si sa cosa stava facendo
+static const char* volatile annRiavvio = nullptr;
+void reteAnnunciaRiavvio(const char* perche) { diagSegnaRiavvio(perche); annRiavvio = perche; }
+bool reteAnnuncioFatto() { return !annRiavvio || !dentro || !devId; }
+
 static void devPoll() {
+  if (annRiavvio && dentro && devId) {
+    JsonDocument d;
+    d["cmd"] = "dev_riavvio";
+    d["perche"] = (const char*)annRiavvio;
+    inviaJson(d);
+    annRiavvio = nullptr;
+  }
+  if (dentro && sensoreAppenaTrovato()) devHello();  // trovato a un nuovo tentativo: si ripresenta all'ESP rete
   if (!dentro || !devId) return;
   float t = sensoreTemp(), h = sensoreUmid();
-  if (!isnan(t) && (isnan(devT) || fabsf(t - devT) >= 0.3f || (!isnan(h) && (isnan(devH) || fabsf(h - devH) >= 2)) ||
-                    millis() - devStatoInviato > 300000))
+  if (millis() - devStatoInviato > 300000 ||
+      (!isnan(t) && (isnan(devT) || fabsf(t - devT) >= 0.3f || (!isnan(h) && (isnan(devH) || fabsf(h - devH) >= 2)))))
     devStato();
   if (millis() - devHb > 60000) {
     devHb = millis();
@@ -525,16 +544,42 @@ static void devPoll() {
   }
 }
 
-static void devComando(uint16_t tag, uint8_t code) {
+// rapporto di diagnosi (Impostazioni → Diagnosi della pagina)
+static void devDiag() {
+  char b[640];
+  int n = diagInizio(b, sizeof(b));
+  n += snprintf(b + n, sizeof(b) - n, "PSRAM libera: %u KB\nWiFi: \"%s\", %d dBm, canale %d\nScollegamenti dall'ESP rete: %lu%s%s\n",
+                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024), WiFi.SSID().c_str(), WiFi.RSSI(), WiFi.channel(),
+                (unsigned long)reteScollegamenti(), *reteUltimoMotivo() ? ", ultimo: " : "", reteUltimoMotivo());
+  if (sensorePresente())
+    n += snprintf(b + n, sizeof(b) - n, "Sensore AHT10: trovato%s, %.1f °C %.0f %%\n",
+                  sensoreTentativi() ? " a un nuovo tentativo" : " all'avvio", sensoreTemp(), sensoreUmid());
+  else
+    n += snprintf(b + n, sizeof(b) - n, "Sensore AHT10: NON TROVATO (tentativi dopo l'avvio %u di 3%s)\n",
+                  sensoreTentativi(), sensoreAtteso() ? ", c'era prima" : "");
+  n += snprintf(b + n, sizeof(b) - n, "Tocco GT911: %s\nBluetooth: %s\nFirmware: " ENH_VERSIONE,
+                schermoTocco() ? (schermoTocco() == 0x5D ? "0x5D" : "0x14") : "NON TROVATO",
+                ancsLivello() == 2 ? "collegato" : ancsLivello() == 1 ? "in attesa" : "spento");
+  JsonDocument d;
+  d["cmd"] = "dev_diag";
+  d["testo"] = b;
+  inviaJson(d);
+}
+
+static void devComando(uint16_t tag, uint8_t code, uint8_t val) {
   uint8_t res = ACK_OK;
   if (code == CMD_UNPAIR) { devId = 0; Serial.println("Pannello: tolto da ESP-NOW Home"); }
-  else if (code != CMD_GET) res = ACK_ERR_CMD;
+  else if (code != CMD_GET && code != CMD_DIAG) res = ACK_ERR_CMD;
   JsonDocument d;
   d["cmd"] = "dev_result";
   d["tag"] = tag;
   d["result"] = res;
   inviaJson(d);
   if (res == ACK_OK && code == CMD_GET) { devT = NAN; devStato(); }
+  if (res == ACK_OK && code == CMD_DIAG) {
+    if (val == 1 && sensoreRiprova()) devHello();   // "Cerca di nuovo i sensori": trovato, si ripresenta
+    devDiag();
+  }
 }
 
 static uint16_t memBassa = 0;   // dal battito "hb" dell'ESP rete (campo mem)
@@ -589,13 +634,14 @@ static void messaggio(const std::string& testo) {
     if ((d["pair"]["open"] | false) && !devId) devHello();
   } else if (!strcmp(evt, "dev_status")) {
     devId = (d["paired"] | false) ? (uint16_t)(d["id"] | 0) : 0;
+    if (devId) sensoreSegna();
     strlcpy(annuncioNome, devId ? (d["name"] | "") : "", sizeof(annuncioNome));
     Serial.printf("Pannello come dispositivo: %s\n", devId ? "abbinato" : "non abbinato");
     devT = NAN;
     devStato();
     devHb = millis();
   } else if (!strcmp(evt, "dev_cmd")) {
-    devComando(d["tag"] | 0, d["code"] | 0);
+    devComando(d["tag"] | 0, d["code"] | 0, d["val"] | 0);
   } else if (!strcmp(evt, "node")) {
     Nodo n;
     leggiNodo(d["node"].as<JsonObjectConst>(), n);

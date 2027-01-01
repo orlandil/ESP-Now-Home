@@ -15,6 +15,7 @@
 #include <ESPmDNS.h>
 #include <esp_mac.h>
 #include "protocol.h"
+#include "diag_comune.h"
 #include "annuncio.h"
 
 #define RETE_HOST      "esp-now-home"   // esp-now-home.local
@@ -74,10 +75,34 @@ static bool sendFrame(uint8_t op, const char* data, size_t len) {
   return true;
 }
 
+// riavvio voluto in arrivo: motivo nella NVS e annuncio all'ESP rete (se non torna, si sa cosa stava facendo)
+static const char* volatile annRiavvio = nullptr;
+void enhAnnunciaRiavvio(const char* perche) { diagSegnaRiavvio(perche); annRiavvio = perche; }
+
 static bool sendJson(JsonDocument& d) {
   String s;
   serializeJson(d, s);
   return sendFrame(0x1, s.c_str(), s.length());
+}
+
+// rapporto di diagnosi (CMD_DIAG, Impostazioni → Diagnosi della pagina)
+static void inviaDiagnosi() {
+  char b[700];
+  int n = diagInizio(b, sizeof(b));
+  JsonDocument c;
+  camStatoJson(c.to<JsonObject>());
+  String cs;
+  serializeJson(c, cs);
+  n += snprintf(b + n, sizeof(b) - n, "PSRAM libera: %u KB\nWiFi: \"%s\", %d dBm, canale %d\nFotocamera: %s\nmicroSD: %s\nFoto salvate dall'avvio: %u",
+                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024), WiFi.SSID().c_str(), WiFi.RSSI(), WiFi.channel(), cs.c_str(),
+                sdPronta() ? "pronta" : sdErrore(), (unsigned)fotoSalvate());
+#ifdef CITOFONO
+  if (n < (int)sizeof(b)) n += snprintf(b + n, sizeof(b) - n, "\nAudio del citofono: %s", citofonoAudio() ? "pronto" : "NON PRONTO");
+#endif
+  JsonDocument d;
+  d["cmd"] = "dev_diag";
+  d["testo"] = b;
+  sendJson(d);
 }
 
 static bool readExact(uint8_t* b, size_t n, uint32_t ms) {
@@ -160,7 +185,7 @@ static void onMessage(const char* text) {
       configSave();
       enhId = 0;
       Log.println("Rimossa da ESP-NOW Home");
-    } else if (code != CMD_GET) {
+    } else if (code != CMD_GET && code != CMD_DIAG) {
       res = ACK_ERR_CMD;
     }
     JsonDocument r;
@@ -168,6 +193,7 @@ static void onMessage(const char* text) {
     r["tag"] = d["tag"] | 0;
     r["result"] = res;
     sendJson(r);
+    if (code == CMD_DIAG) inviaDiagnosi();
   }
 }
 
@@ -274,6 +300,13 @@ static void enhTask(void*) {
 #endif
       uint32_t now = millis();
       if (!enhId && now - lastHello > HELLO_MS) { hello(); lastHello = now; }
+      if (enhId && annRiavvio) {
+        JsonDocument d;
+        d["cmd"] = "dev_riavvio";
+        d["perche"] = (const char*)annRiavvio;
+        sendJson(d);
+        annRiavvio = nullptr;
+      }
       if (enhId && motionDirty) sendMotion();
       if (ringDirty) {
         ringDirty = false;

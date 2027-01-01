@@ -172,6 +172,7 @@ Le schermate e la GIF animata si rifanno con `python3 tools/screenshot.py . docs
   temperatura del chip, LED di stato, meteo (Open-Meteo) e calendari (link iCal o file .ics) nella home della
   pagina, tema chiaro / scuro / automatico, disposizione a scelta (stanze, una stanza alla volta, calendario o energia
   al centro) e riquadri arrotondati, squadrati o grandi da parete. La pagina si installa sul telefono come app.
+  Diagnosi di ogni dispositivo nelle impostazioni, anche quando è offline.
 - **Telecamere** (ESP32-S3-CAM): diretta, foto periodiche su microSD, archivio, rilevamento del movimento confrontando
   le foto, raffiche. La pagina può mostrare anche telecamere di altri sistemi (es. ESPHome): anteprima e diretta.
 - **Citofono** (la stessa ESP32-S3-CAM sulla sua scheda audio ES8388): lo squillo arriva con la foto a tutte le

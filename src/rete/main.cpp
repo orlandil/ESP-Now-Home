@@ -31,6 +31,7 @@
 #include "tuya.h"
 #include "ordine.h"
 #include "energia.h"
+#include "diagnosi.h"
 #include "gruppi.h"
 #include "memoria.h"
 #include "copia.h"
@@ -113,6 +114,7 @@ void loop() {
   copiaPoll();
   aggiornaPoll();
   corePoll();
+  diagPoll();
   webPoll();
   casaPoll();
   meteoPoll();

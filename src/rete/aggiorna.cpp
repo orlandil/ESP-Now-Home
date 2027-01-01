@@ -556,6 +556,7 @@ static void eseguiWifi(Passo& p) {
     uint8_t* img = scaricaBin(p, env, n);
     if (!img) { if (p.stato == S_SALTATO && env == envs[0] && envs[1]) continue; return; }
     passoStato(p, S_CORSO, "invio a %s", IPAddress(ip).toString().c_str());
+    nodeRiavvio(i, "aggiornamento");   // se va, si riavvia: non è un "offline" qualsiasi
     mandato = mandaWifi(ip, hdr, val, img, n, err, sizeof(err));
     free(img);
     if (mandato) break;

@@ -50,6 +50,8 @@
 //   -> {"cmd":"dev_result","tag":12,"result":0}                     esito (AckResult)
 //   -> {"cmd":"dev_state","mask":1,"channels":1,"powerOn":2}        stato dei relè (dopo ogni cambio)
 //   -> {"cmd":"dev_state","motion":1}                               telecamera: 1 movimento, 0 fermo, -1 rilevamento spento
+//   -> {"cmd":"dev_riavvio","perche":"aggiornamento"}               sta per riavviarsi (non è un "offline" qualsiasi)
+//   -> {"cmd":"dev_diag","testo":"riga\nriga"}                        rapporto di diagnosi, dopo un dev_cmd CMD_DIAG
 //   -> {"cmd":"dev_state","ring":1}                                 citofono: hanno premuto il pulsante
 //   -> {"cmd":"dev_state","stampa":{"fase","file","pct","manca","sec","u","uo","p","po","vel","flu","ok","usb"}}
 //      stampante 3D (progetto stampante/, enh.cpp): pct in decimi di %, temperature in decimi di °C
@@ -121,6 +123,7 @@
 #include "tuya.h"
 #include "ordine.h"
 #include "energia.h"
+#include "diagnosi.h"
 #include "gruppi.h"
 #include "memoria.h"
 #include "etichetta.h"
@@ -281,6 +284,7 @@ static void nodeJson(JsonObject o, int i) {
   o["channels"] = n.channels;
   o["mac"] = macStr(n.mac);
   o["status"] = nodeStatus(i);
+  if (!rt[i].online && nodeRiavvioPerche(i)) o["riavvio"] = nodeRiavvioPerche(i);
   if (rt[i].lastSeen) {
     o["rssi"] = rt[i].rssi;
     o["ago"] = (millis() - rt[i].lastSeen) / 1000;
@@ -596,6 +600,14 @@ void uiEnergia() {
   JsonDocument d;
   d["evt"] = "energia";
   energiaJson(d["energia"].to<JsonObject>());
+  broadcast(d);
+}
+
+void uiDiag(int i) {
+  if (!anyAuthed()) return;
+  JsonDocument d;
+  d["evt"] = "diag";
+  diagJson(i, d["diag"].to<JsonObject>());
   broadcast(d);
 }
 
@@ -1016,6 +1028,15 @@ static void handleDevCmd(uint32_t client, const char* cmd, JsonDocument& d) {
   if (k < 0 || !wdev[k].id) return;
   int i = findById(wdev[k].id);
   if (i < 0) { wdev[k].id = 0; sendDevStatus(client, 0); return; }  // rimosso nel frattempo
+  if (!strcmp(cmd, "dev_riavvio")) {          // {"perche":"aggiornamento"}: sta per riavviarsi
+    nodeRiavvio(i, d["perche"] | "");
+    return;
+  }
+  if (!strcmp(cmd, "dev_diag")) {             // rapporto di diagnosi (CMD_DIAG)
+    const char* t = d["testo"] | "";
+    diagRicevuto(i, t, strlen(t));
+    return;
+  }
   if (!strcmp(cmd, "dev_state") && d["ring"].is<int>()) {
     if (d["ring"].as<int>()) wifiDevRing(i);
   } else if (!strcmp(cmd, "dev_state") && d["meas"].is<JsonArrayConst>()) {
@@ -1468,6 +1489,14 @@ static void handleCmd(uint32_t client, const char* text) {
               d["token"].is<const char*>() ? d["token"].as<const char*>() : nullptr, &err))
       msgTo(client, false, "Home Assistant: impostazioni salvate");
     else msgTo(client, true, err);
+  } else if (!strcmp(cmd, "diag")) {          // {"id","cerca"?}: quello che sa l'ESP rete subito, poi il rapporto del
+    int i = findById(d["id"] | 0);             // dispositivo; cerca = prima cerca di nuovo i sensori
+    if (i < 0) return;
+    if (rt[i].online || nodeOnBattery(i)) diagChiedi(i, d["cerca"] | false);
+    JsonDocument r;
+    r["evt"] = "diag";
+    diagJson(i, r["diag"].to<JsonObject>());
+    sendTo(client, r);
   } else if (!strcmp(cmd, "energia")) {       // {"gen":id,"via":[id..]}
     energiaSet(d["gen"] | 0, d["via"]);
   } else if (!strcmp(cmd, "ordine")) {        // {"disp":[id..],"stanze":[nome..]} (anche uno solo)

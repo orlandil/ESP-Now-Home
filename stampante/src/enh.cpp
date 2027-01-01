@@ -24,6 +24,8 @@
 #include <esp_mac.h>
 #include <memory>
 #include "protocol.h"
+#include "diag_comune.h"
+#include "diario.h"
 #include "annuncio.h"
 #include "rete.h"
 #include "stampante.h"
@@ -51,6 +53,9 @@ static SemaphoreHandle_t mutex;
 static char stato[STATO_MAX];
 static volatile bool statoNuovo = false;
 static volatile bool statoSubito = false;   // CMD_GET o appena abbinata: loop() lo rifà subito
+static volatile bool diagSubito = false;    // CMD_DIAG: rapporto di diagnosi da mandare
+static char extra[STATO_MAX];               // un messaggio in più preparato da loop() (diagnosi, annuncio di riavvio)
+static volatile bool extraNuovo = false;
 
 struct Comando { uint16_t tag; uint8_t code; uint16_t val; };
 struct Esito { uint16_t tag; uint8_t res; };
@@ -58,6 +63,18 @@ static QueueHandle_t codaCmd, codaEsiti;
 
 bool enhCollegata() { return collegata; }
 uint16_t enhId() { return idNodo; }
+
+// messaggio preparato da loop(): lo manda il task del WebSocket
+static void mettiExtra(JsonDocument &d) {
+  xSemaphoreTake(mutex, portMAX_DELAY);
+  serializeJson(d, extra, sizeof(extra));
+  extraNuovo = true;
+  xSemaphoreGive(mutex);
+}
+
+// riavvio voluto in arrivo: motivo nella NVS e annuncio all'ESP rete (se non torna, si sa cosa stava facendo)
+static const char* volatile annRiavvio = nullptr;
+void enhAnnunciaRiavvio(const char *perche) { diagSegnaRiavvio(perche); annRiavvio = perche; }
 
 // ---------------- frame WebSocket (come src/camera/enh.cpp) ----------------
 static bool mandaFrame(uint8_t op, const char *data, size_t len) {
@@ -245,6 +262,14 @@ static void task(void *) {
         r["result"] = e.res;
         mandaJson(r);
       }
+      if (idNodo && extraNuovo) {
+        char s[STATO_MAX];
+        xSemaphoreTake(mutex, portMAX_DELAY);
+        strlcpy(s, extra, sizeof(s));
+        extraNuovo = false;
+        xSemaphoreGive(mutex);
+        if (!mandaFrame(0x1, s, strlen(s))) break;
+      }
       if (idNodo && statoNuovo) {
         char s[STATO_MAX];
         xSemaphoreTake(mutex, portMAX_DELAY);
@@ -298,6 +323,9 @@ static uint8_t esegui(const Comando &c) {
     case CMD_GET:
       statoSubito = true;
       return ACK_OK;
+    case CMD_DIAG:
+      diagSubito = true;
+      return ACK_OK;
     case CMD_SPEED:
       if (c.val < 10 || c.val > 300) return ACK_ERR_ARG;
       return stampanteVelocita(c.val) ? ACK_OK : ACK_ERR_ARG;
@@ -322,6 +350,34 @@ void enhPoll() {
     xQueueSend(codaEsiti, &e, 0);
   }
   if (!idNodo) return;
+  if (annRiavvio) {
+    JsonDocument d;
+    d["cmd"] = "dev_riavvio";
+    d["perche"] = (const char *)annRiavvio;
+    mettiExtra(d);
+    annRiavvio = nullptr;
+  }
+  if (diagSubito) {   // rapporto di diagnosi: stato della stampante e ultime righe del diario della rete
+    diagSubito = false;
+    char b[360];   // nel JSON gli a capo diventano due caratteri: resta sotto STATO_MAX
+    const StatoStampante &st = stampante();
+    int n = diagInizio(b, sizeof(b));
+    n += snprintf(b + n, sizeof(b) - n, "WiFi: \"%s\", %d dBm, canale %d\nUSB: %s, stampante %s%s%s\nStampa: %s\nDiario:", WiFi.SSID().c_str(), WiFi.RSSI(), WiFi.channel(),
+                  st.usb ? "collegata" : "NON COLLEGATA", st.risponde ? "risponde" : "NON RISPONDE",
+                  st.attesa.length() ? ", in attesa di " : "", st.attesa.c_str(), stampaFaseNome(stampaStato().fase));
+    String dt = diarioTesto();   // le ultime righe che ci stanno
+    int resto = (int)sizeof(b) - n - 2;
+    if (resto > 0) {
+      int da = max(0, (int)dt.length() - resto);
+      int a_capo = dt.indexOf('\n', da);
+      if (da > 0 && a_capo >= 0) da = a_capo;
+      n += snprintf(b + n, sizeof(b) - n, "%s%s", dt[da] == '\n' ? "" : "\n", dt.c_str() + da);
+    }
+    JsonDocument d;
+    d["cmd"] = "dev_diag";
+    d["testo"] = b;
+    mettiExtra(d);
+  }
 
   // Stato da mandare: subito se cambia qualcosa che si vede, altrimenti ogni 15 s (stampa) o 60 s (ferma)
   static String firma;

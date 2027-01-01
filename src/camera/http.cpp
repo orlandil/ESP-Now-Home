@@ -570,6 +570,7 @@ static esp_err_t hOta(httpd_req_t* r) {
       uint16_t chip = n >= 14 ? (uint8_t)buf[12] | ((uint8_t)buf[13] << 8) : 0xFFFF;
       if (n < 14 || (uint8_t)buf[0] != 0xE9 || chip != CONFIG_IDF_FIRMWARE_CHIP_ID)
         return sendError(r, "400 Bad Request", "non e' un firmware per questa scheda (ESP32)");
+      enhAnnunciaRiavvio("aggiornamento");   // prima di scrivere: se non torna, l'ESP rete sa che stava aggiornando
       if (!Update.begin(total)) return sendError(r, "413 Payload Too Large", Update.errorString());
     }
     if (!marker) {

@@ -315,6 +315,10 @@ label{min-width:0}
 #setMenu .grow>span{font-weight:600}
 #setMenu small{overflow-wrap:anywhere}
 #setMenu .chev{color:var(--muted);font-size:20px;line-height:1}
+#setMenu .set-sep{border:0;border-top:1px solid var(--line,rgba(127,127,127,.3));margin:6px 0;width:100%}
+.diag-out{font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;
+  background:var(--card2,rgba(127,127,127,.08));border-radius:8px;padding:10px;margin:0}
+.diag-out b{color:var(--bad,#d33)}
 .more-info summary{cursor:pointer;font-size:14px;color:var(--muted)}.more-info dl{margin-top:6px}
 @media (min-width:700px){
   #setDlg>.dlg{height:min(720px,calc(100vh - 48px))}
@@ -822,6 +826,8 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     <button class="item" type="button" data-act="setgo" data-g="rete"><span class="grow"><span>Rete</span><small data-sum="rete"></small></span><span class="chev">›</span></button>
     <button class="item" type="button" data-act="setgo" data-g="coll"><span class="grow"><span>Collegamenti</span><small data-sum="coll"></small></span><span class="chev">›</span></button>
     <button class="item" type="button" data-act="setgo" data-g="sis"><span class="grow"><span>Sistema</span><small data-sum="sis"></small></span><span class="chev">›</span></button>
+    <hr class="set-sep">
+    <button class="item" type="button" data-act="setgo" data-g="diag"><span class="grow"><span>Diagnosi</span><small>Per capire un dispositivo che non va</small></span><span class="chev">›</span></button>
   </nav>
   <div id="setPane">
   <div class="setgroup hidden" data-group="gen">
@@ -1095,6 +1101,24 @@ label.check input{width:auto;min-width:0;width:20px;height:20px;accent-color:var
     </div>
   </section>
   </div>
+  <div class="setgroup hidden" data-group="diag">
+  <section class="sect">
+    <h4>Diagnosi</h4>
+    <label>Dispositivo <select id="diagSel"></select></label>
+    <p class="muted" data-l="it">Quello che sa l'ESP rete (vale anche se il dispositivo è offline) e, se è online, il
+      rapporto che manda il dispositivo stesso. Quando un dispositivo torna dopo un'assenza l'ESP rete chiede il
+      rapporto da sola e lo tiene: se poi ricade, qui resta l'ultimo.</p>
+    <p class="muted" data-l="en">What the ESP rete knows (also when the device is offline) and, if it is online, the
+      report sent by the device itself. When a device comes back after an absence the ESP rete asks for the report by
+      itself and keeps it: if it drops again, the last one stays here.</p>
+    <div id="diagOut"></div>
+    <div class="row">
+      <button class="btn primary hidden" type="button" id="diagCerca">Cerca di nuovo i sensori</button>
+      <button class="btn" type="button" id="diagAgain">Chiedi di nuovo</button>
+      <button class="btn" type="button" id="diagCopy">Copia</button>
+    </div>
+  </section>
+  </div>
   </div>
   </div>
 </div></dialog>
@@ -1225,6 +1249,17 @@ const EN = {
   "Verifica": "Check", "Salva e attiva": "Save and run", "Annulla modifiche": "Discard changes",
   // impostazioni
   "Generali": "General", "Collegamenti": "Connections", "Sistema": "System", "Cambia rete": "Change network",
+  "Riavvio per {0}…": "Restarting for {0}…", "aggiornamento": "update",
+  "Diagnosi": "Diagnostics", "Per capire un dispositivo che non va": "To understand a device that misbehaves",
+  "Chiedi di nuovo": "Ask again", "Cerca di nuovo i sensori": "Search the sensors again", "Copia": "Copy", "Copiato": "Copied", "Non riesco a copiare": "Can't copy",
+  "Scegli…": "Choose…", "mai visto": "never seen", "Chiedo all'ESP rete…": "Asking the ESP rete…",
+  "{0} s fa": "{0} s ago", "{0} min fa": "{0} min ago", "{0} h fa": "{0} h ago",
+  "Chiesto: risponde al prossimo risveglio (a batteria dorme).": "Asked: it answers at its next wake-up (on battery it sleeps).",
+  "Chiesto, aspetto la risposta…": "Asked, waiting for the answer…",
+  "Il firmware di questo dispositivo non sa ancora rispondere: aggiornalo.": "This device's firmware can't answer yet: update it.",
+  "Non ha risposto.": "It did not answer.",
+  "Offline: nessun rapporto ricevuto da quando l'ESP rete è accesa.": "Offline: no report received since the ESP rete started.",
+  "Cosa sa l'ESP rete": "What the ESP rete knows", "Rapporto del dispositivo": "Device report",
   "posizione non impostata": "location not set", "Alexa attiva": "Alexa on", "Alexa spenta": "Alexa off",
   "MQTT spento": "MQTT off", "Telegram attivo": "Telegram on",
   "Usa un bot Telegram (notifiche e comandi dal telefono, anche fuori casa)": "Use a Telegram bot (notifications and commands from the phone, also away from home)",
@@ -1720,7 +1755,7 @@ function tr(s) {
   return s;
 }
 // testi fissi dell'HTML: si ricorda l'originale italiano di ogni testo e attributo, così si torna indietro
-const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#regList,#regBody,#agInfo,#agPassi,#banners,#meteo,#meteoBody,#agenda,#vista,#enRiass,#enVoci,#enGen,#meseGriglia,#meseEventi,#meseLeg,#toasts,#notif,#pairBody,#casaProv,#charts,#evList,#sdInfo,#extList,#gMembri,#gAltri,#calList,#ordList,#ordTitle,#ordInfo,#haList,#haVoci,#haScelta,#haPickInfo,#haEntInfo,#haInfo,#setTitle,[data-sum]";
+const ORIG = new WeakMap(), SKIP = "script,style,textarea,code,pre,[data-l],#rooms,#regList,#regBody,#agInfo,#agPassi,#banners,#meteo,#meteoBody,#agenda,#vista,#enRiass,#enVoci,#enGen,#meseGriglia,#meseEventi,#meseLeg,#toasts,#notif,#pairBody,#casaProv,#charts,#evList,#sdInfo,#extList,#gMembri,#gAltri,#calList,#ordList,#ordTitle,#ordInfo,#haList,#haVoci,#haScelta,#haPickInfo,#haEntInfo,#haInfo,#setTitle,[data-sum],#diagOut,#diagSel";
 function translateStatic() {
   document.documentElement.lang = LANG;
   document.title = T("Casa");
@@ -1884,6 +1919,7 @@ const handlers = {
   alim(m) { S.alim = m.alim || {}; S.alimRx = Date.now(); renderAlim(); renderSum(); renderBanners(); },
   extcams(m) { S.ext = m.extcams || []; renderRooms(); renderExt(); },
   energia(m) { S.energia = m.energia || {}; ENE.t = 0; renderVista(); renderEnCfg(); },
+  diag(m) { if (m.diag?.id === DIAG.id) { DIAG.d = m.diag; diagLista(); renderDiag(); } },
   telefono(m) { S.tel = m.tel || {liv: -1}; S.telRx = Date.now(); renderTel(); },
   calendario(m) { S.cal = m.calendario || {}; renderCal(); renderSum(); calInvia(); renderAgenda(); if ($("#meseDlg").open) renderMese(); },
   mqtt(m) { S.mqtt = m.mqtt || {}; renderMqtt(); },
@@ -2312,7 +2348,7 @@ function statusText(n) {
     case "online": if (n.ha) return [T("Online · Home Assistant"), false];
       if (n.tuya) return [T("Online · Tuya"), false];
       return [T(n.battery ? "A batteria · {0}" : n.wifi ? "Online · WiFi {0}" : "Online · {0}", signal(n.rssi)), false];
-    case "offline": return [T("Non raggiungibile"), true];
+    case "offline": return n.riavvio ? [T("Riavvio per {0}…", T(n.riavvio)), false] : [T("Non raggiungibile"), true];
     case "attesa": return [T("In attesa di conferma…"), false];
     default: return [T("Non ancora sentito"), true];
   }
@@ -3026,7 +3062,7 @@ $("#removeBtn").onclick = () => {
 
 // ---------------- Impostazioni ----------------
 // Gruppi: gen, rete, coll, sis; "" = elenco dei gruppi (solo sul telefono: sul PC l'elenco è sempre a sinistra)
-const SET_NAMES = {gen: "Generali", rete: "Rete", coll: "Collegamenti", sis: "Sistema"};
+const SET_NAMES = {gen: "Generali", rete: "Rete", coll: "Collegamenti", sis: "Sistema", diag: "Diagnosi"};
 const setWide = matchMedia("(min-width:700px)");
 let setG = "", wifiEdit = false;
 function setGo(g) {
@@ -3038,7 +3074,52 @@ function setGo(g) {
   $("#setBack").classList.toggle("hidden", wide || !setG);
   $("#setTitle").textContent = T(!wide && setG ? SET_NAMES[setG] : "Impostazioni");
   $("#setPane").scrollTop = $("#setDlg").scrollTop = 0;
+  if (setG === "diag") { diagLista(); renderDiag(); }
 }
+// ---------------- Diagnosi (Impostazioni → Diagnosi) ----------------
+// {cmd:"diag",id} → evt "diag" subito con quello che sa l'ESP rete, poi di nuovo quando arriva il rapporto del dispositivo
+const DIAG = {id: 0, d: null};
+function diagLista() {
+  const sel = $("#diagSel"), nodi = [...S.nodes.values()].filter(n => !n.ha && !n.tuya)
+    .sort((a, b) => (a.status === "online") - (b.status === "online") || String(a.name).localeCompare(b.name));
+  sel.innerHTML = `<option value="0">${T("Scegli…")}</option>` + nodi.map(n => `<option value="${n.id}"${n.id === DIAG.id ? " selected" : ""}>${esc(n.name)}${n.status === "online" ? "" : " · " + esc(n.riavvio ? T("Riavvio per {0}…", T(n.riavvio)) : T(n.status === "mai" ? "mai visto" : "offline"))}</option>`).join("");
+}
+function diagChiedi(cerca) {
+  DIAG.d = null;
+  renderDiag();
+  if (DIAG.id) send(cerca ? {cmd: "diag", id: DIAG.id, cerca: true} : {cmd: "diag", id: DIAG.id});
+}
+function diagRighe(t) {   // le righe con parole in maiuscolo (NON TROVATO, OFFLINE…) in evidenza
+  return String(t).split("\n").map(r => /\b[A-ZÀ-Ú]{4,}\b/.test(r.replace(/\b(RAM|PSRAM|WiFi|USB|I2C|SDA|SCL|GPIO|AHT10|GT911|RST|SDIO|CO2)\b/g, "")) ? `<b>${esc(r)}</b>` : esc(r)).join("\n");
+}
+function renderDiag() {
+  const o = $("#diagOut"), d = DIAG.d;
+  $("#diagAgain").disabled = $("#diagCopy").disabled = !DIAG.id;
+  // un sensore che c'era e ora manca (o non trovato): si può far cercare di nuovo, senza riavviare
+  const manca = !!d && ((d.rete || []).some(r => r.startsWith("MANCANO")) || /Sensor[ei].*(NON TROVATO|NESSUNO|NON PRONTO)/.test(d.disp || ""));
+  $("#diagCerca").classList.toggle("hidden", !manca);
+  if (!DIAG.id) { o.innerHTML = ""; return; }
+  if (!d) { o.innerHTML = `<p class="muted">${T("Chiedo all'ESP rete…")}</p>`; return; }
+  const fa = s => s < 90 ? T("{0} s fa", s) : s < 5400 ? T("{0} min fa", Math.round(s / 60)) : T("{0} h fa", Math.round(s / 3600));
+  const n = S.nodes.get(DIAG.id), batt = n?.battery;
+  let disp = "";
+  if (d.stato === "attesa") disp = T(batt ? "Chiesto: risponde al prossimo risveglio (a batteria dorme)." : "Chiesto, aspetto la risposta…");
+  else if (d.stato === "vecchio") disp = T("Il firmware di questo dispositivo non sa ancora rispondere: aggiornalo.");
+  else if (d.stato === "no") disp = T("Non ha risposto.");
+  else if (!d.disp && n?.status !== "online") disp = T("Offline: nessun rapporto ricevuto da quando l'ESP rete è accesa.");
+  o.innerHTML = `<h5>${T("Cosa sa l'ESP rete")}</h5><pre class="diag-out">${diagRighe((d.rete || []).join("\n"))}</pre>
+    <h5 style="margin-top:12px">${T("Rapporto del dispositivo")}${d.disp && d.fa != null ? ` <small class="muted">(${fa(d.fa)})</small>` : ""}</h5>
+    ${disp ? `<p class="muted">${esc(disp)}</p>` : ""}${d.disp ? `<pre class="diag-out">${diagRighe(d.disp)}</pre>` : ""}`;
+}
+$("#diagSel").onchange = () => { DIAG.id = +$("#diagSel").value; diagChiedi(); };
+$("#diagAgain").onclick = () => diagChiedi(false);
+$("#diagCerca").onclick = () => diagChiedi(true);
+$("#diagCopy").onclick = () => {
+  const d = DIAG.d, n = S.nodes.get(DIAG.id);
+  const t = `${n?.name || DIAG.id}\n${(d?.rete || []).join("\n")}\n--\n${d?.disp || ""}`;
+  navigator.clipboard?.writeText(t).then(() => toast(T("Copiato")), () => toast(T("Non riesco a copiare"), true));
+};
+
 $("#setBack").onclick = () => setGo("");
 setWide.addEventListener("change", () => setGo(setG));
 // telefono: il tasto "indietro" torna all'elenco dei gruppi invece di chiudere

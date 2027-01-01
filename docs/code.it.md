@@ -83,11 +83,12 @@ Nodi ⇄ ESP-NOW ⇄ ESP radio ⇄ UART ⇄ ESP rete ⇄ WiFi ⇄ Browser / pann
 | `uart_link.*` | Collegamento UART affidabile: sessione, seq, ACK, 5 ritrasmissioni, un pacchetto in volo. |
 | `uart_msgs.h` | Messaggi tra radio ed ESP rete (`U_READY`, `U_HELLO`, `U_STATE`, `U_CMD`, `U_RESULT`, `U_PEER_SET`, `U_NODE_OTA`...), pin della UART e del riavvio reciproco. |
 | `ota_rx.*` | Riceve un aggiornamento del firmware a pezzi (radio e nodi), controlla MD5 e immagine, poi riavvia. |
+| `diag_comune.h` | Righe comuni del rapporto di diagnosi (acceso da, motivo del riavvio, memoria) e `diagSegnaRiavvio()`: il motivo di un riavvio voluto, scritto prima di `riavvia()`. |
 | `riavvio.h` | `riavvia()`: riavvio affidabile con il watchdog RTC (le S3 a volte si bloccano dopo `esp_restart()`). |
 | `reset_altra.h` | Radio ed ESP rete si riavviano a vicenda dal pin EN/RST dopo 10 minuti di silenzio. |
 | `ap_pass.h` | Password casuale della rete di configurazione, creata una volta per scheda. |
 | `annuncio.h` | I dispositivi con una pagina web si fanno trovare: servizio mDNS `_esp-now-home._tcp` e `GET /enh.json` (tipo, nome, MAC, versione, rilascio, chip; senza chiave). |
-| `versione.h` | `ENH_VERSIONE`, la versione pubblicata ("2.4.9") che gli aggiornamenti automatici confrontano con l'ultima release su GitHub; `tools/rilascio.py` la controlla. |
+| `versione.h` | `ENH_VERSIONE`, la versione pubblicata ("2.4.10") che gli aggiornamenti automatici confrontano con l'ultima release su GitHub; `tools/rilascio.py` la controlla. |
 | `etichetta.h` | Pagina `/etichetta` da stampare, con i due QR generati nel browser (`qr()`): telecamere, citofono, stampante. |
 | `wifi_prova.h` | Prova un'altra WiFi senza riavviare né spegnere la rete di configurazione; si salva solo se va (telecamere, citofono, stampante). |
 | `orfano.h` | Un nodo alimentato e abbinato la cui radio non risponde (30 s dopo l'accensione, oppure 10 min di silenzio, con uno STATE come sonda) manda anche gli HELLO e accetta il PAIR_OK di un'altra ESP rete; usato da `src/nodi`, `src/sensori` (solo da USB) e `src/esp01s`. |
@@ -218,6 +219,7 @@ girano in task e passano i risultati in buffer in PSRAM.
 | `gruppo.cpp` | Schermata di un gruppo (più dispositivi in una tessera sola). |
 | `ordine.cpp` | Ordine di stanze e dispositivi. |
 | `energia.cpp` | Come la pagina conta l'energia: il dispositivo sul contatore generale e quelli fuori dal riassunto. |
+| `diagnosi.cpp` | Impostazioni → Diagnosi: quello che sa l'ESP rete di un dispositivo e il suo rapporto (CMD_DIAG), l'ultimo tenuto in memoria; chiesto da solo quando un dispositivo torna online. |
 | `info.cpp` | Informazione a scelta della schermata di riposo (voci del menu e testo). |
 | `finestre.cpp` | Finestre della tastiera e del PIN. |
 | `foto.*` | Foto e diretta MJPEG delle telecamere (JPEG decodificato in un task). |

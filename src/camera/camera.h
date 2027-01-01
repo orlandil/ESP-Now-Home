@@ -152,7 +152,8 @@ void httpBegin();
 // ---- enh.cpp (collegamento con l'ESP rete) ----
 void enhBegin();
 bool enhCollegata();
-uint16_t enhIdNodo();              // id nel registro di ESP-NOW Home (0 = non abbinata)
+uint16_t enhIdNodo();
+void enhAnnunciaRiavvio(const char* perche);   // prima di un riavvio voluto: motivo nella NVS e all'ESP rete              // id nel registro di ESP-NOW Home (0 = non abbinata)
 void enhMovimento(bool on);        // inviato all'ESP rete appena possibile
 void enhSuonato();                 // citofono: {"cmd":"dev_state","ring":1} all'ESP rete appena possibile
 

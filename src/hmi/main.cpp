@@ -70,6 +70,10 @@ static esp_err_t hOta(httpd_req_t* r) {
   if (tot > 6 * 1024 * 1024) return rispondi(r, "413 Payload Too Large", "{\"ok\":false,\"msg\":\"file troppo grande\"}");
   uint8_t* img = (uint8_t*)heap_caps_malloc(tot, MALLOC_CAP_SPIRAM);
   if (!img) return rispondi(r, "507 Insufficient Storage", "{\"ok\":false,\"msg\":\"memoria insufficiente\"}");
+  // prima di ricevere (durante l'aggiornamento il loop non parla con l'ESP rete): se il pannello non torna, lì si sa
+  // che stava aggiornando
+  reteAnnunciaRiavvio("aggiornamento");
+  for (int k = 0; k < 25 && !reteAnnuncioFatto(); k++) delay(20);
   auto fallito = [&](const char* stato, const char* json) { free(img); otaPct = -2; return rispondi(r, stato, json); };
   size_t got = 0;
   while (got < tot) {
@@ -150,7 +154,7 @@ static esp_err_t hAncs(httpd_req_t* r) {
   String s;
   serializeJson(d, s);
   rispondi(r, "200 OK", s.c_str());
-  if (httpd_query_key_value(q, "riavvia", v, sizeof(v)) == ESP_OK && v[0] == '1') { delay(300); riavvia(); }
+  if (httpd_query_key_value(q, "riavvia", v, sizeof(v)) == ESP_OK && v[0] == '1') { reteAnnunciaRiavvio("richiesta"); delay(500); riavvia(); }
   return ESP_OK;
 }
 

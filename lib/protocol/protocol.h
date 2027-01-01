@@ -128,7 +128,14 @@ enum CmdCode : uint8_t {
   // stampante 3D (NODE_PRINTER)
   CMD_SPEED    = 14, // value = velocità di stampa in % (M220), 10-300
   CMD_PAUSE    = 15, // value 1 = pausa, 0 = riprendi, 2 = piatto libero (stampante: parte il primo file della coda)
+  // tutti: diagnosi. Il nodo risponde con un ACK e poi uno STATE che comincia con DIAG_MAGIC seguito da un testo
+  // (righe "nome: valore" separate da \n, al massimo DIAG_MAX_TEXT byte); i dispositivi WiFi con {"cmd":"dev_diag",
+  // "testo":"..."}. Chi non lo conosce risponde ACK_ERR_CMD: l'ESP rete dice che va aggiornato.
+  // value 1: prima del rapporto cerca di nuovo i sensori (pulsante "Cerca di nuovo i sensori" della diagnosi)
+  CMD_DIAG     = 16,
 };
+#define DIAG_MAGIC "DIAG"
+#define DIAG_MAX_TEXT 180   // ci sta anche l'involucro della rete a maglia
 enum ThermoCfg : uint8_t {
   TC_MODE = 0,       // value = ThermoMode
   TC_HYST = 1,       // value = isteresi in decimi di °C (1-50)

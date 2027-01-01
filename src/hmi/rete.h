@@ -102,6 +102,8 @@ void impSalva();                     // scrive solo se qualcosa è cambiato
 
 void reteBegin();
 void retePoll();
+void reteAnnunciaRiavvio(const char* perche);
+bool reteAnnuncioFatto();   // annuncio partito (o non c'è a chi mandarlo)   // prima di un riavvio voluto: motivo nella NVS e all'ESP rete
 
 // stato
 enum StatoRete : uint8_t { R_NO_WIFI, R_WIFI, R_CERCO, R_PIN_ERRATO, R_COLLEGATO };

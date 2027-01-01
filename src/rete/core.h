@@ -84,6 +84,10 @@ struct NodeRt {
   uint16_t   measMask;   // nodo "sensori": bit k = misura k presente in meas[k]
   int32_t    meas[M_COUNT];
   uint8_t    measChip[M_COUNT];
+  uint16_t   measManca;
+  uint32_t   riavvioAt;  // millis dell'annuncio di un riavvio voluto (0 = nessuno): non è un "offline" qualsiasi
+  char       riavvioPerche[24];
+  bool       riavvioNonTornato;   // già scritto nello storico che dopo il riavvio annunciato non è tornato  // misure già viste (nodes[].measKinds) che mancano dall'ultimo STATE: avvisato nello storico
   bool       hasBin;     // PIR (1 = movimento) / contatto (1 = aperto)
   bool       active;
   uint32_t   changedAt;  // millis dell'ultimo cambio di active
@@ -130,6 +134,10 @@ inline bool nodeFromTuya(int i) { return nodes[i].caps & CAP_TUYA; }   // dispos
 bool nodeSet(int i, uint8_t ch, bool on);
 bool nodeToggle(int i, uint8_t ch);
 bool nodeGet(int i);
+bool nodeSendCmd(int i, uint8_t code, uint8_t ch, uint8_t val, uint16_t tag);   // comando qualsiasi (diagnosi.cpp)
+uint32_t offlineDopoMs(int i);
+void nodeRiavvio(int i, const char* perche);   // il dispositivo sta per riavviarsi (aggiornamento...): annunciato
+const char* nodeRiavvioPerche(int i);          // motivo, se il riavvio annunciato è recente (3 min); altrimenti nullptr   // dopo quanto senza messaggi è offline
 bool nodePowerOn(int i, uint8_t mode);  // PowerOn
 // motore (NODE_MOTOR)
 bool nodeMove(int i, uint8_t pct);      // 0-100 %

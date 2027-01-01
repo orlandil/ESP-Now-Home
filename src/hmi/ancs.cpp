@@ -282,7 +282,12 @@ bool ancsAzione(uint32_t uid, bool positiva) {
 static void riparti(const char* perche) {
   Preferences p;
   if (p.begin("hmi", false)) { p.putString("ancsPerche", perche); p.end(); }
-  delay(300);
+  char t[40];
+  snprintf(t, sizeof(t), "Bluetooth (%s)", perche);
+  static char fisso[40];
+  strlcpy(fisso, t, sizeof(fisso));
+  reteAnnunciaRiavvio(fisso);
+  delay(600);
   riavvia();
 }
 

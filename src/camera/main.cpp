@@ -2,6 +2,7 @@
 #include "wifi_vivo.h"
 #include "ap_pass.h"
 #include "camera.h"
+#include "diag_comune.h"
 #include <WiFi.h>
 #include <ESPmDNS.h>
 #include <DNSServer.h>
@@ -275,6 +276,8 @@ static void serviceFabbrica() {
   fabbricaChiesta = false;
   if (!impostazioniAzzera()) return;
   azzeramento = true;
+  enhAnnunciaRiavvio("ripristino di fabbrica");
+  delay(300);
   riavvia();
 }
 
@@ -301,6 +304,7 @@ void wifiSalva(const char* s, const char* p) {
   pass = p;
   riservaSalva();
   Log.printf("WiFi salvato: \"%s\". Riavvio.\n", s);
+  enhAnnunciaRiavvio("cambio del WiFi");
   delay(500);
   riavvia();  // vedi riavvio.h
 }
@@ -391,6 +395,7 @@ static void serviceWifi() {
     if (WiFi.softAPgetStationNum() == 0) {
       if (millis() - staLostAt > STA_REBOOT_MS) {
         Log.printf("WiFi \"%s\" assente da %lu min: riavvio\n", ssid.c_str(), (unsigned long)((millis() - staLostAt) / 60000));
+        diagSegnaRiavvio("WiFi assente da troppo tempo");
         delay(200);
         riavvia();
       }

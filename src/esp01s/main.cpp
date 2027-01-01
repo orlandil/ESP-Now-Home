@@ -21,6 +21,7 @@
 // Aggiornamento del firmware via ESP-NOW dall'ESP rete come gli altri nodi (MSG_OTA).
 #include <Arduino.h>
 #include "protocol.h"
+#include "diag_comune.h"
 #include "esp8266.h"
 #include "maglia.h"
 #include "orfano.h"
@@ -87,6 +88,8 @@ static struct {
   bool bcast;            // la strada solita non ha risposto: tramite chiunque ripeta (maglia.h)
 } tx;
 static bool stateDirty = false;
+static bool diagDirty = false;   // CMD_DIAG: rapporto di diagnosi da mandare
+static bool cercaDirty = false;  // CMD_DIAG value 1: prima cerca di nuovo i sensori
 static uint32_t stateRetryAt = 0, lastHeartbeat = 0, lastHello = 0;
 static bool quickBootCleared = false;
 
@@ -227,6 +230,35 @@ static void sendState() {
   magliaInvia(tx.buf, tx.len, false);
 }
 
+// rapporto di diagnosi: STATE che comincia con DIAG_MAGIC (vedi CMD_DIAG in protocol.h), con ACK come lo STATE
+static void sendDiag() {
+  diagDirty = false;
+#if SENSORI
+  if (cercaDirty) { sensorsRiprova(); curN = 0; lastRead = 0; }
+#endif
+  cercaDirty = false;
+  uint8_t pl[4 + DIAG_MAX_TEXT + 1];
+  memcpy(pl, DIAG_MAGIC, 4);
+  char* b = (char*)pl + 4;
+  size_t cap = DIAG_MAX_TEXT + 1;
+  int n = diagInizio(b, cap);
+#if SENSORI
+  n += sensorsDiag(b + n, cap - n);
+#else
+  n += snprintf(b + n, cap - n, "Rele': %s", relayOn ? "acceso" : "spento");
+#endif
+  if (maglia.via && n < (int)cap) n += snprintf(b + n, cap - n, "\nTramite un ripetitore");
+  n = min(n, (int)DIAG_MAX_TEXT);
+  tx.seq = nextSeq();
+  tx.len = protoBuild(tx.buf, MSG_STATE, pairing.id, tx.seq, pl, 4 + n, pairing.key, DIR_FROM_NODE);
+  if (!tx.len) return;
+  tx.busy = true;
+  tx.attempts = 1;
+  tx.bcast = false;
+  tx.sentAt = millis();
+  magliaInvia(tx.buf, tx.len, false);
+}
+
 static void sendHeartbeat() {
   HeartbeatPayload hb = {millis() / 1000, 0, FW_VERSION};
   uint8_t buf[ESPNOW_MAX_LEN];
@@ -311,7 +343,8 @@ static void handlePacket(RxPacket& p) {
       uint8_t v = c.value ? 1 : 0;
       storeWrite("ripetitore", &v, 1);
     }
-    lastResult = c.code == CMD_UNPAIR || c.code == CMD_REPEATER ? ACK_OK : execCmd(c);
+    if (c.code == CMD_DIAG) { diagDirty = true; cercaDirty = c.value == 1; }
+    lastResult = c.code == CMD_UNPAIR || c.code == CMD_REPEATER || c.code == CMD_DIAG ? ACK_OK : execCmd(c);
     sendAck(p.mac, h.seq, lastResult);  // subito, prima delle scritture in flash
     storeWrite("rxseq", &lastRxSeq, sizeof(lastRxSeq));
     persistRelay();
@@ -528,6 +561,7 @@ void loop() {
     if (!otaRxBusy() && !tx.busy && millis() - lastRead >= (curN ? READ_EVERY_MS : 2000)) leggi();
     if (!tx.busy && daInviare()) stateDirty = true;
 #endif
+    if (!tx.busy && diagDirty) sendDiag();
     if (!tx.busy && stateDirty && (int32_t)(millis() - stateRetryAt) >= 0) sendState();
     if (!tx.busy && millis() - lastHeartbeat >= HEARTBEAT_MS) {
       sendHeartbeat();

@@ -1,4 +1,5 @@
 #include "core.h"
+#include "diagnosi.h"
 #include "telegram.h"
 #include <Preferences.h>
 #include <esp_random.h>
@@ -141,6 +142,27 @@ static void loadNodes() {
 static uint32_t offlineMs(int i) {
   return nodeOnBattery(i) ? 3 * SENSOR_REPORT_MS + 60000 : OFFLINE_MS;
 }
+uint32_t offlineDopoMs(int i) { return offlineMs(i); }
+
+void nodeRiavvio(int i, const char* perche) {
+  rt[i].riavvioAt = millis() | 1;
+  rt[i].riavvioNonTornato = false;
+  strlcpy(rt[i].riavvioPerche, perche && *perche ? perche : "riavvio", sizeof(rt[i].riavvioPerche));
+  Serial.printf("[nodo %u %s] riavvio per %s\n", nodes[i].id, nodes[i].name, rt[i].riavvioPerche);
+}
+
+const char* nodeRiavvioPerche(int i) {
+  return rt[i].riavvioAt && millis() - rt[i].riavvioAt < 180000 ? rt[i].riavvioPerche : nullptr;
+}
+
+// offline: se il riavvio era annunciato lo storico dice perché, non un semplice "offline"
+static void eventoOffline(int i) {
+  const char* r = nodeRiavvioPerche(i);
+  if (!r) { storicoEvento(EV_OFFLINE, i); return; }
+  char t[48];
+  snprintf(t, sizeof(t), "riavvio per %s", r);
+  storicoEvento(EV_AVVISO, i, t);
+}
 
 int findById(uint16_t id) {
   if (!id) return -1;
@@ -217,6 +239,8 @@ static bool sendCmd(int i, uint8_t code, uint8_t ch, uint8_t val, uint16_t tag) 
   notify(true, "Coda verso la radio piena: comando non inviato");
   return false;
 }
+
+bool nodeSendCmd(int i, uint8_t code, uint8_t ch, uint8_t val, uint16_t tag) { return sendCmd(i, code, ch, val, tag); }
 
 // Manda alla radio tutto il registro e chiede lo stato ai relè
 void radioSync() {
@@ -554,6 +578,36 @@ static void setBattery(int i, uint16_t mV) {
 }
 
 // STATE di un sensore. true = riconosciuto
+// Un sensore che c'era (misura già vista e salvata in nodes[].measKinds) e ora manca: contatto, chip guasto o non
+// trovato all'avvio. Una riga nello storico quando comincia e una quando torna. Le misure già viste restano salvate
+// (si tolgono solo togliendo il dispositivo). Home Assistant e Tuya mandano anche stati parziali: esclusi.
+static void controllaMisure(int i) {
+  NodeRt& r = rt[i];
+  if (nodeFromHa(i) || nodeFromTuya(i)) {
+    if (nodes[i].measKinds != r.measMask) { nodes[i].measKinds = r.measMask; saveNodes(); }
+    return;
+  }
+  static const char* nome[M_COUNT] = {"?", "temperatura", "umidità", "pressione", "luce", "CO2", "rumore",
+                                      "picco di rumore", "gas", "temperatura 2", "potenza", "energia", "corrente",
+                                      "tensione"};
+  uint16_t manca = nodes[i].measKinds & ~r.measMask;
+  if (manca != r.measManca) {
+    char t[96];
+    if (manca) {
+      int n = snprintf(t, sizeof(t), "sensore non risponde, manca");
+      const char* sep = ": ";
+      for (uint8_t k = 1; k < M_COUNT && n < (int)sizeof(t) - 20; k++)
+        if (manca & (1 << k)) { n += snprintf(t + n, sizeof(t) - n, "%s%s", sep, nome[k]); sep = ", "; }
+      storicoEvento(EV_AVVISO, i, t);
+    } else {
+      storicoEvento(EV_AVVISO, i, "sensore di nuovo a posto");
+    }
+    r.measManca = manca;
+  }
+  uint16_t tutte = nodes[i].measKinds | r.measMask;
+  if (nodes[i].measKinds != tutte) { nodes[i].measKinds = tutte; saveNodes(); }
+}
+
 static bool sensorState(int i, const uint8_t* pl, uint8_t len) {
   NodeRt& r = rt[i];
   uint8_t t = nodes[i].type;
@@ -581,7 +635,7 @@ static bool sensorState(int i, const uint8_t* pl, uint8_t len) {
       r.measMask |= 1 << kind;
       Serial.printf(" %s=%.1f(%s)", measKey(kind), measValue(kind, s.m[k].value), chipName(s.m[k].chip));
     }
-    if (nodes[i].measKinds != r.measMask) { nodes[i].measKinds = r.measMask; saveNodes(); }
+    controllaMisure(i);
     setBattery(i, s.batt_mV);
   } else if ((t == NODE_PIR || t == NODE_CONTACT) && len == sizeof(BinaryState)) {
     BinaryState s;
@@ -625,7 +679,8 @@ static void touch(int i, int8_t rssi) {
   }
   if (!rt[i].online) {
     rt[i].online = true;
-    if (rt[i].wentOffline) storicoEvento(EV_ONLINE, i);
+    if (rt[i].wentOffline) { storicoEvento(EV_ONLINE, i); diagTornato(i); }
+    rt[i].riavvioAt = 0;
     Serial.printf("[nodo %u %s] online (RSSI %d)\n", nodes[i].id, nodes[i].name, rssi);
     changed = true;
   }
@@ -637,11 +692,19 @@ static void checkTimers() {
   if (millis() - last < 1000) return;
   last = millis();
   for (int i = 0; i < MAX_PEERS; i++) {
+    // riavvio annunciato (aggiornamento...) e non tornato dopo 3 minuti: si scrive, così si sa cosa stava facendo
+    if (nodes[i].id && !rt[i].online && rt[i].riavvioAt && !rt[i].riavvioNonTornato && millis() - rt[i].riavvioAt > 180000) {
+      rt[i].riavvioNonTornato = true;
+      char t[64];
+      snprintf(t, sizeof(t), "non è tornato dopo il riavvio per %s", rt[i].riavvioPerche);
+      storicoEvento(EV_ERRORE, i, t);
+      uiNodeChanged(i);
+    }
     if (!nodes[i].id || !rt[i].online) continue;
     if (millis() - rt[i].lastSeen > offlineMs(i)) {
       rt[i].online = false;
       rt[i].wentOffline = true;
-      storicoEvento(EV_OFFLINE, i);
+      eventoOffline(i);
       Serial.printf("[nodo %u %s] OFFLINE (nessun messaggio da %u s)\n", nodes[i].id, nodes[i].name,
                     (millis() - rt[i].lastSeen) / 1000);
       uiNodeChanged(i);
@@ -773,6 +836,7 @@ static void onResult(const UResult& r) {  // (dichiarata più in alto)
   if (i < 0) return;
   if (r.status == RES_OK) touch(i, r.rssi);
   if (!nodeOnWifi(i) && (r.status == RES_OK || r.status == RES_NO_ACK)) linkCount(i, r.status == RES_OK);
+  if (diagTag(r.tag)) { diagEsito(i, r.status == RES_OK, r.ackResult); return; }
   if (r.tag & OTA_TAG_BIT) { otaOnResult(r); return; }
   if (repeaterTag && r.tag == repeaterTag) {
     repeaterTag = 0;
@@ -989,6 +1053,8 @@ static void onUart(uint8_t type, const uint8_t* data, uint8_t len) {
                         t.mode == TM_OFF ? "spento" : t.mode == TM_ON ? "sempre acceso" : "automatico",
                         t.set_c10 / 10.0, t.on ? "ACCESO" : "spento");
           uiNodeChanged(i);
+        } else if (plen >= 4 && !memcmp(pl, DIAG_MAGIC, 4)) {
+          diagRicevuto(i, (const char*)pl + 4, plen - 4);
         } else if (sensorState(i, pl, plen)) {
           uiNodeChanged(i);
         } else if (coreVerbose) {
@@ -1211,7 +1277,7 @@ void wifiDevGone(int i, bool evento) {
   if (!rt[i].online) return;
   rt[i].online = false;
   rt[i].wentOffline = evento;
-  if (evento) storicoEvento(EV_OFFLINE, i);
+  if (evento) eventoOffline(i);
   Serial.printf("[nodo %u %s] OFFLINE (WebSocket chiuso)\n", nodes[i].id, nodes[i].name);
   uiNodeChanged(i);
 }
